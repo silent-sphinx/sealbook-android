@@ -1,0 +1,55 @@
+package com.sealbook.app.data.storage
+
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKeys
+import com.sealbook.app.data.model.DeviceState
+import org.json.JSONObject
+
+class DeviceStorage(context: Context) {
+    private val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+    private val prefs = EncryptedSharedPreferences.create(
+        "sealbook_device",
+        masterKey,
+        context,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
+    fun load(): DeviceState? {
+        val raw = prefs.getString("device", null) ?: return null
+        return try {
+            val j = JSONObject(raw)
+            DeviceState(
+                server = j.getString("server"),
+                username = j.getString("username"),
+                accountId = j.getString("account_id"),
+                collectionId = j.getString("collection_id"),
+                deviceId = j.getString("device_id"),
+                kdfSalt = j.optString("kdf_salt", ""),
+                hpkeSk = j.getString("hpke_sk"),
+                mldsaSeed = j.getString("mldsa_seed"),
+                ed25519Sk = j.getString("ed25519_sk"),
+            )
+        } catch (_: Exception) { null }
+    }
+
+    fun save(state: DeviceState) {
+        val j = JSONObject().apply {
+            put("server", state.server)
+            put("username", state.username)
+            put("account_id", state.accountId)
+            put("collection_id", state.collectionId)
+            put("device_id", state.deviceId)
+            put("kdf_salt", state.kdfSalt)
+            put("hpke_sk", state.hpkeSk)
+            put("mldsa_seed", state.mldsaSeed)
+            put("ed25519_sk", state.ed25519Sk)
+        }
+        prefs.edit().putString("device", j.toString()).apply()
+    }
+
+    fun clear() {
+        prefs.edit().remove("device").apply()
+    }
+}

@@ -1,0 +1,117 @@
+package com.sealbook.app.data.api
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class ApiError(message: String) : Exception(message)
+
+class SealbookApi(
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .hostnameVerifier { _, _ -> true }
+        .build()
+) {
+    private val json = "application/json; charset=utf-8".toMediaType()
+
+    private suspend fun post(url: String, body: JSONObject, token: String? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            val rb = body.toString().toRequestBody(json)
+            val req = Request.Builder().url(url).post(rb).apply {
+                token?.let { addHeader("Authorization", "Bearer $it") }
+            }.build()
+            val resp = client.newCall(req).execute()
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) {
+                val err = try { JSONObject(text).optString("error", text) } catch (_: Exception) { text }
+                throw ApiError(err)
+            }
+            JSONObject(text)
+        }
+
+    private suspend fun put(url: String, body: JSONObject, token: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val rb = body.toString().toRequestBody(json)
+            val req = Request.Builder().url(url).put(rb)
+                .addHeader("Authorization", "Bearer $token")
+                .build()
+            val resp = client.newCall(req).execute()
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) {
+                val err = try { JSONObject(text).optString("error", text) } catch (_: Exception) { text }
+                throw ApiError(err)
+            }
+            JSONObject(text)
+        }
+
+    private suspend fun get(url: String, token: String? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(url).get().apply {
+                token?.let { addHeader("Authorization", "Bearer $it") }
+            }.build()
+            val resp = client.newCall(req).execute()
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) {
+                val err = try { JSONObject(text).optString("error", text) } catch (_: Exception) { text }
+                throw ApiError(err)
+            }
+            JSONObject(text)
+        }
+
+    // -- Registration --
+
+    suspend fun registerStart(server: String, username: String, request: String): JSONObject =
+        post("$server/v1/opaque/register/start", JSONObject().apply {
+            put("username", username)
+            put("request", request)
+        })
+
+    suspend fun registerFinish(server: String, body: JSONObject): JSONObject =
+        post("$server/v1/opaque/register/finish", body)
+
+    // -- Login --
+
+    suspend fun loginStart(
+        server: String, username: String, deviceId: String, request: String
+    ): JSONObject = post("$server/v1/opaque/login/start", JSONObject().apply {
+        put("username", username)
+        put("device_id", deviceId)
+        put("request", request)
+    })
+
+    suspend fun loginFinish(server: String, body: JSONObject): JSONObject =
+        post("$server/v1/opaque/login/finish", body)
+
+    // -- Pairing --
+
+    suspend fun pairJoin(server: String, body: JSONObject): JSONObject =
+        post("$server/v1/pair/join", body)
+
+    suspend fun pairStatus(server: String, pairId: String, token: String? = null): JSONObject =
+        get("$server/v1/pair/$pairId", token)
+
+    suspend fun pairApprove(server: String, pairId: String, token: String, body: JSONObject): JSONObject =
+        post("$server/v1/pair/$pairId/approve", body, token)
+
+    // -- Recovery --
+
+    suspend fun recoverStart(server: String, username: String): JSONObject =
+        post("$server/v1/recover/start", JSONObject().apply { put("username", username) })
+
+    suspend fun recoverFinish(server: String, body: JSONObject): JSONObject =
+        post("$server/v1/recover/finish", body)
+
+    // -- Collections --
+
+    suspend fun listChanges(server: String, collectionId: String, token: String, after: Long = 0): JSONObject =
+        get("$server/v1/collections/$collectionId/changes?after=$after", token)
+
+    suspend fun putObject(server: String, collectionId: String, token: String, body: JSONObject): JSONObject =
+        put("$server/v1/collections/$collectionId/objects", body, token)
+}

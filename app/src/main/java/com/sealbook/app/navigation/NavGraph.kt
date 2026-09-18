@@ -1,0 +1,123 @@
+package com.sealbook.app.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import com.sealbook.app.ui.auth.AuthScreen
+import com.sealbook.app.ui.auth.PairScreen
+import com.sealbook.app.ui.auth.PhraseScreen
+import com.sealbook.app.ui.auth.RecoverScreen
+import com.sealbook.app.ui.contacts.ContactsScreen
+import com.sealbook.app.viewmodel.AuthViewModel
+
+object Routes {
+    const val AUTH = "auth"
+    const val PHRASE = "phrase"
+    const val PAIR = "pair"
+    const val RECOVER = "recover"
+    const val CONTACTS = "contacts"
+}
+
+@Composable
+fun SealbookNavGraph(
+    navController: NavHostController,
+    authViewModel: AuthViewModel
+) {
+    val uiState by authViewModel.uiState.collectAsState()
+
+    // Reactive navigation effects based on state
+    LaunchedEffect(uiState.currentSession) {
+        if (uiState.currentSession != null) {
+            navController.navigate(Routes.CONTACTS) {
+                popUpTo(Routes.AUTH) { inclusive = true }
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.recoveryPhrase) {
+        if (uiState.recoveryPhrase != null && uiState.currentSession != null) {
+            navController.navigate(Routes.PHRASE)
+        }
+    }
+
+    LaunchedEffect(uiState.pairState) {
+        if (uiState.pairState != null) {
+            navController.navigate(Routes.PAIR)
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = Routes.AUTH
+    ) {
+        composable(Routes.AUTH) {
+            AuthScreen(
+                uiState = uiState,
+                onRegister = { u, p -> authViewModel.register(u, p) },
+                onLogin = { p -> authViewModel.login(p) },
+                onPairJoin = { u -> authViewModel.startPairJoin(u) },
+                onNavigateRecover = { navController.navigate(Routes.RECOVER) },
+                onUpdateServer = { s -> authViewModel.updateServerUrl(s) },
+                onResetDevice = { authViewModel.resetDevice() }
+            )
+        }
+
+        composable(Routes.PHRASE) {
+            PhraseScreen(
+                phrase = uiState.recoveryPhrase ?: "",
+                onContinue = {
+                    navController.navigate(Routes.CONTACTS) {
+                        popUpTo(Routes.AUTH) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Routes.PAIR) {
+            val pairState = uiState.pairState
+            if (pairState != null) {
+                PairScreen(
+                    pairState = pairState,
+                    isLoading = uiState.isLoading,
+                    errorMessage = uiState.errorMessage,
+                    onFinishLogin = { p -> authViewModel.finishPairLogin(p) },
+                    onCancel = {
+                        authViewModel.clearError()
+                        navController.popBackStack()
+                    }
+                )
+            }
+        }
+
+        composable(Routes.RECOVER) {
+            RecoverScreen(
+                isLoading = uiState.isLoading,
+                errorMessage = uiState.errorMessage,
+                onRecover = { u, ph, p -> authViewModel.recover(u, ph, p) },
+                onBack = {
+                    authViewModel.clearError()
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(Routes.CONTACTS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                ContactsScreen(
+                    session = session,
+                    onLock = {
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
