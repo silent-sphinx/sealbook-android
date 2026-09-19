@@ -73,6 +73,15 @@ fun ContactFormDialog(
     var notes by remember { mutableStateOf(initialDraft.notes ?: "") }
 
     var showBookDropdown by remember { mutableStateOf(false) }
+    var showWork by remember { mutableStateOf(initialDraft.work.isNotEmpty()) }
+    var showAddress by remember {
+        mutableStateOf(
+            initialDraft.address?.let {
+                listOf(it.street1, it.street2, it.locality, it.region, it.postcode, it.country)
+                    .any { value -> !value.isNullOrBlank() }
+            } == true
+        )
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -199,7 +208,7 @@ fun ContactFormDialog(
                     TextButton(onClick = { emails = (emails + ContactChannel(kind = ChannelKind.HOME)).toMutableList() }) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add", color = Accent, fontSize = 13.sp)
+                        Text("Add new email", color = Accent, fontSize = 13.sp)
                     }
                 }
                 emails.forEachIndexed { index, ch ->
@@ -241,7 +250,7 @@ fun ContactFormDialog(
                     TextButton(onClick = { phones = (phones + ContactChannel(kind = ChannelKind.MOBILE)).toMutableList() }) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add", color = Accent, fontSize = 13.sp)
+                        Text("Add new phone", color = Accent, fontSize = 13.sp)
                     }
                 }
                 phones.forEachIndexed { index, ch ->
@@ -274,19 +283,67 @@ fun ContactFormDialog(
 
                 // Work Section
                 Spacer(modifier = Modifier.height(16.dp))
-                FormSectionTitle("WORK")
-                InputField(label = "Organization / Company", value = org, onValueChange = { org = it })
-                InputField(label = "Job Title", value = title, onValueChange = { title = it })
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FormSectionTitle("WORK")
+                    if (!showWork) {
+                        TextButton(onClick = { showWork = true }) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add new workplace", color = Accent, fontSize = 13.sp)
+                        }
+                    }
+                }
+                if (showWork) {
+                    InputField(label = "Organization / Company", value = org, onValueChange = { org = it })
+                    InputField(label = "Job Title", value = title, onValueChange = { title = it })
+                }
 
                 // Physical Address
                 Spacer(modifier = Modifier.height(16.dp))
-                FormSectionTitle("POSTAL ADDRESS")
-                InputField(label = "Street 1", value = street1, onValueChange = { street1 = it })
-                InputField(label = "Street 2", value = street2, onValueChange = { street2 = it })
-                InputField(label = "City / Locality", value = locality, onValueChange = { locality = it })
-                InputField(label = "State / Region", value = region, onValueChange = { region = it })
-                InputField(label = "Postal Code", value = postcode, onValueChange = { postcode = it })
-                InputField(label = "Country", value = country, onValueChange = { country = it })
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FormSectionTitle("POSTAL ADDRESS")
+                    TextButton(
+                        onClick = {
+                            if (showAddress) {
+                                street1 = ""
+                                street2 = ""
+                                locality = ""
+                                region = ""
+                                postcode = ""
+                                country = ""
+                                showAddress = false
+                            } else {
+                                showAddress = true
+                            }
+                        }
+                    ) {
+                        if (!showAddress) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add new address", color = Accent, fontSize = 13.sp)
+                        } else {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Clear address", color = TextMuted, fontSize = 13.sp)
+                        }
+                    }
+                }
+                if (showAddress) {
+                    InputField(label = "Street 1", value = street1, onValueChange = { street1 = it })
+                    InputField(label = "Street 2", value = street2, onValueChange = { street2 = it })
+                    InputField(label = "City / Locality", value = locality, onValueChange = { locality = it })
+                    InputField(label = "State / Region", value = region, onValueChange = { region = it })
+                    InputField(label = "Postal Code", value = postcode, onValueChange = { postcode = it })
+                    InputField(label = "Country", value = country, onValueChange = { country = it })
+                }
 
                 // Dates Section
                 Spacer(modifier = Modifier.height(16.dp))
@@ -299,7 +356,7 @@ fun ContactFormDialog(
                     TextButton(onClick = { dates = (dates + ContactDate(kind = ContactDateKind.BIRTHDAY)).toMutableList() }) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add date", color = Accent, fontSize = 13.sp)
+                        Text("Add new date", color = Accent, fontSize = 13.sp)
                     }
                 }
                 dates.forEachIndexed { index, d ->
@@ -341,7 +398,7 @@ fun ContactFormDialog(
                     TextButton(onClick = { socials = (socials + ContactSocial(platform = "x", handle = "")).toMutableList() }) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add social", color = Accent, fontSize = 13.sp)
+                        Text("Add new social", color = Accent, fontSize = 13.sp)
                     }
                 }
                 socials.forEachIndexed { index, s ->
