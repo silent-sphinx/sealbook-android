@@ -1,5 +1,9 @@
 package com.sealbook.app.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -21,12 +26,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.contacts.AddressBookDialog
 import com.sealbook.app.ui.contacts.ImportExportDialog
 import com.sealbook.app.ui.contacts.formTextFieldColors
 import com.sealbook.app.ui.theme.*
+import com.sealbook.app.sync.SealbookContactSources
 import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,6 +48,18 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var pairCodeInput by remember { mutableStateOf("") }
+    var sourceMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val contactPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions[Manifest.permission.WRITE_CONTACTS] == true) {
+            SealbookContactSources.enable(context, session, uiState.addressBooks)
+            sourceMessage = "Sealbook address books are now available in Contacts."
+        } else {
+            sourceMessage = "Contacts permission is required to expose Sealbook sources."
+        }
+    }
 
     Scaffold(
         containerColor = Background,
@@ -89,6 +109,40 @@ fun SettingsScreen(
                 description = "Create, rename, or remove address books.",
                 onClick = { viewModel.openAddressBookDialog() }
             )
+            SettingsAction(
+                icon = Icons.Default.SwapVert,
+                title = "Show in phone Contacts",
+                description = "Expose each Sealbook address book as a read-only contact source.",
+                onClick = {
+                    val hasWritePermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.WRITE_CONTACTS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (hasWritePermission) {
+                        SealbookContactSources.enable(context, session, uiState.addressBooks)
+                        sourceMessage = "Sealbook address books are now available in Contacts."
+                    } else {
+                        contactPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.READ_CONTACTS,
+                                Manifest.permission.WRITE_CONTACTS
+                            )
+                        )
+                    }
+                }
+            )
+            SettingsAction(
+                icon = Icons.Default.Delete,
+                title = "Remove from phone Contacts",
+                description = "Remove Sealbook address books and contacts from the phone source list.",
+                onClick = {
+                    SealbookContactSources.disable(context)
+                    sourceMessage = "Sealbook sources removed from phone Contacts."
+                }
+            )
+            sourceMessage?.let { message ->
+                Text(message, color = Accent, style = MaterialTheme.typography.bodySmall)
+            }
             SettingsSection {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = Accent)

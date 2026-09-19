@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,6 +29,7 @@ import com.sealbook.app.data.model.Contact
 import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.sync.SealbookContactSources
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
@@ -41,6 +43,7 @@ fun ContactsScreen(
     viewModel: ContactsViewModel = viewModel(factory = ContactsViewModelFactory(session))
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     var addressBookMenuExpanded by remember { mutableStateOf(false) }
     var showAddMenu by remember { mutableStateOf(false) }
     var showNewAddressBook by remember { mutableStateOf(false) }
@@ -142,7 +145,13 @@ fun ContactsScreen(
 
                     }
 
-                    IconButton(onClick = { viewModel.loadVault() }, modifier = Modifier.size(40.dp)) {
+                    IconButton(
+                        onClick = {
+                            viewModel.loadVault()
+                            SealbookContactSources.syncNow(context, session)
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
                         if (uiState.isLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
                         } else {

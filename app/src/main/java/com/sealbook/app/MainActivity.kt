@@ -15,12 +15,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        try {
-            System.loadLibrary("sealbook_android")
-        } catch (_: UnsatisfiedLinkError) {
-            // Handled by UniFFI fallback loader
-        }
-
         setContent {
             SealbookTheme {
                 val navController = rememberNavController()
