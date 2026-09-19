@@ -50,6 +50,8 @@ fun PairScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         // Top 2px glowing accent gradient line
         Box(

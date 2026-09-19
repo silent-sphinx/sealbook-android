@@ -1,0 +1,421 @@
+package com.sealbook.app.data.contact
+
+import com.sealbook.app.data.model.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.util.UUID
+
+object ContactSerialization {
+
+    fun serializeCard(draft: ContactDraft): String {
+        val root = JSONObject()
+        root.put("@type", "Card")
+        root.put("version", "1.0")
+        root.put("name", JSONObject().apply { put("full", draft.name.trim()) })
+        root.put(ADDRESS_BOOK_ID_PROP, resolveAddressBookId(draft.addressBookId))
+
+        val nickname = draft.nickname?.trim()
+        if (!nickname.isNullOrEmpty()) {
+            root.put("nickNames", JSONObject().apply {
+                put("n1", JSONObject().apply { put("name", nickname) })
+            })
+        }
+
+        val pronouns = draft.pronouns?.trim()
+        if (!pronouns.isNullOrEmpty()) {
+            root.put("speakToAs", JSONObject().apply {
+                put("pronouns", pronouns)
+            })
+        }
+
+        val filledEmails = draft.emails.filter { it.value.isNotBlank() }
+        if (filledEmails.isNotEmpty()) {
+            val emailsObj = JSONObject()
+            filledEmails.forEachIndexed { index, ch ->
+                val entry = JSONObject().apply {
+                    put("address", ch.value.trim())
+                    when (ch.kind) {
+                        ChannelKind.WORK -> put("contexts", JSONObject().apply { put("work", true) })
+                        ChannelKind.HOME -> put("contexts", JSONObject().apply { put("private", true) })
+                        ChannelKind.MOBILE -> put("label", "Mobile")
+                        ChannelKind.CUSTOM -> if (!ch.label.isNullOrBlank()) put("label", ch.label.trim())
+                    }
+                }
+                emailsObj.put("e${index + 1}", entry)
+            }
+            root.put("emails", emailsObj)
+        }
+
+        val filledPhones = draft.phones.filter { it.value.isNotBlank() }
+        if (filledPhones.isNotEmpty()) {
+            val phonesObj = JSONObject()
+            filledPhones.forEachIndexed { index, ch ->
+                val entry = JSONObject().apply {
+                    put("number", ch.value.trim())
+                    when (ch.kind) {
+                        ChannelKind.WORK -> put("contexts", JSONObject().apply { put("work", true) })
+                        ChannelKind.HOME -> put("contexts", JSONObject().apply { put("private", true) })
+                        ChannelKind.MOBILE -> put("features", JSONObject().apply { put("mobile", true) })
+                        ChannelKind.CUSTOM -> if (!ch.label.isNullOrBlank()) put("label", ch.label.trim())
+                    }
+                }
+                phonesObj.put("p${index + 1}", entry)
+            }
+            root.put("phones", phonesObj)
+        }
+
+        val addr = draft.address
+        if (addr != null) {
+            val streets = listOfNotNull(addr.street1?.trim(), addr.street2?.trim()).filter { it.isNotEmpty() }
+            val hasContent = streets.isNotEmpty() ||
+                !addr.locality.isNullOrBlank() ||
+                !addr.region.isNullOrBlank() ||
+                !addr.postcode.isNullOrBlank() ||
+                !addr.country.isNullOrBlank()
+
+            if (hasContent) {
+                val addrEntry = JSONObject().apply {
+                    if (streets.isNotEmpty()) {
+                        put("street", JSONArray(streets))
+                    }
+                    if (!addr.locality.isNullOrBlank()) put("locality", addr.locality.trim())
+                    if (!addr.region.isNullOrBlank()) put("region", addr.region.trim())
+                    if (!addr.postcode.isNullOrBlank()) put("postCode", addr.postcode.trim())
+                    if (!addr.country.isNullOrBlank()) put("country", addr.country.trim())
+                }
+                root.put("addresses", JSONObject().apply { put("a1", addrEntry) })
+            }
+        }
+
+        val filledWork = draft.work.filter { it.organization.isNotBlank() }
+        if (filledWork.isNotEmpty()) {
+            val orgsObj = JSONObject()
+            val titlesObj = JSONObject()
+            filledWork.forEachIndexed { index, w ->
+                val orgKey = "o${index + 1}"
+                orgsObj.put(orgKey, JSONObject().apply { put("name", w.organization.trim()) })
+                if (!w.title.isNullOrBlank()) {
+                    titlesObj.put("t${index + 1}", JSONObject().apply {
+                        put("name", w.title.trim())
+                        put("kind", "title")
+                        put("organization", orgKey)
+                    })
+                }
+            }
+            root.put("organizations", orgsObj)
+            if (titlesObj.length() > 0) {
+                root.put("titles", titlesObj)
+            }
+        }
+
+        val filledDates = draft.dates.filter { it.date.isNotBlank() }
+        if (filledDates.isNotEmpty()) {
+            val datesObj = JSONObject()
+            filledDates.forEachIndexed { index, d ->
+                val entry = JSONObject().apply {
+                    put("date", d.date.trim())
+                    val k = when (d.kind) {
+                        ContactDateKind.BIRTHDAY -> "birth"
+                        ContactDateKind.ANNIVERSARY -> "wedding"
+                        ContactDateKind.CUSTOM -> "other"
+                    }
+                    put("kind", k)
+                    if (d.kind == ContactDateKind.CUSTOM && !d.label.isNullOrBlank()) {
+                        put("label", d.label.trim())
+                    }
+                }
+                datesObj.put("a${index + 1}", entry)
+            }
+            root.put("anniversaries", datesObj)
+        }
+
+        val filledSocials = draft.socials.filter { it.handle.isNotBlank() }
+        if (filledSocials.isNotEmpty()) {
+            val socialsObj = JSONObject()
+            filledSocials.forEachIndexed { index, s ->
+                val entry = JSONObject().apply {
+                    put("service", s.platform.trim().ifEmpty { "custom" })
+                    put("user", s.handle.trim())
+                }
+                socialsObj.put("os${index + 1}", entry)
+            }
+            root.put("onlineServices", socialsObj)
+        }
+
+        val notes = draft.notes?.trim()
+        if (!notes.isNullOrEmpty()) {
+            root.put("notes", JSONObject().apply {
+                put("n1", JSONObject().apply { put("note", notes) })
+            })
+        }
+
+        val avatar = draft.avatar?.trim()
+        if (!avatar.isNullOrEmpty()) {
+            root.put("media", JSONObject().apply {
+                put("avatar", JSONObject().apply {
+                    put("kind", "photo")
+                    put("uri", avatar)
+                })
+            })
+        }
+
+        val nowIso = Instant.now().toString()
+        root.put("created", draft.createdAt ?: nowIso)
+        root.put("updated", nowIso)
+
+        return root.toString()
+    }
+
+    private fun JSONObject.optNullableString(key: String): String? {
+        if (!has(key) || isNull(key)) return null
+        val s = optString(key)
+        return s.ifBlank { null }
+    }
+
+    fun parseCard(id: String, raw: String, ciphertext: String = "", paddedSize: Long = 0L): Contact {
+        val root = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+
+        val nameObj = root.optJSONObject("name")
+        val fullName = nameObj?.optString("full", "")?.trim()?.ifEmpty { "Untitled" } ?: "Untitled"
+
+        val nickName = root.optJSONObject("nickNames")?.optJSONObject("n1")?.optNullableString("name")
+            ?: root.optJSONObject("nicknames")?.optJSONObject("n1")?.optNullableString("name")
+
+        val pronouns = root.optJSONObject("speakToAs")?.optNullableString("pronouns")
+            ?: root.optNullableString("pronouns")
+
+        val addressBookId = resolveAddressBookId(root.optString(ADDRESS_BOOK_ID_PROP, DEFAULT_ADDRESS_BOOK_ID))
+
+        val emails = mutableListOf<ContactChannel>()
+        root.optJSONObject("emails")?.let { ems ->
+            val keys = ems.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val entry = ems.getJSONObject(k)
+                val addr = entry.optString("address", "").trim()
+                if (addr.isNotEmpty()) {
+                    val contexts = entry.optJSONObject("contexts")
+                    val label = entry.optString("label", "").trim()
+                    val kind = when {
+                        label.equals("mobile", ignoreCase = true) -> ChannelKind.MOBILE
+                        contexts?.optBoolean("work") == true -> ChannelKind.WORK
+                        contexts?.optBoolean("private") == true -> ChannelKind.HOME
+                        label.isNotEmpty() -> ChannelKind.CUSTOM
+                        else -> ChannelKind.HOME
+                    }
+                    emails.add(ContactChannel(
+                        id = k,
+                        kind = kind,
+                        label = if (kind == ChannelKind.CUSTOM) label else null,
+                        value = addr
+                    ))
+                }
+            }
+        }
+
+        val phones = mutableListOf<ContactChannel>()
+        root.optJSONObject("phones")?.let { phs ->
+            val keys = phs.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val entry = phs.getJSONObject(k)
+                val num = entry.optString("number", "").ifEmpty {
+                    entry.optString("phoneNumber", "")
+                }.trim()
+                if (num.isNotEmpty()) {
+                    val features = entry.optJSONObject("features")
+                    val contexts = entry.optJSONObject("contexts")
+                    val label = entry.optString("label", "").trim()
+                    val kind = when {
+                        features?.optBoolean("mobile") == true -> ChannelKind.MOBILE
+                        label.equals("mobile", ignoreCase = true) -> ChannelKind.MOBILE
+                        contexts?.optBoolean("work") == true -> ChannelKind.WORK
+                        contexts?.optBoolean("private") == true -> ChannelKind.HOME
+                        label.isNotEmpty() -> ChannelKind.CUSTOM
+                        else -> ChannelKind.MOBILE
+                    }
+                    phones.add(ContactChannel(
+                        id = k,
+                        kind = kind,
+                        label = if (kind == ChannelKind.CUSTOM) label else null,
+                        value = num
+                    ))
+                }
+            }
+        }
+
+        var address: ContactAddress? = null
+        root.optJSONObject("addresses")?.let { addrs ->
+            val keys = addrs.keys()
+            if (keys.hasNext()) {
+                val k = keys.next()
+                val a = addrs.getJSONObject(k)
+                var s1: String? = null
+                var s2: String? = null
+                val streetArr = a.optJSONArray("street")
+                if (streetArr != null) {
+                    s1 = streetArr.optString(0, null)
+                    s2 = streetArr.optString(1, null)
+                } else {
+                    val sStr = a.optString("street", "")
+                    if (sStr.isNotEmpty()) s1 = sStr
+                }
+                address = ContactAddress(
+                    street1 = s1?.ifBlank { null },
+                    street2 = s2?.ifBlank { null },
+                    locality = a.optString("locality", "").ifBlank { null },
+                    region = a.optString("region", "").ifBlank { null },
+                    postcode = a.optString("postCode", "").ifBlank { a.optString("postcode", "").ifBlank { null } },
+                    country = a.optString("country", "").ifBlank { null }
+                )
+            }
+        }
+
+        val work = mutableListOf<ContactWork>()
+        val orgs = root.optJSONObject("organizations")
+        val titles = root.optJSONObject("titles")
+        if (orgs != null) {
+            val oKeys = orgs.keys()
+            while (oKeys.hasNext()) {
+                val ok = oKeys.next()
+                val orgName = orgs.getJSONObject(ok).optString("name", "").trim()
+                var title: String? = null
+                if (titles != null) {
+                    val tKeys = titles.keys()
+                    while (tKeys.hasNext()) {
+                        val tk = tKeys.next()
+                        val tObj = titles.getJSONObject(tk)
+                        if (tObj.optString("organization") == ok) {
+                            title = tObj.optString("name", "").trim().ifEmpty { null }
+                            break
+                        }
+                    }
+                }
+                if (orgName.isNotEmpty() || title != null) {
+                    work.add(ContactWork(id = ok, organization = orgName, title = title))
+                }
+            }
+        }
+
+        val dates = mutableListOf<ContactDate>()
+        root.optJSONObject("anniversaries")?.let { anns ->
+            val aKeys = anns.keys()
+            while (aKeys.hasNext()) {
+                val ak = aKeys.next()
+                val entry = anns.getJSONObject(ak)
+                val dateStr = entry.optString("date", "").trim()
+                if (dateStr.isNotEmpty()) {
+                    val rawKind = entry.optString("kind", "birth").lowercase()
+                    val kind = when (rawKind) {
+                        "birth", "birthday" -> ContactDateKind.BIRTHDAY
+                        "wedding", "anniversary" -> ContactDateKind.ANNIVERSARY
+                        else -> ContactDateKind.CUSTOM
+                    }
+                    dates.add(ContactDate(
+                        id = ak,
+                        kind = kind,
+                        label = entry.optNullableString("label"),
+                        date = dateStr
+                    ))
+                }
+            }
+        }
+
+        val socials = mutableListOf<ContactSocial>()
+        root.optJSONObject("onlineServices")?.let { svcs ->
+            val sKeys = svcs.keys()
+            while (sKeys.hasNext()) {
+                val sk = sKeys.next()
+                val entry = svcs.getJSONObject(sk)
+                val handle = entry.optString("user", "").ifEmpty {
+                    entry.optString("uri", "")
+                }.trim()
+                if (handle.isNotEmpty()) {
+                    val svc = entry.optString("service", "custom").trim()
+                    socials.add(ContactSocial(id = sk, platform = svc, handle = handle))
+                }
+            }
+        }
+
+        var notes: String? = null
+        val notesObj = root.optJSONObject("notes")
+        if (notesObj != null) {
+            val firstKey = notesObj.keys().asSequence().firstOrNull()
+            if (firstKey != null) {
+                notes = notesObj.getJSONObject(firstKey).optNullableString("note")
+            }
+        } else {
+            notes = root.optNullableString("notes")
+        }
+
+        var avatar: String? = null
+        val mediaObj = root.optJSONObject("media")
+        if (mediaObj != null) {
+            avatar = mediaObj.optJSONObject("avatar")?.optNullableString("uri")
+                ?: mediaObj.optJSONObject("avatar")?.optNullableString("href")
+        }
+        if (avatar.isNullOrBlank()) {
+            val photosObj = root.optJSONObject("photos")
+            if (photosObj != null) {
+                val pk = photosObj.keys().asSequence().firstOrNull()
+                if (pk != null) {
+                    avatar = photosObj.getJSONObject(pk).optNullableString("uri")
+                        ?: photosObj.getJSONObject(pk).optNullableString("href")
+                }
+            }
+        }
+        if (avatar.isNullOrBlank()) {
+            val pObj = root.optJSONObject("photo")
+            avatar = pObj?.optNullableString("uri") ?: pObj?.optNullableString("href")
+        }
+        if (avatar.isNullOrBlank()) {
+            avatar = root.optNullableString("avatar")
+        }
+
+        val created = root.optNullableString("created") ?: root.optNullableString("createdAt")
+        val updated = root.optNullableString("updated") ?: root.optNullableString("updatedAt")
+
+        return Contact(
+            id = id,
+            name = fullName,
+            nickname = nickName?.ifBlank { null },
+            pronouns = pronouns?.ifBlank { null },
+            email = emails.firstOrNull()?.value,
+            emails = emails,
+            phones = phones,
+            address = address,
+            work = work,
+            dates = dates,
+            socials = socials,
+            notes = notes?.ifBlank { null },
+            avatar = avatar?.ifBlank { null },
+            addressBookId = addressBookId,
+            raw = raw,
+            ciphertext = ciphertext,
+            paddedSize = paddedSize,
+            createdAt = created,
+            updatedAt = updated,
+        )
+    }
+
+    fun serializeAddressBook(name: String): String {
+        val root = JSONObject()
+        root.put("@type", "AddressBook")
+        root.put("name", name.trim())
+        val nowIso = Instant.now().toString()
+        root.put("created", nowIso)
+        root.put("updated", nowIso)
+        return root.toString()
+    }
+
+    fun parseAddressBook(id: String, raw: String): AddressBook {
+        val name = try {
+            val root = JSONObject(raw)
+            root.optString("name", "Untitled Address Book").trim().ifEmpty { "Untitled Address Book" }
+        } catch (_: Exception) {
+            "Untitled Address Book"
+        }
+        return AddressBook(id = id, name = name, raw = raw)
+    }
+}

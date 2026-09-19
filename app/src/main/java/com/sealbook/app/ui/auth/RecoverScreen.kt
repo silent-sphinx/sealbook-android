@@ -1,5 +1,8 @@
 package com.sealbook.app.ui.auth
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,10 +11,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -19,6 +25,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.R
+import com.sealbook.app.data.crypto.Bip39Words
 import com.sealbook.app.ui.theme.*
 
 @Composable
@@ -28,14 +35,43 @@ fun RecoverScreen(
     onRecover: (username: String, phrase: String, password: String) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     var username by remember { mutableStateOf("") }
     var phrase by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+
+    val validation = remember(phrase) {
+        if (phrase.isBlank()) null
+        else Bip39Words.validatePhrase(phrase)
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                // Extract words from possible file formats (e.g. numbered list, JSON, or plain words)
+                val cleanWords = text.replace(Regex("[0-9]+\\."), "")
+                    .replace(Regex("[\",\\[\\]{}]"), " ")
+                    .trim()
+                    .split(Regex("\\s+"))
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                if (cleanWords.isNotBlank()) {
+                    phrase = cleanWords
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         Column(
             modifier = Modifier
@@ -102,7 +138,21 @@ fun RecoverScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    Text(text = "24 Recovery Words", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = "24 Recovery Words", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        TextButton(
+                            onClick = { filePickerLauncher.launch("text/*") },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Icon(Icons.Default.UploadFile, contentDescription = null, tint = Accent, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Upload file", color = Accent, fontSize = 12.sp)
+                        }
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = phrase,
@@ -121,6 +171,39 @@ fun RecoverScreen(
                             unfocusedTextColor = TextPrimary
                         )
                     )
+
+                    // Word count indicator & validation badge matching web
+                    validation?.let { v ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val countColor = if (v.isLengthValid) Accent else TextMuted
+                            Text(
+                                text = "${v.count} / 24 words",
+                                color = countColor,
+                                fontSize = 12.sp,
+                                fontWeight = if (v.isLengthValid) FontWeight.SemiBold else FontWeight.Normal
+                            )
+
+                            if (v.invalidWords.isNotEmpty()) {
+                                Text(
+                                    text = "Invalid word: ${v.invalidWords.first()}",
+                                    color = Danger,
+                                    fontSize = 11.sp
+                                )
+                            } else if (v.isValid) {
+                                Text(
+                                    text = "Valid BIP-39 phrase",
+                                    color = Accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(14.dp))
 

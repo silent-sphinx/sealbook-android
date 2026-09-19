@@ -1,0 +1,78 @@
+package com.sealbook.app
+
+import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.data.model.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class ContactSerializationTest {
+
+    @Test
+    fun testSerializeAndParseCard() {
+        val draft = ContactDraft(
+            name = "Alice Smith",
+            nickname = "Ali",
+            pronouns = "she/her",
+            emails = listOf(
+                ContactChannel(kind = ChannelKind.HOME, value = "alice@home.com"),
+                ContactChannel(kind = ChannelKind.WORK, value = "alice@work.com")
+            ),
+            phones = listOf(
+                ContactChannel(kind = ChannelKind.MOBILE, value = "+1234567890")
+            ),
+            address = ContactAddress(
+                street1 = "123 Main St",
+                locality = "Springfield",
+                region = "IL",
+                postcode = "62701",
+                country = "USA"
+            ),
+            work = listOf(
+                ContactWork(organization = "Acme Corp", title = "Engineer")
+            ),
+            dates = listOf(
+                ContactDate(kind = ContactDateKind.BIRTHDAY, date = "1990-05-15")
+            ),
+            socials = listOf(
+                ContactSocial(platform = "x", handle = "@alicesmith")
+            ),
+            notes = "Met at developer conference.",
+            avatar = "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+            addressBookId = "test-book-id-123"
+        )
+
+        val json = ContactSerialization.serializeCard(draft)
+        assertTrue(json.contains("\"Alice Smith\""))
+        assertTrue(json.contains("test-book-id-123"))
+        assertTrue(json.contains("she/her"))
+        assertTrue(json.contains("data:image/jpeg;base64,/9j/4AAQSkZJRg=="))
+
+        val parsed = ContactSerialization.parseCard("obj-1", json)
+        assertEquals("obj-1", parsed.id)
+        assertEquals("Alice Smith", parsed.name)
+        assertEquals("Ali", parsed.nickname)
+        assertEquals("she/her", parsed.pronouns)
+        assertEquals("test-book-id-123", parsed.addressBookId)
+        assertEquals(2, parsed.emails.size)
+        assertEquals("alice@home.com", parsed.emails[0].value)
+        assertEquals(1, parsed.phones.size)
+        assertEquals("+1234567890", parsed.phones[0].value)
+        assertEquals("123 Main St", parsed.address?.street1)
+        assertEquals("Acme Corp", parsed.work[0].organization)
+        assertEquals("Engineer", parsed.work[0].title)
+        assertEquals(1, parsed.dates.size)
+        assertEquals("1990-05-15", parsed.dates[0].date)
+        assertEquals(1, parsed.socials.size)
+        assertEquals("@alicesmith", parsed.socials[0].handle)
+        assertEquals("Met at developer conference.", parsed.notes)
+        assertEquals("data:image/jpeg;base64,/9j/4AAQSkZJRg==", parsed.avatar)
+    }
+
+    @Test
+    fun testAddressBookSerialization() {
+        val json = ContactSerialization.serializeAddressBook("Personal Contacts")
+        val parsed = ContactSerialization.parseAddressBook("book-123", json)
+        assertEquals("book-123", parsed.id)
+        assertEquals("Personal Contacts", parsed.name)
+    }
+}
