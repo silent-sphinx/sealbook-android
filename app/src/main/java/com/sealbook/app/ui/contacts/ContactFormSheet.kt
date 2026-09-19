@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.theme.*
 import java.io.ByteArrayOutputStream
@@ -86,8 +87,9 @@ fun ContactFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         containerColor = Panel,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

@@ -1,8 +1,11 @@
 package com.sealbook.app.ui.contacts
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -17,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,6 +37,7 @@ fun ContactDetailDialog(
     onDelete: () -> Unit
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     val bookName = remember(contact.addressBookId, addressBooks) {
         addressBooks.find { it.id == contact.addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME
@@ -138,7 +142,19 @@ fun ContactDetailDialog(
                 if (contact.emails.isNotEmpty()) {
                     DetailSectionTitle("EMAILS")
                     contact.emails.forEach { e ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_SENDTO).apply {
+                                            data = Uri.parse("mailto:${Uri.encode(e.value)}")
+                                        }
+                                    )
+                                }
+                                .padding(vertical = 6.dp)
+                        ) {
                             Icon(Icons.Default.Email, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
@@ -155,7 +171,19 @@ fun ContactDetailDialog(
                 if (contact.phones.isNotEmpty()) {
                     DetailSectionTitle("PHONE NUMBERS")
                     contact.phones.forEach { p ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_DIAL).apply {
+                                            data = Uri.parse("tel:${Uri.encode(p.value)}")
+                                        }
+                                    )
+                                }
+                                .padding(vertical = 6.dp)
+                        ) {
                             Icon(Icons.Default.Phone, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
@@ -259,14 +287,6 @@ fun ContactDetailDialog(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                // Monospace ID
-                Text(
-                    text = "ID: ${contact.id}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = TextMuted,
-                    fontSize = 10.sp
-                )
             }
         },
         confirmButton = {

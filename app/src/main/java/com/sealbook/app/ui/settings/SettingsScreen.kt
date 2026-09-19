@@ -1,0 +1,222 @@
+package com.sealbook.app.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.sealbook.app.data.model.Session
+import com.sealbook.app.ui.contacts.AddressBookDialog
+import com.sealbook.app.ui.contacts.ImportExportDialog
+import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.theme.*
+import com.sealbook.app.viewmodel.ContactsViewModel
+import com.sealbook.app.viewmodel.ContactsViewModelFactory
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+@Composable
+fun SettingsScreen(
+    session: Session,
+    onBack: () -> Unit,
+    onLock: () -> Unit,
+    viewModel: ContactsViewModel = viewModel(factory = ContactsViewModelFactory(session))
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    var pairCodeInput by remember { mutableStateOf("") }
+
+    Scaffold(
+        containerColor = Background,
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .background(Background)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                }
+                Text("Settings", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SettingsSection {
+                Text(session.state.username, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(session.state.server, color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Device ID", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                Text(session.state.deviceId, color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+            }
+
+            SettingsAction(
+                icon = Icons.Default.SwapVert,
+                title = "Import and export",
+                description = "Move contacts into or out of your encrypted vault.",
+                onClick = { viewModel.openImportExportDialog() }
+            )
+            SettingsAction(
+                icon = Icons.Default.Book,
+                title = "Manage address books",
+                description = "Create, rename, or remove address books.",
+                onClick = { viewModel.openAddressBookDialog() }
+            )
+            SettingsSection {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = Accent)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text("Authorize a new device", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Authorize another phone, tablet, or browser to use this encrypted vault.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                if (uiState.pairPreview == null) {
+                    OutlinedTextField(
+                        value = pairCodeInput,
+                        onValueChange = { pairCodeInput = it },
+                        placeholder = { Text("Pairing code", color = TextMuted) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = formTextFieldColors()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { viewModel.previewPair(pairCodeInput) },
+                        enabled = pairCodeInput.isNotBlank() && !uiState.isPairingBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
+                    ) {
+                        Text("Verify pairing code")
+                    }
+                } else {
+                    Text("Confirmation code", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                    Text(uiState.pairPreview?.confirm ?: "", color = Accent, style = MaterialTheme.typography.titleLarge)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { viewModel.cancelPair() }, modifier = Modifier.weight(1f)) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = { viewModel.approvePair() },
+                            enabled = !uiState.isPairingBusy,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
+                        ) {
+                            Text("Approve")
+                        }
+                    }
+                }
+                uiState.pairError?.let {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(it, color = Danger, style = MaterialTheme.typography.bodySmall)
+                }
+                uiState.pairSuccess?.let {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(it, color = Accent, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            Button(
+                onClick = onLock,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Surface, contentColor = Danger)
+            ) {
+                Icon(Icons.Default.Lock, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Lock vault")
+            }
+        }
+    }
+
+    if (uiState.showImportExportDialog) {
+        ImportExportDialog(
+            addressBooks = uiState.addressBooks,
+            selectedBookId = uiState.selectedBookId,
+            isLoading = uiState.isLoading,
+            onDismiss = { viewModel.closeImportExportDialog() },
+            onImport = { drafts, bookId -> viewModel.importContacts(drafts, bookId) },
+            onExport = { format, bookId -> viewModel.exportContacts(format, bookId) }
+        )
+    }
+
+    if (uiState.showAddressBookDialog) {
+        AddressBookDialog(
+            addressBooks = uiState.addressBooks,
+            contacts = uiState.contacts,
+            isLoading = uiState.isLoading,
+            onDismiss = { viewModel.closeAddressBookDialog() },
+            onCreateBook = { viewModel.createAddressBook(it) },
+            onRenameBook = { id, name -> viewModel.renameAddressBook(id, name) },
+            onDeleteBook = { viewModel.deleteAddressBook(it) }
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        color = Panel,
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), content = content)
+    }
+}
+
+@Composable
+private fun SettingsAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    onClick: () -> Unit
+) {
+    OutlinedCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.outlinedCardColors(containerColor = Panel),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = Accent)
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(title, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                Text(description, color = TextMuted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}

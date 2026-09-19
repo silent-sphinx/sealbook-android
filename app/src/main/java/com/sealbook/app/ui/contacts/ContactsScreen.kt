@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -28,7 +28,6 @@ import com.sealbook.app.data.model.Contact
 import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.data.model.Session
-import com.sealbook.app.ui.settings.SettingsDialog
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
@@ -38,9 +37,13 @@ import com.sealbook.app.viewmodel.ContactsViewModelFactory
 fun ContactsScreen(
     session: Session,
     onLock: () -> Unit,
+    onSettings: () -> Unit,
     viewModel: ContactsViewModel = viewModel(factory = ContactsViewModelFactory(session))
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var addressBookMenuExpanded by remember { mutableStateOf(false) }
+    var showAddMenu by remember { mutableStateOf(false) }
+    var showNewAddressBook by remember { mutableStateOf(false) }
 
     // Alphabetically sorted & filtered contacts
     val filteredContacts = remember(uiState.contacts, uiState.searchQuery, uiState.selectedBookId) {
@@ -97,7 +100,7 @@ fun ContactsScreen(
                         )
                 )
 
-                // Header bar matching web
+                // Keep the primary controls visible together on narrow screens.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -107,66 +110,59 @@ fun ContactsScreen(
                             color = Line,
                             shape = androidx.compose.ui.graphics.RectangleShape
                         )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f, fill = false)
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_sealbook_logo),
-                            contentDescription = null,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Sealbook",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary,
-                                letterSpacing = (-0.3).sp
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_sealbook_logo),
+                                contentDescription = null,
+                                modifier = Modifier.size(32.dp)
                             )
-                            Text(
-                                text = "@${session.state.username}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        IconButton(onClick = { viewModel.loadVault() }) {
-                            if (uiState.isLoading) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = TextMuted, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Sealbook",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary,
+                                    letterSpacing = (-0.3).sp
+                                )
+                                Text(
+                                    text = "@${session.state.username}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted
+                                )
                             }
                         }
 
-                        IconButton(onClick = { viewModel.openImportExportDialog() }) {
-                            Icon(Icons.Default.SwapVert, contentDescription = "Import & Export", tint = TextMuted, modifier = Modifier.size(20.dp))
-                        }
+                    }
 
-                        IconButton(onClick = { viewModel.openSettingsDialog() }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextMuted, modifier = Modifier.size(20.dp))
+                    IconButton(onClick = { viewModel.loadVault() }, modifier = Modifier.size(40.dp)) {
+                        if (uiState.isLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh vault", tint = TextMuted, modifier = Modifier.size(20.dp))
                         }
+                    }
 
-                        Button(
+                    IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextMuted, modifier = Modifier.size(20.dp))
+                    }
+
+                    Button(
                             onClick = onLock,
                             colors = ButtonDefaults.buttonColors(containerColor = Surface, contentColor = TextPrimary),
                             shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.height(36.dp)
                         ) {
                             Text("Lock", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
-                    }
                 }
             }
         }
@@ -180,86 +176,88 @@ fun ContactsScreen(
         ) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Address Book Filter Chips Row & Action Buttons
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Address Book Filter Chips Row
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ExposedDropdownMenuBox(
+                    expanded = addressBookMenuExpanded,
+                    onExpandedChange = { addressBookMenuExpanded = it },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    item {
-                        FilterChip(
-                            selected = uiState.selectedBookId == "all",
-                            onClick = { viewModel.setSelectedBook("all") },
-                            label = { Text("All Books", fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Accent,
-                                selectedLabelColor = Background,
-                                containerColor = Panel,
-                                labelColor = TextMuted
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = uiState.selectedBookId == "all",
-                                borderColor = Line
-                            )
+                    OutlinedTextField(
+                        value = if (uiState.selectedBookId == "all") {
+                            "All Books"
+                        } else {
+                            uiState.addressBooks.firstOrNull { it.id == uiState.selectedBookId }?.name ?: "Select address book"
+                        },
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Address book", fontSize = 11.sp) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = addressBookMenuExpanded) },
+                        leadingIcon = { Icon(Icons.Default.Book, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            textAlign = TextAlign.Start
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AccentDim,
+                            unfocusedBorderColor = Line,
+                            focusedContainerColor = Panel,
+                            unfocusedContainerColor = Panel,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            focusedLabelColor = Accent,
+                            unfocusedLabelColor = TextMuted
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .height(64.dp)
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = addressBookMenuExpanded,
+                        onDismissRequest = { addressBookMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All Books") },
+                            onClick = {
+                                viewModel.setSelectedBook("all")
+                                addressBookMenuExpanded = false
+                            }
                         )
-                    }
-                    items(uiState.addressBooks) { book ->
-                        FilterChip(
-                            selected = uiState.selectedBookId == book.id,
-                            onClick = { viewModel.setSelectedBook(book.id) },
-                            label = { Text(book.name, fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Accent,
-                                selectedLabelColor = Background,
-                                containerColor = Panel,
-                                labelColor = TextMuted
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = uiState.selectedBookId == book.id,
-                                borderColor = Line
+                        uiState.addressBooks.forEach { book ->
+                            DropdownMenuItem(
+                                text = { Text(book.name) },
+                                onClick = {
+                                    viewModel.setSelectedBook(book.id)
+                                    addressBookMenuExpanded = false
+                                }
                             )
-                        )
+                        }
                     }
                 }
 
-                // Manage Address Books Button
-                IconButton(
-                    onClick = { viewModel.openAddressBookDialog() },
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Panel)
-                        .border(1.dp, Line, RoundedCornerShape(10.dp))
-                ) {
-                    Icon(Icons.Default.Book, contentDescription = "Manage Address Books", tint = TextMuted, modifier = Modifier.size(18.dp))
-                }
-
-                // Add Contact Button matching web
-                IconButton(
-                    onClick = { viewModel.openAddContact() },
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Accent)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Contact", tint = Background, modifier = Modifier.size(20.dp))
-                }
             }
 
             // Search Bar
-            if (uiState.contacts.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (uiState.contacts.isNotEmpty()) {
                 OutlinedTextField(
                     value = uiState.searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
-                    placeholder = { Text("Search contacts…", color = TextMuted, fontSize = 13.sp) },
+                    placeholder = { Text("Search ${uiState.contacts.size} Contacts", color = TextMuted, fontSize = 13.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp)) },
                     trailingIcon = {
                         if (uiState.searchQuery.isNotEmpty()) {
@@ -269,6 +267,11 @@ fun ContactsScreen(
                         }
                     },
                     singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.Start
+                    ),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentDim,
@@ -278,8 +281,26 @@ fun ContactsScreen(
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary
                     ),
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                    modifier = Modifier.weight(1f).height(52.dp)
                 )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+
+                IconButton(
+                    onClick = { showAddMenu = true },
+                    modifier = Modifier
+                        .height(52.dp)
+                        .width(84.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Accent)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = Background, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Add", color = Background, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -384,17 +405,6 @@ fun ContactsScreen(
                     }
                 }
             } else {
-                Text(
-                    text = "${filteredContacts.size} ${if (filteredContacts.size == 1) "CONTACT" else "CONTACTS"}${if (uiState.searchQuery.isNotEmpty()) " FOUND" else ""}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        letterSpacing = 1.4.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = TextMuted.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
-
                 // Alphabetically grouped contacts list
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -437,7 +447,6 @@ fun ContactsScreen(
                                 contact = contact,
                                 onClick = { viewModel.selectContact(contact) }
                             )
-                            HorizontalDivider(thickness = 1.dp, color = Line)
                         }
                     }
                 }
@@ -494,41 +503,26 @@ fun ContactsScreen(
         )
     }
 
-    // Import / Export Dialog
-    if (uiState.showImportExportDialog) {
-        ImportExportDialog(
-            addressBooks = uiState.addressBooks,
-            selectedBookId = uiState.selectedBookId,
-            isLoading = uiState.isLoading,
-            onDismiss = { viewModel.closeImportExportDialog() },
-            onImport = { drafts, bookId -> viewModel.importContacts(drafts, bookId) },
-            onExport = { fmt, bookId -> viewModel.exportContacts(fmt, bookId) }
+    if (showAddMenu) {
+        AddContactMenuDialog(
+            onDismiss = { showAddMenu = false },
+            onAddContact = {
+                showAddMenu = false
+                viewModel.openAddContact()
+            },
+            onAddAddressBook = {
+                showAddMenu = false
+                showNewAddressBook = true
+            }
         )
     }
 
-    // Settings Dialog
-    if (uiState.showSettingsDialog) {
-        SettingsDialog(
-            session = session,
-            pairPreview = uiState.pairPreview,
-            isPairingBusy = uiState.isPairingBusy,
-            pairError = uiState.pairError,
-            pairSuccess = uiState.pairSuccess,
-            onDismiss = { viewModel.closeSettingsDialog() },
-            onPreviewPair = { code -> viewModel.previewPair(code) },
-            onApprovePair = { viewModel.approvePair() },
-            onCancelPair = { viewModel.cancelPair() },
-            onOpenAddressBooks = {
-                viewModel.closeSettingsDialog()
-                viewModel.openAddressBookDialog()
-            },
-            onOpenImportExport = {
-                viewModel.closeSettingsDialog()
-                viewModel.openImportExportDialog()
-            },
-            onLock = {
-                viewModel.closeSettingsDialog()
-                onLock()
+    if (showNewAddressBook) {
+        CreateAddressBookDialog(
+            onDismiss = { showNewAddressBook = false },
+            onCreate = {
+                showNewAddressBook = false
+                viewModel.createAddressBook(it)
             }
         )
     }
@@ -541,17 +535,17 @@ fun WebContactRow(contact: Contact, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Profile Picture Avatar badge
         ContactAvatar(
             name = contact.name,
             avatar = contact.avatar,
-            size = 40.dp
+            size = 44.dp
         )
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(14.dp))
 
         // Name and details
         Column(modifier = Modifier.weight(1f)) {

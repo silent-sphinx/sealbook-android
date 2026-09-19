@@ -12,6 +12,7 @@ import com.sealbook.app.ui.auth.PairScreen
 import com.sealbook.app.ui.auth.PhraseScreen
 import com.sealbook.app.ui.auth.RecoverScreen
 import com.sealbook.app.ui.contacts.ContactsScreen
+import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.viewmodel.AuthViewModel
 
 object Routes {
@@ -20,6 +21,7 @@ object Routes {
     const val PAIR = "pair"
     const val RECOVER = "recover"
     const val CONTACTS = "contacts"
+    const val SETTINGS = "settings"
 }
 
 @Composable
@@ -110,6 +112,23 @@ fun SealbookNavGraph(
             if (session != null) {
                 ContactsScreen(
                     session = session,
+                    onLock = {
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                        },
+                        onSettings = { navController.navigate(Routes.SETTINGS) }
+                )
+                    }
+        }
+
+        composable(Routes.SETTINGS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                SettingsScreen(
+                    session = session,
+                    onBack = { navController.popBackStack() },
                     onLock = {
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) {
