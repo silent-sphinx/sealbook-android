@@ -28,7 +28,7 @@ data class PairState(
 )
 
 data class AuthUiState(
-    val serverUrl: String = "https://10.88.42.134:8443",
+    val serverUrl: String = DEFAULT_SERVER_URL,
     val enrolledDevice: DeviceState? = null,
     val currentSession: Session? = null,
     val isLoading: Boolean = false,
@@ -37,19 +37,30 @@ data class AuthUiState(
     val pairState: PairState? = null,
 )
 
+private const val DEFAULT_SERVER_URL = "https://sealbook-api.featherback-gray.ts.net"
+
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val storage = DeviceStorage(application)
     private val api = SealbookApi()
+    private val storedDevice = storage.load()
 
     private val _uiState = MutableStateFlow(
         AuthUiState(
-            enrolledDevice = storage.load()
+            serverUrl = storedDevice?.server ?: DEFAULT_SERVER_URL,
+            enrolledDevice = storedDevice
         )
     )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     fun updateServerUrl(url: String) {
-        _uiState.update { it.copy(serverUrl = url.trim().removeSuffix("/")) }
+        val normalized = url.trim().removeSuffix("/")
+        _uiState.update { state ->
+            state.enrolledDevice?.let { device ->
+                val updatedDevice = device.copy(server = normalized)
+                storage.save(updatedDevice)
+                state.copy(serverUrl = normalized, enrolledDevice = updatedDevice)
+            } ?: state.copy(serverUrl = normalized)
+        }
     }
 
     fun clearError() {
