@@ -177,7 +177,24 @@ object ContactSerialization {
         val root = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
 
         val nameObj = root.optJSONObject("name")
-        val fullName = nameObj?.optString("full", "")?.trim()?.ifEmpty { "Untitled" } ?: "Untitled"
+        val structuredName = listOfNotNull(
+            nameObj?.optString("given", "")?.trim()?.ifEmpty { null },
+            nameObj?.optString("family", "")?.trim()?.ifEmpty { null },
+        ).joinToString(" ")
+        val componentName = nameObj?.optJSONArray("components")?.let { components ->
+            (0 until components.length()).mapNotNull { index ->
+                components.optJSONObject(index)?.optString("value", "")?.trim()?.ifEmpty { null }
+            }.joinToString(" ").ifEmpty { null }
+        }
+        val fullName = listOfNotNull(
+            nameObj?.optString("full", "")?.trim()?.ifEmpty { null },
+            nameObj?.optString("value", "")?.trim()?.ifEmpty { null },
+            structuredName.ifEmpty { null },
+            componentName,
+            root.optString("fullName", "").trim().ifEmpty { null },
+            root.optString("displayName", "").trim().ifEmpty { null },
+            root.optString("name", "").trim().ifEmpty { null },
+        ).firstOrNull() ?: "Untitled"
 
         val nickName = root.optJSONObject("nickNames")?.optJSONObject("n1")?.optNullableString("name")
             ?: root.optJSONObject("nicknames")?.optJSONObject("n1")?.optNullableString("name")

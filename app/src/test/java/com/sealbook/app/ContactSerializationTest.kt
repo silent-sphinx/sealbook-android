@@ -75,4 +75,29 @@ class ContactSerializationTest {
         assertEquals("book-123", parsed.id)
         assertEquals("Personal Contacts", parsed.name)
     }
+
+    @Test
+    fun testParseCardSupportsLegacyNameShapes() {
+        assertEquals(
+            "Ada Lovelace",
+            ContactSerialization.parseCard(
+                "legacy-1",
+                """{"@type":"Card","name":{"given":"Ada","family":"Lovelace"}}""",
+            ).name,
+        )
+        assertEquals(
+            "Grace Hopper",
+            ContactSerialization.parseCard(
+                "legacy-2",
+                """{"@type":"Card","displayName":"Grace Hopper"}""",
+            ).name,
+        )
+        assertEquals(
+            "Katherine Johnson",
+            ContactSerialization.parseCard(
+                "legacy-3",
+                """{"@type":"Card","name":{"components":[{"kind":"given","value":"Katherine"},{"kind":"surname","value":"Johnson"}]}}""",
+            ).name,
+        )
+    }
 }

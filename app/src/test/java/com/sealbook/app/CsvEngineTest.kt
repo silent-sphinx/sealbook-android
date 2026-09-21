@@ -61,4 +61,5 @@ class CsvEngineTest {
         assertTrue(csv.contains("sarah@resistance.org"))
         assertTrue(csv.contains("\"Note with, comma\""))
     }
+
 }
