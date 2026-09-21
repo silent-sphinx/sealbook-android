@@ -37,6 +37,7 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
             ?: DEFAULT_ADDRESS_BOOK_ID
 
         try {
+            SealbookContactSources.ensureAccountVisible(context, account)
             val contacts = runBlocking { fetchContacts(session, bookId) }
             replaceAccountContacts(account, contacts)
         } catch (error: Throwable) {
@@ -69,6 +70,9 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
                     objectValue.getString("ciphertext"),
                     objectValue.optLong("padded_size", 0L).toULong()
                 )
+                val payloadType = org.json.JSONObject(plain).optString("@type", "")
+                if (contentType == ADDRESS_BOOK_CONTENT_TYPE || payloadType == "AddressBook") continue
+                if (payloadType != "Card") continue
                 val contact = ContactSerialization.parseCard(
                     id,
                     plain,

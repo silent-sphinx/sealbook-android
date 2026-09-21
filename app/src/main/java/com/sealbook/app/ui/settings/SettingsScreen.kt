@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SwapVert
@@ -21,6 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +41,7 @@ import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     session: Session,
@@ -47,14 +50,40 @@ fun SettingsScreen(
     viewModel: ContactsViewModel = viewModel(factory = ContactsViewModelFactory(session))
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     var pairCodeInput by remember { mutableStateOf("") }
     var sourceMessage by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
+    var syncEnabled by remember { mutableStateOf(SealbookContactSources.isEnabled(context)) }
+    var syncBookIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var syncBooksInitialized by remember { mutableStateOf(false) }
+    var knownBookIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var syncBooksMenuExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.addressBooks) {
+        val currentBookIds = uiState.addressBooks.map { it.id }.toSet()
+        if (!syncBooksInitialized) {
+            val enabledBookIds = SealbookContactSources.enabledBookIds(context).intersect(currentBookIds)
+            syncBookIds = enabledBookIds
+            knownBookIds = currentBookIds
+            syncBooksInitialized = currentBookIds.isNotEmpty()
+            if (syncEnabled && enabledBookIds.isNotEmpty()) {
+                SealbookContactSources.enable(context, session, uiState.addressBooks, enabledBookIds)
+            }
+        } else {
+            val newBookIds = currentBookIds - knownBookIds
+            if (syncEnabled && newBookIds.isNotEmpty()) {
+                syncBookIds += newBookIds
+                SealbookContactSources.enable(context, session, uiState.addressBooks, syncBookIds + newBookIds)
+                sourceMessage = "New address books added to phone Contacts."
+            }
+            knownBookIds = currentBookIds
+        }
+    }
     val contactPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         if (permissions[Manifest.permission.WRITE_CONTACTS] == true) {
-            SealbookContactSources.enable(context, session, uiState.addressBooks)
+            SealbookContactSources.enable(context, session, uiState.addressBooks, syncBookIds)
+            syncEnabled = true
             sourceMessage = "Sealbook address books are now available in Contacts."
         } else {
             sourceMessage = "Contacts permission is required to expose Sealbook sources."
@@ -109,39 +138,90 @@ fun SettingsScreen(
                 description = "Create, rename, or remove address books.",
                 onClick = { viewModel.openAddressBookDialog() }
             )
-            SettingsAction(
-                icon = Icons.Default.SwapVert,
-                title = "Show in phone Contacts",
-                description = "Expose each Sealbook address book as a read-only contact source.",
-                onClick = {
-                    val hasWritePermission = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.WRITE_CONTACTS
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (hasWritePermission) {
-                        SealbookContactSources.enable(context, session, uiState.addressBooks)
-                        sourceMessage = "Sealbook address books are now available in Contacts."
-                    } else {
-                        contactPermissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.READ_CONTACTS,
-                                Manifest.permission.WRITE_CONTACTS
-                            )
+            SettingsSection {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 16.dp)
+                    ) {
+                        Text("Sync with phone Contacts", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Expose selected address books as read-only contact sources.", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = syncEnabled,
+                        onCheckedChange = { checked ->
+                            if (!checked) {
+                                SealbookContactSources.disable(context)
+                                syncEnabled = false
+                                sourceMessage = "Sealbook sources removed from phone Contacts."
+                            } else {
+                                val hasWritePermission = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.WRITE_CONTACTS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasWritePermission) {
+                                    SealbookContactSources.enable(context, session, uiState.addressBooks, syncBookIds)
+                                    syncEnabled = true
+                                    sourceMessage = "Sealbook address books are now available in Contacts."
+                                } else {
+                                    contactPermissionLauncher.launch(
+                                        arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+                if (syncEnabled) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ExposedDropdownMenuBox(
+                        expanded = syncBooksMenuExpanded,
+                        onExpandedChange = { syncBooksMenuExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = uiState.addressBooks
+                                .filter { it.id in syncBookIds }
+                                .joinToString(", ") { it.name }
+                                .ifBlank { "Select address books" },
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Address books") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = syncBooksMenuExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(),
+                            colors = formTextFieldColors()
                         )
+                        ExposedDropdownMenu(
+                            expanded = syncBooksMenuExpanded,
+                            onDismissRequest = { syncBooksMenuExpanded = false }
+                        ) {
+                            uiState.addressBooks.forEach { book ->
+                                val selected = book.id in syncBookIds
+                                DropdownMenuItem(
+                                    text = { Text(book.name, color = TextPrimary) },
+                                    leadingIcon = {
+                                        if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = Accent)
+                                    },
+                                    onClick = {
+                                        val updatedIds = if (selected) syncBookIds - book.id else syncBookIds + book.id
+                                        syncBookIds = updatedIds
+                                        SealbookContactSources.enable(context, session, uiState.addressBooks, updatedIds)
+                                        sourceMessage = "Phone Contacts sync updated."
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
-            )
-            SettingsAction(
-                icon = Icons.Default.Delete,
-                title = "Remove from phone Contacts",
-                description = "Remove Sealbook address books and contacts from the phone source list.",
-                onClick = {
-                    SealbookContactSources.disable(context)
-                    sourceMessage = "Sealbook sources removed from phone Contacts."
+                sourceMessage?.let { message ->
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(message, color = Accent, style = MaterialTheme.typography.bodySmall)
                 }
-            )
-            sourceMessage?.let { message ->
-                Text(message, color = Accent, style = MaterialTheme.typography.bodySmall)
             }
             SettingsSection {
                 Row(verticalAlignment = Alignment.CenterVertically) {
