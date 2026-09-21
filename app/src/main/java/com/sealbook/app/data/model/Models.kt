@@ -1,5 +1,7 @@
 package com.sealbook.app.data.model
 
+import org.json.JSONObject
+
 data class DeviceState(
     val server: String,
     val username: String,
@@ -132,6 +134,18 @@ const val DEFAULT_ADDRESS_BOOK_NAME = "Default Address Book"
 const val JSCONTACT_CONTENT_TYPE = "application/jscontact+json"
 const val ADDRESS_BOOK_CONTENT_TYPE = "application/sealbook.addressbook+json"
 const val ADDRESS_BOOK_ID_PROP = "sealbook:addressBookId"
+const val CALENDAR_CONTENT_TYPE = "application/sealbook.calendar+json"
+const val CALENDAR_EVENT_CONTENT_TYPE = "application/sealbook.calendar-event+json"
+
+fun isCalendarPayload(contentType: String, raw: String): Boolean {
+    if (contentType == CALENDAR_CONTENT_TYPE || contentType == CALENDAR_EVENT_CONTENT_TYPE) return true
+    return try {
+        val type = JSONObject(raw).optString("@type")
+        type == "Calendar" || type == "CalendarEvent"
+    } catch (_: Exception) {
+        false
+    }
+}
 
 fun resolveAddressBookId(id: String?): String {
     val trimmed = id?.trim()

@@ -100,4 +100,34 @@ class ContactSerializationTest {
             ).name,
         )
     }
+
+    @Test
+    fun testParseCardDerivesNameWhenStoredNameIsUntitled() {
+        val parsed = ContactSerialization.parseCard(
+            "untitled-1",
+            """{"@type":"Card","name":{"full":"Untitled"},"emails":{"e1":{"address":"ada.lovelace@example.com"}}}""",
+        )
+
+        assertEquals("ada lovelace", parsed.name)
+    }
+
+    @Test
+    fun testParseCardDoesNotUseOrganizationAsContactName() {
+        val parsed = ContactSerialization.parseCard(
+            "untitled-2",
+            """{"@type":"Card","name":{"full":"Untitled"},"organizations":{"o1":{"name":"Work"}}}""",
+        )
+
+        assertEquals("Unnamed contact", parsed.name)
+    }
+
+    @Test
+    fun testParseCardNormalizesWorkPlaceholderName() {
+        val parsed = ContactSerialization.parseCard(
+            "12345678-rest",
+            """{"@type":"Card","name":{"full":"Work"},"organizations":{"o1":{"name":"Work"}}}""",
+        )
+
+        assertEquals("Unnamed contact", parsed.name)
+    }
 }

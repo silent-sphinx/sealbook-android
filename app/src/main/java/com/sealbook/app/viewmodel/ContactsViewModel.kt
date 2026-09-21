@@ -156,7 +156,9 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                                 paddedSize = paddedSize.toULong()
                             )
 
-                            if (contentType == ADDRESS_BOOK_CONTENT_TYPE ||
+                            if (isCalendarPayload(contentType, plain)) {
+                                continue
+                            } else if (contentType == ADDRESS_BOOK_CONTENT_TYPE ||
                                 plain.contains("\"@type\":\"AddressBook\"") ||
                                 plain.contains("\"@type\": \"AddressBook\"")
                             ) {

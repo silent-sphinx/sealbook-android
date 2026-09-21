@@ -14,6 +14,7 @@ import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.ADDRESS_BOOK_CONTENT_TYPE
 import com.sealbook.app.data.model.Contact
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
+import com.sealbook.app.data.model.isCalendarPayload
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import uniffi.sealbook_android.decryptContact
@@ -72,6 +73,7 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
                 )
                 val payloadType = org.json.JSONObject(plain).optString("@type", "")
                 if (contentType == ADDRESS_BOOK_CONTENT_TYPE || payloadType == "AddressBook") continue
+                if (isCalendarPayload(contentType, plain)) continue
                 if (payloadType != "Card") continue
                 val contact = ContactSerialization.parseCard(
                     id,

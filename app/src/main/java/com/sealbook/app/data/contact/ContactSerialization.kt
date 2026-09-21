@@ -180,6 +180,8 @@ object ContactSerialization {
         val structuredName = listOfNotNull(
             nameObj?.optString("given", "")?.trim()?.ifEmpty { null },
             nameObj?.optString("family", "")?.trim()?.ifEmpty { null },
+                nameObj?.optString("givenName", "")?.trim()?.ifEmpty { null },
+                nameObj?.optString("familyName", "")?.trim()?.ifEmpty { null },
         ).joinToString(" ")
         val componentName = nameObj?.optJSONArray("components")?.let { components ->
             (0 until components.length()).mapNotNull { index ->
@@ -188,6 +190,7 @@ object ContactSerialization {
         }
         val fullName = listOfNotNull(
             nameObj?.optString("full", "")?.trim()?.ifEmpty { null },
+            nameObj?.optString("formatted", "")?.trim()?.ifEmpty { null },
             nameObj?.optString("value", "")?.trim()?.ifEmpty { null },
             structuredName.ifEmpty { null },
             componentName,
@@ -390,12 +393,24 @@ object ContactSerialization {
             avatar = root.optNullableString("avatar")
         }
 
+        val storedName = fullName.takeUnless {
+            it.equals("Untitled", ignoreCase = true) ||
+                (it.equals("Work", ignoreCase = true) && work.any {
+                    it.organization.equals("Work", ignoreCase = true)
+                })
+        }
+        val displayName = storedName
+            ?: nickName
+            ?: emails.firstOrNull()?.value?.substringBefore("@")?.replace('.', ' ')?.replace('_', ' ')
+            ?: phones.firstOrNull()?.value
+            ?: "Unnamed contact"
+
         val created = root.optNullableString("created") ?: root.optNullableString("createdAt")
         val updated = root.optNullableString("updated") ?: root.optNullableString("updatedAt")
 
         return Contact(
             id = id,
-            name = fullName,
+            name = displayName,
             nickname = nickName?.ifBlank { null },
             pronouns = pronouns?.ifBlank { null },
             email = emails.firstOrNull()?.value,
