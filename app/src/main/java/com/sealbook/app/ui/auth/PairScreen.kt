@@ -183,7 +183,7 @@ fun PairScreen(
                         IconButton(
                             onClick = {
                                 clipboardManager.setText(AnnotatedString(pairState.pairId))
-                                Toast.makeText(context, "Pairing ID copied", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Pairing words copied", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.size(24.dp)
                         ) {
@@ -205,14 +205,14 @@ fun PairScreen(
                             .background(Background)
                             .clickable {
                                 clipboardManager.setText(AnnotatedString(pairState.pairId))
-                                Toast.makeText(context, "Pairing ID copied", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Pairing words copied", Toast.LENGTH_SHORT).show()
                             }
                             .padding(10.dp)
                     ) {
                         Text(
                             text = pairState.pairId,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
+                            fontSize = 16.sp,
                             color = Accent,
                             lineHeight = 17.sp
                         )

@@ -1,6 +1,7 @@
 package com.sealbook.app.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.SealbookApi
@@ -35,6 +36,13 @@ data class AuthUiState(
     val errorMessage: String? = null,
     val recoveryPhrase: String? = null,
     val pairState: PairState? = null,
+    val serverCheck: ServerCheckState = ServerCheckState(),
+)
+
+data class ServerCheckState(
+    val isChecking: Boolean = false,
+    val isReachable: Boolean? = null,
+    val message: String? = null,
 )
 
 private const val DEFAULT_SERVER_URL = "https://sealbook-api.featherback-gray.ts.net"
@@ -61,6 +69,34 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(serverUrl = normalized, enrolledDevice = updatedDevice)
             } ?: state.copy(serverUrl = normalized)
         }
+    }
+
+    fun checkAndSaveServerUrl(url: String) {
+        val normalized = url.trim().removeSuffix("/")
+        val parsed = runCatching { Uri.parse(normalized) }.getOrNull()
+        if (normalized.isBlank() || parsed?.scheme !in setOf("http", "https") || parsed?.host.isNullOrBlank()) {
+            _uiState.update { it.copy(serverCheck = ServerCheckState(message = "Enter a valid http or https URL.")) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(serverCheck = ServerCheckState(isChecking = true)) }
+            try {
+                api.checkHealth(normalized)
+                updateServerUrl(normalized)
+                _uiState.update {
+                    it.copy(serverCheck = ServerCheckState(isReachable = true, message = "Connection verified."))
+                }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(serverCheck = ServerCheckState(isReachable = false, message = t.message ?: "Could not reach the health endpoint."))
+                }
+            }
+        }
+    }
+
+    fun clearServerCheck() {
+        _uiState.update { it.copy(serverCheck = ServerCheckState()) }
     }
 
     fun clearError() {
@@ -230,13 +266,14 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
                     val joined = api.pairJoin(server, joinBody)
                     val pairId = joined.getString("pair_id")
+                    val pairCode = joined.getString("pair_code")
                     val confirm = joined.getString("confirm")
 
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             pairState = PairState(
-                                pairId = pairId,
+                                pairId = pairCode,
                                 confirm = confirm,
                                 username = username,
                                 isReady = false,
@@ -245,7 +282,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
 
-                    pollPairStatus(server, pairId)
+                    pollPairStatus(server, pairCode)
                 }
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Pairing request failed") }

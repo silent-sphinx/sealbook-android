@@ -64,6 +64,17 @@ class SealbookApi(
             JSONObject(text)
         }
 
+    suspend fun checkHealth(server: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url("$server/health").get().build()
+            val resp = client.newCall(req).execute()
+            val text = resp.body?.string()?.trim() ?: ""
+            if (!resp.isSuccessful || text != "ok") {
+                throw ApiError("Health check failed (${resp.code})")
+            }
+            true
+        }
+
     // -- Registration --
 
     suspend fun registerStart(server: String, username: String, request: String): JSONObject =
@@ -93,11 +104,11 @@ class SealbookApi(
     suspend fun pairJoin(server: String, body: JSONObject): JSONObject =
         post("$server/v1/pair/join", body)
 
-    suspend fun pairStatus(server: String, pairId: String, token: String? = null): JSONObject =
-        get("$server/v1/pair/$pairId", token)
+    suspend fun pairStatus(server: String, pairCode: String, token: String? = null): JSONObject =
+        get("$server/v1/pair/${pairCode.trim().split(Regex("\\s+")).joinToString("%20")}", token)
 
-    suspend fun pairApprove(server: String, pairId: String, token: String, body: JSONObject): JSONObject =
-        post("$server/v1/pair/$pairId/approve", body, token)
+    suspend fun pairApprove(server: String, pairCode: String, token: String, body: JSONObject): JSONObject =
+        post("$server/v1/pair/${pairCode.trim().split(Regex("\\s+")).joinToString("%20")}/approve", body, token)
 
     // -- Recovery --
 

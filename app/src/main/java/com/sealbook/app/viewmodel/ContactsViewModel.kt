@@ -451,6 +451,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                     api.pairStatus(session.state.server, code, session.token)
                 }
                 val confirm = resp.getString("confirm")
+                val pairId = resp.getString("pair_id")
                 val devObj = resp.optJSONObject("device")
                 if (devObj == null) {
                     _uiState.update { it.copy(isPairingBusy = false, pairError = "Pairing request expired or invalid") }
@@ -465,7 +466,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isPairingBusy = false,
-                        pairPreview = PairPreview(pairId = code, confirm = confirm, device = devicePublic)
+                        pairPreview = PairPreview(pairId = pairId, confirm = confirm, device = devicePublic)
                     )
                 }
             } catch (t: Throwable) {

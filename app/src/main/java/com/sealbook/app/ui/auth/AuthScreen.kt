@@ -35,16 +35,13 @@ fun AuthScreen(
     onLogin: (password: String) -> Unit,
     onPairJoin: (username: String) -> Unit,
     onNavigateRecover: () -> Unit,
-    onUpdateServer: (url: String) -> Unit,
+    onOpenSettings: () -> Unit,
     onResetDevice: () -> Unit
 ) {
     var mode by remember { mutableStateOf("register") } // "register" or "signin"
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
-    var showServerConfig by remember { mutableStateOf(false) }
-    var tempServerUrl by remember(uiState.serverUrl) { mutableStateOf(uiState.serverUrl) }
-
     val stored = uiState.enrolledDevice
 
     Box(
@@ -69,60 +66,13 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.End
             ) {
-                IconButton(onClick = { showServerConfig = !showServerConfig }) {
+                IconButton(onClick = onOpenSettings) {
                     Icon(
                         Icons.Default.Settings,
                         contentDescription = "Server Settings",
                         tint = TextMuted,
                         modifier = Modifier.size(20.dp)
                     )
-                }
-            }
-
-            if (showServerConfig) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Panel),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "SERVER CONFIGURATION",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                            letterSpacing = 1.sp
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = tempServerUrl,
-                            onValueChange = { tempServerUrl = it },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AccentDim,
-                                unfocusedBorderColor = Line,
-                                focusedContainerColor = Background,
-                                unfocusedContainerColor = Background,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                onUpdateServer(tempServerUrl)
-                                showServerConfig = false
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.align(Alignment.End)
-                        ) {
-                            Text("Save Server", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
                 }
             }
 

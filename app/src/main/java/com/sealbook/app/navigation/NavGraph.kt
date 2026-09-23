@@ -11,6 +11,7 @@ import com.sealbook.app.ui.auth.AuthScreen
 import com.sealbook.app.ui.auth.PairScreen
 import com.sealbook.app.ui.auth.PhraseScreen
 import com.sealbook.app.ui.auth.RecoverScreen
+import com.sealbook.app.ui.auth.ServerSettingsScreen
 import com.sealbook.app.ui.contacts.ContactsScreen
 import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.viewmodel.AuthViewModel
@@ -20,6 +21,7 @@ object Routes {
     const val PHRASE = "phrase"
     const val PAIR = "pair"
     const val RECOVER = "recover"
+    const val SERVER_SETTINGS = "server-settings"
     const val CONTACTS = "contacts"
     const val SETTINGS = "settings"
 }
@@ -63,7 +65,7 @@ fun SealbookNavGraph(
                 onLogin = { p -> authViewModel.login(p) },
                 onPairJoin = { u -> authViewModel.startPairJoin(u) },
                 onNavigateRecover = { navController.navigate(Routes.RECOVER) },
-                onUpdateServer = { s -> authViewModel.updateServerUrl(s) },
+                onOpenSettings = { navController.navigate(Routes.SERVER_SETTINGS) },
                 onResetDevice = { authViewModel.resetDevice() }
             )
         }
@@ -104,6 +106,16 @@ fun SealbookNavGraph(
                     authViewModel.clearError()
                     navController.popBackStack()
                 }
+            )
+        }
+
+        composable(Routes.SERVER_SETTINGS) {
+            ServerSettingsScreen(
+                serverUrl = uiState.serverUrl,
+                checkState = uiState.serverCheck,
+                onCheckAndSave = { url -> authViewModel.checkAndSaveServerUrl(url) },
+                onClearCheck = { authViewModel.clearServerCheck() },
+                onBack = { navController.popBackStack() },
             )
         }
 
