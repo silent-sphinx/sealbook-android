@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.SealbookApi
+import com.sealbook.app.data.crypto.pairConfirmationCode
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.storage.DeviceStorage
@@ -167,7 +168,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             put("ed25519", enrollment.enrollmentEd25519)
                         })
                         put("key_wraps", keyWraps)
-                        put("phrase_verifier", enrollment.phraseVerifier)
+                        put("phrase_recovery_pk", enrollment.phraseRecoveryPk)
                     }
 
                     val finished = api.registerFinish(server, finishBody)
@@ -267,7 +268,16 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     val joined = api.pairJoin(server, joinBody)
                     val pairId = joined.getString("pair_id")
                     val pairCode = joined.getString("pair_code")
-                    val confirm = joined.getString("confirm")
+                    val confirm = pairConfirmationCode(
+                        pairId,
+                        newDevice.deviceId,
+                        newDevice.mldsaPk,
+                        newDevice.ed25519Pk,
+                        newDevice.hpkePk,
+                    )
+                    if (joined.getString("confirm") != confirm) {
+                        throw IllegalStateException("Pairing confirmation mismatch")
+                    }
 
                     _uiState.update {
                         it.copy(
@@ -371,10 +381,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     val server = _uiState.value.serverUrl
                     val cleanPhrase = phrase.trim().lowercase().split(Regex("\\s+")).joinToString(" ")
 
-                    val started = api.recoverStart(server, cleanUsername)
+                    val started = api.recoverStart(server, cleanUsername, phraseRecoveryPkB64(cleanPhrase))
                     val wrap = started.getJSONObject("wrap")
                     val hpkeEnc = wrap.getString("hpke_enc")
                     val wrappedCk = wrap.getString("wrapped_ck")
+                    val recoveryId = started.getString("recovery_id")
+                    val challenge = started.getString("challenge")
 
                     val ck = unwrapPhraseCk(cleanPhrase, hpkeEnc, wrappedCk)
                     val newDevice = createDevice()
@@ -382,7 +394,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
                     val finishBody = JSONObject().apply {
                         put("username", cleanUsername)
-                        put("phrase_verifier", phraseVerifierB64(cleanPhrase))
+                        put(
+                            "recovery_id",
+                            recoveryId
+                        )
+                        put("challenge", challenge)
                         put("device", JSONObject().apply {
                             put("device_id", newDevice.deviceId)
                             put("mldsa_pk", newDevice.mldsaPk)
@@ -393,6 +409,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             put("mldsa", newDevice.enrollmentMldsa)
                             put("ed25519", newDevice.enrollmentEd25519)
                         })
+                        put(
+                            "phrase_proof",
+                            phraseRecoveryProofB64(
+                                cleanPhrase,
+                                cleanUsername,
+                                recoveryId,
+                                challenge,
+                                newDevice.deviceId,
+                                newDevice.mldsaPk,
+                                newDevice.ed25519Pk,
+                                newDevice.hpkePk,
+                            )
+                        )
                         put("wrap", JSONObject().apply {
                             put("recipient_kind", "device")
                             put("recipient_id", newDevice.deviceId)

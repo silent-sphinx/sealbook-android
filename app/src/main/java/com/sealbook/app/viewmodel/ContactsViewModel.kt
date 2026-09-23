@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.SealbookApi
+import com.sealbook.app.data.crypto.pairConfirmationCode
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.importer.ExportResult
 import com.sealbook.app.data.importer.ImportExportManager
@@ -486,6 +487,16 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isPairingBusy = true, pairError = null) }
             try {
                 withContext(Dispatchers.IO) {
+                    val confirm = pairConfirmationCode(
+                        preview.pairId,
+                        preview.device.deviceId,
+                        preview.device.mldsaPk,
+                        preview.device.ed25519Pk,
+                        preview.device.xwingHpkePk,
+                    )
+                    if (confirm != preview.confirm) {
+                        throw IllegalStateException("Pairing confirmation mismatch")
+                    }
                     val wrap = wrapCkForDevice(session.collectionKey, preview.device.xwingHpkePk)
                     val grant = pairGrantSign(
                         mldsaSeedB64 = session.state.mldsaSeed,
@@ -496,7 +507,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                         mldsaPkB64 = preview.device.mldsaPk,
                         ed25519PkB64 = preview.device.ed25519Pk,
                         hpkePkB64 = preview.device.xwingHpkePk,
-                        confirm = preview.confirm
+                        confirm = confirm
                     )
 
                     val approveBody = JSONObject().apply {
@@ -511,7 +522,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                             put("mldsa", grant.mldsa)
                             put("ed25519", grant.ed25519)
                         })
-                        put("confirmation", preview.confirm.trim())
+                        put("confirmation", confirm)
                     }
 
                     api.pairApprove(session.state.server, preview.pairId, session.token, approveBody)
@@ -537,6 +548,43 @@ class ContactsViewModel(val session: Session) : ViewModel() {
 
     fun cancelPair() {
         _uiState.update { it.copy(pairPreview = null, pairError = null, pairSuccess = null, isPairingBusy = false) }
+    }
+
+    fun changePassword(currentPassword: String, newPassword: String) {
+        if (currentPassword.isBlank() || newPassword.length < 8) {
+            _uiState.update { it.copy(errorMessage = "Enter the current password and a new password of at least 8 characters") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    val start = opaqueRegisterStart(newPassword)
+                    val started = api.passwordChangeStart(session.state.server, session.token, start.request)
+                    val upload = opaqueRegisterFinish(
+                        start.state,
+                        newPassword,
+                        started.getString("response")
+                    )
+                    val wrap = wrapCkForPassword(session.collectionKey, newPassword)
+                    api.passwordChange(
+                        session.state.server,
+                        session.token,
+                        JSONObject().apply {
+                            put("password_change_id", started.getString("password_change_id"))
+                            put("upload", upload)
+                            put("kdf_salt", wrap.kdfSalt)
+                            put("recovery_nonce", wrap.recoveryNonce)
+                            put("recovery_wrapped_ck", wrap.recoveryWrappedCk)
+                            put("recovery_ciphersuite", wrap.recoveryCiphersuite)
+                        }
+                    )
+                }
+                _uiState.update { it.copy(isLoading = false, successMessage = "Password updated. Sign in again on this device.") }
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to change password") }
+            }
+        }
     }
 }
 

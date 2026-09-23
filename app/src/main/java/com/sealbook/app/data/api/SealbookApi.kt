@@ -111,11 +111,22 @@ class SealbookApi(
 
     // -- Recovery --
 
-    suspend fun recoverStart(server: String, username: String): JSONObject =
-        post("$server/v1/recover/start", JSONObject().apply { put("username", username) })
+    suspend fun recoverStart(server: String, username: String, phraseRecoveryPk: String): JSONObject =
+        post("$server/v1/recover/start", JSONObject().apply {
+            put("username", username)
+            put("phrase_recovery_pk", phraseRecoveryPk)
+        })
 
     suspend fun recoverFinish(server: String, body: JSONObject): JSONObject =
         post("$server/v1/recover/finish", body)
+
+    suspend fun passwordChangeStart(server: String, token: String, request: String): JSONObject =
+        post("$server/v1/account/password/start", JSONObject().apply {
+            put("request", request)
+        }, token)
+
+    suspend fun passwordChange(server: String, token: String, body: JSONObject): JSONObject =
+        post("$server/v1/account/password", body, token)
 
     // -- Collections --
 
