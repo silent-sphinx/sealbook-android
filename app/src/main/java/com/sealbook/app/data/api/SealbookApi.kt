@@ -15,7 +15,6 @@ class SealbookApi(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
-        .hostnameVerifier { _, _ -> true }
         .build()
 ) {
     private val json = "application/json; charset=utf-8".toMediaType()

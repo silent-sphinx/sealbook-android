@@ -511,6 +511,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                             put("mldsa", grant.mldsa)
                             put("ed25519", grant.ed25519)
                         })
+                        put("confirmation", preview.confirm.trim())
                     }
 
                     api.pairApprove(session.state.server, preview.pairId, session.token, approveBody)
