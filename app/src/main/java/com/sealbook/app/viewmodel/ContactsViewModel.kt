@@ -26,6 +26,8 @@ data class PairPreview(
     val device: DevicePublic
 )
 
+data class ImportProgress(val current: Int, val total: Int)
+
 data class ContactsUiState(
     val contacts: List<Contact> = emptyList(),
     val addressBooks: List<AddressBook> = emptyList(),
@@ -44,10 +46,13 @@ data class ContactsUiState(
     val isPairingBusy: Boolean = false,
     val pairError: String? = null,
     val pairSuccess: String? = null,
+    val passwordChangedDevice: DeviceState? = null,
+    val importProgress: ImportProgress? = null,
 )
 
 class ContactsViewModel(val session: Session) : ViewModel() {
     private val api = SealbookApi()
+    var passwordChangeListener: (DeviceState) -> Unit = {}
 
     private val _uiState = MutableStateFlow(ContactsUiState())
     val uiState: StateFlow<ContactsUiState> = _uiState.asStateFlow()
@@ -344,7 +349,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         }
     }
 
-    fun deleteAddressBook(bookId: String) {
+    fun deleteAddressBook(bookId: String, destinationBookId: String?) {
         if (bookId == DEFAULT_ADDRESS_BOOK_ID) {
             _uiState.update { it.copy(errorMessage = "Default address book cannot be deleted") }
             return
@@ -357,6 +362,32 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                     val collectionId = session.state.collectionId
                     val token = session.token
                     val ck = session.collectionKey
+
+                    val containedContacts = _uiState.value.contacts.filter { it.addressBookId == bookId }
+                    containedContacts.forEach { contact ->
+                        if (destinationBookId != null) {
+                            val moved = contact.toDraft().copy(addressBookId = destinationBookId)
+                            val movedEnc = encryptContact(ck, contact.id, collectionId, ContactSerialization.serializeCard(moved))
+                            api.putObject(server, collectionId, token, JSONObject().apply {
+                                put("id", contact.id)
+                                put("nonce", movedEnc.nonce)
+                                put("ciphertext", movedEnc.ciphertext)
+                                put("padded_size", movedEnc.paddedSize.toLong())
+                                put("content_type", JSCONTACT_CONTENT_TYPE)
+                                put("tombstone", false)
+                            })
+                        } else {
+                            val contactEnc = encryptContact(ck, contact.id, collectionId, "")
+                            api.putObject(server, collectionId, token, JSONObject().apply {
+                                put("id", contact.id)
+                                put("nonce", contactEnc.nonce)
+                                put("ciphertext", contactEnc.ciphertext)
+                                put("padded_size", contactEnc.paddedSize.toLong())
+                                put("content_type", JSCONTACT_CONTENT_TYPE)
+                                put("tombstone", true)
+                            })
+                        }
+                    }
 
                     val enc = encryptContact(ck, bookId, collectionId, "")
 
@@ -396,7 +427,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                     val token = session.token
                     val ck = session.collectionKey
 
-                    for (draft in drafts) {
+                    for ((index, draft) in drafts.withIndex()) {
                         val objId = newUuid()
                         val cardDraft = draft.copy(addressBookId = resolveAddressBookId(targetBookId))
                         val plaintext = ContactSerialization.serializeCard(cardDraft)
@@ -412,18 +443,20 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                         }
 
                         api.putObject(server, collectionId, token, putBody)
+                        _uiState.update { it.copy(importProgress = ImportProgress(index + 1, drafts.size)) }
                     }
                 }
 
                 _uiState.update {
                     it.copy(
                         showImportExportDialog = false,
-                        successMessage = "Successfully imported ${drafts.size} contacts"
+                        successMessage = "Successfully imported ${drafts.size} contacts",
+                        importProgress = null
                     )
                 }
                 loadVault()
             } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to import contacts") }
+                _uiState.update { it.copy(isLoading = false, importProgress = null, errorMessage = t.message ?: "Failed to import contacts") }
             }
         }
     }
@@ -557,6 +590,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            var changedKdfSalt: String? = null
             try {
                 withContext(Dispatchers.IO) {
                     val start = opaqueRegisterStart(newPassword)
@@ -567,6 +601,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                         started.getString("response")
                     )
                     val wrap = wrapCkForPassword(session.collectionKey, newPassword)
+                    changedKdfSalt = wrap.kdfSalt
                     api.passwordChange(
                         session.state.server,
                         session.token,
@@ -580,7 +615,14 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                         }
                     )
                 }
-                _uiState.update { it.copy(isLoading = false, successMessage = "Password updated. Sign in again on this device.") }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        successMessage = "Password updated. Sign in again on this device.",
+                        passwordChangedDevice = changedKdfSalt?.let { salt -> session.state.copy(kdfSalt = salt) }
+                    )
+                }
+                changedKdfSalt?.let { passwordChangeListener(session.state.copy(kdfSalt = it)) }
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to change password") }
             }
@@ -588,11 +630,16 @@ class ContactsViewModel(val session: Session) : ViewModel() {
     }
 }
 
-class ContactsViewModelFactory(private val session: Session) : ViewModelProvider.Factory {
+class ContactsViewModelFactory(
+    private val session: Session,
+    private val onPasswordChanged: (DeviceState) -> Unit = {}
+) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(ContactsViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return ContactsViewModel(session) as T
+            return ContactsViewModel(session).also { viewModel ->
+                viewModel.passwordChangeListener = onPasswordChanged
+            } as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

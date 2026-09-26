@@ -43,6 +43,25 @@ fun ContactDetailDialog(
         addressBooks.find { it.id == contact.addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME
     }
 
+    fun socialUrl(platform: String, handle: String): String? {
+        val value = handle.trim()
+        if (value.startsWith("http://") || value.startsWith("https://")) return value
+        val clean = value.removePrefix("@").trim()
+        return when {
+            platform.contains("github", ignoreCase = true) -> "https://github.com/$clean"
+            platform.contains("twitter", ignoreCase = true) || platform.equals("x", ignoreCase = true) -> "https://x.com/$clean"
+            platform.contains("linkedin", ignoreCase = true) -> "https://linkedin.com/in/$clean"
+            platform.contains("instagram", ignoreCase = true) -> "https://instagram.com/$clean"
+            platform.contains("bluesky", ignoreCase = true) || platform.contains("bsky", ignoreCase = true) -> "https://bsky.app/profile/$clean"
+            platform.contains("telegram", ignoreCase = true) || platform.equals("tg", ignoreCase = true) -> "https://t.me/$clean"
+            else -> null
+        }
+    }
+
+    fun openExternal(uri: Uri) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
@@ -218,7 +237,15 @@ fun ContactDetailDialog(
                     val lines = listOfNotNull(addr.street1, addr.street2, addr.locality, addr.region, addr.postcode, addr.country)
                     if (lines.isNotEmpty()) {
                         DetailSectionTitle("ADDRESS")
-                        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(vertical = 3.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier
+                                .clickable {
+                                    val query = lines.joinToString(", ")
+                                    openExternal(Uri.parse("geo:0,0?q=${Uri.encode(query)}"))
+                                }
+                                .padding(vertical = 3.dp)
+                        ) {
                             Icon(Icons.Default.Place, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp).padding(top = 2.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
@@ -256,7 +283,14 @@ fun ContactDetailDialog(
                 if (contact.socials.isNotEmpty()) {
                     DetailSectionTitle("SOCIAL PROFILES")
                     contact.socials.forEach { s ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clickable {
+                                    socialUrl(s.platform, s.handle)?.let { openExternal(Uri.parse(it)) }
+                                }
+                                .padding(vertical = 3.dp)
+                        ) {
                             Icon(Icons.Default.Share, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {

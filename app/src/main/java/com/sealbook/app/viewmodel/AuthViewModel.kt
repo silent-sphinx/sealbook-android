@@ -48,6 +48,13 @@ data class ServerCheckState(
 
 private const val DEFAULT_SERVER_URL = "https://sealbook-api.featherback-gray.ts.net"
 
+private fun networkErrorMessage(error: Throwable): String {
+    val chain = generateSequence(error) { it.cause }.toList()
+    val detail = chain.firstOrNull { !it.message.isNullOrBlank() }?.message
+    val type = chain.firstOrNull()?.javaClass?.simpleName ?: "Error"
+    return "$type${if (detail.isNullOrBlank()) "" else ": $detail"}"
+}
+
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val storage = DeviceStorage(application)
     private val api = SealbookApi()
@@ -90,7 +97,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (t: Throwable) {
                 _uiState.update {
-                    it.copy(serverCheck = ServerCheckState(isReachable = false, message = t.message ?: "Could not reach the health endpoint."))
+                    it.copy(serverCheck = ServerCheckState(isReachable = false, message = networkErrorMessage(t)))
                 }
             }
         }
@@ -531,6 +538,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun lock() {
         _uiState.update { it.copy(currentSession = null) }
+    }
+
+    fun persistPasswordChange(state: DeviceState) {
+        storage.save(state)
+        _uiState.update { it.copy(enrolledDevice = state, currentSession = null) }
     }
 
     fun resetDevice() {

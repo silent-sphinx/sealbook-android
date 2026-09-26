@@ -27,12 +27,14 @@ fun AddressBookDialog(
     onDismiss: () -> Unit,
     onCreateBook: (name: String) -> Unit,
     onRenameBook: (id: String, newName: String) -> Unit,
-    onDeleteBook: (id: String) -> Unit
+    onDeleteBook: (id: String, destinationId: String?) -> Unit
 ) {
     var newBookName by remember { mutableStateOf("") }
     var editingBook by remember { mutableStateOf<AddressBook?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deletingBook by remember { mutableStateOf<AddressBook?>(null) }
+    var moveDestinationId by remember { mutableStateOf<String?>(null) }
+    var moveMenuExpanded by remember { mutableStateOf(false) }
 
     val contactCounts = remember(contacts) {
         val map = mutableMapOf<String, Int>()
@@ -162,7 +164,10 @@ fun AddressBookDialog(
 
                                 if (!isDefault) {
                                     IconButton(
-                                        onClick = { deletingBook = book },
+                                        onClick = {
+                                            deletingBook = book
+                                            moveDestinationId = addressBooks.firstOrNull { it.id != book.id }?.id
+                                        },
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Danger, modifier = Modifier.size(16.dp))
@@ -227,16 +232,61 @@ fun AddressBookDialog(
             containerColor = Panel,
             title = { Text("Delete address book?", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
             text = {
-                Text(
-                    "Are you sure you want to delete \"${book.name}\"? Any contacts inside will still exist in \"All Books\".",
-                    color = TextMuted,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Column {
+                    Text(
+                        "Choose what to do with the contacts in \"${book.name}\".",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box {
+                        OutlinedCard(
+                            onClick = { moveMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.outlinedCardColors(containerColor = Background),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    addressBooks.firstOrNull { it.id == moveDestinationId }?.name ?: "Delete contacts",
+                                    color = TextPrimary
+                                )
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextMuted)
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = moveMenuExpanded,
+                            onDismissRequest = { moveMenuExpanded = false },
+                            modifier = Modifier.background(Panel)
+                        ) {
+                            addressBooks.filter { it.id != book.id }.forEach { destination ->
+                                DropdownMenuItem(
+                                    text = { Text("Move to ${destination.name}", color = TextPrimary) },
+                                    onClick = {
+                                        moveDestinationId = destination.id
+                                        moveMenuExpanded = false
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Delete contacts", color = Danger) },
+                                onClick = {
+                                    moveDestinationId = null
+                                    moveMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onDeleteBook(book.id)
+                        onDeleteBook(book.id, moveDestinationId)
                         deletingBook = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = androidx.compose.ui.graphics.Color.White),

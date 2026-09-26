@@ -16,7 +16,11 @@ data class ExportResult(
     val data: String
 )
 
+private class ImportLimitException(message: String) : IllegalArgumentException(message)
+
 object ImportExportManager {
+    const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
+    const val MAX_IMPORTED_CONTACTS = 1_000
 
     private fun JSONObject.optNullableString(key: String): String? {
         if (!has(key) || isNull(key)) return null
@@ -29,6 +33,9 @@ object ImportExportManager {
         content: String,
         targetAddressBookId: String
     ): ImportResult {
+        if (content.toByteArray(Charsets.UTF_8).size > MAX_IMPORT_BYTES) {
+            throw IllegalArgumentException("Import files must be 5 MB or smaller.")
+        }
         val trimmed = content.trim()
         val lowerName = filename.lowercase()
 
@@ -147,8 +154,13 @@ object ImportExportManager {
                 }
 
                 if (drafts.isNotEmpty()) {
+                    if (drafts.size > MAX_IMPORTED_CONTACTS) {
+                        throw ImportLimitException("Import contains too many contacts (maximum 1,000).")
+                    }
                     return ImportResult("JSON", drafts)
                 }
+            } catch (e: ImportLimitException) {
+                throw e
             } catch (_: Exception) {
                 // Not valid JSON, continue to vCard or CSV
             }
@@ -158,12 +170,18 @@ object ImportExportManager {
         if (lowerName.endsWith(".vcf") || trimmed.contains("BEGIN:VCARD", ignoreCase = true)) {
             val contacts = VCardEngine.parseVCard(trimmed, targetAddressBookId)
             if (contacts.isNotEmpty()) {
+                if (contacts.size > MAX_IMPORTED_CONTACTS) {
+                    throw ImportLimitException("Import contains too many contacts (maximum 1,000).")
+                }
                 return ImportResult("vCard", contacts)
             }
         }
 
         // 3. Fallback CSV
         val contacts = CsvEngine.parseCsvContacts(trimmed, targetAddressBookId)
+        if (contacts.size > MAX_IMPORTED_CONTACTS) {
+                    throw ImportLimitException("Import contains too many contacts (maximum 1,000).")
+        }
         return ImportResult("CSV", contacts)
     }
 

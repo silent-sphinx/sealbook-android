@@ -508,7 +508,7 @@ fun ContactsScreen(
             onDismiss = { viewModel.closeAddressBookDialog() },
             onCreateBook = { name -> viewModel.createAddressBook(name) },
             onRenameBook = { id, name -> viewModel.renameAddressBook(id, name) },
-            onDeleteBook = { id -> viewModel.deleteAddressBook(id) }
+            onDeleteBook = { id, destination -> viewModel.deleteAddressBook(id, destination) }
         )
     }
 

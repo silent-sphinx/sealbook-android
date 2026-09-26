@@ -63,6 +63,20 @@ class SealbookApi(
             JSONObject(text)
         }
 
+    private suspend fun delete(url: String, token: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(url).delete()
+                .addHeader("Authorization", "Bearer $token")
+                .build()
+            val resp = client.newCall(req).execute()
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) {
+                val err = try { JSONObject(text).optString("error", text) } catch (_: Exception) { text }
+                throw ApiError(err)
+            }
+            JSONObject(text)
+        }
+
     suspend fun checkHealth(server: String): Boolean =
         withContext(Dispatchers.IO) {
             val req = Request.Builder().url("$server/health").get().build()
@@ -127,6 +141,18 @@ class SealbookApi(
 
     suspend fun passwordChange(server: String, token: String, body: JSONObject): JSONObject =
         post("$server/v1/account/password", body, token)
+
+    suspend fun changeUsername(server: String, token: String, newUsername: String, upload: String): JSONObject =
+        post("$server/v1/account/username", JSONObject().apply {
+            put("new_username", newUsername)
+            put("upload", upload)
+        }, token)
+
+    suspend fun changePhrase(server: String, token: String, body: JSONObject): JSONObject =
+        post("$server/v1/account/phrase", body, token)
+
+    suspend fun deleteAccount(server: String, token: String): JSONObject =
+        delete("$server/v1/account", token)
 
     // -- Collections --
 

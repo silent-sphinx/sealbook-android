@@ -442,6 +442,9 @@ object ContactSerialization {
     }
 
     fun parseAddressBook(id: String, raw: String): AddressBook {
+        if (id == DEFAULT_ADDRESS_BOOK_ID) {
+            return AddressBook(id = id, name = DEFAULT_ADDRESS_BOOK_NAME, raw = raw)
+        }
         val name = try {
             val root = JSONObject(raw)
             root.optString("name", "Untitled Address Book").trim().ifEmpty { "Untitled Address Book" }

@@ -146,7 +146,8 @@ fun SealbookNavGraph(
                         navController.navigate(Routes.AUTH) {
                             popUpTo(0) { inclusive = true }
                         }
-                    }
+                    },
+                    onPasswordChanged = { authViewModel.persistPasswordChange(it) }
                 )
             }
         }

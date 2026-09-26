@@ -80,6 +80,26 @@ To install the debug build on a connected device or emulator:
 ./gradlew installDebug
 ```
 
+## Development
+
+When using the Android Studio emulator with a Sealbook server running on the
+development machine, forward the server port before launching the app:
+
+```bash
+adb reverse tcp:8443 tcp:8443
+```
+
+Build, install, and launch the updated app with:
+
+```bash
+./gradlew installDebug && adb shell am force-stop com.sealbook.app && adb shell monkey -p com.sealbook.app 1
+```
+
+Set the app's server URL to `https://127.0.0.1:8443`. The reverse tunnel maps
+the emulator's loopback address to the host server and may need to be recreated
+after restarting the emulator. Physical devices should use the development
+machine's LAN address instead.
+
 ## Important notes
 
 - The app is designed to work with a running Sealbook server; it is not a standalone app.

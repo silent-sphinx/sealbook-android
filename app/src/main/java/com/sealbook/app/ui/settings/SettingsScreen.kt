@@ -29,9 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.ui.contacts.AddressBookDialog
 import com.sealbook.app.ui.contacts.ImportExportDialog
 import com.sealbook.app.ui.contacts.formTextFieldColors
@@ -47,11 +49,21 @@ fun SettingsScreen(
     session: Session,
     onBack: () -> Unit,
     onLock: () -> Unit,
-    viewModel: ContactsViewModel = viewModel(factory = ContactsViewModelFactory(session))
+    onPasswordChanged: (DeviceState) -> Unit = {},
+    viewModel: ContactsViewModel = viewModel(
+        factory = ContactsViewModelFactory(session) { state ->
+            onPasswordChanged(state)
+            onLock()
+        }
+    )
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     var pairCodeInput by remember { mutableStateOf("") }
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var passwordMessage by remember { mutableStateOf<String?>(null) }
     var sourceMessage by remember { mutableStateOf<String?>(null) }
     var syncEnabled by remember { mutableStateOf(SealbookContactSources.isEnabled(context)) }
     var syncBookIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -138,6 +150,75 @@ fun SettingsScreen(
                 description = "Create, rename, or remove address books.",
                 onClick = { viewModel.openAddressBookDialog() }
             )
+            SettingsSection {
+                Text("Change password", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Update the password used to unlock this device and protect your encrypted vault.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = currentPassword,
+                    onValueChange = { currentPassword = it; passwordMessage = null },
+                    label = { Text("Current password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = formTextFieldColors()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = newPassword,
+                    onValueChange = { newPassword = it; passwordMessage = null },
+                    label = { Text("New password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = formTextFieldColors()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it; passwordMessage = null },
+                    label = { Text("Confirm new password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = formTextFieldColors()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        passwordMessage = when {
+                            newPassword.length < 8 -> "New password must be at least 8 characters."
+                            newPassword != confirmPassword -> "New passwords do not match."
+                            else -> {
+                                viewModel.changePassword(currentPassword, newPassword)
+                                "Updating password..."
+                            }
+                        }
+                    },
+                    enabled = currentPassword.isNotBlank() && newPassword.isNotBlank() && confirmPassword.isNotBlank() && !uiState.isLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
+                ) {
+                    Text("Change password")
+                }
+                passwordMessage?.let { message ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(message, color = if (message.startsWith("Password updated") || message.startsWith("Updating")) Accent else Danger, style = MaterialTheme.typography.bodySmall)
+                }
+                uiState.errorMessage?.let { message ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(message, color = Danger, style = MaterialTheme.typography.bodySmall)
+                }
+                uiState.successMessage?.let { message ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(message, color = Accent, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             SettingsSection {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -300,6 +381,7 @@ fun SettingsScreen(
             addressBooks = uiState.addressBooks,
             selectedBookId = uiState.selectedBookId,
             isLoading = uiState.isLoading,
+            importProgress = uiState.importProgress,
             onDismiss = { viewModel.closeImportExportDialog() },
             onImport = { drafts, bookId -> viewModel.importContacts(drafts, bookId) },
             onExport = { format, bookId -> viewModel.exportContacts(format, bookId) }
@@ -314,7 +396,7 @@ fun SettingsScreen(
             onDismiss = { viewModel.closeAddressBookDialog() },
             onCreateBook = { viewModel.createAddressBook(it) },
             onRenameBook = { id, name -> viewModel.renameAddressBook(id, name) },
-            onDeleteBook = { viewModel.deleteAddressBook(it) }
+            onDeleteBook = { id, destination -> viewModel.deleteAddressBook(id, destination) }
         )
     }
 }

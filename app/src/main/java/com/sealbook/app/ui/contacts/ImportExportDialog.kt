@@ -28,6 +28,7 @@ import com.sealbook.app.data.importer.ImportExportManager
 import com.sealbook.app.data.importer.ImportResult
 import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.theme.*
+import com.sealbook.app.viewmodel.ImportProgress
 
 fun getFileNameFromUri(context: Context, uri: Uri): String {
     var name = "import_file"
@@ -40,11 +41,22 @@ fun getFileNameFromUri(context: Context, uri: Uri): String {
     return name
 }
 
+fun getFileSizeFromUri(context: Context, uri: Uri): Long? {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+        if (sizeIdx != -1 && cursor.moveToFirst() && !cursor.isNull(sizeIdx)) {
+            return cursor.getLong(sizeIdx)
+        }
+    }
+    return null
+}
+
 @Composable
 fun ImportExportDialog(
     addressBooks: List<AddressBook>,
     selectedBookId: String,
     isLoading: Boolean,
+    importProgress: ImportProgress? = null,
     onDismiss: () -> Unit,
     onImport: (contacts: List<ContactDraft>, targetBookId: String) -> Unit,
     onExport: (format: String, targetBookId: String?) -> ExportResult
@@ -69,6 +81,12 @@ fun ImportExportDialog(
             try {
                 importError = null
                 val fileName = getFileNameFromUri(context, uri)
+                val fileSize = getFileSizeFromUri(context, uri)
+                if (fileSize != null && fileSize > ImportExportManager.MAX_IMPORT_BYTES) {
+                    importError = "Import files must be 5 MB or smaller."
+                    importResult = null
+                    return@rememberLauncherForActivityResult
+                }
                 val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                 val res = ImportExportManager.parseImportContent(fileName, text, targetImportBookId)
                 if (res.contacts.isEmpty()) {
@@ -210,6 +228,18 @@ fun ImportExportDialog(
                                 Text("Format: ${res.format} (${importFileName ?: ""})", color = TextMuted, fontSize = 12.sp)
 
                                 Spacer(modifier = Modifier.height(14.dp))
+
+                                importProgress?.let { progress ->
+                                    LinearProgressIndicator(
+                                        progress = { progress.current.toFloat() / progress.total.coerceAtLeast(1) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = Accent,
+                                        trackColor = Surface
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text("Importing ${progress.current} of ${progress.total}...", color = TextMuted, fontSize = 12.sp)
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
 
                                 Button(
                                     onClick = { onImport(res.contacts, targetImportBookId) },
