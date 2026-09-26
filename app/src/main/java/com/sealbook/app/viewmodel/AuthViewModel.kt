@@ -30,7 +30,7 @@ data class PairState(
 )
 
 data class AuthUiState(
-    val serverUrl: String = DEFAULT_SERVER_URL,
+    val serverUrl: String = "",
     val enrolledDevice: DeviceState? = null,
     val currentSession: Session? = null,
     val isLoading: Boolean = false,
@@ -46,8 +46,6 @@ data class ServerCheckState(
     val message: String? = null,
 )
 
-private const val DEFAULT_SERVER_URL = "https://sealbook-api.featherback-gray.ts.net"
-
 private fun networkErrorMessage(error: Throwable): String {
     val chain = generateSequence(error) { it.cause }.toList()
     val detail = chain.firstOrNull { !it.message.isNullOrBlank() }?.message
@@ -62,7 +60,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(
         AuthUiState(
-            serverUrl = storedDevice?.server ?: DEFAULT_SERVER_URL,
+            serverUrl = storedDevice?.server ?: "",
             enrolledDevice = storedDevice
         )
     )

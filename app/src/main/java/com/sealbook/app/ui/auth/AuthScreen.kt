@@ -50,6 +50,7 @@ fun AuthScreen(
             .background(Background)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
     ) {
         Column(
             modifier = Modifier
