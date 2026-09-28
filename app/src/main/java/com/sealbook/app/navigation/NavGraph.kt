@@ -14,6 +14,8 @@ import com.sealbook.app.ui.auth.RecoverScreen
 import com.sealbook.app.ui.auth.ServerSettingsScreen
 import com.sealbook.app.ui.contacts.ContactsScreen
 import com.sealbook.app.ui.settings.SettingsScreen
+import com.sealbook.app.ui.settings.SettingsMenuScreen
+import com.sealbook.app.ui.settings.SettingsSection
 import com.sealbook.app.viewmodel.AuthViewModel
 
 object Routes {
@@ -24,6 +26,8 @@ object Routes {
     const val SERVER_SETTINGS = "server-settings"
     const val CONTACTS = "contacts"
     const val SETTINGS = "settings"
+    const val ACCOUNT_SETTINGS = "account-settings"
+    const val CONTACTS_SETTINGS = "contacts-settings"
 }
 
 @Composable
@@ -138,16 +142,41 @@ fun SealbookNavGraph(
         composable(Routes.SETTINGS) {
             val session = uiState.currentSession
             if (session != null) {
+                SettingsMenuScreen(
+                    onBack = { navController.popBackStack() },
+                    onAccountSettings = { navController.navigate(Routes.ACCOUNT_SETTINGS) },
+                    onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) }
+                )
+            }
+        }
+
+        composable(Routes.ACCOUNT_SETTINGS) {
+            val session = uiState.currentSession
+            if (session != null) {
                 SettingsScreen(
                     session = session,
+                    section = SettingsSection.ACCOUNT,
                     onBack = { navController.popBackStack() },
                     onLock = {
                         authViewModel.lock()
-                        navController.navigate(Routes.AUTH) {
-                            popUpTo(0) { inclusive = true }
-                        }
+                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
                     },
                     onPasswordChanged = { authViewModel.persistPasswordChange(it) }
+                )
+            }
+        }
+
+        composable(Routes.CONTACTS_SETTINGS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                SettingsScreen(
+                    session = session,
+                    section = SettingsSection.CONTACTS,
+                    onBack = { navController.popBackStack() },
+                    onLock = {
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+                    }
                 )
             }
         }

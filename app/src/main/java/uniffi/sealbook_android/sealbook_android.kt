@@ -58,7 +58,7 @@ open class RustBuffer : Structure() {
     companion object {
         internal fun alloc(size: ULong = 0UL) = uniffiRustCall() { status ->
             // Note: need to convert the size to a `Long` value to make this work with JVM.
-            UniffiLib.INSTANCE.ffi_sealbook_android_rustbuffer_alloc(size.toLong(), status)
+            UniffiLib.ffi_sealbook_android_rustbuffer_alloc(size.toLong(), status)
         }.also {
             if(it.data == null) {
                throw RuntimeException("RustBuffer.alloc() returned null data pointer (size=${size})")
@@ -74,49 +74,15 @@ open class RustBuffer : Structure() {
         }
 
         internal fun free(buf: RustBuffer.ByValue) = uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.ffi_sealbook_android_rustbuffer_free(buf, status)
+            UniffiLib.ffi_sealbook_android_rustbuffer_free(buf, status)
         }
     }
 
     @Suppress("TooGenericExceptionThrown")
     fun asByteBuffer() =
-        this.data?.getByteBuffer(0, this.len.toLong())?.also {
+        this.data?.getByteBuffer(0, this.len)?.also {
             it.order(ByteOrder.BIG_ENDIAN)
         }
-}
-
-/**
- * The equivalent of the `*mut RustBuffer` type.
- * Required for callbacks taking in an out pointer.
- *
- * Size is the sum of all values in the struct.
- *
- * @suppress
- */
-class RustBufferByReference : ByReference(16) {
-    /**
-     * Set the pointed-to `RustBuffer` to the given value.
-     */
-    fun setValue(value: RustBuffer.ByValue) {
-        // NOTE: The offsets are as they are in the C-like struct.
-        val pointer = getPointer()
-        pointer.setLong(0, value.capacity)
-        pointer.setLong(8, value.len)
-        pointer.setPointer(16, value.data)
-    }
-
-    /**
-     * Get a `RustBuffer.ByValue` from this reference.
-     */
-    fun getValue(): RustBuffer.ByValue {
-        val pointer = getPointer()
-        val value = RustBuffer.ByValue()
-        value.writeField("capacity", pointer.getLong(0))
-        value.writeField("len", pointer.getLong(8))
-        value.writeField("data", pointer.getLong(16))
-
-        return value
-    }
 }
 
 // This is a helper for safely passing byte references into the rust code.
@@ -131,6 +97,43 @@ internal open class ForeignBytes : Structure() {
     @JvmField var data: Pointer? = null
 
     class ByValue : ForeignBytes(), Structure.ByValue
+}
+
+// Converter for `&[u8]` / `[ByRef] bytes` arguments.
+//
+// Only `lower` is valid — zero-copy byte buffers only flow foreign -> Rust,
+// and only in argument position. `lift`, `read`, `write`, and
+// `allocationSize` have no sound implementation here and all panic at
+// runtime. The `FfiConverter` interface is implemented so that the
+// compiler enforces the full method set (rather than relying on eyeball).
+//
+// The provided `ByteBuffer` MUST be direct — only direct buffers have a
+// stable native address that JNA can expose via `getDirectBufferPointer`.
+// The returned `ForeignBytes.ByValue` is only valid for the duration of
+// the FFI call; the Rust side treats it as a borrow.
+internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, ForeignBytes.ByValue> {
+    override fun lower(value: java.nio.ByteBuffer): ForeignBytes.ByValue {
+        require(value.isDirect) { "UniFFI zero-copy &[u8] requires a direct ByteBuffer. Use ByteBuffer.allocateDirect()." }
+        val remaining = value.remaining()
+        val fb = ForeignBytes.ByValue()
+        fb.len = remaining
+        // Zero-length direct buffers: skip getDirectBufferPointer (platform-variable behavior)
+        // and pass null. The Rust side treats (null, 0) as &[].
+        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)
+        return fb
+    }
+
+    override fun lift(value: ForeignBytes.ByValue): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be lifted: zero-copy &[u8] only flows foreign->Rust")
+
+    override fun read(buf: java.nio.ByteBuffer): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be read from a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun write(value: java.nio.ByteBuffer, buf: java.nio.ByteBuffer): Unit =
+        error("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun allocationSize(value: java.nio.ByteBuffer): ULong =
+        error("ByRef bytes have no RustBuffer allocation size: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
 }
 /**
  * The FfiConverter interface handles converter types to and from the FFI
@@ -315,8 +318,9 @@ internal inline fun<T> uniffiTraitInterfaceCall(
     try {
         writeReturn(makeCall())
     } catch(e: kotlin.Exception) {
+        val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
         callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-        callStatus.error_buf = FfiConverterString.lower(e.toString())
+        callStatus.error_buf = FfiConverterString.lower(err)
     }
 }
 
@@ -333,26 +337,39 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
             callStatus.code = UNIFFI_CALL_ERROR
             callStatus.error_buf = lowerError(e)
         } else {
+            val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
             callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-            callStatus.error_buf = FfiConverterString.lower(e.toString())
+            callStatus.error_buf = FfiConverterString.lower(err)
         }
     }
 }
+// Initial value and increment amount for handles. 
+// These ensure that Kotlin-generated handles always have the lowest bit set
+private const val UNIFFI_HANDLEMAP_INITIAL = 1.toLong()
+private const val UNIFFI_HANDLEMAP_DELTA = 2.toLong()
+
 // Map handles to objects
 //
 // This is used pass an opaque 64-bit handle representing a foreign object to the Rust code.
 internal class UniffiHandleMap<T: Any> {
     private val map = ConcurrentHashMap<Long, T>()
-    private val counter = java.util.concurrent.atomic.AtomicLong(0)
+    // Start 
+    private val counter = java.util.concurrent.atomic.AtomicLong(UNIFFI_HANDLEMAP_INITIAL)
 
     val size: Int
         get() = map.size
 
     // Insert a new object into the handle map and get a handle for it
     fun insert(obj: T): Long {
-        val handle = counter.getAndAdd(1)
+        val handle = counter.getAndAdd(UNIFFI_HANDLEMAP_DELTA)
         map.put(handle, obj)
         return handle
+    }
+
+    // Clone a handle, creating a new one
+    fun clone(handle: Long): Long {
+        val obj = map.get(handle) ?: throw InternalException("UniffiHandleMap.clone: Invalid handle")
+        return insert(obj)
     }
 
     // Get an object from the handle map
@@ -377,637 +394,612 @@ private fun findLibraryName(componentName: String): String {
     return "sealbook_android"
 }
 
-private inline fun <reified Lib : Library> loadIndirect(
-    componentName: String
-): Lib {
-    return Native.load<Lib>(findLibraryName(componentName), Lib::class.java)
-}
-
 // Define FFI callback types
 internal interface UniffiRustFutureContinuationCallback : com.sun.jna.Callback {
     fun callback(`data`: Long,`pollResult`: Byte,)
 }
-internal interface UniffiForeignFutureFree : com.sun.jna.Callback {
+internal interface UniffiForeignFutureDroppedCallback : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
 internal interface UniffiCallbackInterfaceFree : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
+internal interface UniffiCallbackInterfaceClone : com.sun.jna.Callback {
+    fun callback(`handle`: Long,)
+    : Long
+}
 @Structure.FieldOrder("handle", "free")
-internal open class UniffiForeignFuture(
+internal open class UniffiForeignFutureDroppedCallbackStruct(
     @JvmField internal var `handle`: Long = 0.toLong(),
-    @JvmField internal var `free`: UniffiForeignFutureFree? = null,
+    @JvmField internal var `free`: UniffiForeignFutureDroppedCallback? = null,
 ) : Structure() {
     class UniffiByValue(
         `handle`: Long = 0.toLong(),
-        `free`: UniffiForeignFutureFree? = null,
-    ): UniffiForeignFuture(`handle`,`free`,), Structure.ByValue
+        `free`: UniffiForeignFutureDroppedCallback? = null,
+    ): UniffiForeignFutureDroppedCallbackStruct(`handle`,`free`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFuture) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureDroppedCallbackStruct) {
         `handle` = other.`handle`
         `free` = other.`free`
     }
 
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU8(
+internal open class UniffiForeignFutureResultU8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI8(
+internal open class UniffiForeignFutureResultI8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU16(
+internal open class UniffiForeignFutureResultU16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI16(
+internal open class UniffiForeignFutureResultI16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU32(
+internal open class UniffiForeignFutureResultU32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI32(
+internal open class UniffiForeignFutureResultI32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU64(
+internal open class UniffiForeignFutureResultU64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI64(
+internal open class UniffiForeignFutureResultI64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF32(
+internal open class UniffiForeignFutureResultF32(
     @JvmField internal var `returnValue`: Float = 0.0f,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Float = 0.0f,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF64(
+internal open class UniffiForeignFutureResultF64(
     @JvmField internal var `returnValue`: Double = 0.0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Double = 0.0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructPointer(
-    @JvmField internal var `returnValue`: Pointer = Pointer.NULL,
-    @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-) : Structure() {
-    class UniffiByValue(
-        `returnValue`: Pointer = Pointer.NULL,
-        `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructPointer(`returnValue`,`callStatus`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructPointer) {
-        `returnValue` = other.`returnValue`
-        `callStatus` = other.`callStatus`
-    }
-
-}
-internal interface UniffiForeignFutureCompletePointer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructPointer.UniffiByValue,)
-}
-@Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructRustBuffer(
+internal open class UniffiForeignFutureResultRustBuffer(
     @JvmField internal var `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructRustBuffer) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultRustBuffer) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteRustBuffer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructRustBuffer.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultRustBuffer.UniffiByValue,)
 }
 @Structure.FieldOrder("callStatus")
-internal open class UniffiForeignFutureStructVoid(
+internal open class UniffiForeignFutureResultVoid(
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructVoid(`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultVoid(`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructVoid) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultVoid) {
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructVoid.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
-internal interface UniffiLib : Library {
-    companion object {
-        internal val INSTANCE: UniffiLib by lazy {
-            loadIndirect<UniffiLib>(componentName = "sealbook_android")
-            .also { lib: UniffiLib ->
-                uniffiCheckContractApiVersion(lib)
-                uniffiCheckApiChecksums(lib)
-                }
-        }
+// For large crates we prevent `MethodTooLargeException` (see #2340)
+// N.B. the name of the extension is very misleading, since it is
+// rather `InterfaceTooLargeException`, caused by too many methods
+// in the interface for large crates.
+//
+// By splitting the otherwise huge interface into two parts
+// * UniffiLib (this)
+// * IntegrityCheckingUniffiLib
+// And all checksum methods are put into `IntegrityCheckingUniffiLib`
+// we allow for ~2x as many methods in the UniffiLib interface.
+//
+// Note: above all written when we used JNA's `loadIndirect` etc.
+// We now use JNA's "direct mapping" - unclear if same considerations apply exactly.
+internal object IntegrityCheckingUniffiLib {
+    init {
+        Native.register(IntegrityCheckingUniffiLib::class.java, findLibraryName(componentName = "sealbook_android"))
+        uniffiCheckContractApiVersion(this)
+        uniffiCheckApiChecksums(this)
+    }
+
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_sealbook_android_checksum_func_account_op_sign(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_create_device(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_create_enrollment(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_decrypt_contact(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_encrypt_contact(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_generate_new_phrase(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_login_start_proof(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_manifest_digest_of(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_manifest_sign(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_manifest_verify(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_new_collection_key(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_new_uuid(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_object_content_digest(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_opaque_login_finish(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_opaque_login_start(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_opaque_register_finish(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_opaque_register_start(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_pair_grant_sign(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_phrase_lookup_id_b64(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_phrase_recovery_material(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_phrase_recovery_proof(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_rotation_sign(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_unwrap_ck(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_unwrap_phrase_ck(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_wrap_ck_for_device(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_wrap_ck_for_password(
+    ): Int
+    external fun ffi_sealbook_android_uniffi_contract_version(
+    ): Int
+
+        
+}
+
+internal object UniffiLib {
+    
+
+    init {
+        Native.register(UniffiLib::class.java, findLibraryName(componentName = "sealbook_android"))
         
     }
 
-    fun uniffi_sealbook_android_fn_func_create_device(uniffi_out_err: UniffiRustCallStatus, 
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_sealbook_android_fn_func_account_op_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`op`: RustBuffer.ByValue,`challengeId`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`accountId`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_create_enrollment(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_create_device(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_decrypt_contact(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,`paddedSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_create_enrollment(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_encrypt_contact(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_decrypt_contact(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,`paddedSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_new_uuid(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_encrypt_contact(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_opaque_login_finish(`stateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`responseB64`: RustBuffer.ByValue,`challengeEncB64`: RustBuffer.ByValue,`challengeCtB64`: RustBuffer.ByValue,`hpkeSkB64`: RustBuffer.ByValue,`loginId`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_generate_new_phrase(`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_opaque_login_start(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_login_start_proof(`hpkeSkB64`: RustBuffer.ByValue,`challengeEncB64`: RustBuffer.ByValue,`challengeCtB64`: RustBuffer.ByValue,`challengeId`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`requestB64`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_opaque_register_finish(`stateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`responseB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_manifest_digest_of(`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_opaque_register_start(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_manifest_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`manifestSeq`: Long,`keyEpoch`: Long,`latestRevision`: Long,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_pair_grant_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`approverDeviceId`: RustBuffer.ByValue,`newDeviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,`confirm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_phrase_recovery_pk_b64(`phrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_phrase_recovery_proof_b64(`phrase`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`recoveryId`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_phrase_verifier_b64(`phrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_unwrap_ck(`password`: RustBuffer.ByValue,`kdfSaltB64`: RustBuffer.ByValue,`hpkeSkB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`wrapsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_unwrap_phrase_ck(`phrase`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`wrappedCkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_wrap_ck_for_device(`ckB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_sealbook_android_fn_func_wrap_ck_for_password(`collectionKeyB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_sealbook_android_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_sealbook_android_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_sealbook_android_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_manifest_verify(`signerMldsaPkB64`: RustBuffer.ByValue,`signerEd25519PkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`manifestSeq`: Long,`keyEpoch`: Long,`latestRevision`: Long,`entries`: RustBuffer.ByValue,`expectedDigestB64`: RustBuffer.ByValue,`signature`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    fun ffi_sealbook_android_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_new_collection_key(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun ffi_sealbook_android_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    external fun uniffi_sealbook_android_fn_func_new_uuid(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_object_content_digest(`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_opaque_login_finish(`stateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`responseB64`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`loginId`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_opaque_login_start(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_opaque_register_finish(`stateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`responseB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_opaque_register_start(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_pair_grant_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`approverDeviceId`: RustBuffer.ByValue,`newDeviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,`confirm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_phrase_lookup_id_b64(`phrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_phrase_recovery_material(`phrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_phrase_recovery_proof(`phrase`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`recoveryId`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_rotation_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`revokedDeviceId`: RustBuffer.ByValue,`keyEpoch`: Long,`wraps`: RustBuffer.ByValue,`objects`: RustBuffer.ByValue,`manifestDigestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_unwrap_ck(`password`: RustBuffer.ByValue,`kdfSaltB64`: RustBuffer.ByValue,`hpkeSkB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`wrapsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_unwrap_phrase_ck(`phrase`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`wrappedCkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_wrap_ck_for_device(`ckB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_wrap_ck_for_password(`collectionKeyB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun ffi_sealbook_android_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun ffi_sealbook_android_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun ffi_sealbook_android_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_u8(`handle`: Long,
+    external fun ffi_sealbook_android_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun ffi_sealbook_android_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_free_u8(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_cancel_u8(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_sealbook_android_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    external fun ffi_sealbook_android_rust_future_free_u8(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_i8(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_free_i8(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_sealbook_android_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_u16(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_free_u16(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_sealbook_android_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_i16(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_free_i16(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_sealbook_android_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_u32(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_free_u32(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_android_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    fun ffi_sealbook_android_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    external fun ffi_sealbook_android_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_i32(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_cancel_i8(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_free_i32(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_free_i8(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_android_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun ffi_sealbook_android_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_cancel_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_free_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    fun ffi_sealbook_android_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    external fun ffi_sealbook_android_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_u64(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_cancel_i16(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_free_u64(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_free_i16(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_android_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Short
+    external fun ffi_sealbook_android_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_cancel_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_free_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun ffi_sealbook_android_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_cancel_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_free_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun ffi_sealbook_android_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_cancel_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_free_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_sealbook_android_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    fun ffi_sealbook_android_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    external fun ffi_sealbook_android_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_i64(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_cancel_i64(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_free_i64(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_free_i64(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_android_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    fun ffi_sealbook_android_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    external fun ffi_sealbook_android_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_f32(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_cancel_f32(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_free_f32(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_free_f32(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_android_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Float
-    fun ffi_sealbook_android_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    external fun ffi_sealbook_android_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_f64(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_cancel_f64(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_free_f64(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_free_f64(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_android_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Double
-    fun ffi_sealbook_android_rust_future_poll_pointer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    external fun ffi_sealbook_android_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_pointer(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_cancel_rust_buffer(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_free_pointer(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_free_rust_buffer(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_complete_pointer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun ffi_sealbook_android_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_free_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_sealbook_android_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_android_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun ffi_sealbook_android_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    external fun ffi_sealbook_android_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_cancel_void(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_cancel_void(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_free_void(`handle`: Long,
+    external fun ffi_sealbook_android_rust_future_free_void(`handle`: Long,
     ): Unit
-    fun ffi_sealbook_android_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_android_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    fun uniffi_sealbook_android_checksum_func_create_device(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_create_enrollment(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_decrypt_contact(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_encrypt_contact(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_new_uuid(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_opaque_login_finish(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_opaque_login_start(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_opaque_register_finish(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_opaque_register_start(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_pair_grant_sign(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_phrase_recovery_pk_b64(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_phrase_recovery_proof_b64(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_phrase_verifier_b64(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_unwrap_ck(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_unwrap_phrase_ck(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_wrap_ck_for_device(
-    ): Short
-    fun uniffi_sealbook_android_checksum_func_wrap_ck_for_password(
-    ): Short
-    fun ffi_sealbook_android_uniffi_contract_version(
-    ): Int
-    
+
+        
 }
 
-private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
+private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     // Get the bindings contract version from our ComponentInterface
-    val bindings_contract_version = 26
+    val bindings_contract_version = 30
     // Get the scaffolding contract version by calling the into the dylib
     val scaffolding_contract_version = lib.ffi_sealbook_android_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
         throw RuntimeException("UniFFI contract version mismatch: try cleaning and rebuilding your project")
     }
 }
-
 @Suppress("UNUSED_PARAMETER")
-private fun uniffiCheckApiChecksums(lib: UniffiLib) {
-    if (lib.uniffi_sealbook_android_checksum_func_create_device() != 31620.toShort()) {
+private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_sealbook_android_checksum_func_account_op_sign() and 0xFFFF) != 25267) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_create_enrollment() != 34880.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_create_device() and 0xFFFF) != 25892) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_decrypt_contact() != 40207.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_create_enrollment() and 0xFFFF) != 20553) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_encrypt_contact() != 43311.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_decrypt_contact() and 0xFFFF) != 27823) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_new_uuid() != 13174.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_encrypt_contact() and 0xFFFF) != 17388) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_opaque_login_finish() != 35334.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_generate_new_phrase() and 0xFFFF) != 11369) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_opaque_login_start() != 26720.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_login_start_proof() and 0xFFFF) != 56280) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_opaque_register_finish() != 7083.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_manifest_digest_of() and 0xFFFF) != 63872) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_opaque_register_start() != 996.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_manifest_sign() and 0xFFFF) != 8472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_pair_grant_sign() != 20934.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_manifest_verify() and 0xFFFF) != 42965) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_phrase_recovery_pk_b64() != 47527.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_new_collection_key() and 0xFFFF) != 35055) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_phrase_recovery_proof_b64() != 29486.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_new_uuid() and 0xFFFF) != 11914) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_phrase_verifier_b64() != 9600.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_object_content_digest() and 0xFFFF) != 55451) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_unwrap_ck() != 28809.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_opaque_login_finish() and 0xFFFF) != 45184) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_unwrap_phrase_ck() != 27714.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_opaque_login_start() and 0xFFFF) != 15954) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_wrap_ck_for_device() != 31079.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_opaque_register_finish() and 0xFFFF) != 31911) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_sealbook_android_checksum_func_wrap_ck_for_password() != 2334.toShort()) {
+    if ((lib.uniffi_sealbook_android_checksum_func_opaque_register_start() and 0xFFFF) != 30980) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_android_checksum_func_pair_grant_sign() and 0xFFFF) != 39694) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_phrase_lookup_id_b64() and 0xFFFF) != 4755) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_phrase_recovery_material() and 0xFFFF) != 27971) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_phrase_recovery_proof() and 0xFFFF) != 39472) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_rotation_sign() and 0xFFFF) != 46569) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_unwrap_ck() and 0xFFFF) != 38673) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_unwrap_phrase_ck() and 0xFFFF) != 65334) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_wrap_ck_for_device() and 0xFFFF) != 14730) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_wrap_ck_for_password() and 0xFFFF) != 5367) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+}
+
+/**
+ * @suppress
+ */
+public fun uniffiEnsureInitialized() {
+    // Call arbitrary methods on IntegrityCheckingUniffiLib and UniffiLib to ensure that
+    // their init blocks run. This ensures initialization across crates works as expected.
+    IntegrityCheckingUniffiLib.ensureInitialized()
+    UniffiLib.ensureInitialized()
 }
 
 // Async support
@@ -1027,8 +1019,33 @@ interface Disposable {
     fun destroy()
     companion object {
         fun destroy(vararg args: Any?) {
-            args.filterIsInstance<Disposable>()
-                .forEach(Disposable::destroy)
+            for (arg in args) {
+                when (arg) {
+                    is Disposable -> arg.destroy()
+                    is ArrayList<*> -> {
+                        for (idx in arg.indices) {
+                            val element = arg[idx]
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Map<*, *> -> {
+                        for (element in arg.values) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Iterable<*> -> {
+                        for (element in arg) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1049,11 +1066,22 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
     }
 
 /** 
+ * Placeholder object used to signal that we're constructing an interface with a FFI handle.
+ *
+ * This is the first argument for interface constructors that input a raw handle. It exists is that
+ * so we can avoid signature conflicts when an interface has a regular constructor than inputs a
+ * Long.
+ *
+ * @suppress
+ * */
+object UniffiWithHandle
+
+/** 
  * Used to instantiate an interface without an actual pointer, for fakes in tests, mostly.
  *
  * @suppress
  * */
-object NoPointer
+object NoHandle
 
 /**
  * @suppress
@@ -1075,6 +1103,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 
     override fun write(value: ULong, buf: ByteBuffer) {
         buf.putLong(value.toLong())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
     }
 }
 
@@ -1137,17 +1188,88 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 
 
+data class AccountOpPayload (
+    var `newUsername`: kotlin.String?
+    , 
+    var `upload`: kotlin.String?
+    , 
+    var `kdfSalt`: kotlin.String?
+    , 
+    var `recoveryNonce`: kotlin.String?
+    , 
+    var `recoveryWrappedCk`: kotlin.String?
+    , 
+    var `recoveryCiphersuite`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAccountOpPayload: FfiConverterRustBuffer<AccountOpPayload> {
+    override fun read(buf: ByteBuffer): AccountOpPayload {
+        return AccountOpPayload(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AccountOpPayload) = (
+            FfiConverterOptionalString.allocationSize(value.`newUsername`) +
+            FfiConverterOptionalString.allocationSize(value.`upload`) +
+            FfiConverterOptionalString.allocationSize(value.`kdfSalt`) +
+            FfiConverterOptionalString.allocationSize(value.`recoveryNonce`) +
+            FfiConverterOptionalString.allocationSize(value.`recoveryWrappedCk`) +
+            FfiConverterOptionalString.allocationSize(value.`recoveryCiphersuite`)
+    )
+
+    override fun write(value: AccountOpPayload, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`newUsername`, buf)
+            FfiConverterOptionalString.write(value.`upload`, buf)
+            FfiConverterOptionalString.write(value.`kdfSalt`, buf)
+            FfiConverterOptionalString.write(value.`recoveryNonce`, buf)
+            FfiConverterOptionalString.write(value.`recoveryWrappedCk`, buf)
+            FfiConverterOptionalString.write(value.`recoveryCiphersuite`, buf)
+    }
+}
+
+
+
 data class DeviceResult (
-    var `deviceId`: kotlin.String, 
-    var `hpkeSk`: kotlin.String, 
-    var `hpkePk`: kotlin.String, 
-    var `mldsaSeed`: kotlin.String, 
-    var `mldsaPk`: kotlin.String, 
-    var `ed25519Sk`: kotlin.String, 
-    var `ed25519Pk`: kotlin.String, 
-    var `enrollmentMldsa`: kotlin.String, 
+    var `deviceId`: kotlin.String
+    , 
+    var `hpkeSk`: kotlin.String
+    , 
+    var `hpkePk`: kotlin.String
+    , 
+    var `mldsaSeed`: kotlin.String
+    , 
+    var `mldsaPk`: kotlin.String
+    , 
+    var `ed25519Sk`: kotlin.String
+    , 
+    var `ed25519Pk`: kotlin.String
+    , 
+    var `enrollmentMldsa`: kotlin.String
+    , 
     var `enrollmentEd25519`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -1198,9 +1320,15 @@ public object FfiConverterTypeDeviceResult: FfiConverterRustBuffer<DeviceResult>
 
 
 data class DualSigResult (
-    var `mldsa`: kotlin.String, 
+    var `mldsa`: kotlin.String
+    , 
     var `ed25519`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -1230,10 +1358,17 @@ public object FfiConverterTypeDualSigResult: FfiConverterRustBuffer<DualSigResul
 
 
 data class EncryptedResult (
-    var `nonce`: kotlin.String, 
-    var `ciphertext`: kotlin.String, 
+    var `nonce`: kotlin.String
+    , 
+    var `ciphertext`: kotlin.String
+    , 
     var `paddedSize`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -1266,29 +1401,61 @@ public object FfiConverterTypeEncryptedResult: FfiConverterRustBuffer<EncryptedR
 
 
 data class EnrollmentResult (
-    var `deviceId`: kotlin.String, 
-    var `hpkeSk`: kotlin.String, 
-    var `hpkePk`: kotlin.String, 
-    var `mldsaSeed`: kotlin.String, 
-    var `mldsaPk`: kotlin.String, 
-    var `ed25519Sk`: kotlin.String, 
-    var `ed25519Pk`: kotlin.String, 
-    var `kdfSalt`: kotlin.String, 
-    var `collectionKey`: kotlin.String, 
-    var `enrollmentMldsa`: kotlin.String, 
-    var `enrollmentEd25519`: kotlin.String, 
-    var `deviceEnc`: kotlin.String, 
-    var `deviceWrappedCk`: kotlin.String, 
-    var `recoveryNonce`: kotlin.String, 
-    var `recoveryWrappedCk`: kotlin.String, 
-    var `phrase`: kotlin.String, 
-    var `phraseNonce`: kotlin.String, 
-    var `phraseWrappedCk`: kotlin.String, 
-    var `phraseRecoveryPk`: kotlin.String, 
-    var `phraseCiphersuite`: kotlin.String, 
-    var `xwingCiphersuite`: kotlin.String, 
+    var `deviceId`: kotlin.String
+    , 
+    var `hpkeSk`: kotlin.String
+    , 
+    var `hpkePk`: kotlin.String
+    , 
+    var `mldsaSeed`: kotlin.String
+    , 
+    var `mldsaPk`: kotlin.String
+    , 
+    var `ed25519Sk`: kotlin.String
+    , 
+    var `ed25519Pk`: kotlin.String
+    , 
+    var `kdfSalt`: kotlin.String
+    , 
+    var `collectionKey`: kotlin.String
+    , 
+    var `enrollmentMldsa`: kotlin.String
+    , 
+    var `enrollmentEd25519`: kotlin.String
+    , 
+    var `deviceEnc`: kotlin.String
+    , 
+    var `deviceWrappedCk`: kotlin.String
+    , 
+    var `recoveryNonce`: kotlin.String
+    , 
+    var `recoveryWrappedCk`: kotlin.String
+    , 
+    var `phrase`: kotlin.String
+    , 
+    var `phraseNonce`: kotlin.String
+    , 
+    var `phraseWrappedCk`: kotlin.String
+    , 
+    var `phraseMldsaPk`: kotlin.String
+    , 
+    var `phraseEd25519Pk`: kotlin.String
+    , 
+    var `phraseLookupId`: kotlin.String
+    , 
+    var `phraseScheme`: kotlin.String
+    , 
+    var `phraseCiphersuite`: kotlin.String
+    , 
+    var `xwingCiphersuite`: kotlin.String
+    , 
     var `recoveryCiphersuite`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -1299,6 +1466,9 @@ data class EnrollmentResult (
 public object FfiConverterTypeEnrollmentResult: FfiConverterRustBuffer<EnrollmentResult> {
     override fun read(buf: ByteBuffer): EnrollmentResult {
         return EnrollmentResult(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
@@ -1343,7 +1513,10 @@ public object FfiConverterTypeEnrollmentResult: FfiConverterRustBuffer<Enrollmen
             FfiConverterString.allocationSize(value.`phrase`) +
             FfiConverterString.allocationSize(value.`phraseNonce`) +
             FfiConverterString.allocationSize(value.`phraseWrappedCk`) +
-            FfiConverterString.allocationSize(value.`phraseRecoveryPk`) +
+            FfiConverterString.allocationSize(value.`phraseMldsaPk`) +
+            FfiConverterString.allocationSize(value.`phraseEd25519Pk`) +
+            FfiConverterString.allocationSize(value.`phraseLookupId`) +
+            FfiConverterString.allocationSize(value.`phraseScheme`) +
             FfiConverterString.allocationSize(value.`phraseCiphersuite`) +
             FfiConverterString.allocationSize(value.`xwingCiphersuite`) +
             FfiConverterString.allocationSize(value.`recoveryCiphersuite`)
@@ -1368,7 +1541,10 @@ public object FfiConverterTypeEnrollmentResult: FfiConverterRustBuffer<Enrollmen
             FfiConverterString.write(value.`phrase`, buf)
             FfiConverterString.write(value.`phraseNonce`, buf)
             FfiConverterString.write(value.`phraseWrappedCk`, buf)
-            FfiConverterString.write(value.`phraseRecoveryPk`, buf)
+            FfiConverterString.write(value.`phraseMldsaPk`, buf)
+            FfiConverterString.write(value.`phraseEd25519Pk`, buf)
+            FfiConverterString.write(value.`phraseLookupId`, buf)
+            FfiConverterString.write(value.`phraseScheme`, buf)
             FfiConverterString.write(value.`phraseCiphersuite`, buf)
             FfiConverterString.write(value.`xwingCiphersuite`, buf)
             FfiConverterString.write(value.`recoveryCiphersuite`, buf)
@@ -1378,11 +1554,17 @@ public object FfiConverterTypeEnrollmentResult: FfiConverterRustBuffer<Enrollmen
 
 
 data class LoginProofResult (
-    var `finalization`: kotlin.String, 
-    var `challenge`: kotlin.String, 
-    var `mldsa`: kotlin.String, 
+    var `finalization`: kotlin.String
+    , 
+    var `mldsa`: kotlin.String
+    , 
     var `ed25519`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -1396,19 +1578,59 @@ public object FfiConverterTypeLoginProofResult: FfiConverterRustBuffer<LoginProo
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: LoginProofResult) = (
             FfiConverterString.allocationSize(value.`finalization`) +
-            FfiConverterString.allocationSize(value.`challenge`) +
             FfiConverterString.allocationSize(value.`mldsa`) +
             FfiConverterString.allocationSize(value.`ed25519`)
     )
 
     override fun write(value: LoginProofResult, buf: ByteBuffer) {
             FfiConverterString.write(value.`finalization`, buf)
+            FfiConverterString.write(value.`mldsa`, buf)
+            FfiConverterString.write(value.`ed25519`, buf)
+    }
+}
+
+
+
+data class LoginStartProofResult (
+    var `challenge`: kotlin.String
+    , 
+    var `mldsa`: kotlin.String
+    , 
+    var `ed25519`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLoginStartProofResult: FfiConverterRustBuffer<LoginStartProofResult> {
+    override fun read(buf: ByteBuffer): LoginStartProofResult {
+        return LoginStartProofResult(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LoginStartProofResult) = (
+            FfiConverterString.allocationSize(value.`challenge`) +
+            FfiConverterString.allocationSize(value.`mldsa`) +
+            FfiConverterString.allocationSize(value.`ed25519`)
+    )
+
+    override fun write(value: LoginStartProofResult, buf: ByteBuffer) {
             FfiConverterString.write(value.`challenge`, buf)
             FfiConverterString.write(value.`mldsa`, buf)
             FfiConverterString.write(value.`ed25519`, buf)
@@ -1417,10 +1639,132 @@ public object FfiConverterTypeLoginProofResult: FfiConverterRustBuffer<LoginProo
 
 
 
+data class ManifestEntryIn (
+    var `id`: kotlin.String
+    , 
+    var `revision`: kotlin.ULong
+    , 
+    var `tombstone`: kotlin.Boolean
+    , 
+    var `contentDigest`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeManifestEntryIn: FfiConverterRustBuffer<ManifestEntryIn> {
+    override fun read(buf: ByteBuffer): ManifestEntryIn {
+        return ManifestEntryIn(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ManifestEntryIn) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterULong.allocationSize(value.`revision`) +
+            FfiConverterBoolean.allocationSize(value.`tombstone`) +
+            FfiConverterString.allocationSize(value.`contentDigest`)
+    )
+
+    override fun write(value: ManifestEntryIn, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterULong.write(value.`revision`, buf)
+            FfiConverterBoolean.write(value.`tombstone`, buf)
+            FfiConverterString.write(value.`contentDigest`, buf)
+    }
+}
+
+
+
+data class NewPhraseResult (
+    var `phrase`: kotlin.String
+    , 
+    var `phraseNonce`: kotlin.String
+    , 
+    var `phraseWrappedCk`: kotlin.String
+    , 
+    var `phraseMldsaPk`: kotlin.String
+    , 
+    var `phraseEd25519Pk`: kotlin.String
+    , 
+    var `phraseLookupId`: kotlin.String
+    , 
+    var `phraseScheme`: kotlin.String
+    , 
+    var `phraseCiphersuite`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNewPhraseResult: FfiConverterRustBuffer<NewPhraseResult> {
+    override fun read(buf: ByteBuffer): NewPhraseResult {
+        return NewPhraseResult(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NewPhraseResult) = (
+            FfiConverterString.allocationSize(value.`phrase`) +
+            FfiConverterString.allocationSize(value.`phraseNonce`) +
+            FfiConverterString.allocationSize(value.`phraseWrappedCk`) +
+            FfiConverterString.allocationSize(value.`phraseMldsaPk`) +
+            FfiConverterString.allocationSize(value.`phraseEd25519Pk`) +
+            FfiConverterString.allocationSize(value.`phraseLookupId`) +
+            FfiConverterString.allocationSize(value.`phraseScheme`) +
+            FfiConverterString.allocationSize(value.`phraseCiphersuite`)
+    )
+
+    override fun write(value: NewPhraseResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`phrase`, buf)
+            FfiConverterString.write(value.`phraseNonce`, buf)
+            FfiConverterString.write(value.`phraseWrappedCk`, buf)
+            FfiConverterString.write(value.`phraseMldsaPk`, buf)
+            FfiConverterString.write(value.`phraseEd25519Pk`, buf)
+            FfiConverterString.write(value.`phraseLookupId`, buf)
+            FfiConverterString.write(value.`phraseScheme`, buf)
+            FfiConverterString.write(value.`phraseCiphersuite`, buf)
+    }
+}
+
+
+
 data class OpaqueStartResult (
-    var `request`: kotlin.String, 
+    var `request`: kotlin.String
+    , 
     var `state`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -1450,11 +1794,19 @@ public object FfiConverterTypeOpaqueStartResult: FfiConverterRustBuffer<OpaqueSt
 
 
 data class PasswordWrapResult (
-    var `kdfSalt`: kotlin.String, 
-    var `recoveryNonce`: kotlin.String, 
-    var `recoveryWrappedCk`: kotlin.String, 
+    var `kdfSalt`: kotlin.String
+    , 
+    var `recoveryNonce`: kotlin.String
+    , 
+    var `recoveryWrappedCk`: kotlin.String
+    , 
     var `recoveryCiphersuite`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -1489,11 +1841,245 @@ public object FfiConverterTypePasswordWrapResult: FfiConverterRustBuffer<Passwor
 
 
 
-data class WrapResult (
-    var `enc`: kotlin.String, 
-    var `wrappedCk`: kotlin.String, 
+data class PhraseRecoveryResult (
+    var `mldsaPk`: kotlin.String
+    , 
+    var `ed25519Pk`: kotlin.String
+    , 
+    var `lookupId`: kotlin.String
+    , 
+    var `scheme`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhraseRecoveryResult: FfiConverterRustBuffer<PhraseRecoveryResult> {
+    override fun read(buf: ByteBuffer): PhraseRecoveryResult {
+        return PhraseRecoveryResult(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PhraseRecoveryResult) = (
+            FfiConverterString.allocationSize(value.`mldsaPk`) +
+            FfiConverterString.allocationSize(value.`ed25519Pk`) +
+            FfiConverterString.allocationSize(value.`lookupId`) +
+            FfiConverterString.allocationSize(value.`scheme`)
+    )
+
+    override fun write(value: PhraseRecoveryResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`mldsaPk`, buf)
+            FfiConverterString.write(value.`ed25519Pk`, buf)
+            FfiConverterString.write(value.`lookupId`, buf)
+            FfiConverterString.write(value.`scheme`, buf)
+    }
+}
+
+
+
+data class RotationObject (
+    var `id`: kotlin.String
+    , 
+    var `revision`: kotlin.ULong
+    , 
+    var `nonce`: kotlin.String
+    , 
+    var `ciphertext`: kotlin.String
+    , 
+    var `paddedSize`: kotlin.ULong
+    , 
+    var `contentType`: kotlin.String
+    , 
+    var `tombstone`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRotationObject: FfiConverterRustBuffer<RotationObject> {
+    override fun read(buf: ByteBuffer): RotationObject {
+        return RotationObject(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RotationObject) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterULong.allocationSize(value.`revision`) +
+            FfiConverterString.allocationSize(value.`nonce`) +
+            FfiConverterString.allocationSize(value.`ciphertext`) +
+            FfiConverterULong.allocationSize(value.`paddedSize`) +
+            FfiConverterString.allocationSize(value.`contentType`) +
+            FfiConverterBoolean.allocationSize(value.`tombstone`)
+    )
+
+    override fun write(value: RotationObject, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterULong.write(value.`revision`, buf)
+            FfiConverterString.write(value.`nonce`, buf)
+            FfiConverterString.write(value.`ciphertext`, buf)
+            FfiConverterULong.write(value.`paddedSize`, buf)
+            FfiConverterString.write(value.`contentType`, buf)
+            FfiConverterBoolean.write(value.`tombstone`, buf)
+    }
+}
+
+
+
+data class RotationWrap (
+    var `recipientKind`: kotlin.String
+    , 
+    var `recipientId`: kotlin.String
+    , 
+    var `hpkeEnc`: kotlin.String
+    , 
+    var `wrappedCk`: kotlin.String
+    , 
     var `ciphersuite`: kotlin.String
-) {
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRotationWrap: FfiConverterRustBuffer<RotationWrap> {
+    override fun read(buf: ByteBuffer): RotationWrap {
+        return RotationWrap(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RotationWrap) = (
+            FfiConverterString.allocationSize(value.`recipientKind`) +
+            FfiConverterString.allocationSize(value.`recipientId`) +
+            FfiConverterString.allocationSize(value.`hpkeEnc`) +
+            FfiConverterString.allocationSize(value.`wrappedCk`) +
+            FfiConverterString.allocationSize(value.`ciphersuite`)
+    )
+
+    override fun write(value: RotationWrap, buf: ByteBuffer) {
+            FfiConverterString.write(value.`recipientKind`, buf)
+            FfiConverterString.write(value.`recipientId`, buf)
+            FfiConverterString.write(value.`hpkeEnc`, buf)
+            FfiConverterString.write(value.`wrappedCk`, buf)
+            FfiConverterString.write(value.`ciphersuite`, buf)
+    }
+}
+
+
+
+data class SignedManifest (
+    var `manifestSeq`: kotlin.ULong
+    , 
+    var `keyEpoch`: kotlin.ULong
+    , 
+    var `latestRevision`: kotlin.ULong
+    , 
+    var `objectCount`: kotlin.ULong
+    , 
+    var `digest`: kotlin.String
+    , 
+    var `deviceId`: kotlin.String
+    , 
+    var `signature`: DualSigResult
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignedManifest: FfiConverterRustBuffer<SignedManifest> {
+    override fun read(buf: ByteBuffer): SignedManifest {
+        return SignedManifest(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeDualSigResult.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignedManifest) = (
+            FfiConverterULong.allocationSize(value.`manifestSeq`) +
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterULong.allocationSize(value.`latestRevision`) +
+            FfiConverterULong.allocationSize(value.`objectCount`) +
+            FfiConverterString.allocationSize(value.`digest`) +
+            FfiConverterString.allocationSize(value.`deviceId`) +
+            FfiConverterTypeDualSigResult.allocationSize(value.`signature`)
+    )
+
+    override fun write(value: SignedManifest, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`manifestSeq`, buf)
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterULong.write(value.`latestRevision`, buf)
+            FfiConverterULong.write(value.`objectCount`, buf)
+            FfiConverterString.write(value.`digest`, buf)
+            FfiConverterString.write(value.`deviceId`, buf)
+            FfiConverterTypeDualSigResult.write(value.`signature`, buf)
+    }
+}
+
+
+
+data class WrapResult (
+    var `enc`: kotlin.String
+    , 
+    var `wrappedCk`: kotlin.String
+    , 
+    var `ciphersuite`: kotlin.String
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -1538,6 +2124,9 @@ sealed class CryptoException: kotlin.Exception() {
     }
     
 
+    
+
+
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CryptoException> {
         override fun lift(error_buf: RustBuffer.ByValue): CryptoException = FfiConverterTypeCryptoError.lift(error_buf)
     }
@@ -1581,10 +2170,149 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     }
 
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeManifestEntryIn: FfiConverterRustBuffer<List<ManifestEntryIn>> {
+    override fun read(buf: ByteBuffer): List<ManifestEntryIn> {
+        val len = buf.getInt()
+        return List<ManifestEntryIn>(len) {
+            FfiConverterTypeManifestEntryIn.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ManifestEntryIn>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeManifestEntryIn.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ManifestEntryIn>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeManifestEntryIn.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRotationObject: FfiConverterRustBuffer<List<RotationObject>> {
+    override fun read(buf: ByteBuffer): List<RotationObject> {
+        val len = buf.getInt()
+        return List<RotationObject>(len) {
+            FfiConverterTypeRotationObject.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RotationObject>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRotationObject.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RotationObject>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRotationObject.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<RotationWrap>> {
+    override fun read(buf: ByteBuffer): List<RotationWrap> {
+        val len = buf.getInt()
+        return List<RotationWrap>(len) {
+            FfiConverterTypeRotationWrap.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RotationWrap>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRotationWrap.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RotationWrap>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRotationWrap.write(it, buf)
+        }
+    }
+}
+        /**
+         * Signs an account mutation: `"username"`, `"password"` or `"delete"`.
+         */
+    @Throws(CryptoException::class) fun `accountOpSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `op`: kotlin.String, `challengeId`: kotlin.String, `challengeB64`: kotlin.String, `accountId`: kotlin.String, `deviceId`: kotlin.String, `payload`: AccountOpPayload): DualSigResult {
+            return FfiConverterTypeDualSigResult.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_account_op_sign(
+    
+        
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),
+        FfiConverterString.lower(`op`),
+        FfiConverterString.lower(`challengeId`),
+        FfiConverterString.lower(`challengeB64`),
+        FfiConverterString.lower(`accountId`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterTypeAccountOpPayload.lower(`payload`),_status)
+}
+    )
+    }
+    
+
     @Throws(CryptoException::class) fun `createDevice`(): DeviceResult {
             return FfiConverterTypeDeviceResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_create_device(
+    UniffiLib.uniffi_sealbook_android_fn_func_create_device(
+    
         _status)
 }
     )
@@ -1594,7 +2322,9 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `createEnrollment`(`password`: kotlin.String): EnrollmentResult {
             return FfiConverterTypeEnrollmentResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_create_enrollment(
+    UniffiLib.uniffi_sealbook_android_fn_func_create_enrollment(
+    
+        
         FfiConverterString.lower(`password`),_status)
 }
     )
@@ -1604,8 +2334,15 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `decryptContact`(`ckB64`: kotlin.String, `objectId`: kotlin.String, `collectionId`: kotlin.String, `nonceB64`: kotlin.String, `ciphertextB64`: kotlin.String, `paddedSize`: kotlin.ULong): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_decrypt_contact(
-        FfiConverterString.lower(`ckB64`),FfiConverterString.lower(`objectId`),FfiConverterString.lower(`collectionId`),FfiConverterString.lower(`nonceB64`),FfiConverterString.lower(`ciphertextB64`),FfiConverterULong.lower(`paddedSize`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_decrypt_contact(
+    
+        
+        FfiConverterString.lower(`ckB64`),
+        FfiConverterString.lower(`objectId`),
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterString.lower(`nonceB64`),
+        FfiConverterString.lower(`ciphertextB64`),
+        FfiConverterULong.lower(`paddedSize`),_status)
 }
     )
     }
@@ -1614,8 +2351,131 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `encryptContact`(`ckB64`: kotlin.String, `objectId`: kotlin.String, `collectionId`: kotlin.String, `plaintext`: kotlin.String): EncryptedResult {
             return FfiConverterTypeEncryptedResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_encrypt_contact(
-        FfiConverterString.lower(`ckB64`),FfiConverterString.lower(`objectId`),FfiConverterString.lower(`collectionId`),FfiConverterString.lower(`plaintext`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_encrypt_contact(
+    
+        
+        FfiConverterString.lower(`ckB64`),
+        FfiConverterString.lower(`objectId`),
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterString.lower(`plaintext`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A fresh recovery phrase, with the given collection key wrapped under it.
+         *
+         * Every rotation issues one: the new key cannot be re-wrapped for the old phrase,
+         * because no client holds the phrase itself.
+         */
+    @Throws(CryptoException::class) fun `generateNewPhrase`(`ckB64`: kotlin.String): NewPhraseResult {
+            return FfiConverterTypeNewPhraseResult.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_generate_new_phrase(
+    
+        
+        FfiConverterString.lower(`ckB64`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Step 2 of login: open the sealed challenge and sign it together with the
+         * OPAQUE request. The server releases no credential response until this proof
+         * verifies, which is what keeps the password out of reach of an attacker who
+         * can break Ristretto255.
+         */
+    @Throws(CryptoException::class) fun `loginStartProof`(`hpkeSkB64`: kotlin.String, `challengeEncB64`: kotlin.String, `challengeCtB64`: kotlin.String, `challengeId`: kotlin.String, `username`: kotlin.String, `deviceId`: kotlin.String, `requestB64`: kotlin.String, `mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String): LoginStartProofResult {
+            return FfiConverterTypeLoginStartProofResult.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_login_start_proof(
+    
+        
+        FfiConverterString.lower(`hpkeSkB64`),
+        FfiConverterString.lower(`challengeEncB64`),
+        FfiConverterString.lower(`challengeCtB64`),
+        FfiConverterString.lower(`challengeId`),
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterString.lower(`requestB64`),
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Digest of a whole collection, for a manifest.
+         */
+    @Throws(CryptoException::class) fun `manifestDigestOf`(`entries`: List<ManifestEntryIn>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_manifest_digest_of(
+    
+        
+        FfiConverterSequenceTypeManifestEntryIn.lower(`entries`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Signs a manifest for the state a write produces.
+         */
+    @Throws(CryptoException::class) fun `manifestSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `collectionId`: kotlin.String, `deviceId`: kotlin.String, `manifestSeq`: kotlin.ULong, `keyEpoch`: kotlin.ULong, `latestRevision`: kotlin.ULong, `entries`: List<ManifestEntryIn>): SignedManifest {
+            return FfiConverterTypeSignedManifest.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_manifest_sign(
+    
+        
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterULong.lower(`manifestSeq`),
+        FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterULong.lower(`latestRevision`),
+        FfiConverterSequenceTypeManifestEntryIn.lower(`entries`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Checks a served manifest against the entries it is supposed to describe.
+         *
+         * An error here means the server served something no device signed for.
+         */
+    @Throws(CryptoException::class) fun `manifestVerify`(`signerMldsaPkB64`: kotlin.String, `signerEd25519PkB64`: kotlin.String, `collectionId`: kotlin.String, `manifestSeq`: kotlin.ULong, `keyEpoch`: kotlin.ULong, `latestRevision`: kotlin.ULong, `entries`: List<ManifestEntryIn>, `expectedDigestB64`: kotlin.String, `signature`: DualSigResult)
+        = 
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_manifest_verify(
+    
+        
+        FfiConverterString.lower(`signerMldsaPkB64`),
+        FfiConverterString.lower(`signerEd25519PkB64`),
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterULong.lower(`manifestSeq`),
+        FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterULong.lower(`latestRevision`),
+        FfiConverterSequenceTypeManifestEntryIn.lower(`entries`),
+        FfiConverterString.lower(`expectedDigestB64`),
+        FfiConverterTypeDualSigResult.lower(`signature`),_status)
+}
+    
+    
+
+        /**
+         * A fresh random collection key, for rotating the vault on device revocation.
+         */ fun `newCollectionKey`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_new_collection_key(
+    
+        _status)
 }
     )
     }
@@ -1623,18 +2483,49 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
  fun `newUuid`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_new_uuid(
+    UniffiLib.uniffi_sealbook_android_fn_func_new_uuid(
+    
         _status)
 }
     )
     }
     
 
-    @Throws(CryptoException::class) fun `opaqueLoginFinish`(`stateB64`: kotlin.String, `password`: kotlin.String, `responseB64`: kotlin.String, `challengeEncB64`: kotlin.String, `challengeCtB64`: kotlin.String, `hpkeSkB64`: kotlin.String, `loginId`: kotlin.String, `username`: kotlin.String, `deviceId`: kotlin.String, `mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String): LoginProofResult {
+        /**
+         * `SHA-256(nonce || ciphertext)`, the per-object commitment inside a manifest.
+         */
+    @Throws(CryptoException::class) fun `objectContentDigest`(`nonceB64`: kotlin.String, `ciphertextB64`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_object_content_digest(
+    
+        
+        FfiConverterString.lower(`nonceB64`),
+        FfiConverterString.lower(`ciphertextB64`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Step 3 of login. `challenge_b64` is the value returned by
+         * [`login_start_proof`], so the challenge is opened only once.
+         */
+    @Throws(CryptoException::class) fun `opaqueLoginFinish`(`stateB64`: kotlin.String, `password`: kotlin.String, `responseB64`: kotlin.String, `challengeB64`: kotlin.String, `loginId`: kotlin.String, `username`: kotlin.String, `deviceId`: kotlin.String, `mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String): LoginProofResult {
             return FfiConverterTypeLoginProofResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_opaque_login_finish(
-        FfiConverterString.lower(`stateB64`),FfiConverterString.lower(`password`),FfiConverterString.lower(`responseB64`),FfiConverterString.lower(`challengeEncB64`),FfiConverterString.lower(`challengeCtB64`),FfiConverterString.lower(`hpkeSkB64`),FfiConverterString.lower(`loginId`),FfiConverterString.lower(`username`),FfiConverterString.lower(`deviceId`),FfiConverterString.lower(`mldsaSeedB64`),FfiConverterString.lower(`ed25519SkB64`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_opaque_login_finish(
+    
+        
+        FfiConverterString.lower(`stateB64`),
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`responseB64`),
+        FfiConverterString.lower(`challengeB64`),
+        FfiConverterString.lower(`loginId`),
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),_status)
 }
     )
     }
@@ -1643,7 +2534,9 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `opaqueLoginStart`(`password`: kotlin.String): OpaqueStartResult {
             return FfiConverterTypeOpaqueStartResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_opaque_login_start(
+    UniffiLib.uniffi_sealbook_android_fn_func_opaque_login_start(
+    
+        
         FfiConverterString.lower(`password`),_status)
 }
     )
@@ -1653,8 +2546,12 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `opaqueRegisterFinish`(`stateB64`: kotlin.String, `password`: kotlin.String, `responseB64`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_opaque_register_finish(
-        FfiConverterString.lower(`stateB64`),FfiConverterString.lower(`password`),FfiConverterString.lower(`responseB64`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_opaque_register_finish(
+    
+        
+        FfiConverterString.lower(`stateB64`),
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`responseB64`),_status)
 }
     )
     }
@@ -1663,7 +2560,9 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `opaqueRegisterStart`(`password`: kotlin.String): OpaqueStartResult {
             return FfiConverterTypeOpaqueStartResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_opaque_register_start(
+    UniffiLib.uniffi_sealbook_android_fn_func_opaque_register_start(
+    
+        
         FfiConverterString.lower(`password`),_status)
 }
     )
@@ -1673,38 +2572,94 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `pairGrantSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `pairId`: kotlin.String, `approverDeviceId`: kotlin.String, `newDeviceId`: kotlin.String, `mldsaPkB64`: kotlin.String, `ed25519PkB64`: kotlin.String, `hpkePkB64`: kotlin.String, `confirm`: kotlin.String): DualSigResult {
             return FfiConverterTypeDualSigResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_pair_grant_sign(
-        FfiConverterString.lower(`mldsaSeedB64`),FfiConverterString.lower(`ed25519SkB64`),FfiConverterString.lower(`pairId`),FfiConverterString.lower(`approverDeviceId`),FfiConverterString.lower(`newDeviceId`),FfiConverterString.lower(`mldsaPkB64`),FfiConverterString.lower(`ed25519PkB64`),FfiConverterString.lower(`hpkePkB64`),FfiConverterString.lower(`confirm`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_pair_grant_sign(
+    
+        
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),
+        FfiConverterString.lower(`pairId`),
+        FfiConverterString.lower(`approverDeviceId`),
+        FfiConverterString.lower(`newDeviceId`),
+        FfiConverterString.lower(`mldsaPkB64`),
+        FfiConverterString.lower(`ed25519PkB64`),
+        FfiConverterString.lower(`hpkePkB64`),
+        FfiConverterString.lower(`confirm`),_status)
 }
     )
     }
     
 
-    @Throws(CryptoException::class) fun `phraseRecoveryPkB64`(`phrase`: kotlin.String): kotlin.String {
+        /**
+         * The opaque handle used to look up a phrase key wrap. Safe to send before a
+         * recovery proof, unlike the verification keys.
+         */
+    @Throws(CryptoException::class) fun `phraseLookupIdB64`(`phrase`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_phrase_recovery_pk_b64(
+    UniffiLib.uniffi_sealbook_android_fn_func_phrase_lookup_id_b64(
+    
+        
         FfiConverterString.lower(`phrase`),_status)
 }
     )
     }
     
 
-    @Throws(CryptoException::class) fun `phraseRecoveryProofB64`(`phrase`: kotlin.String, `username`: kotlin.String, `recoveryId`: kotlin.String, `challengeB64`: kotlin.String, `deviceId`: kotlin.String, `mldsaPkB64`: kotlin.String, `ed25519PkB64`: kotlin.String, `hpkePkB64`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
+        /**
+         * The hybrid recovery material to register for a phrase.
+         */
+    @Throws(CryptoException::class) fun `phraseRecoveryMaterial`(`phrase`: kotlin.String): PhraseRecoveryResult {
+            return FfiConverterTypePhraseRecoveryResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_phrase_recovery_proof_b64(
-        FfiConverterString.lower(`phrase`),FfiConverterString.lower(`username`),FfiConverterString.lower(`recoveryId`),FfiConverterString.lower(`challengeB64`),FfiConverterString.lower(`deviceId`),FfiConverterString.lower(`mldsaPkB64`),FfiConverterString.lower(`ed25519PkB64`),FfiConverterString.lower(`hpkePkB64`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_phrase_recovery_material(
+    
+        
+        FfiConverterString.lower(`phrase`),_status)
 }
     )
     }
     
 
-    @Throws(CryptoException::class) fun `phraseVerifierB64`(`phrase`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
+    @Throws(CryptoException::class) fun `phraseRecoveryProof`(`phrase`: kotlin.String, `username`: kotlin.String, `recoveryId`: kotlin.String, `challengeB64`: kotlin.String, `deviceId`: kotlin.String, `mldsaPkB64`: kotlin.String, `ed25519PkB64`: kotlin.String, `hpkePkB64`: kotlin.String): DualSigResult {
+            return FfiConverterTypeDualSigResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_phrase_verifier_b64(
-        FfiConverterString.lower(`phrase`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_phrase_recovery_proof(
+    
+        
+        FfiConverterString.lower(`phrase`),
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`recoveryId`),
+        FfiConverterString.lower(`challengeB64`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterString.lower(`mldsaPkB64`),
+        FfiConverterString.lower(`ed25519PkB64`),
+        FfiConverterString.lower(`hpkePkB64`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Signs a collection-key rotation.
+         *
+         * The canonical, length-prefixed digests are computed here rather than on the
+         * Kotlin side, so the caller cannot get the framing wrong. Both lists must be
+         * in the exact order they will be sent to the server.
+         */
+    @Throws(CryptoException::class) fun `rotationSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `collectionId`: kotlin.String, `revokedDeviceId`: kotlin.String, `keyEpoch`: kotlin.ULong, `wraps`: List<RotationWrap>, `objects`: List<RotationObject>, `manifestDigestB64`: kotlin.String): DualSigResult {
+            return FfiConverterTypeDualSigResult.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_rotation_sign(
+    
+        
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterString.lower(`revokedDeviceId`),
+        FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterSequenceTypeRotationWrap.lower(`wraps`),
+        FfiConverterSequenceTypeRotationObject.lower(`objects`),
+        FfiConverterString.lower(`manifestDigestB64`),_status)
 }
     )
     }
@@ -1713,8 +2668,14 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `unwrapCk`(`password`: kotlin.String, `kdfSaltB64`: kotlin.String, `hpkeSkB64`: kotlin.String, `deviceId`: kotlin.String, `wrapsJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_unwrap_ck(
-        FfiConverterString.lower(`password`),FfiConverterString.lower(`kdfSaltB64`),FfiConverterString.lower(`hpkeSkB64`),FfiConverterString.lower(`deviceId`),FfiConverterString.lower(`wrapsJson`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_unwrap_ck(
+    
+        
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`kdfSaltB64`),
+        FfiConverterString.lower(`hpkeSkB64`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterString.lower(`wrapsJson`),_status)
 }
     )
     }
@@ -1723,8 +2684,12 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `unwrapPhraseCk`(`phrase`: kotlin.String, `nonceB64`: kotlin.String, `wrappedCkB64`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_unwrap_phrase_ck(
-        FfiConverterString.lower(`phrase`),FfiConverterString.lower(`nonceB64`),FfiConverterString.lower(`wrappedCkB64`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_unwrap_phrase_ck(
+    
+        
+        FfiConverterString.lower(`phrase`),
+        FfiConverterString.lower(`nonceB64`),
+        FfiConverterString.lower(`wrappedCkB64`),_status)
 }
     )
     }
@@ -1733,8 +2698,11 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `wrapCkForDevice`(`ckB64`: kotlin.String, `hpkePkB64`: kotlin.String): WrapResult {
             return FfiConverterTypeWrapResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_wrap_ck_for_device(
-        FfiConverterString.lower(`ckB64`),FfiConverterString.lower(`hpkePkB64`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_wrap_ck_for_device(
+    
+        
+        FfiConverterString.lower(`ckB64`),
+        FfiConverterString.lower(`hpkePkB64`),_status)
 }
     )
     }
@@ -1743,8 +2711,11 @@ public object FfiConverterTypeCryptoError : FfiConverterRustBuffer<CryptoExcepti
     @Throws(CryptoException::class) fun `wrapCkForPassword`(`collectionKeyB64`: kotlin.String, `password`: kotlin.String): PasswordWrapResult {
             return FfiConverterTypePasswordWrapResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_sealbook_android_fn_func_wrap_ck_for_password(
-        FfiConverterString.lower(`collectionKeyB64`),FfiConverterString.lower(`password`),_status)
+    UniffiLib.uniffi_sealbook_android_fn_func_wrap_ck_for_password(
+    
+        
+        FfiConverterString.lower(`collectionKeyB64`),
+        FfiConverterString.lower(`password`),_status)
 }
     )
     }

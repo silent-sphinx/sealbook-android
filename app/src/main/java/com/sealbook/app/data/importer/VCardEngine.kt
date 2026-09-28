@@ -210,6 +210,19 @@ object VCardEngine {
                         dates.add(ContactDate(kind = ContactDateKind.ANNIVERSARY, date = dateVal))
                     }
                 }
+                "X-DATE" -> {
+                    val dateVal = normalizeDate(unescapeVCard(p.value))
+                    if (dateVal.isNotBlank()) {
+                        val label = p.params["LABEL"] ?: p.params["TYPE"] ?: "Event"
+                        dates.add(
+                            ContactDate(
+                                kind = ContactDateKind.CUSTOM,
+                                label = unescapeVCard(label).ifBlank { null },
+                                date = dateVal,
+                            )
+                        )
+                    }
+                }
                 "X-SOCIALPROFILE" -> {
                     val handle = unescapeVCard(p.value).ifBlank { null }
                     if (handle != null) {
@@ -340,7 +353,7 @@ object VCardEngine {
                     when (d.kind) {
                         ContactDateKind.BIRTHDAY -> sb.append("BDAY:").append(escapeVCard(d.date)).append("\r\n")
                         ContactDateKind.ANNIVERSARY -> sb.append("ANNIVERSARY:").append(escapeVCard(d.date)).append("\r\n")
-                        ContactDateKind.CUSTOM -> sb.append("X-ANNIVERSARY;LABEL=").append(escapeVCard(d.label ?: "Event"))
+                        ContactDateKind.CUSTOM -> sb.append("X-DATE;LABEL=").append(escapeVCard(d.label ?: "Event"))
                             .append(":").append(escapeVCard(d.date)).append("\r\n")
                     }
                 }

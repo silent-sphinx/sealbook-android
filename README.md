@@ -100,6 +100,49 @@ the emulator's loopback address to the host server and may need to be recreated
 after restarting the emulator. Physical devices should use the development
 machine's LAN address instead.
 
+### Trusting a development server
+
+A Sealbook server generates its own self-signed certificate, which no public CA
+vouches for. **Debug builds** therefore add one certificate to the trust anchors,
+from `app/src/debug/res/raw/cert.pem`. Release builds do not: they trust the
+system store and nothing else, because a certificate shipped as an app-wide trust
+anchor means whoever holds its private key is trusted by every install.
+
+Keep the two in step by having the server write its certificate straight into the
+debug source set:
+
+```bash
+SEALBOOK_CERT_EXPORT=/path/to/sealbook-app/app/src/debug/res/raw/cert.pem \
+  cargo run -p sealbook-server
+```
+
+Then rebuild the app. A stale copy shows up as:
+
+```
+SSLHandshakeException: java.security.cert.CertPathValidatorException:
+Trust anchor for certification path not found.
+```
+
+That message means the certificate does not match, not that the handshake itself
+is unsupported.
+
+### Testing against a live server
+
+`VaultV3InstrumentedTest` drives registration, writes, manifest verification,
+recovery and a password change against a real server, on a real device. It is the
+only check that covers the wire protocol and the TLS handshake, which the server
+restricts to TLS 1.3 with `X25519MLKEM768`:
+
+```bash
+adb reverse tcp:8443 tcp:8443
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.sealbookServer=https://localhost:8443
+```
+
+The data tests skip when no server is reachable, so an offline build still passes.
+The handshake test does not: a device that cannot complete it cannot use Sealbook
+at all, and that is worth failing over.
+
 ## Important notes
 
 - The app is designed to work with a running Sealbook server; it is not a standalone app.

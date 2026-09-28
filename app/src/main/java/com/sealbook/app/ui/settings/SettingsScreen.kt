@@ -43,6 +43,8 @@ import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+enum class SettingsSection { ALL, ACCOUNT, CONTACTS }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -50,6 +52,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onLock: () -> Unit,
     onPasswordChanged: (DeviceState) -> Unit = {},
+    section: SettingsSection = SettingsSection.ALL,
     viewModel: ContactsViewModel = viewModel(
         factory = ContactsViewModelFactory(session) { state ->
             onPasswordChanged(state)
@@ -70,7 +73,7 @@ fun SettingsScreen(
     var syncBooksInitialized by remember { mutableStateOf(false) }
     var knownBookIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var syncBooksMenuExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(uiState.addressBooks) {
+    if (section != SettingsSection.ACCOUNT) LaunchedEffect(uiState.addressBooks) {
         val currentBookIds = uiState.addressBooks.map { it.id }.toSet()
         if (!syncBooksInitialized) {
             val enabledBookIds = SealbookContactSources.enabledBookIds(context).intersect(currentBookIds)
@@ -129,7 +132,7 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SettingsSection {
+            if (section != SettingsSection.CONTACTS) SettingsSection {
                 Text(session.state.username, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(session.state.server, color = TextMuted, style = MaterialTheme.typography.bodySmall)
@@ -138,19 +141,21 @@ fun SettingsScreen(
                 Text(session.state.deviceId, color = TextPrimary, style = MaterialTheme.typography.bodySmall)
             }
 
-            SettingsAction(
-                icon = Icons.Default.SwapVert,
-                title = "Import and export",
-                description = "Move contacts into or out of your encrypted vault.",
-                onClick = { viewModel.openImportExportDialog() }
-            )
-            SettingsAction(
-                icon = Icons.Default.Book,
-                title = "Manage address books",
-                description = "Create, rename, or remove address books.",
-                onClick = { viewModel.openAddressBookDialog() }
-            )
-            SettingsSection {
+            if (section != SettingsSection.ACCOUNT) {
+                SettingsAction(
+                    icon = Icons.Default.SwapVert,
+                    title = "Import and export",
+                    description = "Move contacts into or out of your encrypted vault.",
+                    onClick = { viewModel.openImportExportDialog() }
+                )
+                SettingsAction(
+                    icon = Icons.Default.Book,
+                    title = "Manage address books",
+                    description = "Create, rename, or remove address books.",
+                    onClick = { viewModel.openAddressBookDialog() }
+                )
+            }
+            if (section != SettingsSection.CONTACTS) SettingsSection {
                 Text("Change password", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -219,7 +224,7 @@ fun SettingsScreen(
                     Text(message, color = Accent, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            SettingsSection {
+            if (section != SettingsSection.ACCOUNT) SettingsSection {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top,
@@ -304,7 +309,7 @@ fun SettingsScreen(
                     Text(message, color = Accent, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            SettingsSection {
+            if (section != SettingsSection.CONTACTS) SettingsSection {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = Accent)
                     Spacer(modifier = Modifier.width(10.dp))
@@ -363,15 +368,17 @@ fun SettingsScreen(
                 }
             }
 
-            Button(
-                onClick = onLock,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Surface, contentColor = Danger)
-            ) {
-                Icon(Icons.Default.Lock, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Lock vault")
+            if (section != SettingsSection.CONTACTS) {
+                Button(
+                    onClick = onLock,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Surface, contentColor = Danger)
+                ) {
+                    Icon(Icons.Default.Lock, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Lock vault")
+                }
             }
         }
     }

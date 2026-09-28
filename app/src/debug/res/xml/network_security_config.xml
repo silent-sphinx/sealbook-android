@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Debug builds only. This replaces the release configuration during resource
+   merging, and adds the development server's self-signed certificate to the
+   trust anchors so a local Sealbook server can be used without a public CA.
+
+   It must never reach a release build: a certificate shipped as an app-wide
+   trust anchor means whoever holds its private key is trusted by every install.
+   Keeping it in src/debug guarantees that, because these resources are simply
+   not part of a release variant.
+
+   Replace res/raw/cert.pem with your own server's certificate:
+
+     SEALBOOK_CERT_EXPORT=app/src/debug/res/raw/cert.pem sealbook-server
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="@raw/cert"/>
+            <certificates src="system"/>
+        </trust-anchors>
+    </base-config>
+</network-security-config>

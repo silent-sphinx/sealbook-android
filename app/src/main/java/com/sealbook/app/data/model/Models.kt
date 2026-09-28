@@ -131,6 +131,7 @@ data class DevicePublic(
 
 const val DEFAULT_ADDRESS_BOOK_ID = "00000000-0000-0000-0000-000000000001"
 const val DEFAULT_ADDRESS_BOOK_NAME = "Default Address Book"
+const val UNNAMED_CONTACT_NAME = "Unnamed contact"
 const val JSCONTACT_CONTENT_TYPE = "application/jscontact+json"
 const val ADDRESS_BOOK_CONTENT_TYPE = "application/sealbook.addressbook+json"
 const val ADDRESS_BOOK_ID_PROP = "sealbook:addressBookId"

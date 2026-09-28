@@ -10,6 +10,7 @@ import android.content.SyncResult
 import android.util.Base64
 import android.provider.ContactsContract
 import com.sealbook.app.data.api.SealbookApi
+import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.ADDRESS_BOOK_CONTENT_TYPE
 import com.sealbook.app.data.model.Contact
@@ -29,6 +30,11 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
         provider: android.content.ContentProviderClient,
         syncResult: SyncResult
     ) {
+        if (!SealbookContactSources.hasWriteContactsPermission(context)) {
+            Log.w(TAG, "Contact sync skipped: WRITE_CONTACTS permission is unavailable")
+            return
+        }
+
         val session = SyncSessionStorage(context).load() ?: run {
             Log.e(TAG, "Sync skipped: no encrypted Sealbook session is available")
             syncResult.stats.numAuthExceptions++
@@ -48,40 +54,50 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
     }
 
     private suspend fun fetchContacts(session: com.sealbook.app.data.model.Session, bookId: String): List<Contact> {
-        val response = SealbookApi().listChanges(
-            session.state.server,
-            session.state.collectionId,
-            session.token,
-            0
-        )
-        val objects = response.optJSONArray("objects") ?: JSONArray()
+        // Through the vault client, so the sync walks every page of the change feed
+        // and checks what it was served against the collection's signed manifest. A
+        // single unpaginated read would have quietly stopped at the first page, and
+        // rebuilt the phone's address book from part of the vault.
+        val rows = VaultClient(SealbookApi(), session).listSealed()
         val contacts = mutableListOf<Contact>()
-        for (index in 0 until objects.length()) {
-            val objectValue = objects.getJSONObject(index)
-            if (objectValue.optBoolean("tombstone", false)) continue
-            val contentType = objectValue.optString("content_type", "")
+        for (objectValue in rows) {
+            if (objectValue.tombstone) continue
+            val contentType = objectValue.contentType
             if (contentType == ADDRESS_BOOK_CONTENT_TYPE) continue
             try {
-                val id = objectValue.getString("id")
-                val plain = decryptContact(
+                val id = objectValue.id
+                val decrypted = decryptContact(
                     session.collectionKey,
                     id,
                     session.state.collectionId,
-                    objectValue.getString("nonce"),
-                    objectValue.getString("ciphertext"),
-                    objectValue.optLong("padded_size", 0L).toULong()
+                    objectValue.nonce,
+                    objectValue.ciphertext,
+                    objectValue.paddedSize
                 )
+                val envelope = runCatching { org.json.JSONObject(decrypted) }.getOrNull()
+                val isEnvelope = envelope?.optInt("version", 0) == 1 &&
+                    envelope.has("payload") && envelope.has("contentType")
+                if (isEnvelope && envelope.optBoolean("tombstone", false)) continue
+                val plain = if (isEnvelope) envelope?.optString("payload", "") ?: "" else decrypted
+                val effectiveContentType = if (isEnvelope) {
+                    envelope?.optString("contentType", contentType) ?: contentType
+                } else {
+                    contentType
+                }
+                if (effectiveContentType != com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE) continue
                 val payloadType = org.json.JSONObject(plain).optString("@type", "")
-                if (contentType == ADDRESS_BOOK_CONTENT_TYPE || payloadType == "AddressBook") continue
-                if (isCalendarPayload(contentType, plain)) continue
+                if (effectiveContentType == ADDRESS_BOOK_CONTENT_TYPE || payloadType == "AddressBook") continue
+                if (isCalendarPayload(effectiveContentType, plain)) continue
                 if (payloadType != "Card") continue
                 val contact = ContactSerialization.parseCard(
                     id,
                     plain,
-                    objectValue.getString("ciphertext"),
-                    objectValue.optLong("padded_size", 0L)
+                    objectValue.ciphertext,
+                    objectValue.paddedSize.toLong()
                 )
-                if (contact.addressBookId == bookId) contacts.add(contact)
+                if (contact.addressBookId == bookId && contact.name != com.sealbook.app.data.model.UNNAMED_CONTACT_NAME) {
+                    contacts.add(contact)
+                }
             } catch (_: Throwable) {
                 // Ignore malformed or undecryptable records during a read-only sync.
             }

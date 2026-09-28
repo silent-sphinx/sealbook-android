@@ -56,10 +56,80 @@ class CsvEngineTest {
         )
 
         val csv = CsvEngine.serializeCsvContacts(listOf(contact), emptyList())
-        assertTrue(csv.contains("Name,First Name,Last Name"))
+        // The column set matches the web client's, so a file from either restores
+        // in the other.
+        assertTrue(csv.startsWith("Name,Nickname,Pronouns,Avatar,Email (Home)"))
+        assertTrue(csv.contains("Emails (JSON)"))
         assertTrue(csv.contains("Sarah Connor"))
         assertTrue(csv.contains("sarah@resistance.org"))
         assertTrue(csv.contains("\"Note with, comma\""))
+    }
+
+    @Test
+    fun csvRoundTripKeepsEveryValueNotJustTheFirstOfEachKind() {
+        val contact = Contact(
+            id = "c2",
+            name = "Ada Lovelace",
+            emails = listOf(
+                ContactChannel(kind = ChannelKind.HOME, value = "ada@home.example"),
+                ContactChannel(kind = ChannelKind.WORK, value = "ada@work.example"),
+                ContactChannel(kind = ChannelKind.CUSTOM, label = "Lab", value = "ada@lab.example"),
+            ),
+            phones = listOf(
+                ContactChannel(kind = ChannelKind.MOBILE, value = "+441111111111"),
+                ContactChannel(kind = ChannelKind.WORK, value = "+442222222222"),
+            ),
+            work = listOf(
+                ContactWork(organization = "Analytical Engines", title = "Mathematician"),
+                ContactWork(organization = "Royal Society", title = "Correspondent"),
+            ),
+            dates = listOf(
+                ContactDate(kind = ContactDateKind.BIRTHDAY, date = "1815-12-10"),
+                ContactDate(kind = ContactDateKind.CUSTOM, label = "First program", date = "1843-01-01"),
+            ),
+            socials = listOf(
+                ContactSocial(platform = "GitHub", handle = "ada"),
+                ContactSocial(platform = "Mastodon", handle = "@ada@example.social"),
+            ),
+            address = ContactAddress(street1 = "12 Nowhere St", street2 = "Flat 3", locality = "London"),
+            notes = "Counts as one, with a comma",
+            addressBookId = "book-9",
+        )
+
+        val csv = CsvEngine.serializeCsvContacts(listOf(contact), listOf(AddressBook(id = "book-9", name = "Science")))
+        val parsed = CsvEngine.parseCsvContacts(csv, DEFAULT_ADDRESS_BOOK_ID)
+
+        assertEquals(1, parsed.size)
+        val back = parsed[0]
+        assertEquals("Ada Lovelace", back.name)
+        assertEquals(listOf("ada@home.example", "ada@work.example", "ada@lab.example"), back.emails.map { it.value })
+        assertEquals(ChannelKind.CUSTOM, back.emails[2].kind)
+        assertEquals("Lab", back.emails[2].label)
+        assertEquals(listOf("+441111111111", "+442222222222"), back.phones.map { it.value })
+        assertEquals(2, back.work.size)
+        assertEquals("Royal Society", back.work[1].organization)
+        assertEquals(2, back.dates.size)
+        assertEquals(ContactDateKind.CUSTOM, back.dates[1].kind)
+        assertEquals("First program", back.dates[1].label)
+        assertEquals(2, back.socials.size)
+        assertEquals("Flat 3", back.address?.street2)
+        assertEquals("Counts as one, with a comma", back.notes)
+        // The row carries its own address book, so it does not land in the default.
+        assertEquals("book-9", back.addressBookId)
+    }
+
+    @Test
+    fun aPhoneNumberSurvivesTheSpreadsheetFormulaGuard() {
+        val contact = Contact(
+            id = "c3",
+            name = "Grace Hopper",
+            phones = listOf(ContactChannel(kind = ChannelKind.MOBILE, value = "+15550100")),
+        )
+        val csv = CsvEngine.serializeCsvContacts(listOf(contact), emptyList())
+        // Guarded on the way out, so a spreadsheet cannot execute it as a formula.
+        assertTrue(csv.contains("'+15550100"))
+        // And unguarded on the way back in.
+        assertEquals("+15550100", CsvEngine.parseCsvContacts(csv, DEFAULT_ADDRESS_BOOK_ID)[0].phones[0].value)
     }
 
 }

@@ -3,7 +3,10 @@ package com.sealbook.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.api.AuthClient
+import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.SealbookApi
+import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.crypto.pairConfirmationCode
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.importer.ExportResult
@@ -52,6 +55,16 @@ data class ContactsUiState(
 
 class ContactsViewModel(val session: Session) : ViewModel() {
     private val api = SealbookApi()
+    private val auth = AuthClient(api)
+
+    /**
+     * Every read and write of the vault goes through here.
+     *
+     * Protocol v3 attaches a revision and a device-signed manifest to each write,
+     * and verifies what a read was served against that manifest. Keeping it in one
+     * place means the nine call sites below cannot drift apart.
+     */
+    private val vault = VaultClient(api, session)
     var passwordChangeListener: (DeviceState) -> Unit = {}
 
     private val _uiState = MutableStateFlow(ContactsUiState())
@@ -130,48 +143,58 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val server = session.state.server
                     val collectionId = session.state.collectionId
-                    val token = session.token
                     val ck = session.collectionKey
 
-                    val resp = api.listChanges(server, collectionId, token, 0)
-                    val objects = resp.optJSONArray("objects") ?: JSONArray()
+                    // Verified against the collection's signed manifest before any of
+                    // it is decrypted, so a withheld or rolled-back object is an error
+                    // rather than a vault that quietly looks emptier than it is.
+                    val rows = vault.listSealed()
 
                     val books = mutableListOf<AddressBook>()
                     val contacts = mutableListOf<Contact>()
 
-                    for (i in 0 until objects.length()) {
-                        val obj = objects.getJSONObject(i)
-                        val isTombstone = obj.optBoolean("tombstone", false)
-                        if (isTombstone) continue
+                    for (obj in rows) {
+                        if (obj.tombstone) continue
 
-                        val id = obj.getString("id")
-                        val nonce = obj.getString("nonce")
-                        val ciphertext = obj.getString("ciphertext")
-                        val paddedSize = obj.optLong("padded_size", 0L)
-                        val contentType = obj.optString("content_type", "")
+                        val id = obj.id
+                        val ciphertext = obj.ciphertext
+                        val paddedSize = obj.paddedSize.toLong()
+                        val contentType = obj.contentType
 
                         try {
-                            val plain = decryptContact(
+                            val decrypted = decryptContact(
                                 ckB64 = ck,
                                 objectId = id,
                                 collectionId = collectionId,
-                                nonceB64 = nonce,
+                                nonceB64 = obj.nonce,
                                 ciphertextB64 = ciphertext,
-                                paddedSize = paddedSize.toULong()
+                                paddedSize = obj.paddedSize
                             )
+                            val envelope = runCatching { JSONObject(decrypted) }.getOrNull()
+                            val isEnvelope = envelope?.optInt("version", 0) == 1 &&
+                                envelope.has("payload") && envelope.has("contentType")
+                            if (isEnvelope && envelope.optBoolean("tombstone", false)) continue
+                            val plain = if (isEnvelope) envelope?.optString("payload", "") ?: "" else decrypted
+                            val effectiveContentType = if (isEnvelope) {
+                                envelope?.optString("contentType", contentType) ?: contentType
+                            } else {
+                                contentType
+                            }
 
-                            if (isCalendarPayload(contentType, plain)) {
+                            if (isCalendarPayload(effectiveContentType, plain)) {
                                 continue
-                            } else if (contentType == ADDRESS_BOOK_CONTENT_TYPE ||
+                            } else if (effectiveContentType == ADDRESS_BOOK_CONTENT_TYPE ||
                                 plain.contains("\"@type\":\"AddressBook\"") ||
                                 plain.contains("\"@type\": \"AddressBook\"")
                             ) {
                                 books.add(ContactSerialization.parseAddressBook(id, plain))
-                            } else {
-                                val c = ContactSerialization.parseCard(id, plain, ciphertext, paddedSize)
-                                contacts.add(c)
+                            } else if (effectiveContentType == JSCONTACT_CONTENT_TYPE) {
+                                // A card with no usable name still belongs in the
+                                // list: hiding it made the contact look deleted
+                                // while it stayed in the vault, and the web client
+                                // shows it.
+                                contacts.add(ContactSerialization.parseCard(id, plain, ciphertext, paddedSize))
                             }
                         } catch (_: Throwable) {
                             // Skip non-decryptable or corrupted object
@@ -194,9 +217,20 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                     }
                 }
             } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to load vault") }
+                _uiState.update { it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to load vault")) }
             }
         }
+    }
+
+    /**
+     * A manifest failure is not a transient network problem and must not read like
+     * one: it means the server served something no device signed for.
+     */
+    private fun vaultErrorMessage(error: Throwable, fallback: String): String = when (error) {
+        is ManifestException ->
+            "This vault does not match what your devices signed for, so it was not opened. " +
+                (error.message ?: "")
+        else -> error.message ?: fallback
     }
 
     fun saveContact(draft: ContactDraft, existingId: String? = null) {
@@ -205,25 +239,12 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val server = session.state.server
-                    val collectionId = session.state.collectionId
-                    val token = session.token
-                    val ck = session.collectionKey
                     val objectId = existingId ?: newUuid()
-
-                    val plaintext = ContactSerialization.serializeCard(draft)
-                    val enc = encryptContact(ck, objectId, collectionId, plaintext)
-
-                    val putBody = JSONObject().apply {
-                        put("id", objectId)
-                        put("nonce", enc.nonce)
-                        put("ciphertext", enc.ciphertext)
-                        put("padded_size", enc.paddedSize.toLong())
-                        put("content_type", JSCONTACT_CONTENT_TYPE)
-                        put("tombstone", false)
-                    }
-
-                    api.putObject(server, collectionId, token, putBody)
+                    vault.put(
+                        objectId = objectId,
+                        contentType = JSCONTACT_CONTENT_TYPE,
+                        plaintext = ContactSerialization.serializeCard(draft),
+                    )
                 }
 
                 _uiState.update {
@@ -245,23 +266,12 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val server = session.state.server
-                    val collectionId = session.state.collectionId
-                    val token = session.token
-                    val ck = session.collectionKey
-
-                    val enc = encryptContact(ck, contactId, collectionId, "")
-
-                    val putBody = JSONObject().apply {
-                        put("id", contactId)
-                        put("nonce", enc.nonce)
-                        put("ciphertext", enc.ciphertext)
-                        put("padded_size", enc.paddedSize.toLong())
-                        put("content_type", JSCONTACT_CONTENT_TYPE)
-                        put("tombstone", true)
-                    }
-
-                    api.putObject(server, collectionId, token, putBody)
+                    vault.put(
+                        objectId = contactId,
+                        contentType = JSCONTACT_CONTENT_TYPE,
+                        plaintext = "",
+                        tombstone = true,
+                    )
                 }
 
                 _uiState.update {
@@ -285,25 +295,11 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val server = session.state.server
-                    val collectionId = session.state.collectionId
-                    val token = session.token
-                    val ck = session.collectionKey
-                    val objectId = newUuid()
-
-                    val plaintext = ContactSerialization.serializeAddressBook(trimmed)
-                    val enc = encryptContact(ck, objectId, collectionId, plaintext)
-
-                    val putBody = JSONObject().apply {
-                        put("id", objectId)
-                        put("nonce", enc.nonce)
-                        put("ciphertext", enc.ciphertext)
-                        put("padded_size", enc.paddedSize.toLong())
-                        put("content_type", ADDRESS_BOOK_CONTENT_TYPE)
-                        put("tombstone", false)
-                    }
-
-                    api.putObject(server, collectionId, token, putBody)
+                    vault.put(
+                        objectId = newUuid(),
+                        contentType = ADDRESS_BOOK_CONTENT_TYPE,
+                        plaintext = ContactSerialization.serializeAddressBook(trimmed),
+                    )
                 }
 
                 _uiState.update { it.copy(successMessage = "Address book created") }
@@ -321,24 +317,11 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val server = session.state.server
-                    val collectionId = session.state.collectionId
-                    val token = session.token
-                    val ck = session.collectionKey
-
-                    val plaintext = ContactSerialization.serializeAddressBook(trimmed)
-                    val enc = encryptContact(ck, bookId, collectionId, plaintext)
-
-                    val putBody = JSONObject().apply {
-                        put("id", bookId)
-                        put("nonce", enc.nonce)
-                        put("ciphertext", enc.ciphertext)
-                        put("padded_size", enc.paddedSize.toLong())
-                        put("content_type", ADDRESS_BOOK_CONTENT_TYPE)
-                        put("tombstone", false)
-                    }
-
-                    api.putObject(server, collectionId, token, putBody)
+                    vault.put(
+                        objectId = bookId,
+                        contentType = ADDRESS_BOOK_CONTENT_TYPE,
+                        plaintext = ContactSerialization.serializeAddressBook(trimmed),
+                    )
                 }
 
                 _uiState.update { it.copy(successMessage = "Address book renamed") }
@@ -358,49 +341,34 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val server = session.state.server
-                    val collectionId = session.state.collectionId
-                    val token = session.token
-                    val ck = session.collectionKey
-
+                    // Each write carries its own manifest, so these run one at a time
+                    // rather than in parallel: the second would otherwise present a
+                    // stale sequence and be rejected.
                     val containedContacts = _uiState.value.contacts.filter { it.addressBookId == bookId }
                     containedContacts.forEach { contact ->
                         if (destinationBookId != null) {
                             val moved = contact.toDraft().copy(addressBookId = destinationBookId)
-                            val movedEnc = encryptContact(ck, contact.id, collectionId, ContactSerialization.serializeCard(moved))
-                            api.putObject(server, collectionId, token, JSONObject().apply {
-                                put("id", contact.id)
-                                put("nonce", movedEnc.nonce)
-                                put("ciphertext", movedEnc.ciphertext)
-                                put("padded_size", movedEnc.paddedSize.toLong())
-                                put("content_type", JSCONTACT_CONTENT_TYPE)
-                                put("tombstone", false)
-                            })
+                            vault.put(
+                                objectId = contact.id,
+                                contentType = JSCONTACT_CONTENT_TYPE,
+                                plaintext = ContactSerialization.serializeCard(moved),
+                            )
                         } else {
-                            val contactEnc = encryptContact(ck, contact.id, collectionId, "")
-                            api.putObject(server, collectionId, token, JSONObject().apply {
-                                put("id", contact.id)
-                                put("nonce", contactEnc.nonce)
-                                put("ciphertext", contactEnc.ciphertext)
-                                put("padded_size", contactEnc.paddedSize.toLong())
-                                put("content_type", JSCONTACT_CONTENT_TYPE)
-                                put("tombstone", true)
-                            })
+                            vault.put(
+                                objectId = contact.id,
+                                contentType = JSCONTACT_CONTENT_TYPE,
+                                plaintext = "",
+                                tombstone = true,
+                            )
                         }
                     }
 
-                    val enc = encryptContact(ck, bookId, collectionId, "")
-
-                    val putBody = JSONObject().apply {
-                        put("id", bookId)
-                        put("nonce", enc.nonce)
-                        put("ciphertext", enc.ciphertext)
-                        put("padded_size", enc.paddedSize.toLong())
-                        put("content_type", ADDRESS_BOOK_CONTENT_TYPE)
-                        put("tombstone", true)
-                    }
-
-                    api.putObject(server, collectionId, token, putBody)
+                    vault.put(
+                        objectId = bookId,
+                        contentType = ADDRESS_BOOK_CONTENT_TYPE,
+                        plaintext = "",
+                        tombstone = true,
+                    )
                 }
 
                 _uiState.update {
@@ -422,27 +390,13 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val server = session.state.server
-                    val collectionId = session.state.collectionId
-                    val token = session.token
-                    val ck = session.collectionKey
-
                     for ((index, draft) in drafts.withIndex()) {
-                        val objId = newUuid()
                         val cardDraft = draft.copy(addressBookId = resolveAddressBookId(targetBookId))
-                        val plaintext = ContactSerialization.serializeCard(cardDraft)
-                        val enc = encryptContact(ck, objId, collectionId, plaintext)
-
-                        val putBody = JSONObject().apply {
-                            put("id", objId)
-                            put("nonce", enc.nonce)
-                            put("ciphertext", enc.ciphertext)
-                            put("padded_size", enc.paddedSize.toLong())
-                            put("content_type", JSCONTACT_CONTENT_TYPE)
-                            put("tombstone", false)
-                        }
-
-                        api.putObject(server, collectionId, token, putBody)
+                        vault.put(
+                            objectId = newUuid(),
+                            contentType = JSCONTACT_CONTENT_TYPE,
+                            plaintext = ContactSerialization.serializeCard(cardDraft),
+                        )
                         _uiState.update { it.copy(importProgress = ImportProgress(index + 1, drafts.size)) }
                     }
                 }
@@ -593,27 +547,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             var changedKdfSalt: String? = null
             try {
                 withContext(Dispatchers.IO) {
-                    val start = opaqueRegisterStart(newPassword)
-                    val started = api.passwordChangeStart(session.state.server, session.token, start.request)
-                    val upload = opaqueRegisterFinish(
-                        start.state,
-                        newPassword,
-                        started.getString("response")
-                    )
-                    val wrap = wrapCkForPassword(session.collectionKey, newPassword)
-                    changedKdfSalt = wrap.kdfSalt
-                    api.passwordChange(
-                        session.state.server,
-                        session.token,
-                        JSONObject().apply {
-                            put("password_change_id", started.getString("password_change_id"))
-                            put("upload", upload)
-                            put("kdf_salt", wrap.kdfSalt)
-                            put("recovery_nonce", wrap.recoveryNonce)
-                            put("recovery_wrapped_ck", wrap.recoveryWrappedCk)
-                            put("recovery_ciphersuite", wrap.recoveryCiphersuite)
-                        }
-                    )
+                    changedKdfSalt = auth.changePassword(session, newPassword).kdfSalt
                 }
                 _uiState.update {
                     it.copy(

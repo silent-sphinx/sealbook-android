@@ -1,10 +1,12 @@
 package com.sealbook.app.sync
 
+import android.Manifest
 import android.accounts.Account
 import android.accounts.AccountManager
 import android.content.ContentResolver
 import android.content.Context
 import android.os.Bundle
+import androidx.core.content.ContextCompat
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Session
 
@@ -15,6 +17,8 @@ object SealbookContactSources {
         addressBooks: List<AddressBook>,
         selectedBookIds: Set<String> = addressBooks.map { it.id }.toSet()
     ) {
+        if (!hasWriteContactsPermission(context)) return
+
         val accountManager = AccountManager.get(context)
         SyncSessionStorage(context).save(session)
 
@@ -78,6 +82,8 @@ object SealbookContactSources {
     }
 
     private fun removeAccountContacts(context: Context, account: Account) {
+        if (!hasWriteContactsPermission(context)) return
+
         context.contentResolver.delete(
             android.provider.ContactsContract.RawContacts.CONTENT_URI,
             "${android.provider.ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
@@ -86,7 +92,15 @@ object SealbookContactSources {
         )
     }
 
+    fun hasWriteContactsPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_CONTACTS
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
     fun ensureAccountVisible(context: Context, account: Account) {
+        if (!hasWriteContactsPermission(context)) return
+
         val resolver = context.contentResolver
         val selection = "${android.provider.ContactsContract.Settings.ACCOUNT_NAME} = ? AND " +
             "${android.provider.ContactsContract.Settings.ACCOUNT_TYPE} = ?"

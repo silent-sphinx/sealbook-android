@@ -3,6 +3,7 @@ package com.sealbook.app.data.importer
 import com.sealbook.app.data.model.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
 import java.time.LocalDate
 
 data class ImportResult(
@@ -224,7 +225,7 @@ object ImportExportManager {
                         for (e in c.emails) {
                             if (e.value.isNotBlank()) {
                                 emArr.put(JSONObject().apply {
-                                    put("kind", e.kind.name)
+                                    put("kind", e.kind.name.lowercase())
                                     put("value", e.value)
                                     if (!e.label.isNullOrBlank()) put("label", e.label)
                                 })
@@ -236,7 +237,7 @@ object ImportExportManager {
                         for (p in c.phones) {
                             if (p.value.isNotBlank()) {
                                 phArr.put(JSONObject().apply {
-                                    put("kind", p.kind.name)
+                                    put("kind", p.kind.name.lowercase())
                                     put("value", p.value)
                                     if (!p.label.isNullOrBlank()) put("label", p.label)
                                 })
@@ -270,7 +271,7 @@ object ImportExportManager {
                         for (d in c.dates) {
                             if (d.date.isNotBlank()) {
                                 dArr.put(JSONObject().apply {
-                                    put("kind", d.kind.name)
+                                    put("kind", d.kind.name.lowercase())
                                     put("date", d.date)
                                     if (!d.label.isNullOrBlank()) put("label", d.label)
                                 })
@@ -291,10 +292,23 @@ object ImportExportManager {
                     }
                     arr.put(jo)
                 }
+                val root = JSONObject().apply {
+                    put("version", "1.0")
+                    put("exportedAt", Instant.now().toString())
+                    put("addressBooks", JSONArray().apply {
+                        for (book in addressBooks) {
+                            put(JSONObject().apply {
+                                put("id", book.id)
+                                put("name", book.name)
+                            })
+                        }
+                    })
+                    put("contacts", arr)
+                }
                 ExportResult(
-                    filename = "sealbook-contacts-$today.json",
+                    filename = "sealbook-contacts-backup-$today.json",
                     mimeType = "application/json",
-                    data = arr.toString(2)
+                    data = root.toString(2)
                 )
             }
         }

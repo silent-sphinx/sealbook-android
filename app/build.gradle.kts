@@ -82,8 +82,8 @@ dependencies {
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
 
-    // UniFFI JNA (5.16.0+ for 16KB page size alignment)
-    implementation("net.java.dev.jna:jna:5.16.0@aar")
+    // UniFFI JNA with 16 KB page-size-compatible native binaries.
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
 
     // 16KB page aligned graphics-path
     implementation("androidx.graphics:graphics-path:1.1.0")

@@ -4,7 +4,10 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
+import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.api.signedManifestJson
 import com.sealbook.app.data.crypto.pairConfirmationCode
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
@@ -56,6 +59,7 @@ private fun networkErrorMessage(error: Throwable): String {
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val storage = DeviceStorage(application)
     private val api = SealbookApi()
+    private val auth = AuthClient(api)
     private val storedDevice = storage.load()
 
     private val _uiState = MutableStateFlow(
@@ -120,90 +124,18 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val server = _uiState.value.serverUrl
-
-                    // 1. OPAQUE registration start
-                    val start = opaqueRegisterStart(password)
-                    val started = api.registerStart(server, cleanUsername, start.request)
-                    val serverResp = started.getString("response")
-
-                    // 2. OPAQUE registration finish
-                    val upload = opaqueRegisterFinish(start.state, password, serverResp)
-
-                    // 3. Create device enrollment (ML-DSA, Ed25519, X-Wing, Argon2, phrase)
-                    val enrollment = createEnrollment(password)
-
-                    // 4. Server registration finish
-                    val keyWraps = JSONArray().apply {
-                        put(JSONObject().apply {
-                            put("recipient_kind", "device")
-                            put("recipient_id", enrollment.deviceId)
-                            put("hpke_enc", enrollment.deviceEnc)
-                            put("wrapped_ck", enrollment.deviceWrappedCk)
-                            put("ciphersuite", enrollment.xwingCiphersuite)
-                        })
-                        put(JSONObject().apply {
-                            put("recipient_kind", "recovery")
-                            put("recipient_id", cleanUsername)
-                            put("hpke_enc", enrollment.recoveryNonce)
-                            put("wrapped_ck", enrollment.recoveryWrappedCk)
-                            put("ciphersuite", enrollment.recoveryCiphersuite)
-                        })
-                        put(JSONObject().apply {
-                            put("recipient_kind", "phrase")
-                            put("recipient_id", cleanUsername)
-                            put("hpke_enc", enrollment.phraseNonce)
-                            put("wrapped_ck", enrollment.phraseWrappedCk)
-                            put("ciphersuite", enrollment.phraseCiphersuite)
-                        })
-                    }
-
-                    val finishBody = JSONObject().apply {
-                        put("username", cleanUsername)
-                        put("upload", upload)
-                        put("kdf_salt", enrollment.kdfSalt)
-                        put("device", JSONObject().apply {
-                            put("device_id", enrollment.deviceId)
-                            put("mldsa_pk", enrollment.mldsaPk)
-                            put("ed25519_pk", enrollment.ed25519Pk)
-                            put("xwing_hpke_pk", enrollment.hpkePk)
-                        })
-                        put("enrollment_signature", JSONObject().apply {
-                            put("mldsa", enrollment.enrollmentMldsa)
-                            put("ed25519", enrollment.enrollmentEd25519)
-                        })
-                        put("key_wraps", keyWraps)
-                        put("phrase_recovery_pk", enrollment.phraseRecoveryPk)
-                    }
-
-                    val finished = api.registerFinish(server, finishBody)
-                    val accountId = finished.getString("account_id")
-                    val collectionId = finished.getString("collection_id")
-
-                    val devState = DeviceState(
-                        server = server,
-                        username = username,
-                        accountId = accountId,
-                        collectionId = collectionId,
-                        deviceId = enrollment.deviceId,
-                        kdfSalt = enrollment.kdfSalt,
-                        hpkeSk = enrollment.hpkeSk,
-                        mldsaSeed = enrollment.mldsaSeed,
-                        ed25519Sk = enrollment.ed25519Sk,
+                    val registered = auth.register(
+                        server = _uiState.value.serverUrl,
+                        username = cleanUsername,
+                        password = password,
                     )
-
-                    // 5. Initial login to acquire session token and verify unwrapping
-                    val session = performLogin(devState, password)
-
-                    // Save state to encrypted prefs
-                    storage.save(devState)
-
+                    storage.save(registered.session.state)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            enrolledDevice = devState,
-                            currentSession = session,
-                            recoveryPhrase = enrollment.phrase
+                            enrolledDevice = registered.session.state,
+                            currentSession = registered.session,
+                            recoveryPhrase = registered.phrase
                         )
                     }
                 }
@@ -228,7 +160,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val session = performLogin(device, password)
+                    val session = auth.login(device, password)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -354,7 +286,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         ed25519Sk = pendingDevice.ed25519Sk
                     )
 
-                    val session = performLogin(devState, password)
+                    val session = auth.login(devState, password)
                     storage.save(session.state)
 
                     _uiState.update {
@@ -383,83 +315,21 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val server = _uiState.value.serverUrl
-                    val cleanPhrase = phrase.trim().lowercase().split(Regex("\\s+")).joinToString(" ")
-
-                    val started = api.recoverStart(server, cleanUsername, phraseRecoveryPkB64(cleanPhrase))
-                    val wrap = started.getJSONObject("wrap")
-                    val hpkeEnc = wrap.getString("hpke_enc")
-                    val wrappedCk = wrap.getString("wrapped_ck")
-                    val recoveryId = started.getString("recovery_id")
-                    val challenge = started.getString("challenge")
-
-                    val ck = unwrapPhraseCk(cleanPhrase, hpkeEnc, wrappedCk)
-                    val newDevice = createDevice()
-                    val deviceWrap = wrapCkForDevice(ck, newDevice.hpkePk)
-
-                    val finishBody = JSONObject().apply {
-                        put("username", cleanUsername)
-                        put(
-                            "recovery_id",
-                            recoveryId
-                        )
-                        put("challenge", challenge)
-                        put("device", JSONObject().apply {
-                            put("device_id", newDevice.deviceId)
-                            put("mldsa_pk", newDevice.mldsaPk)
-                            put("ed25519_pk", newDevice.ed25519Pk)
-                            put("xwing_hpke_pk", newDevice.hpkePk)
-                        })
-                        put("enrollment_signature", JSONObject().apply {
-                            put("mldsa", newDevice.enrollmentMldsa)
-                            put("ed25519", newDevice.enrollmentEd25519)
-                        })
-                        put(
-                            "phrase_proof",
-                            phraseRecoveryProofB64(
-                                cleanPhrase,
-                                cleanUsername,
-                                recoveryId,
-                                challenge,
-                                newDevice.deviceId,
-                                newDevice.mldsaPk,
-                                newDevice.ed25519Pk,
-                                newDevice.hpkePk,
-                            )
-                        )
-                        put("wrap", JSONObject().apply {
-                            put("recipient_kind", "device")
-                            put("recipient_id", newDevice.deviceId)
-                            put("hpke_enc", deviceWrap.enc)
-                            put("wrapped_ck", deviceWrap.wrappedCk)
-                            put("ciphersuite", deviceWrap.ciphersuite)
-                        })
-                    }
-
-                    val finished = api.recoverFinish(server, finishBody)
-                    val accountId = finished.getString("account_id")
-                    val collectionId = finished.getString("collection_id")
-
-                    val devState = DeviceState(
-                        server = server,
-                        username = username,
-                        accountId = accountId,
-                        collectionId = collectionId,
-                        deviceId = newDevice.deviceId,
-                        kdfSalt = "",
-                        hpkeSk = newDevice.hpkeSk,
-                        mldsaSeed = newDevice.mldsaSeed,
-                        ed25519Sk = newDevice.ed25519Sk,
+                    val recovered = auth.recover(
+                        server = _uiState.value.serverUrl,
+                        username = cleanUsername,
+                        phrase = phrase,
+                        password = password,
                     )
-
-                    val session = performLogin(devState, password)
-                    storage.save(devState)
-
+                    storage.save(recovered.session.state)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            enrolledDevice = devState,
-                            currentSession = session
+                            enrolledDevice = recovered.session.state,
+                            currentSession = recovered.session,
+                            // Recovery rotates the vault key, so the phrase just used
+                            // no longer works. The phrase screen shows this one.
+                            recoveryPhrase = recovered.phrase
                         )
                     }
                 }
@@ -467,71 +337,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Recovery failed") }
             }
         }
-    }
-
-    private suspend fun performLogin(state: DeviceState, password: String): Session {
-        val server = state.server
-        val start = opaqueLoginStart(password)
-        val started = api.loginStart(server, state.username, state.deviceId, start.request)
-
-        val loginId = started.getString("login_id")
-        val response = started.getString("response")
-        val challengeEnc = started.getString("challenge_enc")
-        val challengeCt = started.getString("challenge_ct")
-
-        val proof = opaqueLoginFinish(
-            stateB64 = start.state,
-            password = password,
-            responseB64 = response,
-            challengeEncB64 = challengeEnc,
-            challengeCtB64 = challengeCt,
-            hpkeSkB64 = state.hpkeSk,
-            loginId = loginId,
-            username = state.username,
-            deviceId = state.deviceId,
-            mldsaSeedB64 = state.mldsaSeed,
-            ed25519SkB64 = state.ed25519Sk,
-        )
-
-        val finishBody = JSONObject().apply {
-            put("login_id", loginId)
-            put("username", state.username)
-            put("device_id", state.deviceId)
-            put("finalization", proof.finalization)
-            put("challenge", proof.challenge)
-            put("device_signature", JSONObject().apply {
-                put("mldsa", proof.mldsa)
-                put("ed25519", proof.ed25519)
-            })
-        }
-
-        val finished = api.loginFinish(server, finishBody)
-        val accountId = finished.getString("account_id")
-        val collectionId = finished.getString("collection_id")
-        val sessionToken = finished.getString("session_token")
-        val kdfSalt = finished.optString("kdf_salt", state.kdfSalt)
-        val keyWraps = finished.getJSONArray("key_wraps").toString()
-
-        val ck = unwrapCk(
-            password = password,
-            kdfSaltB64 = kdfSalt,
-            hpkeSkB64 = state.hpkeSk,
-            deviceId = state.deviceId,
-            wrapsJson = keyWraps,
-        )
-
-        val updatedState = state.copy(
-            accountId = accountId,
-            collectionId = collectionId,
-            kdfSalt = kdfSalt,
-            sessionToken = sessionToken
-        )
-
-        return Session(
-            state = updatedState,
-            collectionKey = ck,
-            token = sessionToken
-        )
     }
 
     fun lock() {

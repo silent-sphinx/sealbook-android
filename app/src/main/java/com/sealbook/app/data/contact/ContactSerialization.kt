@@ -92,14 +92,19 @@ object ContactSerialization {
         if (filledWork.isNotEmpty()) {
             val orgsObj = JSONObject()
             val titlesObj = JSONObject()
-            filledWork.forEachIndexed { index, w ->
-                val orgKey = "o${index + 1}"
-                orgsObj.put(orgKey, JSONObject().apply { put("name", w.organization.trim()) })
+            // Two rows naming the same organization share one entry in
+            // `organizations`, each contributing its own title, which is how the
+            // round trip through `parseCard` stays stable.
+            val orgKeys = linkedMapOf<String, String>()
+            filledWork.forEach { w ->
+                val name = w.organization.trim()
+                val key = orgKeys.getOrPut(name) { "o${orgKeys.size + 1}" }
+                orgsObj.put(key, JSONObject().apply { put("name", name) })
                 if (!w.title.isNullOrBlank()) {
-                    titlesObj.put("t${index + 1}", JSONObject().apply {
+                    titlesObj.put("t${titlesObj.length() + 1}", JSONObject().apply {
                         put("name", w.title.trim())
                         put("kind", "title")
-                        put("organization", orgKey)
+                        put("organization", key)
                     })
                 }
             }
@@ -300,20 +305,29 @@ object ContactSerialization {
             while (oKeys.hasNext()) {
                 val ok = oKeys.next()
                 val orgName = orgs.getJSONObject(ok).optString("name", "").trim()
-                var title: String? = null
+                // One row per title held at this organization. Taking only the
+                // first match dropped the rest, and editing the contact then saved
+                // the reduced list back over the real one.
+                val linkedTitles = mutableListOf<Pair<String, String>>()
                 if (titles != null) {
                     val tKeys = titles.keys()
                     while (tKeys.hasNext()) {
                         val tk = tKeys.next()
                         val tObj = titles.getJSONObject(tk)
-                        if (tObj.optString("organization") == ok) {
-                            title = tObj.optString("name", "").trim().ifEmpty { null }
-                            break
+                        val titleName = tObj.optString("name", "").trim()
+                        if (tObj.optString("organization") == ok && titleName.isNotEmpty()) {
+                            linkedTitles.add(tk to titleName)
                         }
                     }
                 }
-                if (orgName.isNotEmpty() || title != null) {
-                    work.add(ContactWork(id = ok, organization = orgName, title = title))
+                if (linkedTitles.isEmpty()) {
+                    if (orgName.isNotEmpty()) {
+                        work.add(ContactWork(id = ok, organization = orgName, title = null))
+                    }
+                } else {
+                    for ((titleId, titleName) in linkedTitles) {
+                        work.add(ContactWork(id = "$ok:$titleId", organization = orgName, title = titleName))
+                    }
                 }
             }
         }
@@ -403,7 +417,7 @@ object ContactSerialization {
             ?: nickName
             ?: emails.firstOrNull()?.value?.substringBefore("@")?.replace('.', ' ')?.replace('_', ' ')
             ?: phones.firstOrNull()?.value
-            ?: "Unnamed contact"
+            ?: UNNAMED_CONTACT_NAME
 
         val created = root.optNullableString("created") ?: root.optNullableString("createdAt")
         val updated = root.optNullableString("updated") ?: root.optNullableString("updatedAt")

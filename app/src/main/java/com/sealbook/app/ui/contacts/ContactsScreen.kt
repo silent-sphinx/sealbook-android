@@ -49,7 +49,12 @@ fun ContactsScreen(
     var showNewAddressBook by remember { mutableStateOf(false) }
 
     // Alphabetically sorted & filtered contacts
-    val filteredContacts = remember(uiState.contacts, uiState.searchQuery, uiState.selectedBookId) {
+    val filteredContacts = remember(
+        uiState.contacts,
+        uiState.searchQuery,
+        uiState.selectedBookId,
+        uiState.addressBooks,
+    ) {
         val inBook = if (uiState.selectedBookId == "all") {
             uiState.contacts
         } else {
@@ -60,11 +65,19 @@ fun ContactsScreen(
             inBook
         } else {
             inBook.filter { contact ->
-                contact.name.lowercase().contains(query) ||
-                    (contact.nickname?.lowercase()?.contains(query) == true) ||
-                    (contact.email?.lowercase()?.contains(query) == true) ||
-                    contact.phones.any { it.value.contains(query) } ||
-                    contact.work.any { it.organization.lowercase().contains(query) }
+                // Everything the web client searches: every email and phone rather
+                // than just the first, job titles as well as employers, and the
+                // address book's name.
+                val haystack = buildList {
+                    add(contact.name)
+                    contact.nickname?.let { add(it) }
+                    contact.email?.let { add(it) }
+                    contact.emails.forEach { add(it.value) }
+                    contact.phones.forEach { add(it.value) }
+                    contact.work.forEach { add("${it.organization} ${it.title ?: ""}") }
+                    add(uiState.addressBooks.firstOrNull { it.id == contact.addressBookId }?.name ?: "")
+                }.joinToString(" ").lowercase()
+                haystack.contains(query)
             }
         }
         matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name.trim().ifEmpty { "Untitled" } })
@@ -495,7 +508,8 @@ fun ContactsScreen(
             addressBooks = uiState.addressBooks,
             isLoading = uiState.isLoading,
             onDismiss = { viewModel.closeEditContact() },
-            onSave = { draft, id -> viewModel.saveContact(draft, id) }
+            onSave = { draft, id -> viewModel.saveContact(draft, id) },
+            onDelete = { viewModel.deleteContact(contact.id) }
         )
     }
 
