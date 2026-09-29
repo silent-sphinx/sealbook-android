@@ -128,7 +128,7 @@ is unsupported.
 
 ### Testing against a live server
 
-`VaultV3InstrumentedTest` drives registration, writes, manifest verification,
+`VaultInstrumentedTest` drives registration, writes, manifest verification,
 recovery and a password change against a real server, on a real device. It is the
 only check that covers the wire protocol and the TLS handshake, which the server
 restricts to TLS 1.3 with `X25519MLKEM768`:

@@ -71,8 +71,9 @@ dependencies {
     // Icons
     implementation(libs.androidx.compose.material.icons.extended)
 
-    // Networking
-    implementation(libs.okhttp)
+    // Networking. No HTTP client here: requests go through rustls in the native
+    // library, because a Sealbook server requires a key exchange the platform's
+    // TLS stack does not offer. See SealbookHttp.
     implementation(libs.moshi.kotlin)
     ksp(libs.moshi.codegen)
 

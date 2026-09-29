@@ -2,13 +2,9 @@ package com.sealbook.app.data.api
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
+import uniffi.sealbook_android.HttpClient
 
 class ApiError(message: String, val status: Int = 0) : Exception(message) {
     /** True when another device wrote first and the request should be rebuilt. */
@@ -16,10 +12,9 @@ class ApiError(message: String, val status: Int = 0) : Exception(message) {
 }
 
 /**
- * The Sealbook HTTP API, protocol `sealbook-v3`.
+ * The Sealbook HTTP API, protocol `sealbook-v1`.
  *
- * Three things changed shape from the version this client used to speak, and all
- * three are load-bearing:
+ * Three things about its shape are load-bearing:
  *
  *  * login is three messages, because the server releases no OPAQUE credential
  *    response until the device has proved possession of its keys;
@@ -29,13 +24,8 @@ class ApiError(message: String, val status: Int = 0) : Exception(message) {
  *    challenge rather than by how recently the session was created.
  */
 class SealbookApi(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
+    private val client: HttpClient = SealbookHttp.client()
 ) {
-    private val json = "application/json; charset=utf-8".toMediaType()
-
     private fun fail(text: String, status: Int): Nothing {
         val message = try {
             JSONObject(text).optString("error", text)
@@ -45,60 +35,51 @@ class SealbookApi(
         throw ApiError(message.ifBlank { "Request failed ($status)" }, status)
     }
 
-    private suspend fun send(request: Request): String = withContext(Dispatchers.IO) {
-        val response = client.newCall(request).execute()
-        val text = response.body?.string() ?: ""
-        if (!response.isSuccessful) fail(text, response.code)
-        text
+    /**
+     * Every request the app makes goes through here.
+     *
+     * The transport is Rust rather than the platform's, because the server's
+     * post-quantum-only handshake is one Android's TLS stack cannot do; see
+     * [SealbookHttp]. A transport failure carries the whole cause chain, since
+     * the outermost layer of a refused handshake says only that a connection
+     * failed.
+     */
+    private suspend fun send(
+        method: String,
+        url: String,
+        body: JSONObject? = null,
+        token: String? = null,
+    ): String = withContext(Dispatchers.IO) {
+        val response = try {
+            client.request(method, url, body?.toString(), token)
+        } catch (t: Throwable) {
+            throw ApiError(t.message ?: "Request failed", 0)
+        }
+        val status = response.status.toInt()
+        if (status !in 200..299) fail(response.body, status)
+        response.body
     }
 
     private suspend fun post(url: String, body: JSONObject, token: String? = null): JSONObject =
-        JSONObject(
-            send(
-                Request.Builder().url(url).post(body.toString().toRequestBody(json)).apply {
-                    token?.let { addHeader("Authorization", "Bearer $it") }
-                }.build()
-            )
-        )
+        JSONObject(send("POST", url, body, token))
 
     private suspend fun put(url: String, body: JSONObject, token: String): JSONObject =
-        JSONObject(
-            send(
-                Request.Builder().url(url).put(body.toString().toRequestBody(json))
-                    .addHeader("Authorization", "Bearer $token")
-                    .build()
-            )
-        )
+        JSONObject(send("PUT", url, body, token))
 
     private suspend fun get(url: String, token: String? = null): JSONObject =
         JSONObject(getRaw(url, token))
 
     private suspend fun getRaw(url: String, token: String? = null): String =
-        send(
-            Request.Builder().url(url).get().apply {
-                token?.let { addHeader("Authorization", "Bearer $it") }
-            }.build()
-        )
+        send("GET", url, token = token)
 
     private suspend fun delete(url: String, token: String, body: JSONObject): JSONObject =
-        JSONObject(
-            send(
-                Request.Builder().url(url).delete(body.toString().toRequestBody(json))
-                    .addHeader("Authorization", "Bearer $token")
-                    .build()
-            )
-        )
+        JSONObject(send("DELETE", url, body, token))
 
-    suspend fun checkHealth(server: String): Boolean =
-        withContext(Dispatchers.IO) {
-            val req = Request.Builder().url("$server/health").get().build()
-            val resp = client.newCall(req).execute()
-            val text = resp.body?.string()?.trim() ?: ""
-            if (!resp.isSuccessful || text != "ok") {
-                throw ApiError("Health check failed (${resp.code})", resp.code)
-            }
-            true
-        }
+    suspend fun checkHealth(server: String): Boolean {
+        val text = send("GET", "$server/health").trim()
+        if (text != "ok") throw ApiError("Health check failed", 0)
+        return true
+    }
 
     // -- Registration --
 

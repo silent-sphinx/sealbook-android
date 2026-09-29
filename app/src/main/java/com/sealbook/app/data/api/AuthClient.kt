@@ -23,7 +23,7 @@ import uniffi.sealbook_android.wrapCkForDevice
 import uniffi.sealbook_android.wrapCkForPassword
 
 /**
- * Registration, sign-in and recovery, protocol `sealbook-v3`.
+ * Registration, sign-in and recovery, protocol `sealbook-v1`.
  *
  * Kept out of the view model so that the parts with a protocol to get right can be
  * driven by a test on a real device, against a real server, rather than only by a

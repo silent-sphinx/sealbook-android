@@ -1,0 +1,55 @@
+package com.sealbook.app.data.api
+
+import android.content.Context
+import uniffi.sealbook_android.HttpClient
+
+/**
+ * The one HTTP client the app makes requests through.
+ *
+ * Requests do not go through the platform's TLS stack. A Sealbook server
+ * negotiates TLS 1.3 with `X25519MLKEM768` and refuses every other key exchange,
+ * and Android's stack does not offer that group, so a request made through it is
+ * rejected at the ClientHello before any certificate is seen. This client is
+ * rustls, inside the same native library the app already uses for the protocol's
+ * cryptography, so the handshake depends on Sealbook's own Rust rather than on
+ * what a given device happens to support.
+ *
+ * One consequence worth knowing: `network_security_config.xml` no longer governs
+ * the app's own traffic, because that file configures the platform stack. The
+ * trust anchors are set here instead, and [init] is what carries the debug
+ * build's development certificate across.
+ */
+object SealbookHttp {
+
+    /** Matches the timeouts the previous OkHttp client used. */
+    private const val TIMEOUT_SECONDS = 30u
+
+    @Volatile
+    private var client: HttpClient? = null
+
+    /**
+     * Picks up `res/raw/cert.pem` when the build variant ships one.
+     *
+     * Only debug builds do, which is what keeps a development certificate out of
+     * a release: the resource is simply absent there, and the lookup returns
+     * nothing. The certificate is trusted *in addition to* the public roots, so a
+     * debug build can still reach a server with a normal certificate.
+     */
+    fun init(context: Context) {
+        val id = context.resources.getIdentifier("cert", "raw", context.packageName)
+        val pem = if (id == 0) null else runCatching {
+            context.resources.openRawResource(id).use { it.readBytes().decodeToString() }
+        }.getOrNull()
+        client = HttpClient(pem, TIMEOUT_SECONDS)
+    }
+
+    /**
+     * Falls back to the public roots if [init] never ran, so a code path that
+     * builds an API client before the application object is up still works rather
+     * than failing in a way that looks like a network problem.
+     */
+    fun client(): HttpClient =
+        client ?: synchronized(this) {
+            client ?: HttpClient(null, TIMEOUT_SECONDS).also { client = it }
+        }
+}

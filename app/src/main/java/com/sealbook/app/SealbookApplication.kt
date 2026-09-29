@@ -1,6 +1,7 @@
 package com.sealbook.app
 
 import android.app.Application
+import com.sealbook.app.data.api.SealbookHttp
 
 class SealbookApplication : Application() {
     override fun onCreate() {
@@ -10,5 +11,9 @@ class SealbookApplication : Application() {
         } catch (_: UnsatisfiedLinkError) {
             // UniFFI can load the native library through its fallback loader.
         }
+        // Builds the HTTP client once, here rather than lazily, because this is
+        // the only place with a Context to read the debug build's development
+        // certificate from.
+        SealbookHttp.init(this)
     }
 }

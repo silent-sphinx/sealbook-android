@@ -1,11 +1,13 @@
 package com.sealbook.app
 
+import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.data.crypto.pairConfirmationCode
 import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import kotlinx.coroutines.runBlocking
@@ -26,16 +28,20 @@ import java.util.UUID
  * The protocol, end to end, on a real device against a real server.
  *
  * This is the only thing that proves the Android client actually speaks
- * `sealbook-v3`: the JSON field names, the manifest arithmetic and — most of all —
- * the TLS handshake, which the server restricts to TLS 1.3 with `X25519MLKEM768`
- * and which therefore depends on what this device's TLS stack supports rather than
- * on anything in this app.
+ * `sealbook-v1`: the JSON field names, the manifest arithmetic and — most of all —
+ * the TLS handshake, which the server restricts to TLS 1.3 with `X25519MLKEM768`.
+ *
+ * That handshake is done by rustls inside the app's own native library, not by the
+ * platform, because Android's TLS stack does not offer that key exchange and is
+ * turned away at the ClientHello. So this test exercises what the app ships rather
+ * than what the device happens to support — which is the point, but also means a
+ * pass here says nothing about the platform stack.
  *
  * Start a server the emulator can reach before running it:
  *
  * ```
  * SEALBOOK_BIND=0.0.0.0:18700 \
- *   SEALBOOK_CERT_EXPORT=app/src/main/res/raw/cert.pem \
+ *   SEALBOOK_CERT_EXPORT=app/src/debug/res/raw/cert.pem \
  *   sealbook-server
  * ```
  *
@@ -50,7 +56,7 @@ import java.util.UUID
  * cannot complete it cannot use Sealbook at all.
  */
 @RunWith(AndroidJUnit4::class)
-class VaultV3InstrumentedTest {
+class VaultInstrumentedTest {
 
     /**
      * The server to test against, overridable so this can be pointed at whichever
@@ -85,8 +91,11 @@ class VaultV3InstrumentedTest {
     }
 
     /**
-     * The handshake first, on its own, because everything else depends on it and
-     * because a failure here is about the platform rather than this code.
+     * The handshake first, on its own, because everything else depends on it.
+     *
+     * A failure here is now about this code — the bundled rustls client and the
+     * certificate it was given — rather than about the device, which is a change
+     * from when the platform stack made the request.
      */
     @Test
     fun androidCanNegotiateThePostQuantumOnlyHandshake() {
@@ -99,6 +108,32 @@ class VaultV3InstrumentedTest {
             reachable,
         )
     }
+
+    /**
+     * The pairing confirmation code, against a vector taken from the server's own
+     * `pair_confirmation`.
+     *
+     * This one is computed in Kotlin rather than in the shared Rust, so nothing but
+     * this test stops it drifting from the server. It has drifted twice: once on the
+     * domain string and once on the length. Needs no server, because the whole point
+     * is that both sides derive the same code without talking to each other.
+     */
+    @Test
+    fun pairConfirmationMatchesTheServerVector() {
+        val code = pairConfirmationCode(
+            "11111111-2222-3333-4444-555555555555",
+            "66666666-7777-8888-9999-aaaaaaaaaaaa",
+            b64url("mldsa-public-key-bytes"),
+            b64url("ed25519-public-key"),
+            b64url("xwing-hpke-public-key"),
+        )
+        assertEquals("SLLCPXMJ5A2GSP4RUT8YCSTG7L", code)
+    }
+
+    private fun b64url(value: String): String = Base64.encodeToString(
+        value.toByteArray(Charsets.UTF_8),
+        Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+    )
 
     @Test
     fun registerWriteAndReadBackThroughTheSignedManifest() {

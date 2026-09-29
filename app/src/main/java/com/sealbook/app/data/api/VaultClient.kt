@@ -59,7 +59,7 @@ data class RotationResult(
 /**
  * Every read and write of the encrypted collection, in one place.
  *
- * Protocol v3 attaches two things to a write that the rest of the app should not
+ * The protocol attaches two things to a write that the rest of the app should not
  * have to think about: the revision it claims, and a device signature over the
  * state the write produces. Funnelling every call site through here means there is
  * one implementation of that to get right, and one place to change when it moves
@@ -153,7 +153,7 @@ class VaultClient(
         val response = api.collectionManifest(server, collectionId, token)
         val entries = entriesFrom(response.optJSONArray("entries") ?: JSONArray())
         val manifest = response.optJSONObject("manifest")
-            ?: // A collection no v3 client has written yet. The next write establishes
+            ?: // A collection nothing has written to yet. The next write establishes
             // sequence 1; there is nothing signed to check against until then.
             return ManifestState(
                 seq = 0uL,

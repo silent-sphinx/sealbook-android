@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-   Shipping configuration: the system trust store, and nothing else.
+   This governs the platform's TLS stack, which Sealbook's own requests no
+   longer use: a Sealbook server requires a post-quantum key exchange the
+   platform stack does not offer, so requests go through rustls inside the app's
+   native library instead. Trust anchors for that client are set in
+   SealbookHttp, not here.
 
-   Debug builds override this with src/debug/res/xml/network_security_config.xml,
-   which also trusts a local development certificate. That certificate is
-   deliberately absent here, so a release build cannot be made to trust it.
-
-   Cleartext is refused outright. Sealbook speaks TLS 1.3 only, and a plaintext
-   hop would undo the point of the transport.
+   Kept, and kept strict, because it still applies to anything else the app or a
+   library it depends on might open, and because a permissive config here would
+   be a standing invitation to route something through the platform later.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">

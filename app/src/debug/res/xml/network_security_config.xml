@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
    Debug builds only. This replaces the release configuration during resource
-   merging, and adds the development server's self-signed certificate to the
-   trust anchors so a local Sealbook server can be used without a public CA.
+   merging.
+
+   The development certificate in res/raw/cert.pem is no longer trusted through
+   this file, because Sealbook's requests do not go through the platform's TLS
+   stack; SealbookHttp reads that same file and passes it to the rustls client as
+   an additional trust anchor. It stays listed here so that anything still using
+   the platform stack in a debug build behaves as it did.
 
    It must never reach a release build: a certificate shipped as an app-wide
    trust anchor means whoever holds its private key is trusted by every install.

@@ -60,7 +60,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
     /**
      * Every read and write of the vault goes through here.
      *
-     * Protocol v3 attaches a revision and a device-signed manifest to each write,
+     * The protocol attaches a revision and a device-signed manifest to each write,
      * and verifies what a read was served against that manifest. Keeping it in one
      * place means the nine call sites below cannot drift apart.
      */
