@@ -192,6 +192,9 @@ data class DevicePublic(
 
 const val DEFAULT_ADDRESS_BOOK_ID = "00000000-0000-0000-0000-000000000001"
 const val DEFAULT_ADDRESS_BOOK_NAME = "Default Address Book"
+
+/** No book filter at all, as opposed to any particular book's id. */
+const val ALL_ADDRESS_BOOKS = "all"
 const val UNNAMED_CONTACT_NAME = "Unnamed contact"
 const val UNTITLED_EVENT_TITLE = "Untitled event"
 const val UNTITLED_CALENDAR_NAME = "Untitled calendar"

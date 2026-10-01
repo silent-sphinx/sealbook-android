@@ -34,7 +34,15 @@ data class ImportProgress(val current: Int, val total: Int)
 data class ContactsUiState(
     val contacts: List<Contact> = emptyList(),
     val addressBooks: List<AddressBook> = emptyList(),
-    val selectedBookId: String = "all",
+    /**
+     * The books the list is showing, or empty for all of them.
+     *
+     * A set rather than one id: several books at once is the common case on a
+     * phone, where "work and family but not the imported archive" otherwise
+     * means switching back and forth. Empty means no filter at all, so a book
+     * being deleted or renamed cannot leave the list showing nothing.
+     */
+    val selectedBookIds: Set<String> = emptySet(),
     val searchQuery: String = "",
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -51,7 +59,11 @@ data class ContactsUiState(
     val pairSuccess: String? = null,
     val passwordChangedDevice: DeviceState? = null,
     val importProgress: ImportProgress? = null,
-)
+) {
+    /** The one book in view, for the controls that can only take one: import and export. */
+    val selectedBookId: String
+        get() = selectedBookIds.singleOrNull() ?: ALL_ADDRESS_BOOKS
+}
 
 class ContactsViewModel(val session: Session) : ViewModel() {
     private val api = SealbookApi()
@@ -78,8 +90,17 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
-    fun setSelectedBook(bookId: String) {
-        _uiState.update { it.copy(selectedBookId = bookId) }
+    /** Adds or removes one book from the view. Removing the last one shows them all. */
+    fun toggleSelectedBook(bookId: String) {
+        _uiState.update { state ->
+            val next = state.selectedBookIds.toMutableSet()
+            if (!next.remove(bookId)) next.add(bookId)
+            state.copy(selectedBookIds = next)
+        }
+    }
+
+    fun showAllBooks() {
+        _uiState.update { it.copy(selectedBookIds = emptySet()) }
     }
 
     fun openAddContact() {
@@ -212,7 +233,11 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                         it.copy(
                             isLoading = false,
                             contacts = sortedContacts,
-                            addressBooks = books
+                            addressBooks = books,
+                            // A book deleted on another device must not keep a
+                            // slot in the filter, or its id would narrow the
+                            // list to nothing with no row left to switch off.
+                            selectedBookIds = it.selectedBookIds.intersect(books.map { book -> book.id }.toSet()),
                         )
                     }
                 }
@@ -373,7 +398,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
 
                 _uiState.update {
                     it.copy(
-                        selectedBookId = if (it.selectedBookId == bookId) "all" else it.selectedBookId,
+                        selectedBookIds = it.selectedBookIds - bookId,
                         successMessage = "Address book deleted"
                     )
                 }
