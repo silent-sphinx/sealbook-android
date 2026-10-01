@@ -42,6 +42,63 @@ import java.time.ZoneId
 /** Sunday-first weekday initials, matching the grid's week start. */
 private val WEEKDAY_INITIALS = listOf("S", "M", "T", "W", "T", "F", "S")
 
+/**
+ * How one day's segment of an event joins its neighbours.
+ *
+ * A multi-day event is drawn once per day it covers, so the run only reads as a
+ * single unbroken line if the days in the middle are square-ended and reach
+ * both edges of their cell. Only the first and last day of the run are rounded,
+ * and only a single-day event is inset from the cell edges.
+ */
+internal data class SegmentEnds(
+    /** This day is where the run begins, so its leading edge is a real end. */
+    val startsRun: Boolean,
+    /** This day is where the run finishes, so its trailing edge is a real end. */
+    val endsRun: Boolean,
+) {
+    /**
+     * An edge is treated one of two ways, and never a third: a real end is
+     * rounded and inset from the cell, and a continuing edge is square and
+     * flush to it so the next day's segment meets it with nothing in between.
+     */
+    val roundStart: Boolean get() = startsRun
+    val roundEnd: Boolean get() = endsRun
+    val insetStart: Boolean get() = startsRun
+    val insetEnd: Boolean get() = endsRun
+}
+
+internal fun segmentEnds(span: EventSpan?, day: LocalDate): SegmentEnds {
+    // A single-day event, and a span this client could not resolve, are both
+    // ends of their own run — a self-contained pill rather than a fragment of a
+    // line going nowhere.
+    if (span == null || !span.bar) return SegmentEnds(startsRun = true, endsRun = true)
+    return SegmentEnds(startsRun = span.startDate == day, endsRun = span.endDate == day)
+}
+
+/**
+ * One event band in a month cell.
+ *
+ * [MONTH_BAR_HEIGHT] is shared with the spacer that stands in for an empty
+ * slot, because the two have to agree exactly: a band and a blank of different
+ * heights put the same event on different rows from one day to the next.
+ */
+private val MONTH_BAR_HEIGHT = 4.dp
+private val MONTH_BAR_GAP = 1.dp
+private val MONTH_BAR_RADIUS = 2.dp
+
+/**
+ * How far a real end of a run sits inside its cell. A continuing edge gets none
+ * of this, which is what makes consecutive days join into one line.
+ */
+private val MONTH_PILL_INSET = 2.dp
+
+private fun segmentShape(ends: SegmentEnds, radius: androidx.compose.ui.unit.Dp) = RoundedCornerShape(
+    topStart = if (ends.roundStart) radius else 0.dp,
+    bottomStart = if (ends.roundStart) radius else 0.dp,
+    topEnd = if (ends.roundEnd) radius else 0.dp,
+    bottomEnd = if (ends.roundEnd) radius else 0.dp,
+)
+
 private fun colorFor(event: CalendarEvent, calendars: List<Calendar>): Color =
     parseCalendarColor(calendars.firstOrNull { it.id == event.calendarId }?.color)
 
@@ -138,11 +195,17 @@ private fun MonthCell(
         isWeekend(day) -> Panel.copy(alpha = 0.6f)
         else -> Background
     }
+    // No horizontal padding: a multi-day band has to reach both edges of the
+    // cell so it meets its neighbours and the run draws as one unbroken line.
+    // The web client gets there from the other direction, bleeding each segment
+    // back over the cell's padding with negative margins. Anything that needs
+    // insetting does it itself — the date is centred, and a single-day pill
+    // carries [MONTH_PILL_INSET].
     Column(
         modifier = modifier
             .background(if (isSelected) Surface else cellBackground)
             .clickable(onClick = onClick)
-            .padding(horizontal = 2.dp, vertical = 3.dp),
+            .padding(vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -172,29 +235,28 @@ private fun MonthCell(
         val hiddenCount = slots.count { it != null } - visibleSlots.count { it != null }
         visibleSlots.forEach { event ->
             if (event == null) {
-                Spacer(modifier = Modifier.height(5.dp).fillMaxWidth())
+                // Exactly a band's height. A taller spacer would push the bands
+                // below it out of line with the same event's segment on a
+                // neighbouring day, and the run would read as a staircase.
+                Spacer(modifier = Modifier.height(MONTH_BAR_HEIGHT).fillMaxWidth())
             } else {
                 val span = spans[event.id]
+                val bar = span?.bar == true
                 val color = colorFor(event, calendars)
-                val startsHere = span?.startDate == day
-                val endsHere = span?.endDate == day
+                val ends = segmentEnds(span, day)
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = if (span?.bar == true) 0.dp else 1.dp)
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(
-                            RoundedCornerShape(
-                                topStart = if (startsHere || span?.bar != true) 2.dp else 0.dp,
-                                bottomStart = if (startsHere || span?.bar != true) 2.dp else 0.dp,
-                                topEnd = if (endsHere || span?.bar != true) 2.dp else 0.dp,
-                                bottomEnd = if (endsHere || span?.bar != true) 2.dp else 0.dp,
-                            )
+                        .padding(
+                            start = if (ends.insetStart) MONTH_PILL_INSET else 0.dp,
+                            end = if (ends.insetEnd) MONTH_PILL_INSET else 0.dp,
                         )
-                        .background(if (span?.bar == true) color.copy(alpha = 0.75f) else color),
+                        .height(MONTH_BAR_HEIGHT)
+                        .clip(segmentShape(ends, MONTH_BAR_RADIUS))
+                        .background(if (bar) color.copy(alpha = 0.75f) else color),
                 )
             }
-            Spacer(modifier = Modifier.height(1.dp))
+            Spacer(modifier = Modifier.height(MONTH_BAR_GAP))
         }
         if (hiddenCount > 0) {
             Text(
@@ -464,10 +526,13 @@ private fun AllDayStrip(
         }
         days.forEach { day ->
             val daySlots = slots[day] ?: emptyList()
+            // No horizontal padding, for the same reason the month cell has
+            // none: a band has to reach both edges to meet the next day's and
+            // draw the run as one line.
             Column(
                 modifier = (if (columnWidth != null) Modifier.width(columnWidth) else Modifier.weight(1f))
                     .fillMaxHeight()
-                    .padding(horizontal = 1.dp, vertical = 2.dp),
+                    .padding(vertical = 2.dp),
             ) {
                 (0 until rows).forEach { index ->
                     val event = daySlots.getOrNull(index)
@@ -476,11 +541,17 @@ private fun AllDayStrip(
                     } else {
                         val span = spans[event.id]
                         val color = colorFor(event, calendars)
+                        val ends = segmentEnds(span, day)
                         val startsHere = span?.startDate == day
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(
+                                    start = if (ends.insetStart) MONTH_PILL_INSET else 0.dp,
+                                    end = if (ends.insetEnd) MONTH_PILL_INSET else 0.dp,
+                                )
                                 .height(16.dp)
+                                .clip(segmentShape(ends, MONTH_BAR_RADIUS))
                                 .background(color.copy(alpha = 0.22f))
                                 .clickable { onEditEvent(event) },
                             contentAlignment = Alignment.CenterStart,
