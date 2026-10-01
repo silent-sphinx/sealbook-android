@@ -2,6 +2,7 @@ package com.sealbook.app.ui.calendar
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -181,73 +183,22 @@ fun CalendarScreen(
                     SealbookLockButton(onClick = onLock)
                 },
             ) {
-                // Period navigation and the view switch.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { shiftView(-1) }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "Previous ${mode.label.lowercase()}",
-                            tint = TextMuted,
-                        )
-                    }
-                    Text(
-                        text = heading,
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
-                    )
-                    IconButton(onClick = { shiftView(1) }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Next ${mode.label.lowercase()}",
-                            tint = TextMuted,
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            anchorMonth = today.withDayOfMonth(1)
-                            selected = today
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                    ) {
-                        Text("Today", color = TextMuted, fontSize = 11.sp)
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    CalendarMode.entries.forEach { entry ->
-                        val active = entry == mode
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) Surface else Panel.copy(alpha = 0.5f))
-                                .clickable { mode = entry }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = entry.label,
-                                color = if (active) TextPrimary else TextMuted,
-                                fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                            )
-                        }
-                    }
-                }
+                CalendarPeriodBar(
+                    heading = heading,
+                    mode = mode,
+                    showingToday = when (mode) {
+                        CalendarMode.DAY -> selected == today
+                        CalendarMode.WEEK -> week.contains(today)
+                        CalendarMode.MONTH -> anchorMonth.month == today.month && anchorMonth.year == today.year
+                        CalendarMode.YEAR -> anchorMonth.year == today.year
+                    },
+                    onShift = { shiftView(it) },
+                    onToday = {
+                        anchorMonth = today.withDayOfMonth(1)
+                        selected = today
+                    },
+                    onMode = { mode = it },
+                )
             }
         },
         bottomBar = {
@@ -304,7 +255,6 @@ fun CalendarScreen(
                         calendars = uiState.calendars,
                         onSelectDay = { selectDay(it) },
                         onEditEvent = { openEditEvent(it) },
-                        onAddEvent = { openNewEvent(it) },
                     )
 
                     CalendarMode.DAY -> DayTimelineView(
@@ -431,6 +381,115 @@ fun CalendarScreen(
             current = progress.current,
             total = progress.total,
         )
+    }
+}
+
+/**
+ * The period heading, its navigation, and the view switch.
+ *
+ * The two step arrows sit together rather than either side of the heading, so
+ * paging through months is one thumb position instead of a reach across the
+ * screen each time, and "Today" sits between them where it reads as the reset
+ * it is. It takes the accent only when there is somewhere to go back to, which
+ * is the one bit of state this row can usefully carry.
+ */
+@Composable
+private fun CalendarPeriodBar(
+    heading: String,
+    mode: CalendarMode,
+    showingToday: Boolean,
+    onShift: (Long) -> Unit,
+    onToday: () -> Unit,
+    onMode: (CalendarMode) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = heading,
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.2).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StepButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Previous ${mode.label.lowercase()}",
+                    onClick = { onShift(-1) },
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .clickable(onClick = onToday)
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = "Today",
+                        color = if (showingToday) TextMuted else Accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                StepButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Next ${mode.label.lowercase()}",
+                    onClick = { onShift(1) },
+                )
+            }
+        }
+
+        // One container with the selection inside it, rather than four separate
+        // slabs: the old inactive fill was Panel at half opacity over Background,
+        // which is almost no step at all, so nothing read as a group or as chosen.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Panel)
+                .border(1.dp, Line, RoundedCornerShape(9.dp))
+                .padding(2.dp),
+        ) {
+            CalendarMode.entries.forEach { entry ->
+                val active = entry == mode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (active) Surface else Color.Transparent)
+                        .clickable(enabled = !active) { onMode(entry) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = entry.label,
+                        color = if (active) Accent else TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun StepButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(30.dp)) {
+        Icon(icon, contentDescription = contentDescription, tint = TextMuted, modifier = Modifier.size(20.dp))
     }
 }
 

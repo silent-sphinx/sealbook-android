@@ -26,9 +26,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import com.sealbook.app.data.calendar.EventSpan
 import com.sealbook.app.data.calendar.EventSpans
 import com.sealbook.app.data.calendar.buildDaySlots
@@ -40,8 +46,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 /** Sunday-first weekday initials, matching the grid's week start. */
-private val WEEKDAY_INITIALS = listOf("S", "M", "T", "W", "T", "F", "S")
-
 /**
  * How one day's segment of an event joins its neighbours.
  *
@@ -75,22 +79,86 @@ internal fun segmentEnds(span: EventSpan?, day: LocalDate): SegmentEnds {
     return SegmentEnds(startsRun = span.startDate == day, endsRun = span.endDate == day)
 }
 
+private fun colorFor(event: CalendarEvent, calendars: List<Calendar>): Color =
+    parseCalendarColor(calendars.firstOrNull { it.id == event.calendarId }?.color)
+
 /**
- * One event band in a month cell.
+ * A day number, optionally ringed.
  *
- * [MONTH_BAR_HEIGHT] is shared with the spacer that stands in for an empty
- * slot, because the two have to agree exactly: a band and a blank of different
- * heights put the same event on different rows from one day to the next.
+ * The digits are centred on their glyph box rather than their line box. By
+ * default a line box carries the font's full ascent and descent, which are not
+ * symmetrical about the digits, so centring it leaves the number visibly high
+ * in the ring; trimming to the glyph box and centring that puts it where the
+ * eye expects. The three places that ring a date all come through here so they
+ * cannot drift apart.
  */
-private val MONTH_BAR_HEIGHT = 4.dp
-private val MONTH_BAR_GAP = 1.dp
-private val MONTH_BAR_RADIUS = 2.dp
+@Composable
+private fun DayNumberBadge(
+    day: LocalDate,
+    diameter: Dp,
+    fontSize: TextUnit,
+    fill: Color,
+    textColor: Color,
+    bold: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .size(diameter)
+            .clip(CircleShape)
+            .background(fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = day.dayOfMonth.toString(),
+            color = textColor,
+            fontSize = fontSize,
+            lineHeight = fontSize,
+            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            style = TextStyle(
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
+            ),
+        )
+    }
+}
+
+/**
+ * How tall one event chip is, and the gap under it.
+ *
+ * [MONTH_CHIP_HEIGHT] is shared with the blank that stands in for an empty slot,
+ * because the two have to agree exactly: a chip and a blank of different heights
+ * put the same event on different rows from one day to the next, and a run then
+ * reads as a staircase instead of a line.
+ */
+private val MONTH_CHIP_HEIGHT = 13.dp
+private val MONTH_CHIP_GAP = 2.dp
+private val MONTH_CHIP_RADIUS = 2.dp
+
+/** The ring around a day number, and the row it sits in. */
+private val MONTH_DATE_CIRCLE = 18.dp
+
+/** Derived, so the ring always has 2.dp of slack above and below to centre in. */
+private val MONTH_DATE_HEIGHT = MONTH_DATE_CIRCLE + 4.dp
+
+/**
+ * Clear space between the date and the first chip.
+ *
+ * Counted in the chip capacity below, like every other fixed height in the
+ * cell: a gap the capacity does not know about is room the last chip thinks it
+ * has, and it would be clipped by the row boundary instead.
+ */
+private val MONTH_DATE_GAP = 6.dp
 
 /**
  * How far a real end of a run sits inside its cell. A continuing edge gets none
  * of this, which is what makes consecutive days join into one line.
  */
-private val MONTH_PILL_INSET = 2.dp
+private val MONTH_CHIP_INSET = 2.dp
 
 private fun segmentShape(ends: SegmentEnds, radius: androidx.compose.ui.unit.Dp) = RoundedCornerShape(
     topStart = if (ends.roundStart) radius else 0.dp,
@@ -99,17 +167,15 @@ private fun segmentShape(ends: SegmentEnds, radius: androidx.compose.ui.unit.Dp)
     bottomEnd = if (ends.roundEnd) radius else 0.dp,
 )
 
-private fun colorFor(event: CalendarEvent, calendars: List<Calendar>): Color =
-    parseCalendarColor(calendars.firstOrNull { it.id == event.calendarId }?.color)
-
 /**
- * The month grid, with the selected day's events listed underneath.
+ * The month grid.
  *
- * The web client fits four labelled events into a month cell; a phone cell is a
- * fraction of that width, so a cell here carries the date and up to three
- * coloured bands and the detail moves to an agenda list below the grid. Tapping
- * a day fills the list rather than opening anything, which keeps the month
- * readable at a glance and still one tap from the event itself.
+ * The grid is the whole screen: six week rows share the height evenly and a cell
+ * carries its events as filled chips with their titles, rather than as unlabelled
+ * marks explained by a list underneath. How many chips fit is measured once from
+ * the real row height and applied to every cell, so the capacity follows the
+ * device instead of being guessed at, and a day with more than fits says so with
+ * an ellipsis rather than dropping them silently.
  */
 @Composable
 fun MonthView(
@@ -122,59 +188,64 @@ fun MonthView(
     calendars: List<Calendar>,
     onSelectDay: (LocalDate) -> Unit,
     onEditEvent: (CalendarEvent) -> Unit,
-    onAddEvent: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val slots = remember(days, occurrences, spans) { buildDaySlots(days, occurrences, spans) }
+    val headings = remember { weekdayInitials() }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(modifier = Modifier.fillMaxWidth().background(Panel)) {
-            WEEKDAY_INITIALS.forEachIndexed { index, label ->
+        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+            headings.forEachIndexed { index, label ->
+                // The column today falls in is picked out, so the grid can be
+                // read at a glance without hunting for the ringed date.
+                val isToday = index == indexInWeek(today)
                 Text(
                     text = label,
-                    color = if (index == 0 || index == 6) TextMuted.copy(alpha = 0.6f) else TextMuted,
+                    color = if (isToday) Accent else TextMuted,
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                    fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
+                    letterSpacing = 0.5.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
         HorizontalDivider(thickness = 1.dp, color = Line)
 
-        // Six fixed-height weeks, so the grid does not reflow between months.
-        Column(modifier = Modifier.fillMaxWidth()) {
-            days.chunked(7).forEach { week ->
-                Row(modifier = Modifier.fillMaxWidth().height(58.dp)) {
-                    week.forEach { day ->
-                        MonthCell(
-                            day = day,
-                            inMonth = day.month == month.month && day.year == month.year,
-                            isToday = day == today,
-                            isSelected = day == selected,
-                            slots = slots[day] ?: emptyList(),
-                            spans = spans,
-                            calendars = calendars,
-                            onClick = { onSelectDay(day) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            val weeks = days.chunked(7)
+            val rowHeight = maxHeight / weeks.size
+            // Measured once here rather than per cell: every cell has to agree
+            // about how many chips it shows, or a run would be truncated on one
+            // day and not the next.
+            val chipCapacity = remember(rowHeight) {
+                val room = rowHeight - MONTH_DATE_HEIGHT - MONTH_DATE_GAP
+                if (room <= 0.dp) 0 else (room / (MONTH_CHIP_HEIGHT + MONTH_CHIP_GAP)).toInt()
+            }
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                weeks.forEach { week ->
+                    Row(modifier = Modifier.fillMaxWidth().height(rowHeight)) {
+                        week.forEach { day ->
+                            MonthCell(
+                                day = day,
+                                inMonth = day.month == month.month && day.year == month.year,
+                                isToday = day == today,
+                                isSelected = day == selected,
+                                slots = slots[day] ?: emptyList(),
+                                spans = spans,
+                                calendars = calendars,
+                                chipCapacity = chipCapacity,
+                                onClick = { onSelectDay(day) },
+                                onEditEvent = onEditEvent,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
                     }
+                    HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
                 }
-                HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
             }
         }
-
-        DayAgenda(
-            day = selected,
-            today = today,
-            occurrences = occurrences,
-            spans = spans,
-            calendars = calendars,
-            onEditEvent = onEditEvent,
-            onAddEvent = onAddEvent,
-            modifier = Modifier.weight(1f),
-        )
     }
 }
 
@@ -187,235 +258,122 @@ private fun MonthCell(
     slots: List<CalendarEvent?>,
     spans: Map<String, EventSpan>,
     calendars: List<Calendar>,
+    chipCapacity: Int,
     onClick: () -> Unit,
+    onEditEvent: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cellBackground = when {
-        !inMonth -> Panel.copy(alpha = 0.4f)
-        isWeekend(day) -> Panel.copy(alpha = 0.6f)
-        else -> Background
-    }
-    // No horizontal padding: a multi-day band has to reach both edges of the
+    val visible = slots.take(chipCapacity)
+    val hidden = slots.count { it != null } - visible.count { it != null }
+
+    // No horizontal padding: a multi-day chip has to reach both edges of the
     // cell so it meets its neighbours and the run draws as one unbroken line.
-    // The web client gets there from the other direction, bleeding each segment
-    // back over the cell's padding with negative margins. Anything that needs
-    // insetting does it itself — the date is centred, and a single-day pill
-    // carries [MONTH_PILL_INSET].
+    // Anything that needs insetting does it itself.
     Column(
-        modifier = modifier
-            .background(if (isSelected) Surface else cellBackground)
-            .clickable(onClick = onClick)
-            .padding(vertical = 3.dp),
+        modifier = modifier.clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Full width and centred, with the row taller than the ring so there is
+        // slack for it to sit in rather than being wedged against the top.
         Box(
-            modifier = Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(if (isToday) Accent else Color.Transparent),
+            modifier = Modifier.fillMaxWidth().height(MONTH_DATE_HEIGHT),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = day.dayOfMonth.toString(),
-                color = when {
+            DayNumberBadge(
+                day = day,
+                diameter = MONTH_DATE_CIRCLE,
+                fontSize = 10.sp,
+                fill = when {
+                    isToday -> Accent
+                    isSelected -> Surface
+                    else -> Color.Transparent
+                },
+                textColor = when {
                     isToday -> Background
-                    !inMonth -> TextMuted.copy(alpha = 0.4f)
+                    !inMonth -> TextMuted.copy(alpha = 0.45f)
                     else -> TextPrimary
                 },
-                fontSize = 11.sp,
-                fontWeight = if (isToday || isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                bold = isToday || isSelected,
             )
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(MONTH_DATE_GAP))
 
-        // Three rows is what the cell height allows; a day with more shows the
-        // overflow as a count so the cell never silently drops events.
-        val visibleSlots = slots.take(3)
-        val hiddenCount = slots.count { it != null } - visibleSlots.count { it != null }
-        visibleSlots.forEach { event ->
+        visible.forEach { event ->
             if (event == null) {
-                // Exactly a band's height. A taller spacer would push the bands
-                // below it out of line with the same event's segment on a
-                // neighbouring day, and the run would read as a staircase.
-                Spacer(modifier = Modifier.height(MONTH_BAR_HEIGHT).fillMaxWidth())
+                // Exactly a chip's height, so the chips below it stay level with
+                // the same event's segment on a neighbouring day.
+                Spacer(modifier = Modifier.height(MONTH_CHIP_HEIGHT).fillMaxWidth())
             } else {
-                val span = spans[event.id]
-                val bar = span?.bar == true
-                val color = colorFor(event, calendars)
-                val ends = segmentEnds(span, day)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = if (ends.insetStart) MONTH_PILL_INSET else 0.dp,
-                            end = if (ends.insetEnd) MONTH_PILL_INSET else 0.dp,
-                        )
-                        .height(MONTH_BAR_HEIGHT)
-                        .clip(segmentShape(ends, MONTH_BAR_RADIUS))
-                        .background(if (bar) color.copy(alpha = 0.75f) else color),
+                MonthChip(
+                    event = event,
+                    span = spans[event.id],
+                    day = day,
+                    color = colorFor(event, calendars),
+                    onClick = { onEditEvent(event) },
                 )
             }
-            Spacer(modifier = Modifier.height(MONTH_BAR_GAP))
+            Spacer(modifier = Modifier.height(MONTH_CHIP_GAP))
         }
-        if (hiddenCount > 0) {
+
+        if (hidden > 0) {
             Text(
-                text = "+$hiddenCount",
+                text = "•••",
                 color = TextMuted,
-                fontSize = 8.sp,
+                fontSize = 9.sp,
                 lineHeight = 9.sp,
-            )
-        }
-    }
-}
-
-/** The selected day's events, in start order, with the all-day ones first. */
-@Composable
-fun DayAgenda(
-    day: LocalDate,
-    today: LocalDate,
-    occurrences: List<CalendarEvent>,
-    spans: Map<String, EventSpan>,
-    calendars: List<Calendar>,
-    onEditEvent: (CalendarEvent) -> Unit,
-    onAddEvent: (LocalDate) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val onDay = remember(day, occurrences, spans) {
-        occurrences
-            .filter { spans[it.id]?.covers(day) == true }
-            .sortedWith(
-                compareByDescending<CalendarEvent> { spans[it.id]?.bar == true }
-                    .thenBy { spans[it.id]?.startTime ?: LocalTime.MIDNIGHT }
-                    .thenBy { it.title }
-            )
-    }
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        HorizontalDivider(thickness = 1.dp, color = Line)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Panel.copy(alpha = 0.5f))
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (day == today) "Today · ${formatDayMonth(day)}" else formatFullDate(day),
-                color = if (day == today) Accent else TextPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = if (onDay.isEmpty()) "No events" else "${onDay.size} event${if (onDay.size == 1) "" else "s"}",
-                color = TextMuted,
-                fontSize = 11.sp,
-            )
-        }
-        HorizontalDivider(thickness = 1.dp, color = Line)
-
-        if (onDay.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(min = 90.dp)
-                    .clickable { onAddEvent(day) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.Event,
-                        contentDescription = null,
-                        tint = TextMuted.copy(alpha = 0.4f),
-                        modifier = Modifier.size(26.dp),
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("Nothing on this day", color = TextMuted, fontSize = 12.sp)
-                    Text("Tap to add an event", color = TextMuted.copy(alpha = 0.7f), fontSize = 11.sp)
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = 4.dp, horizontal = 12.dp),
-            ) {
-                items(onDay, key = { it.id }) { event ->
-                    AgendaRow(
-                        event = event,
-                        span = spans[event.id],
-                        day = day,
-                        color = colorFor(event, calendars),
-                        calendarName = calendars.firstOrNull { it.id == event.calendarId }?.name,
-                        onClick = { onEditEvent(event) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgendaRow(
-    event: CalendarEvent,
-    span: EventSpan?,
-    day: LocalDate,
-    color: Color,
-    calendarName: String?,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(color.copy(alpha = 0.12f))
-            .clickable(onClick = onClick)
-            .padding(start = 0.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.width(3.dp).height(46.dp).background(color))
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(
-                text = event.title,
-                color = TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val detail = buildList {
-                add(spanLabel(span, day))
-                event.location?.takeIf { it.isNotBlank() }?.let { add(it) }
-                calendarName?.let { add(it) }
-            }.joinToString(" · ")
-            Text(
-                text = detail,
-                color = TextMuted,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
 /**
- * How an event's timing reads on a given day: its times when it starts and ends
- * there, "All day", or which part of a longer run this day is.
+ * One day's slice of an event: a filled chip carrying the title.
+ *
+ * A run of days is one chip per day, so the title is written only where the run
+ * starts — and again at the start of each week, since a run that crosses a row
+ * boundary would otherwise continue for a whole week with nothing to say what it
+ * is.
  */
-private fun spanLabel(span: EventSpan?, day: LocalDate): String {
-    if (span == null) return ""
-    if (span.bar) {
-        if (span.days <= 1L) return "All day"
-        val index = daysBetween(span.startDate, day) + 1
-        return "All day · day $index of ${span.days}"
+@Composable
+private fun MonthChip(
+    event: CalendarEvent,
+    span: EventSpan?,
+    day: LocalDate,
+    color: Color,
+    onClick: () -> Unit,
+) {
+    val ends = segmentEnds(span, day)
+    val labelled = ends.startsRun || isFirstDayOfWeek(day)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = if (ends.insetStart) MONTH_CHIP_INSET else 0.dp,
+                end = if (ends.insetEnd) MONTH_CHIP_INSET else 0.dp,
+            )
+            .height(MONTH_CHIP_HEIGHT)
+            .clip(segmentShape(ends, MONTH_CHIP_RADIUS))
+            .background(color)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (labelled) {
+            Text(
+                text = event.title,
+                // Calendar colours are user-chosen, so the label takes whichever
+                // of the two theme extremes the fill can actually carry.
+                color = if (isLegibleOnDark(color)) Background else TextPrimary,
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 3.dp),
+            )
+        }
     }
-    val start = span.startTime?.let { formatTime(it) } ?: "All day"
-    val end = span.endTime?.let { formatTime(it) }
-    return if (end != null) "$start – $end" else start
 }
 
 /** One hour row's worth of label down the left of a timeline. */
@@ -547,11 +505,11 @@ private fun AllDayStrip(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    start = if (ends.insetStart) MONTH_PILL_INSET else 0.dp,
-                                    end = if (ends.insetEnd) MONTH_PILL_INSET else 0.dp,
+                                    start = if (ends.insetStart) MONTH_CHIP_INSET else 0.dp,
+                                    end = if (ends.insetEnd) MONTH_CHIP_INSET else 0.dp,
                                 )
                                 .height(16.dp)
-                                .clip(segmentShape(ends, MONTH_BAR_RADIUS))
+                                .clip(segmentShape(ends, MONTH_CHIP_RADIUS))
                                 .background(color.copy(alpha = 0.22f))
                                 .clickable { onEditEvent(event) },
                             contentAlignment = Alignment.CenterStart,
@@ -560,7 +518,7 @@ private fun AllDayStrip(
                                 Box(modifier = Modifier.width(2.dp).fillMaxHeight().background(color))
                             }
                             Text(
-                                text = if (startsHere || day.dayOfWeek.value % 7 == 0) event.title else "",
+                                text = if (startsHere || isFirstDayOfWeek(day)) event.title else "",
                                 color = if (isLegibleOnDark(color)) color else TextPrimary,
                                 fontSize = 9.sp,
                                 maxLines = 1,
@@ -793,20 +751,14 @@ fun WeekTimelineView(
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 1.sp,
                             )
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(if (day == today) Accent else Color.Transparent),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = day.dayOfMonth.toString(),
-                                    color = if (day == today) Background else TextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (day == today || day == selected) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            }
+                            DayNumberBadge(
+                                day = day,
+                                diameter = 24.dp,
+                                fontSize = 12.sp,
+                                fill = if (day == today) Accent else Color.Transparent,
+                                textColor = if (day == today) Background else TextPrimary,
+                                bold = day == today || day == selected,
+                            )
                         }
                     }
                 }
@@ -912,12 +864,12 @@ private fun YearMonth(
         )
         Spacer(modifier = Modifier.height(3.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
-            WEEKDAY_INITIALS.forEach { label ->
+            weekdayInitials().forEach { label ->
                 Text(
                     text = label,
                     color = TextMuted.copy(alpha = 0.7f),
                     fontSize = 7.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -934,26 +886,18 @@ private fun YearMonth(
                             modifier = Modifier.weight(1f).height(14.dp).clickable { onOpenDay(day) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(13.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            day == today -> Accent
-                                            day == selected -> Surface
-                                            else -> Color.Transparent
-                                        }
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = day.dayOfMonth.toString(),
-                                    color = if (day == today) Background else TextPrimary,
-                                    fontSize = 7.sp,
-                                    fontWeight = if (day == today) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            }
+                            DayNumberBadge(
+                                day = day,
+                                diameter = 13.dp,
+                                fontSize = 7.sp,
+                                fill = when {
+                                    day == today -> Accent
+                                    day == selected -> Surface
+                                    else -> Color.Transparent
+                                },
+                                textColor = if (day == today) Background else TextPrimary,
+                                bold = day == today,
+                            )
                             if (marked.contains(day) && day != today) {
                                 Box(
                                     modifier = Modifier

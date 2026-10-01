@@ -2,10 +2,13 @@ package com.sealbook.app.ui.calendar
 
 import androidx.compose.ui.graphics.Color
 import com.sealbook.app.ui.theme.Accent
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -58,23 +61,58 @@ fun formatSearchDate(date: LocalDate, today: LocalDate): String =
     }
 
 /**
- * The six-week grid containing [month], starting on the Sunday on or before the
- * first of the month. Always 42 days, so the grid does not change height as the
- * months go by.
+ * Which day the week starts on here.
+ *
+ * Taken from the locale rather than fixed, because there is no answer that is
+ * right everywhere: a UK or European calendar starts on Monday and a US one on
+ * Sunday, and either looks broken to the other. The parameter exists so tests
+ * can pin a locale instead of inheriting whatever the machine running them has.
  */
-fun monthGridDays(month: LocalDate): List<LocalDate> {
-    val first = month.withDayOfMonth(1)
-    val start = first.minusDays(((first.dayOfWeek.value % 7)).toLong())
-    return (0 until 42).map { start.plusDays(it.toLong()) }
+fun firstDayOfWeek(locale: Locale = Locale.getDefault()): DayOfWeek =
+    WeekFields.of(locale).firstDayOfWeek
+
+/** How far [day] sits into its week, 0 being the week's first day. */
+fun indexInWeek(day: LocalDate, weekStart: DayOfWeek = firstDayOfWeek()): Int =
+    Math.floorMod(day.dayOfWeek.value - weekStart.value, 7)
+
+fun isFirstDayOfWeek(day: LocalDate, weekStart: DayOfWeek = firstDayOfWeek()): Boolean =
+    indexInWeek(day, weekStart) == 0
+
+/** Single-letter column headings, from the week's first day. */
+fun weekdayInitials(
+    weekStart: DayOfWeek = firstDayOfWeek(),
+    locale: Locale = Locale.getDefault(),
+): List<String> = (0 until 7).map { offset ->
+    weekStart.plus(offset.toLong()).getDisplayName(TextStyle.NARROW, locale)
 }
 
-/** The Sunday-to-Saturday week containing [day], matching the month grid's week start. */
-fun weekDays(day: LocalDate): List<LocalDate> {
-    val start = day.minusDays((day.dayOfWeek.value % 7).toLong())
+/** The seven days of [day]'s week, in display order. */
+fun weekDays(day: LocalDate, weekStart: DayOfWeek = firstDayOfWeek()): List<LocalDate> {
+    val start = day.minusDays(indexInWeek(day, weekStart).toLong())
     return (0 until 7).map { start.plusDays(it.toLong()) }
 }
 
-fun isWeekend(day: LocalDate): Boolean = (day.dayOfWeek.value % 7).let { it == 0 || it == 6 }
+/**
+ * The grid containing [month]: whole weeks, starting on the week's first day.
+ *
+ * As many weeks as the month actually reaches into and no more, which is four,
+ * five or six. A fixed six would keep every month the same height, but most
+ * months need five and a few need four, so the spare row is a seventh of the
+ * screen showing nothing but the next month — and on a phone that row is worth
+ * more given back to the weeks that have something in them.
+ */
+fun monthGridDays(month: LocalDate, weekStart: DayOfWeek = firstDayOfWeek()): List<LocalDate> {
+    val first = month.withDayOfMonth(1)
+    val offset = indexInWeek(first, weekStart)
+    val start = first.minusDays(offset.toLong())
+    // Rounded up, so the last week is included however little of it the month uses.
+    val weeks = (offset + first.lengthOfMonth() + 6) / 7
+    return (0 until weeks * 7).map { start.plusDays(it.toLong()) }
+}
+
+/** Saturday and Sunday, wherever the week happens to start. */
+fun isWeekend(day: LocalDate): Boolean =
+    day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY
 
 /** Minutes past local midnight, for positioning on a timeline. */
 fun minutesOf(time: LocalTime): Int = time.hour * 60 + time.minute
