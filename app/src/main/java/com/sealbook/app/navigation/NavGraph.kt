@@ -12,7 +12,9 @@ import com.sealbook.app.ui.auth.PairScreen
 import com.sealbook.app.ui.auth.PhraseScreen
 import com.sealbook.app.ui.auth.RecoverScreen
 import com.sealbook.app.ui.auth.ServerSettingsScreen
+import com.sealbook.app.ui.calendar.CalendarScreen
 import com.sealbook.app.ui.contacts.ContactsScreen
+import com.sealbook.app.ui.settings.CalendarSettingsScreen
 import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.ui.settings.SettingsMenuScreen
 import com.sealbook.app.ui.settings.SettingsSection
@@ -25,9 +27,30 @@ object Routes {
     const val RECOVER = "recover"
     const val SERVER_SETTINGS = "server-settings"
     const val CONTACTS = "contacts"
+    const val CALENDAR = "calendar"
     const val SETTINGS = "settings"
     const val ACCOUNT_SETTINGS = "account-settings"
     const val CONTACTS_SETTINGS = "contacts-settings"
+    const val CALENDAR_SETTINGS = "calendar-settings"
+}
+
+/**
+ * Switches between the two main screens without stacking them.
+ *
+ * Contacts is the root of the signed-in graph, so moving to the calendar pops
+ * back to it first and saves its state on the way: without that, hopping
+ * between the tabs would grow the back stack and leave the system back button
+ * walking through a history of tab switches.
+ */
+private fun NavHostController.switchTab(route: String) {
+    navigate(route) {
+        popUpTo(Routes.CONTACTS) {
+            saveState = true
+            inclusive = route == Routes.CONTACTS
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 @Composable
@@ -133,10 +156,28 @@ fun SealbookNavGraph(
                         navController.navigate(Routes.AUTH) {
                             popUpTo(0) { inclusive = true }
                         }
-                        },
-                        onSettings = { navController.navigate(Routes.SETTINGS) }
+                    },
+                    onSettings = { navController.navigate(Routes.SETTINGS) },
+                    onNavigateCalendar = { navController.switchTab(Routes.CALENDAR) },
                 )
-                    }
+            }
+        }
+
+        composable(Routes.CALENDAR) {
+            val session = uiState.currentSession
+            if (session != null) {
+                CalendarScreen(
+                    session = session,
+                    onLock = {
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                    onSettings = { navController.navigate(Routes.SETTINGS) },
+                    onNavigateContacts = { navController.switchTab(Routes.CONTACTS) },
+                )
+            }
         }
 
         composable(Routes.SETTINGS) {
@@ -145,7 +186,8 @@ fun SealbookNavGraph(
                 SettingsMenuScreen(
                     onBack = { navController.popBackStack() },
                     onAccountSettings = { navController.navigate(Routes.ACCOUNT_SETTINGS) },
-                    onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) }
+                    onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) },
+                    onCalendarSettings = { navController.navigate(Routes.CALENDAR_SETTINGS) }
                 )
             }
         }
@@ -177,6 +219,16 @@ fun SealbookNavGraph(
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
                     }
+                )
+            }
+        }
+
+        composable(Routes.CALENDAR_SETTINGS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                CalendarSettingsScreen(
+                    session = session,
+                    onBack = { navController.popBackStack() }
                 )
             }
         }

@@ -1,0 +1,436 @@
+package com.sealbook.app.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.api.ManifestException
+import com.sealbook.app.data.api.SealbookApi
+import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.calendar.CalendarSerialization
+import com.sealbook.app.data.calendar.CalendarTime
+import com.sealbook.app.data.calendar.IcsEngine
+import com.sealbook.app.data.importer.ExportResult
+import com.sealbook.app.data.model.ADDRESS_BOOK_CONTENT_TYPE
+import com.sealbook.app.data.model.CALENDAR_CONTENT_TYPE
+import com.sealbook.app.data.model.CALENDAR_EVENT_CONTENT_TYPE
+import com.sealbook.app.data.model.Calendar
+import com.sealbook.app.data.model.CalendarEvent
+import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
+import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
+import com.sealbook.app.data.model.Session
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import uniffi.sealbook_android.decryptContact
+import uniffi.sealbook_android.newUuid
+import java.time.LocalDate
+
+data class DeleteProgress(val current: Int, val total: Int)
+
+data class CalendarUiState(
+    val calendars: List<Calendar> = emptyList(),
+    val events: List<CalendarEvent> = emptyList(),
+    /**
+     * Calendars switched off on the grid.
+     *
+     * Kept in memory for the life of the session rather than written to disk:
+     * which calendars exist is vault content, and the list of ids a device is
+     * hiding is not worth leaving outside the sealed collection for the sake of
+     * remembering a toggle.
+     */
+    val hiddenCalendarIds: Set<String> = emptySet(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val successMessage: String? = null,
+    val importProgress: ImportProgress? = null,
+    val deleteProgress: DeleteProgress? = null,
+) {
+    /** Events on a calendar that still exists and is not switched off. */
+    val visibleEvents: List<CalendarEvent>
+        get() = events.filter { event ->
+            val calendarId = event.calendarId ?: return@filter true
+            calendars.any { it.id == calendarId } && !hiddenCalendarIds.contains(calendarId)
+        }
+
+    /** Favourites first, then the order the vault handed them over in. */
+    val orderedCalendars: List<Calendar>
+        get() = calendars.sortedByDescending { it.favorite }
+}
+
+class CalendarViewModel(val session: Session) : ViewModel() {
+    private val api = SealbookApi()
+
+    /**
+     * Every read and write of the vault goes through here, exactly as the
+     * contacts side does: the protocol attaches a revision and a device-signed
+     * manifest to each write and verifies a read against that manifest, and
+     * calendar objects are no different from any other object in the
+     * collection.
+     */
+    private val vault = VaultClient(api, session)
+
+    private val _uiState = MutableStateFlow(CalendarUiState())
+    val uiState: StateFlow<CalendarUiState> = _uiState.asStateFlow()
+
+    init {
+        loadVault()
+    }
+
+    fun clearMessages() {
+        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+    }
+
+    fun loadVault() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                val loaded = withContext(Dispatchers.IO) { readCalendarObjects() }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        calendars = loaded.calendars,
+                        events = loaded.events,
+                        // A calendar deleted on another device must not keep a
+                        // slot in the hidden set, or its id would suppress a
+                        // later calendar that happened to reuse it.
+                        hiddenCalendarIds = it.hiddenCalendarIds.intersect(loaded.calendars.map { c -> c.id }.toSet()),
+                    )
+                }
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to load calendars")) }
+            }
+        }
+    }
+
+    private data class LoadedCalendars(
+        val calendars: List<Calendar>,
+        val events: List<CalendarEvent>,
+    )
+
+    /**
+     * Reads the collection and keeps the calendar objects.
+     *
+     * Verified against the collection's signed manifest before any of it is
+     * decrypted, so a withheld or rolled-back object is an error rather than a
+     * calendar that quietly looks emptier than it is.
+     */
+    private suspend fun readCalendarObjects(): LoadedCalendars {
+        val collectionId = session.state.collectionId
+        val ck = session.collectionKey
+        val rows = vault.listSealed()
+
+        val calendars = mutableListOf<Calendar>()
+        val events = mutableListOf<CalendarEvent>()
+
+        for (row in rows) {
+            if (row.tombstone) continue
+            try {
+                val decrypted = decryptContact(
+                    ckB64 = ck,
+                    objectId = row.id,
+                    collectionId = collectionId,
+                    nonceB64 = row.nonce,
+                    ciphertextB64 = row.ciphertext,
+                    paddedSize = row.paddedSize,
+                )
+                // Some clients wrap the payload in a versioned envelope that
+                // carries its own content type and tombstone flag; the content
+                // type on the row is the outer one and must not win over it.
+                val envelope = runCatching { JSONObject(decrypted) }.getOrNull()
+                val isEnvelope = envelope?.optInt("version", 0) == 1 &&
+                    envelope.has("payload") && envelope.has("contentType")
+                if (isEnvelope && envelope?.optBoolean("tombstone", false) == true) continue
+                val plain = if (isEnvelope) envelope?.optString("payload", "") ?: "" else decrypted
+                val contentType = if (isEnvelope) {
+                    envelope?.optString("contentType", row.contentType) ?: row.contentType
+                } else {
+                    row.contentType
+                }
+
+                when {
+                    contentType == CALENDAR_EVENT_CONTENT_TYPE || payloadType(plain) == "CalendarEvent" ->
+                        events.add(CalendarSerialization.parseEvent(row.id, plain))
+
+                    contentType == CALENDAR_CONTENT_TYPE || payloadType(plain) == "Calendar" ->
+                        calendars.add(CalendarSerialization.parseCalendar(row.id, plain))
+
+                    // Contacts and address books share the collection and are
+                    // simply not ours.
+                    contentType == JSCONTACT_CONTENT_TYPE || contentType == ADDRESS_BOOK_CONTENT_TYPE -> Unit
+
+                    else -> Unit
+                }
+            } catch (_: Throwable) {
+                // Skip an object this device cannot open rather than failing the
+                // whole read: one corrupted row must not hide the calendar.
+            }
+        }
+
+        return LoadedCalendars(
+            calendars = calendars.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
+            events = events.sortedWith(compareBy({ it.start }, { it.title })),
+        )
+    }
+
+    private fun payloadType(raw: String): String? = try {
+        JSONObject(raw).optString("@type").takeIf { it.isNotEmpty() }
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * A manifest failure is not a transient network problem and must not read
+     * like one: it means the server served something no device signed for.
+     */
+    private fun vaultErrorMessage(error: Throwable, fallback: String): String = when (error) {
+        is ManifestException ->
+            "This vault does not match what your devices signed for, so it was not opened. " +
+                (error.message ?: "")
+
+        else -> error.message ?: fallback
+    }
+
+    // --- Events -------------------------------------------------------------
+
+    /**
+     * The stored event an id belongs to.
+     *
+     * A repeating event is drawn as generated occurrences whose ids are the
+     * stored id plus the day they fall on, so editing one from the grid has to
+     * reach back to the single object a write can touch.
+     */
+    fun sourceEvent(id: String): CalendarEvent? {
+        val events = _uiState.value.events
+        return events.firstOrNull { it.id == id }
+            ?: events.firstOrNull { id.startsWith("${it.id}:") }
+    }
+
+    fun saveEvent(event: CalendarEvent, existingId: String? = null) {
+        if (event.title.isBlank() || event.start.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    val objectId = existingId ?: newUuid()
+                    vault.put(
+                        objectId = objectId,
+                        contentType = CALENDAR_EVENT_CONTENT_TYPE,
+                        plaintext = CalendarSerialization.serializeEvent(event),
+                    )
+                }
+                _uiState.update {
+                    it.copy(successMessage = if (existingId != null) "Event updated" else "Event added")
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to save event") }
+            }
+        }
+    }
+
+    fun deleteEvent(eventId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) { tombstoneEvent(eventId) }
+                _uiState.update { it.copy(successMessage = "Event deleted") }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to delete event") }
+            }
+        }
+    }
+
+    private suspend fun tombstoneEvent(eventId: String) {
+        vault.put(
+            objectId = eventId,
+            contentType = CALENDAR_EVENT_CONTENT_TYPE,
+            plaintext = "",
+            tombstone = true,
+        )
+    }
+
+    // --- Calendars ----------------------------------------------------------
+
+    fun saveCalendar(name: String, color: String, favorite: Boolean, existingId: String? = null) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.put(
+                        objectId = existingId ?: newUuid(),
+                        contentType = CALENDAR_CONTENT_TYPE,
+                        plaintext = CalendarSerialization.serializeCalendar(trimmed, color, favorite),
+                    )
+                }
+                _uiState.update {
+                    it.copy(successMessage = if (existingId != null) "Calendar updated" else "Calendar created")
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to save calendar") }
+            }
+        }
+    }
+
+    fun toggleFavorite(calendar: Calendar) {
+        saveCalendar(calendar.name, calendar.color, !calendar.favorite, calendar.id)
+    }
+
+    /**
+     * Deletes a calendar and everything on it.
+     *
+     * Each write carries its own manifest, so these run one at a time rather
+     * than in parallel: the second would otherwise present a stale sequence and
+     * be rejected. The calendar itself goes last, so an interrupted delete
+     * leaves events that still have a calendar to belong to.
+     */
+    fun deleteCalendar(calendarId: String) {
+        viewModelScope.launch {
+            val doomed = _uiState.value.events.filter { it.calendarId == calendarId }
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                    deleteProgress = DeleteProgress(0, doomed.size + 1),
+                )
+            }
+            try {
+                withContext(Dispatchers.IO) {
+                    doomed.forEachIndexed { index, event ->
+                        tombstoneEvent(event.id)
+                        _uiState.update { it.copy(deleteProgress = DeleteProgress(index + 1, doomed.size + 1)) }
+                    }
+                    vault.put(
+                        objectId = calendarId,
+                        contentType = CALENDAR_CONTENT_TYPE,
+                        plaintext = "",
+                        tombstone = true,
+                    )
+                }
+                _uiState.update {
+                    it.copy(deleteProgress = null, successMessage = "Calendar deleted")
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        deleteProgress = null,
+                        errorMessage = t.message ?: "Failed to delete calendar",
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleCalendarVisibility(calendarId: String) {
+        _uiState.update { state ->
+            val hidden = state.hiddenCalendarIds.toMutableSet()
+            if (!hidden.remove(calendarId)) hidden.add(calendarId)
+            state.copy(hiddenCalendarIds = hidden)
+        }
+    }
+
+    fun showAllCalendars() {
+        _uiState.update { it.copy(hiddenCalendarIds = emptySet()) }
+    }
+
+    // --- Import and export --------------------------------------------------
+
+    /**
+     * Writes imported events, creating a calendar for them first when the
+     * caller has none to put them on.
+     */
+    fun importEvents(drafts: List<IcsEngine.EventDraft>, targetCalendarId: String?, newCalendarName: String?) {
+        if (drafts.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, importProgress = ImportProgress(0, drafts.size)) }
+            try {
+                withContext(Dispatchers.IO) {
+                    val calendarId = targetCalendarId ?: newUuid().also { id ->
+                        vault.put(
+                            objectId = id,
+                            contentType = CALENDAR_CONTENT_TYPE,
+                            plaintext = CalendarSerialization.serializeCalendar(
+                                newCalendarName?.trim()?.ifEmpty { null } ?: "Imported",
+                                DEFAULT_CALENDAR_COLOR,
+                                false,
+                            ),
+                        )
+                    }
+                    drafts.forEachIndexed { index, draft ->
+                        vault.put(
+                            objectId = newUuid(),
+                            contentType = CALENDAR_EVENT_CONTENT_TYPE,
+                            plaintext = CalendarSerialization.serializeEvent(draft.toEvent("", calendarId)),
+                        )
+                        _uiState.update { it.copy(importProgress = ImportProgress(index + 1, drafts.size)) }
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        importProgress = null,
+                        successMessage = "Imported ${drafts.size} event${if (drafts.size == 1) "" else "s"}",
+                    )
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        importProgress = null,
+                        errorMessage = t.message ?: "Failed to import events",
+                    )
+                }
+            }
+        }
+    }
+
+    fun exportEvents(format: String, calendarId: String?): ExportResult {
+        val state = _uiState.value
+        val events = if (calendarId == null || calendarId == ALL_CALENDARS) {
+            state.events
+        } else {
+            state.events.filter { it.calendarId == calendarId }
+        }
+        val calendarName = state.calendars.firstOrNull { it.id == calendarId }?.name ?: "Sealbook"
+        val today = LocalDate.now(CalendarTime.deviceZone()).toString()
+        return when (format.lowercase()) {
+            "json" -> ExportResult(
+                filename = "sealbook-calendar-backup-$today.json",
+                mimeType = "application/json",
+                data = IcsEngine.formatJson(events),
+            )
+
+            else -> ExportResult(
+                filename = "sealbook-calendar-$today.ics",
+                mimeType = "text/calendar",
+                data = IcsEngine.formatIcs(events, calendarName),
+            )
+        }
+    }
+
+    companion object {
+        const val ALL_CALENDARS = "all"
+        const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
+        const val MAX_IMPORTED_EVENTS = 1_000
+    }
+}
+
+class CalendarViewModelFactory(private val session: Session) : ViewModelProvider.Factory {
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(CalendarViewModel::class.java)) {
+            @Suppress("UNCHECKED_CAST")
+            return CalendarViewModel(session) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class")
+    }
+}

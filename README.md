@@ -1,6 +1,6 @@
 # Sealbook App
 
-Sealbook App is the Android client for the Sealbook ecosystem. It gives you a secure, mobile-friendly way to manage your contacts, switch between address books, pair new devices, and keep your data synced with a running Sealbook server.
+Sealbook App is the Android client for the Sealbook ecosystem. It gives you a secure, mobile-friendly way to manage your contacts and calendars, switch between address books, pair new devices, and keep your data synced with a running Sealbook server.
 
 This app is built with Jetpack Compose and is designed to work alongside the Sealbook backend and other clients such as the web app and CLI.
 
@@ -10,8 +10,9 @@ This app is built with Jetpack Compose and is designed to work alongside the Sea
 - Unlock the app with your device password
 - Pair a new device or recover an existing account
 - Manage contact records and address books
-- Search and filter contacts quickly
-- Import and export contact data
+- Keep calendars and events, including repeating events
+- Search and filter contacts and events quickly
+- Import and export contact data, and `.ics` calendars
 - Configure server settings from inside the app
 - Keep device secrets stored securely on the Android device
 
@@ -25,7 +26,34 @@ The app is organized around:
 - ViewModels for app state
 - encrypted local storage for device credentials
 - backend API + sync integration
-- import/export utilities for contact data
+- import/export utilities for contact and calendar data
+
+Contacts and calendars share one encrypted collection. A contact, an address
+book, a calendar and an event are all ordinary objects in it, told apart only by
+their content type, and every read and write of any of them goes through
+`VaultClient`, which attaches the revision and the device-signed manifest the
+protocol requires and verifies a read against that manifest before anything is
+decrypted.
+
+## Calendars
+
+Calendar data is stored as the protocol defines it, so an event made here opens
+in `sealbook-web` and the CLI unchanged:
+
+- A **timed** event stores a UTC instant plus the IANA zone it was composed in,
+  so it keeps its wall-clock time across a daylight-saving change and when the
+  device moves.
+- An **all-day** event stores plain local dates, and its end date is
+  *inclusive*.
+- A **repeat rule** is stored as a narrow, explicit rule rather than an RFC 5545
+  `RRULE` string: daily, weekly, monthly (by date or by nth weekday) and yearly,
+  with an interval, and an `until` or a `count`. Importing an `.ics` rule that
+  cannot be expressed this way drops the rule rather than approximating it, so a
+  series never lands on days the file did not name.
+
+`CalendarWireParityTest` pins this client's payload against the literal bytes
+`sealbook-web` writes, because a round-trip test of either client on its own
+cannot catch a field the two disagree about.
 
 ## Requirements
 
@@ -146,6 +174,7 @@ at all, and that is worth failing over.
 ## Important notes
 
 - The app is designed to work with a running Sealbook server; it is not a standalone app.
+- Events belong to a calendar, so the calendar screen asks you to create one before you can add an event.
 - Your server URL can be changed in the app from the settings gear in the login screen.
 - Device enrollment and recovery flows are included for account pairing and restore scenarios.
 - Local device secrets are kept in Android secure storage.

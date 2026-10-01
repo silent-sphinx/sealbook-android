@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
@@ -18,7 +19,8 @@ import com.sealbook.app.ui.theme.*
 fun SettingsMenuScreen(
     onBack: () -> Unit,
     onAccountSettings: () -> Unit,
-    onContactsSettings: () -> Unit
+    onContactsSettings: () -> Unit,
+    onCalendarSettings: () -> Unit
 ) {
     Scaffold(
         containerColor = Background,
@@ -57,6 +59,12 @@ fun SettingsMenuScreen(
                 title = "Contacts Settings",
                 description = "Import, export, organize, and sync your contacts.",
                 onClick = onContactsSettings
+            )
+            SettingsMenuButton(
+                icon = Icons.Default.CalendarMonth,
+                title = "Calendar Settings",
+                description = "Import and export calendars and events.",
+                onClick = onCalendarSettings
             )
         }
     }

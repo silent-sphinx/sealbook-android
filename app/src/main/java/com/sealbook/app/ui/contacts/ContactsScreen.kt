@@ -30,6 +30,8 @@ import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
+import com.sealbook.app.ui.components.SealbookTab
+import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
@@ -40,6 +42,7 @@ fun ContactsScreen(
     session: Session,
     onLock: () -> Unit,
     onSettings: () -> Unit,
+    onNavigateCalendar: () -> Unit,
     viewModel: ContactsViewModel = viewModel(factory = ContactsViewModelFactory(session))
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -187,13 +190,18 @@ fun ContactsScreen(
                         }
                 }
             }
+        },
+        bottomBar = {
+            SealbookTabBar(
+                current = SealbookTab.CONTACTS,
+                onSelect = { tab -> if (tab == SealbookTab.CALENDAR) onNavigateCalendar() },
+            )
         }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(modifier = Modifier.height(14.dp))

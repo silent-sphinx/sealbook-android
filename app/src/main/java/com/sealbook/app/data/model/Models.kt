@@ -122,6 +122,67 @@ data class AddressBook(
     val raw: String = "",
 )
 
+enum class RecurrenceFrequency { DAILY, WEEKLY, MONTHLY, YEARLY }
+
+/**
+ * Which occurrence of a weekday within a month a monthly rule lands on, as in
+ * "the third Tuesday". `ordinal` is 1-5 and `weekday` is 0 (Sunday) to 6.
+ */
+data class NthWeekday(
+    val ordinal: Int,
+    val weekday: Int,
+)
+
+/**
+ * A repeat rule, in the shape the protocol stores it.
+ *
+ * Deliberately narrower than an RFC 5545 RRULE: it carries what the clients can
+ * all agree on and render identically. An imported rule beyond this is reduced
+ * to the closest thing here, or dropped, rather than stored as text no other
+ * client would honour.
+ */
+data class RecurrenceRule(
+    val frequency: RecurrenceFrequency,
+    val interval: Int? = null,
+    /** Inclusive last day, as `YYYY-MM-DD`. */
+    val until: String? = null,
+    val count: Int? = null,
+    /** 0 (Sunday) to 6, for weekly rules. */
+    val weekdays: List<Int>? = null,
+    val dayOfMonth: Int? = null,
+    val nthWeekday: NthWeekday? = null,
+)
+
+/**
+ * One stored event.
+ *
+ * `start` and `end` carry the all-day distinction in their own shape, as the
+ * other clients store them: a timed event is a UTC instant (`2026-10-01T09:00:00Z`)
+ * and an all-day event is a plain local date (`2026-10-01`) whose `end` is
+ * **inclusive**. `timezone` is the zone the timed instant was composed in, so an
+ * event keeps its wall-clock time when the device moves.
+ */
+data class CalendarEvent(
+    val id: String,
+    val title: String = "",
+    val start: String = "",
+    val end: String? = null,
+    val notes: String? = null,
+    val location: String? = null,
+    val participants: List<String> = emptyList(),
+    val timezone: String? = null,
+    val calendarId: String? = null,
+    val recurrence: RecurrenceRule? = null,
+)
+
+data class Calendar(
+    val id: String,
+    val name: String,
+    val color: String = DEFAULT_CALENDAR_COLOR,
+    val favorite: Boolean = false,
+    val raw: String = "",
+)
+
 data class DevicePublic(
     val deviceId: String,
     val mldsaPk: String,
@@ -132,6 +193,16 @@ data class DevicePublic(
 const val DEFAULT_ADDRESS_BOOK_ID = "00000000-0000-0000-0000-000000000001"
 const val DEFAULT_ADDRESS_BOOK_NAME = "Default Address Book"
 const val UNNAMED_CONTACT_NAME = "Unnamed contact"
+const val UNTITLED_EVENT_TITLE = "Untitled event"
+const val UNTITLED_CALENDAR_NAME = "Untitled calendar"
+
+/**
+ * Colour a calendar starts life with, and the fallback for one stored without a
+ * colour. Matches `Accent`, but is duplicated here on purpose: the value is
+ * persisted per calendar, so it cannot follow the theme once a calendar exists.
+ * Keep the two in step by hand if the accent ever changes.
+ */
+const val DEFAULT_CALENDAR_COLOR = "#7aa2f7"
 const val JSCONTACT_CONTENT_TYPE = "application/jscontact+json"
 const val ADDRESS_BOOK_CONTENT_TYPE = "application/sealbook.addressbook+json"
 const val ADDRESS_BOOK_ID_PROP = "sealbook:addressBookId"
