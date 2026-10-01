@@ -15,6 +15,7 @@ import com.sealbook.app.ui.auth.ServerSettingsScreen
 import com.sealbook.app.ui.calendar.CalendarScreen
 import com.sealbook.app.ui.contacts.ContactsScreen
 import com.sealbook.app.ui.settings.CalendarSettingsScreen
+import com.sealbook.app.ui.settings.FingerprintUnlockSection
 import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.ui.settings.SettingsMenuScreen
 import com.sealbook.app.ui.settings.SettingsSection
@@ -79,7 +80,11 @@ fun SealbookNavGraph(
                 onPairJoin = { u -> authViewModel.startPairJoin(u) },
                 onNavigateRecover = { navController.navigate(Routes.RECOVER) },
                 onOpenSettings = { navController.navigate(Routes.SERVER_SETTINGS) },
-                onResetDevice = { authViewModel.resetDevice() }
+                onResetDevice = { authViewModel.resetDevice() },
+                biometricEnrolled = uiState.biometric.isEnrolled,
+                biometricCipher = { authViewModel.biometricUnlockCipher() },
+                onBiometricUnlock = { authViewModel.unlockWithBiometric(it) },
+                onBiometricError = { authViewModel.reportBiometricUnlockFailure(it) }
             )
         }
 
@@ -189,7 +194,8 @@ fun SealbookNavGraph(
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
                     },
-                    onPasswordChanged = { authViewModel.persistPasswordChange(it) }
+                    onPasswordChanged = { authViewModel.persistPasswordChange(it) },
+                    unlockSection = { FingerprintUnlockSection(authViewModel) }
                 )
             }
         }

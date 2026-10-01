@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -25,8 +27,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.R
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AuthUiState
+import javax.crypto.Cipher
 
 @Composable
 fun AuthScreen(
@@ -36,13 +41,47 @@ fun AuthScreen(
     onPairJoin: (username: String) -> Unit,
     onNavigateRecover: () -> Unit,
     onOpenSettings: () -> Unit,
-    onResetDevice: () -> Unit
+    onResetDevice: () -> Unit,
+    biometricEnrolled: Boolean = false,
+    biometricCipher: () -> Cipher? = { null },
+    onBiometricUnlock: (Cipher) -> Unit = {},
+    onBiometricError: (String?) -> Unit = {},
 ) {
     var mode by remember { mutableStateOf("register") } // "register" or "signin"
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     val stored = uiState.enrolledDevice
+
+    val context = LocalContext.current
+    val biometricLauncher = rememberBiometricLauncher()
+    val fingerprintReady = stored != null &&
+        biometricEnrolled &&
+        remember { biometricAvailability(context) }.isAvailable
+    val promptFingerprint = {
+        val cipher = biometricCipher()
+        // A null cipher means the platform threw the key away; the view model says so.
+        if (cipher == null) onBiometricError(null)
+        else biometricLauncher.launch(
+            "Unlock Sealbook",
+            stored?.username ?: "",
+            cipher,
+            onBiometricUnlock,
+            onBiometricError,
+        )
+    }
+
+    // Offered straight away, so an enrolled device does not have to reach for a button
+    // it will always press. The password field stays right there as the fallback.
+    var autoPrompted by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(fingerprintReady) {
+        if (fingerprintReady && !autoPrompted) {
+            autoPrompted = true
+            // BiometricPrompt puts up a fragment, which the host has to be resumed for.
+            lifecycle.withResumed { promptFingerprint() }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -158,6 +197,26 @@ fun AuthScreen(
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Background, strokeWidth = 2.dp)
                             } else {
                                 Text("Unlock", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            }
+                        }
+
+                        if (fingerprintReady) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = promptFingerprint,
+                                enabled = !uiState.isLoading,
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Fingerprint,
+                                    contentDescription = null,
+                                    tint = Accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Unlock with fingerprint", color = TextPrimary, fontSize = 14.sp)
                             }
                         }
 

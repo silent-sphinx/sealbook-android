@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Sealbook" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- AppCompat, because androidx.biometric builds its pre-API-28 fingerprint
+         dialog from AppCompat styles and throws without them. -->
+    <style name="Theme.Sealbook" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/sealbook_background</item>
+    </style>
 </resources>

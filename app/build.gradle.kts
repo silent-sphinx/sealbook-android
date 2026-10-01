@@ -89,6 +89,12 @@ dependencies {
     // 16KB page aligned graphics-path
     implementation("androidx.graphics:graphics-path:1.1.0")
 
+    // Fingerprint unlock. BiometricPrompt needs a FragmentActivity host, and its
+    // pre-API-28 dialog is built from AppCompat, which is why both are here.
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.fragment.ktx)
+
     // Bundled QR scanner; works without Google Play services on GrapheneOS.
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)

@@ -53,6 +53,8 @@ fun SettingsScreen(
     onLock: () -> Unit,
     onPasswordChanged: (DeviceState) -> Unit = {},
     section: SettingsSection = SettingsSection.ALL,
+    // Fingerprint unlock lives on the auth view model, which this screen does not hold.
+    unlockSection: @Composable () -> Unit = {},
     viewModel: ContactsViewModel = viewModel(
         factory = ContactsViewModelFactory(session) { state ->
             onPasswordChanged(state)
@@ -140,6 +142,8 @@ fun SettingsScreen(
                 Text("Device ID", color = TextMuted, style = MaterialTheme.typography.labelSmall)
                 Text(session.state.deviceId, color = TextPrimary, style = MaterialTheme.typography.bodySmall)
             }
+
+            if (section != SettingsSection.CONTACTS) unlockSection()
 
             if (section != SettingsSection.ACCOUNT) {
                 SettingsAction(
@@ -409,7 +413,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSection(content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsSection(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         color = Panel,
         shape = RoundedCornerShape(12.dp),

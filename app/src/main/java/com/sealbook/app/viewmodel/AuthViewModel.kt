@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
@@ -11,6 +12,7 @@ import com.sealbook.app.data.api.signedManifestJson
 import com.sealbook.app.data.crypto.pairConfirmationCode
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.storage.BiometricUnlockStore
 import com.sealbook.app.data.storage.DeviceStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -23,6 +25,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.sealbook_android.*
+import javax.crypto.Cipher
 
 data class PairState(
     val pairId: String,
@@ -41,6 +44,22 @@ data class AuthUiState(
     val recoveryPhrase: String? = null,
     val pairState: PairState? = null,
     val serverCheck: ServerCheckState = ServerCheckState(),
+    val biometric: BiometricUnlockState = BiometricUnlockState(),
+)
+
+/**
+ * Fingerprint unlock, as the settings screen and the unlock screen see it.
+ *
+ * [awaitingPrompt] is the one step the view model cannot take itself: the password has
+ * been checked against the server and the fingerprint prompt has to run on an activity
+ * before the password can be sealed.
+ */
+data class BiometricUnlockState(
+    val isEnrolled: Boolean = false,
+    val isBusy: Boolean = false,
+    val awaitingPrompt: Boolean = false,
+    val message: String? = null,
+    val isError: Boolean = false,
 )
 
 data class ServerCheckState(
@@ -58,14 +77,19 @@ private fun networkErrorMessage(error: Throwable): String {
 
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val storage = DeviceStorage(application)
+    private val biometrics = BiometricUnlockStore(application)
     private val api = SealbookApi()
     private val auth = AuthClient(api)
     private val storedDevice = storage.load()
 
+    /** Held only between a verified password and the fingerprint that seals it. */
+    private var pendingBiometricPassword: String? = null
+
     private val _uiState = MutableStateFlow(
         AuthUiState(
             serverUrl = storedDevice?.server ?: "",
-            enrolledDevice = storedDevice
+            enrolledDevice = storedDevice,
+            biometric = BiometricUnlockState(isEnrolled = biometrics.isEnrolled)
         )
     )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -345,19 +369,182 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun persistPasswordChange(state: DeviceState) {
         storage.save(state)
-        _uiState.update { it.copy(enrolledDevice = state, currentSession = null) }
+        // The sealed password is now the old one, and nothing on the device can tell
+        // that apart from a wrong password, so the enrollment goes rather than rot.
+        biometrics.clear()
+        pendingBiometricPassword = null
+        _uiState.update {
+            it.copy(
+                enrolledDevice = state,
+                currentSession = null,
+                biometric = BiometricUnlockState(message = "Fingerprint unlock turned off by the password change.")
+            )
+        }
     }
 
     fun resetDevice() {
         storage.clear()
+        biometrics.clear()
+        pendingBiometricPassword = null
         _uiState.update {
             it.copy(
                 enrolledDevice = null,
                 currentSession = null,
                 recoveryPhrase = null,
                 pairState = null,
-                errorMessage = null
+                errorMessage = null,
+                biometric = BiometricUnlockState()
             )
+        }
+    }
+
+    // ---- Fingerprint unlock ----
+
+    /**
+     * Checks [password] against the server before anything is sealed under a
+     * fingerprint, so enrolling cannot leave behind a credential that only fails
+     * later. A sign-in does not disturb the session the caller is already using.
+     */
+    fun enrollBiometricUnlock(password: String) {
+        val device = _uiState.value.enrolledDevice ?: return
+        if (password.isBlank()) {
+            _uiState.update { it.copy(biometric = it.biometric.copy(message = "Enter your password.", isError = true)) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(biometric = it.biometric.copy(isBusy = true, message = null, isError = false)) }
+            try {
+                withContext(Dispatchers.IO) { auth.login(device, password) }
+                pendingBiometricPassword = password
+                _uiState.update {
+                    it.copy(biometric = it.biometric.copy(isBusy = false, awaitingPrompt = true))
+                }
+            } catch (t: Throwable) {
+                pendingBiometricPassword = null
+                val message = if (t is ApiError && t.status == 401) {
+                    "That password is not correct."
+                } else {
+                    t.message ?: "Could not verify your password"
+                }
+                _uiState.update {
+                    it.copy(biometric = it.biometric.copy(isBusy = false, awaitingPrompt = false, message = message, isError = true))
+                }
+            }
+        }
+    }
+
+    /** The cipher the fingerprint prompt has to authorize before [sealBiometricUnlock]. */
+    fun biometricEnrollCipher(): Cipher? = runCatching { biometrics.encryptCipher() }.getOrNull()
+
+    fun sealBiometricUnlock(cipher: Cipher) {
+        val password = pendingBiometricPassword
+        pendingBiometricPassword = null
+        if (password == null) {
+            _uiState.update { it.copy(biometric = it.biometric.copy(awaitingPrompt = false)) }
+            return
+        }
+        val result = runCatching { biometrics.seal(cipher, password) }
+        _uiState.update {
+            it.copy(
+                biometric = BiometricUnlockState(
+                    isEnrolled = biometrics.isEnrolled,
+                    message = if (result.isSuccess) {
+                        "Fingerprint unlock is on for this device."
+                    } else {
+                        result.exceptionOrNull()?.message ?: "Could not store the fingerprint unlock"
+                    },
+                    isError = result.isFailure
+                )
+            )
+        }
+    }
+
+    /** Abandons an enrollment, whether the user backed out or the prompt failed. */
+    fun cancelBiometricEnrollment(message: String? = null) {
+        pendingBiometricPassword = null
+        _uiState.update {
+            it.copy(biometric = it.biometric.copy(isBusy = false, awaitingPrompt = false, message = message, isError = message != null))
+        }
+    }
+
+    fun disableBiometricUnlock() {
+        biometrics.clear()
+        pendingBiometricPassword = null
+        _uiState.update {
+            it.copy(
+                biometric = BiometricUnlockState(
+                    isEnrolled = biometrics.isEnrolled,
+                    message = "Fingerprint unlock is off. Unlock with your password."
+                )
+            )
+        }
+    }
+
+    fun clearBiometricMessage() {
+        _uiState.update { it.copy(biometric = it.biometric.copy(message = null, isError = false)) }
+    }
+
+    /**
+     * The cipher the fingerprint prompt has to authorize before [unlockWithBiometric],
+     * or null once the platform has thrown the key away.
+     */
+    fun biometricUnlockCipher(): Cipher? {
+        val cipher = biometrics.decryptCipher()
+        if (cipher != null) return cipher
+        _uiState.update {
+            it.copy(
+                biometric = it.biometric.copy(isEnrolled = biometrics.isEnrolled),
+                errorMessage = if (biometrics.isEnrolled) {
+                    "This device would not release the fingerprint key. Unlock with your password."
+                } else {
+                    "Fingerprint unlock was reset because the device's fingerprints changed. Unlock with your password."
+                }
+            )
+        }
+        return null
+    }
+
+    fun unlockWithBiometric(cipher: Cipher) {
+        val password = biometrics.open(cipher)
+        if (password == null) {
+            _uiState.update { it.copy(errorMessage = "Could not read the stored password. Unlock with your password.") }
+            return
+        }
+        loginWithStoredPassword(password)
+    }
+
+    fun reportBiometricUnlockFailure(message: String?) {
+        if (message != null) _uiState.update { it.copy(errorMessage = message) }
+    }
+
+    /**
+     * Sign-in with a password the fingerprint released. A 401 means the account
+     * password has since been changed elsewhere, so the enrollment is dropped rather
+     * than left to fail on every attempt; a transport failure leaves it alone.
+     */
+    private fun loginWithStoredPassword(password: String) {
+        val device = _uiState.value.enrolledDevice ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                val session = withContext(Dispatchers.IO) { auth.login(device, password) }
+                _uiState.update { it.copy(isLoading = false, currentSession = session) }
+            } catch (t: Throwable) {
+                val stale = t is ApiError && t.status == 401
+                if (stale) biometrics.clear()
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = if (stale) {
+                            "Your password has changed. Fingerprint unlock is off; unlock with your password."
+                        } else {
+                            t.message ?: "Authentication failed"
+                        },
+                        biometric = it.biometric.copy(isEnrolled = biometrics.isEnrolled)
+                    )
+                }
+            }
         }
     }
 }
