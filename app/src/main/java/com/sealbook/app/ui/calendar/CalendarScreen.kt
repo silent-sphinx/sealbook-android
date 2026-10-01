@@ -35,8 +35,12 @@ import com.sealbook.app.data.calendar.EventSpans
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.ui.components.SealbookLockButton
+import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
+import com.sealbook.app.ui.components.SealbookTopBar
+import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.contacts.formTextFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.CalendarViewModel
@@ -163,68 +167,20 @@ fun CalendarScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth().background(Background).statusBarsPadding()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Accent.copy(alpha = 0.6f), Accent, Accent.copy(alpha = 0.6f))
-                            )
-                        )
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Calendar",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
-                            letterSpacing = (-0.3).sp,
-                        )
-                        Text(
-                            text = "@${session.state.username}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                        )
-                    }
-
-                    IconButton(onClick = { showSearch = !showSearch }, modifier = Modifier.size(38.dp)) {
-                        Icon(
-                            if (showSearch) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription = if (showSearch) "Close search" else "Search events",
-                            tint = TextMuted,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    IconButton(onClick = { showCalendarSheet = true }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Default.Layers, contentDescription = "Calendars", tint = TextMuted, modifier = Modifier.size(19.dp))
-                    }
-                    IconButton(onClick = { viewModel.loadVault() }, modifier = Modifier.size(38.dp)) {
-                        if (uiState.isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(17.dp), color = Accent, strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh vault", tint = TextMuted, modifier = Modifier.size(19.dp))
-                        }
-                    }
-                    IconButton(onClick = onSettings, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextMuted, modifier = Modifier.size(19.dp))
-                    }
-                    Button(
-                        onClick = onLock,
-                        colors = ButtonDefaults.buttonColors(containerColor = Surface, contentColor = TextPrimary),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp),
-                    ) {
-                        Text("Lock", fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-
+            SealbookTopBar(
+                title = "Calendar",
+                username = session.state.username,
+                actions = {
+                    SealbookTopBarAction(
+                        icon = if (showSearch) Icons.Default.Close else Icons.Default.Search,
+                        contentDescription = if (showSearch) "Close search" else "Search events",
+                    ) { showSearch = !showSearch }
+                    SealbookTopBarAction(Icons.Default.Layers, "Calendars") { showCalendarSheet = true }
+                    SealbookRefreshAction(busy = uiState.isLoading) { viewModel.loadVault() }
+                    SealbookTopBarAction(Icons.Default.Settings, "Settings", onSettings)
+                    SealbookLockButton(onClick = onLock)
+                },
+            ) {
                 // Period navigation and the view switch.
                 Row(
                     modifier = Modifier
@@ -292,7 +248,6 @@ fun CalendarScreen(
                         }
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = Line)
             }
         },
         bottomBar = {

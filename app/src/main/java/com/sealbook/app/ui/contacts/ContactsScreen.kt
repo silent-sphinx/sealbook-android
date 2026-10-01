@@ -1,6 +1,5 @@
 package com.sealbook.app.ui.contacts
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,22 +15,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.sealbook.app.R
 import com.sealbook.app.data.model.Contact
 import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
+import com.sealbook.app.ui.components.SealbookLockButton
+import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
+import com.sealbook.app.ui.components.SealbookTopBar
+import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
@@ -97,99 +97,18 @@ fun ContactsScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Background)
-                    .statusBarsPadding()
-            ) {
-                // Top glowing accent line matching web
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Accent.copy(alpha = 0.6f),
-                                    Accent,
-                                    Accent.copy(alpha = 0.6f)
-                                )
-                            )
-                        )
-                )
-
-                // Keep the primary controls visible together on narrow screens.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Background)
-                        .border(
-                            width = 1.dp,
-                            color = Line,
-                            shape = androidx.compose.ui.graphics.RectangleShape
-                        )
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_sealbook_logo),
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "Sealbook",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = TextPrimary,
-                                    letterSpacing = (-0.3).sp
-                                )
-                                Text(
-                                    text = "@${session.state.username}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextMuted
-                                )
-                            }
-                        }
-
+            SealbookTopBar(
+                title = "Contacts",
+                username = session.state.username,
+                actions = {
+                    SealbookRefreshAction(busy = uiState.isLoading) {
+                        viewModel.loadVault()
+                        SealbookContactSources.syncNow(context, session)
                     }
-
-                    IconButton(
-                        onClick = {
-                            viewModel.loadVault()
-                            SealbookContactSources.syncNow(context, session)
-                        },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        if (uiState.isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh vault", tint = TextMuted, modifier = Modifier.size(20.dp))
-                        }
-                    }
-
-                    IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextMuted, modifier = Modifier.size(20.dp))
-                    }
-
-                    Button(
-                            onClick = onLock,
-                            colors = ButtonDefaults.buttonColors(containerColor = Surface, contentColor = TextPrimary),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text("Lock", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                }
-            }
+                    SealbookTopBarAction(Icons.Default.Settings, "Settings", onSettings)
+                    SealbookLockButton(onClick = onLock)
+                },
+            )
         },
         bottomBar = {
             SealbookTabBar(
