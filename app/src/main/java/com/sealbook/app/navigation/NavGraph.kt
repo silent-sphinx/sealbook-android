@@ -34,23 +34,9 @@ object Routes {
     const val CALENDAR_SETTINGS = "calendar-settings"
 }
 
-/**
- * Switches between the two main screens without stacking them.
- *
- * Contacts is the root of the signed-in graph, so moving to the calendar pops
- * back to it first and saves its state on the way: without that, hopping
- * between the tabs would grow the back stack and leave the system back button
- * walking through a history of tab switches.
- */
 private fun NavHostController.switchTab(route: String) {
-    navigate(route) {
-        popUpTo(Routes.CONTACTS) {
-            saveState = true
-            inclusive = route == Routes.CONTACTS
-        }
-        launchSingleTop = true
-        restoreState = true
-    }
+    if (popBackStack(route, inclusive = false)) return
+    navigate(route) { launchSingleTop = true }
 }
 
 @Composable
