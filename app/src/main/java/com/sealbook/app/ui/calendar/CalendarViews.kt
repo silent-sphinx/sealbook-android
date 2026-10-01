@@ -116,13 +116,7 @@ private fun DayNumberBadge(
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            style = TextStyle(
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                lineHeightStyle = LineHeightStyle(
-                    alignment = LineHeightStyle.Alignment.Center,
-                    trim = LineHeightStyle.Trim.Both,
-                ),
-            ),
+            style = GRID_LABEL_STYLE,
         )
     }
 }
@@ -159,6 +153,35 @@ private val MONTH_DATE_GAP = 6.dp
  * of this, which is what makes consecutive days join into one line.
  */
 private val MONTH_CHIP_INSET = 2.dp
+
+/** One all-day band above a timeline, the gap under it, and the strip's own inset. */
+private val ALL_DAY_CHIP_HEIGHT = 16.dp
+private val ALL_DAY_CHIP_GAP = 2.dp
+private val ALL_DAY_STRIP_PADDING = 2.dp
+
+/** Clear space between the last band and the rule that closes the strip off. */
+private val ALL_DAY_STRIP_FOOT = 4.dp
+
+/** The line box every label in the hour gutter and the all-day strip is laid out in. */
+private val GRID_LABEL_LINE = 11.sp
+
+/**
+ * Text metrics for a label that has to line up with something drawn, rather than
+ * just flow.
+ *
+ * A `Text` that overrides only `fontSize` keeps the 24.sp line height it inherits
+ * from the body style, so a 9.sp label is laid out in a box close to three times
+ * the height of its own glyphs. Centring that box in a 16.dp chip, or hanging it
+ * off an hour rule, then puts the glyphs nowhere near where the box says they are.
+ * Trimming the line to its own height is what makes the two agree.
+ */
+private val GRID_LABEL_STYLE = TextStyle(
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.Both,
+    ),
+)
 
 private fun segmentShape(ends: SegmentEnds, radius: androidx.compose.ui.unit.Dp) = RoundedCornerShape(
     topStart = if (ends.roundStart) radius else 0.dp,
@@ -370,6 +393,7 @@ private fun MonthChip(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = GRID_LABEL_STYLE,
                 modifier = Modifier.padding(horizontal = 3.dp),
             )
         }
@@ -379,15 +403,29 @@ private fun MonthChip(
 /** One hour row's worth of label down the left of a timeline. */
 @Composable
 private fun HourGutter(modifier: Modifier = Modifier) {
+    // Each label straddles the rule it names rather than hanging below it, so an
+    // event at 10:00 — which is drawn flush with that rule — and the "10 AM" beside
+    // it share an edge.
+    val halfLabel = with(LocalDensity.current) { (GRID_LABEL_LINE / 2f).toDp() }
     Column(modifier = modifier.width(52.dp)) {
         (0 until 24).forEach { hour ->
             Box(modifier = Modifier.fillMaxWidth().height(HOUR_HEIGHT_DP.dp)) {
-                Text(
-                    text = formatHour(hour),
-                    color = TextMuted,
-                    fontSize = 9.sp,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 2.dp),
-                )
+                // Midnight is left unlabelled: its rule is the top edge of the
+                // scrolling area, so half the label would be cropped away.
+                if (hour > 0) {
+                    Text(
+                        text = formatHour(hour),
+                        color = TextMuted,
+                        fontSize = 9.sp,
+                        lineHeight = GRID_LABEL_LINE,
+                        maxLines = 1,
+                        style = GRID_LABEL_STYLE,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(y = -halfLabel)
+                            .padding(end = 6.dp),
+                    )
+                }
             }
         }
     }
@@ -473,13 +511,27 @@ private fun AllDayStrip(
     val rows = days.maxOfOrNull { day -> slots[day]?.count { it != null } ?: 0 } ?: 0
     if (rows == 0) return
 
-    Row(modifier = Modifier.fillMaxWidth().height((rows * 18 + 8).dp)) {
-        Box(modifier = Modifier.width(52.dp), contentAlignment = Alignment.TopEnd) {
+    val rowHeight = ALL_DAY_CHIP_HEIGHT + ALL_DAY_CHIP_GAP
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(rowHeight * rows + ALL_DAY_STRIP_PADDING * 2 + ALL_DAY_STRIP_FOOT),
+    ) {
+        Box(modifier = Modifier.width(52.dp).padding(top = ALL_DAY_STRIP_PADDING)) {
+            // Boxed to the height of one band so it centres on the first chip
+            // rather than on the whole strip, which grows with every extra row.
             Text(
                 "All day",
                 color = TextMuted,
                 fontSize = 9.sp,
-                modifier = Modifier.padding(end = 6.dp, top = 4.dp),
+                lineHeight = GRID_LABEL_LINE,
+                maxLines = 1,
+                style = GRID_LABEL_STYLE,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .height(ALL_DAY_CHIP_HEIGHT)
+                    .wrapContentHeight()
+                    .padding(end = 6.dp),
             )
         }
         days.forEach { day ->
@@ -490,12 +542,12 @@ private fun AllDayStrip(
             Column(
                 modifier = (if (columnWidth != null) Modifier.width(columnWidth) else Modifier.weight(1f))
                     .fillMaxHeight()
-                    .padding(vertical = 2.dp),
+                    .padding(vertical = ALL_DAY_STRIP_PADDING),
             ) {
                 (0 until rows).forEach { index ->
                     val event = daySlots.getOrNull(index)
                     if (event == null) {
-                        Spacer(modifier = Modifier.height(16.dp).fillMaxWidth())
+                        Spacer(modifier = Modifier.height(ALL_DAY_CHIP_HEIGHT).fillMaxWidth())
                     } else {
                         val span = spans[event.id]
                         val color = colorFor(event, calendars)
@@ -508,7 +560,7 @@ private fun AllDayStrip(
                                     start = if (ends.insetStart) MONTH_CHIP_INSET else 0.dp,
                                     end = if (ends.insetEnd) MONTH_CHIP_INSET else 0.dp,
                                 )
-                                .height(16.dp)
+                                .height(ALL_DAY_CHIP_HEIGHT)
                                 .clip(segmentShape(ends, MONTH_CHIP_RADIUS))
                                 .background(color.copy(alpha = 0.22f))
                                 .clickable { onEditEvent(event) },
@@ -521,13 +573,15 @@ private fun AllDayStrip(
                                 text = if (startsHere || isFirstDayOfWeek(day)) event.title else "",
                                 color = if (isLegibleOnDark(color)) color else TextPrimary,
                                 fontSize = 9.sp,
+                                lineHeight = GRID_LABEL_LINE,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                style = GRID_LABEL_STYLE,
                                 modifier = Modifier.padding(start = 4.dp, end = 2.dp),
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(ALL_DAY_CHIP_GAP))
                 }
             }
         }
