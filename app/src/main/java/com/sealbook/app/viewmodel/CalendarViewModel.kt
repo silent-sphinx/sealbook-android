@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ManifestException
+import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.calendar.CalendarSerialization
@@ -188,6 +189,10 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      * like one: it means the server served something no device signed for.
      */
     private fun vaultErrorMessage(error: Throwable, fallback: String): String = when (error) {
+        // Nothing was forged here: this device is behind the roster history the
+        // server keeps, so the only way back is to pair it again.
+        is RosterTooOldException -> error.message ?: fallback
+
         is ManifestException ->
             "This vault does not match what your devices signed for, so it was not opened. " +
                 (error.message ?: "")

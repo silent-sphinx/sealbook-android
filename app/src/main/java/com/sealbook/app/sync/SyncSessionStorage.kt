@@ -28,8 +28,12 @@ class SyncSessionStorage(context: Context) {
             put("hpke_sk", state.hpkeSk)
             put("mldsa_seed", state.mldsaSeed)
             put("ed25519_sk", state.ed25519Sk)
+            put("roster_seq", state.rosterSeq.toLong())
+            put("roster_transcript", state.rosterTranscript)
+            put("manifest_seq", state.manifestSeq.toLong())
             put("session_token", session.token)
             put("collection_key", session.collectionKey)
+            put("key_epoch", session.keyEpoch.toLong())
         }.toString()
         prefs.edit().putString("session", value).apply()
     }
@@ -48,9 +52,17 @@ class SyncSessionStorage(context: Context) {
                 kdfSalt = value.optString("kdf_salt"),
                 hpkeSk = value.getString("hpke_sk"),
                 mldsaSeed = value.getString("mldsa_seed"),
-                ed25519Sk = value.getString("ed25519_sk")
+                ed25519Sk = value.getString("ed25519_sk"),
+                rosterSeq = value.optLong("roster_seq", 0L).toULong(),
+                rosterTranscript = value.optString("roster_transcript", ""),
+                manifestSeq = value.optLong("manifest_seq", 0L).toULong()
             )
-            Session(state, value.getString("collection_key"), value.getString("session_token"))
+            Session(
+                state,
+                value.getString("collection_key"),
+                value.getString("session_token"),
+                keyEpoch = value.optLong("key_epoch", 1L).toULong(),
+            )
         } catch (_: Throwable) {
             null
         }

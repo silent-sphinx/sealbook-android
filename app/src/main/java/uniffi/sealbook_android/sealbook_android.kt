@@ -709,6 +709,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_opaque_register_start(
     ): Int
+    external fun uniffi_sealbook_android_checksum_func_open_object(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_pair_confirmation_code(
+    ): Int
     external fun uniffi_sealbook_android_checksum_func_pair_grant_sign(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_phrase_lookup_id_b64(
@@ -717,7 +721,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_phrase_recovery_proof(
     ): Int
+    external fun uniffi_sealbook_android_checksum_func_roster_seal_device(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_roster_seal_phrase(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_roster_verify(
+    ): Int
     external fun uniffi_sealbook_android_checksum_func_rotation_sign(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_seal_object(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_sealed_content_type(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_unwrap_ck(
     ): Int
@@ -793,15 +807,29 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_opaque_register_start(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_open_object(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,`paddedSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_pair_confirmation_code(`pairId`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,`rosterSeq`: Long,`rosterTranscriptB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_pair_grant_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`approverDeviceId`: RustBuffer.ByValue,`newDeviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,`confirm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_phrase_lookup_id_b64(`phrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_phrase_recovery_material(`phrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_phrase_recovery_proof(`phrase`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`recoveryId`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_phrase_recovery_proof(`phrase`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`recoveryId`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`kdfSaltB64`: RustBuffer.ByValue,`recoveryNonceB64`: RustBuffer.ByValue,`recoveryWrappedCkB64`: RustBuffer.ByValue,`recoveryCiphersuite`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_rotation_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`revokedDeviceId`: RustBuffer.ByValue,`keyEpoch`: Long,`wraps`: RustBuffer.ByValue,`objects`: RustBuffer.ByValue,`manifestDigestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_roster_seal_device(`collectionId`: RustBuffer.ByValue,`rosterSeq`: Long,`keyEpoch`: Long,`devicesJson`: RustBuffer.ByValue,`phraseMldsaPkB64`: RustBuffer.ByValue,`phraseEd25519PkB64`: RustBuffer.ByValue,`signerDeviceId`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_roster_seal_phrase(`collectionId`: RustBuffer.ByValue,`rosterSeq`: Long,`keyEpoch`: Long,`devicesJson`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_roster_verify(`collectionId`: RustBuffer.ByValue,`pinSeq`: Long,`pinTranscriptB64`: RustBuffer.ByValue,`rostersJson`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`selfDeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_rotation_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`revokedDeviceId`: RustBuffer.ByValue,`keyEpoch`: Long,`wraps`: RustBuffer.ByValue,`objects`: RustBuffer.ByValue,`manifestDigestB64`: RustBuffer.ByValue,`recovery`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_seal_object(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`contentType`: RustBuffer.ByValue,`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_sealed_content_type(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_unwrap_ck(`password`: RustBuffer.ByValue,`kdfSaltB64`: RustBuffer.ByValue,`hpkeSkB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`wrapsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -981,6 +1009,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_func_opaque_register_start() and 0xFFFF) != 30980) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_android_checksum_func_open_object() and 0xFFFF) != 27352) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_pair_confirmation_code() and 0xFFFF) != 60816) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_android_checksum_func_pair_grant_sign() and 0xFFFF) != 39694) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -990,10 +1024,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_func_phrase_recovery_material() and 0xFFFF) != 27971) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_func_phrase_recovery_proof() and 0xFFFF) != 39472) {
+    if ((lib.uniffi_sealbook_android_checksum_func_phrase_recovery_proof() and 0xFFFF) != 25833) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_func_rotation_sign() and 0xFFFF) != 46569) {
+    if ((lib.uniffi_sealbook_android_checksum_func_roster_seal_device() and 0xFFFF) != 53954) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_roster_seal_phrase() and 0xFFFF) != 2674) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_roster_verify() and 0xFFFF) != 39759) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_rotation_sign() and 0xFFFF) != 36177) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_seal_object() and 0xFFFF) != 34873) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_sealed_content_type() and 0xFFFF) != 41252) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_unwrap_ck() and 0xFFFF) != 38673) {
@@ -2259,6 +2308,59 @@ public object FfiConverterTypeOpaqueStartResult: FfiConverterRustBuffer<OpaqueSt
 
 
 
+data class OpenedObject (
+    /**
+     * False for an object stored before the envelope existed. Its type is only
+     * the label the server serves, which nothing authenticates, and the next
+     * rotation seals a type into it.
+     */
+    var `sealed`: kotlin.Boolean
+    , 
+    var `contentType`: kotlin.String?
+    , 
+    var `tombstone`: kotlin.Boolean
+    , 
+    var `payload`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOpenedObject: FfiConverterRustBuffer<OpenedObject> {
+    override fun read(buf: ByteBuffer): OpenedObject {
+        return OpenedObject(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OpenedObject) = (
+            FfiConverterBoolean.allocationSize(value.`sealed`) +
+            FfiConverterOptionalString.allocationSize(value.`contentType`) +
+            FfiConverterBoolean.allocationSize(value.`tombstone`) +
+            FfiConverterString.allocationSize(value.`payload`)
+    )
+
+    override fun write(value: OpenedObject, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`sealed`, buf)
+            FfiConverterOptionalString.write(value.`contentType`, buf)
+            FfiConverterBoolean.write(value.`tombstone`, buf)
+            FfiConverterString.write(value.`payload`, buf)
+    }
+}
+
+
+
 data class PasswordWrapResult (
     var `kdfSalt`: kotlin.String
     , 
@@ -2418,6 +2520,63 @@ public object FfiConverterTypeRotationObject: FfiConverterRustBuffer<RotationObj
 
 
 
+/**
+ * The account-level recovery material a rotation installs, as the signature
+ * covers it. The four byte fields are base64url.
+ */
+data class RotationRecovery (
+    var `kdfSalt`: kotlin.String
+    , 
+    var `phraseMldsaPk`: kotlin.String
+    , 
+    var `phraseEd25519Pk`: kotlin.String
+    , 
+    var `phraseLookupId`: kotlin.String
+    , 
+    var `phraseScheme`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRotationRecovery: FfiConverterRustBuffer<RotationRecovery> {
+    override fun read(buf: ByteBuffer): RotationRecovery {
+        return RotationRecovery(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RotationRecovery) = (
+            FfiConverterString.allocationSize(value.`kdfSalt`) +
+            FfiConverterString.allocationSize(value.`phraseMldsaPk`) +
+            FfiConverterString.allocationSize(value.`phraseEd25519Pk`) +
+            FfiConverterString.allocationSize(value.`phraseLookupId`) +
+            FfiConverterString.allocationSize(value.`phraseScheme`)
+    )
+
+    override fun write(value: RotationRecovery, buf: ByteBuffer) {
+            FfiConverterString.write(value.`kdfSalt`, buf)
+            FfiConverterString.write(value.`phraseMldsaPk`, buf)
+            FfiConverterString.write(value.`phraseEd25519Pk`, buf)
+            FfiConverterString.write(value.`phraseLookupId`, buf)
+            FfiConverterString.write(value.`phraseScheme`, buf)
+    }
+}
+
+
+
 data class RotationWrap (
     var `recipientKind`: kotlin.String
     , 
@@ -2529,6 +2688,56 @@ public object FfiConverterTypeSignedManifest: FfiConverterRustBuffer<SignedManif
             FfiConverterString.write(value.`digest`, buf)
             FfiConverterString.write(value.`deviceId`, buf)
             FfiConverterTypeDualSigResult.write(value.`signature`, buf)
+    }
+}
+
+
+
+data class VerifiedRoster (
+    /**
+     * The verified roster in wire format. Its devices are the only ones to wrap
+     * the collection key for or accept manifest signatures from.
+     */
+    var `rosterJson`: kotlin.String
+    , 
+    /**
+     * The pin to store in place of the old one.
+     */
+    var `pinSeq`: kotlin.ULong
+    , 
+    var `pinTranscript`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVerifiedRoster: FfiConverterRustBuffer<VerifiedRoster> {
+    override fun read(buf: ByteBuffer): VerifiedRoster {
+        return VerifiedRoster(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VerifiedRoster) = (
+            FfiConverterString.allocationSize(value.`rosterJson`) +
+            FfiConverterULong.allocationSize(value.`pinSeq`) +
+            FfiConverterString.allocationSize(value.`pinTranscript`)
+    )
+
+    override fun write(value: VerifiedRoster, buf: ByteBuffer) {
+            FfiConverterString.write(value.`rosterJson`, buf)
+            FfiConverterULong.write(value.`pinSeq`, buf)
+            FfiConverterString.write(value.`pinTranscript`, buf)
     }
 }
 
@@ -3125,6 +3334,51 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
     }
     
 
+        /**
+         * Decrypts an object and opens its envelope.
+         */
+    @Throws(CryptoException::class) fun `openObject`(`ckB64`: kotlin.String, `objectId`: kotlin.String, `collectionId`: kotlin.String, `nonceB64`: kotlin.String, `ciphertextB64`: kotlin.String, `paddedSize`: kotlin.ULong): OpenedObject {
+            return FfiConverterTypeOpenedObject.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_open_object(
+    
+        
+        FfiConverterString.lower(`ckB64`),
+        FfiConverterString.lower(`objectId`),
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterString.lower(`nonceB64`),
+        FfiConverterString.lower(`ciphertextB64`),
+        FfiConverterULong.lower(`paddedSize`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The pairing code both screens show.
+         *
+         * Derived here rather than in the client, because it commits to the roster the
+         * two devices are agreeing on and a second implementation of that transcript is
+         * how the clients drifted apart in the first place.
+         */
+    @Throws(CryptoException::class) fun `pairConfirmationCode`(`pairId`: kotlin.String, `deviceId`: kotlin.String, `mldsaPkB64`: kotlin.String, `ed25519PkB64`: kotlin.String, `hpkePkB64`: kotlin.String, `rosterSeq`: kotlin.ULong, `rosterTranscriptB64`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_pair_confirmation_code(
+    
+        
+        FfiConverterString.lower(`pairId`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterString.lower(`mldsaPkB64`),
+        FfiConverterString.lower(`ed25519PkB64`),
+        FfiConverterString.lower(`hpkePkB64`),
+        FfiConverterULong.lower(`rosterSeq`),
+        FfiConverterString.lower(`rosterTranscriptB64`),_status)
+}
+    )
+    }
+    
+
     @Throws(CryptoException::class) fun `pairGrantSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `pairId`: kotlin.String, `approverDeviceId`: kotlin.String, `newDeviceId`: kotlin.String, `mldsaPkB64`: kotlin.String, `ed25519PkB64`: kotlin.String, `hpkePkB64`: kotlin.String, `confirm`: kotlin.String): DualSigResult {
             return FfiConverterTypeDualSigResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
@@ -3176,7 +3430,7 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
     }
     
 
-    @Throws(CryptoException::class) fun `phraseRecoveryProof`(`phrase`: kotlin.String, `username`: kotlin.String, `recoveryId`: kotlin.String, `challengeB64`: kotlin.String, `deviceId`: kotlin.String, `mldsaPkB64`: kotlin.String, `ed25519PkB64`: kotlin.String, `hpkePkB64`: kotlin.String): DualSigResult {
+    @Throws(CryptoException::class) fun `phraseRecoveryProof`(`phrase`: kotlin.String, `username`: kotlin.String, `recoveryId`: kotlin.String, `challengeB64`: kotlin.String, `deviceId`: kotlin.String, `mldsaPkB64`: kotlin.String, `ed25519PkB64`: kotlin.String, `hpkePkB64`: kotlin.String, `uploadB64`: kotlin.String, `kdfSaltB64`: kotlin.String, `recoveryNonceB64`: kotlin.String, `recoveryWrappedCkB64`: kotlin.String, `recoveryCiphersuite`: kotlin.String): DualSigResult {
             return FfiConverterTypeDualSigResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
     UniffiLib.uniffi_sealbook_android_fn_func_phrase_recovery_proof(
@@ -3189,7 +3443,82 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
         FfiConverterString.lower(`deviceId`),
         FfiConverterString.lower(`mldsaPkB64`),
         FfiConverterString.lower(`ed25519PkB64`),
-        FfiConverterString.lower(`hpkePkB64`),_status)
+        FfiConverterString.lower(`hpkePkB64`),
+        FfiConverterString.lower(`uploadB64`),
+        FfiConverterString.lower(`kdfSaltB64`),
+        FfiConverterString.lower(`recoveryNonceB64`),
+        FfiConverterString.lower(`recoveryWrappedCkB64`),
+        FfiConverterString.lower(`recoveryCiphersuite`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Signs a device roster with this device's keys and MACs it under the
+         * collection key. `devices_json` is the full device list in wire format; the
+         * result is the roster JSON to send with a registration, approval or rotation.
+         */
+    @Throws(CryptoException::class) fun `rosterSealDevice`(`collectionId`: kotlin.String, `rosterSeq`: kotlin.ULong, `keyEpoch`: kotlin.ULong, `devicesJson`: kotlin.String, `phraseMldsaPkB64`: kotlin.String, `phraseEd25519PkB64`: kotlin.String, `signerDeviceId`: kotlin.String, `mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `ckB64`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_roster_seal_device(
+    
+        
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterULong.lower(`rosterSeq`),
+        FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterString.lower(`devicesJson`),
+        FfiConverterString.lower(`phraseMldsaPkB64`),
+        FfiConverterString.lower(`phraseEd25519PkB64`),
+        FfiConverterString.lower(`signerDeviceId`),
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),
+        FfiConverterString.lower(`ckB64`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Signs a device roster with the recovery phrase's key, for a recovery.
+         */
+    @Throws(CryptoException::class) fun `rosterSealPhrase`(`collectionId`: kotlin.String, `rosterSeq`: kotlin.ULong, `keyEpoch`: kotlin.ULong, `devicesJson`: kotlin.String, `phrase`: kotlin.String, `ckB64`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_roster_seal_phrase(
+    
+        
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterULong.lower(`rosterSeq`),
+        FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterString.lower(`devicesJson`),
+        FfiConverterString.lower(`phrase`),
+        FfiConverterString.lower(`ckB64`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Verifies a served roster history from this device's pin.
+         *
+         * `pin_seq` 0 means nothing is pinned yet, in which case `ck_b64` and
+         * `key_epoch` must be the current collection key and its epoch.
+         */
+    @Throws(CryptoException::class) fun `rosterVerify`(`collectionId`: kotlin.String, `pinSeq`: kotlin.ULong, `pinTranscriptB64`: kotlin.String, `rostersJson`: kotlin.String, `ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `selfDeviceId`: kotlin.String): VerifiedRoster {
+            return FfiConverterTypeVerifiedRoster.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_roster_verify(
+    
+        
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterULong.lower(`pinSeq`),
+        FfiConverterString.lower(`pinTranscriptB64`),
+        FfiConverterString.lower(`rostersJson`),
+        FfiConverterOptionalString.lower(`ckB64`),
+        FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterString.lower(`selfDeviceId`),_status)
 }
     )
     }
@@ -3202,7 +3531,7 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
          * Kotlin side, so the caller cannot get the framing wrong. Both lists must be
          * in the exact order they will be sent to the server.
          */
-    @Throws(CryptoException::class) fun `rotationSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `collectionId`: kotlin.String, `revokedDeviceId`: kotlin.String, `keyEpoch`: kotlin.ULong, `wraps`: List<RotationWrap>, `objects`: List<RotationObject>, `manifestDigestB64`: kotlin.String): DualSigResult {
+    @Throws(CryptoException::class) fun `rotationSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `collectionId`: kotlin.String, `revokedDeviceId`: kotlin.String, `keyEpoch`: kotlin.ULong, `wraps`: List<RotationWrap>, `objects`: List<RotationObject>, `manifestDigestB64`: kotlin.String, `recovery`: RotationRecovery): DualSigResult {
             return FfiConverterTypeDualSigResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
     UniffiLib.uniffi_sealbook_android_fn_func_rotation_sign(
@@ -3215,7 +3544,44 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
         FfiConverterULong.lower(`keyEpoch`),
         FfiConverterSequenceTypeRotationWrap.lower(`wraps`),
         FfiConverterSequenceTypeRotationObject.lower(`objects`),
-        FfiConverterString.lower(`manifestDigestB64`),_status)
+        FfiConverterString.lower(`manifestDigestB64`),
+        FfiConverterTypeRotationRecovery.lower(`recovery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Seals `payload` under `content_type` and encrypts the envelope.
+         *
+         * Callers use this rather than `encrypt_contact` plus an envelope of their own:
+         * one implementation of the format, shared with the Rust client.
+         */
+    @Throws(CryptoException::class) fun `sealObject`(`ckB64`: kotlin.String, `objectId`: kotlin.String, `collectionId`: kotlin.String, `contentType`: kotlin.String, `payload`: kotlin.String): EncryptedResult {
+            return FfiConverterTypeEncryptedResult.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_seal_object(
+    
+        
+        FfiConverterString.lower(`ckB64`),
+        FfiConverterString.lower(`objectId`),
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterString.lower(`contentType`),
+        FfiConverterString.lower(`payload`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * What `content_type` every object must be `PUT` under. The real type goes in
+         * the envelope instead, so the server is told the same thing about all of them.
+         */ fun `sealedContentType`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_sealed_content_type(
+    
+        _status)
 }
     )
     }

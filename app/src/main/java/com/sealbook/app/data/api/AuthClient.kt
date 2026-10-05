@@ -1,5 +1,6 @@
 package com.sealbook.app.data.api
 
+import com.sealbook.app.data.model.DevicePublic
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
 import org.json.JSONArray
@@ -16,7 +17,11 @@ import uniffi.sealbook_android.opaqueLoginStart
 import uniffi.sealbook_android.opaqueRegisterFinish
 import uniffi.sealbook_android.opaqueRegisterStart
 import uniffi.sealbook_android.phraseLookupIdB64
+import uniffi.sealbook_android.phraseRecoveryMaterial
 import uniffi.sealbook_android.phraseRecoveryProof
+import uniffi.sealbook_android.rosterSealDevice
+import uniffi.sealbook_android.rosterSealPhrase
+import uniffi.sealbook_android.rosterVerify
 import uniffi.sealbook_android.unwrapCk
 import uniffi.sealbook_android.unwrapPhraseCk
 import uniffi.sealbook_android.wrapCkForDevice
@@ -70,6 +75,28 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
             })
         }
 
+        val genesis = rosterSealDevice(
+            collectionId = collectionId,
+            rosterSeq = 1uL,
+            keyEpoch = 1uL,
+            devicesJson = devicesJson(
+                listOf(
+                    DevicePublic(
+                        deviceId = enrollment.deviceId,
+                        mldsaPk = enrollment.mldsaPk,
+                        ed25519Pk = enrollment.ed25519Pk,
+                        xwingHpkePk = enrollment.hpkePk,
+                    )
+                )
+            ),
+            phraseMldsaPkB64 = enrollment.phraseMldsaPk,
+            phraseEd25519PkB64 = enrollment.phraseEd25519Pk,
+            signerDeviceId = enrollment.deviceId,
+            mldsaSeedB64 = enrollment.mldsaSeed,
+            ed25519SkB64 = enrollment.ed25519Sk,
+            ckB64 = enrollment.collectionKey,
+        )
+
         val finished = api.registerFinish(server, JSONObject().apply {
             put("username", username)
             put("upload", upload)
@@ -94,6 +121,11 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
                 put("scheme", enrollment.phraseScheme)
             })
             put("collection_id", collectionId)
+            // The roster the account starts life with: this device alone, signed by
+            // itself and MAC'd under the collection key. Every later roster is a
+            // signed step from it, so the account has a device history the server
+            // cannot add to from the moment it exists.
+            put("roster", JSONObject(genesis))
             // The account carries a signed manifest from the moment it exists, so a
             // client is never asked to accept an unsigned "your vault is empty".
             put("manifest", signedManifestJson(
@@ -121,7 +153,11 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
             mldsaSeed = enrollment.mldsaSeed,
             ed25519Sk = enrollment.ed25519Sk,
         )
-        return Registered(session = login(state, password), phrase = enrollment.phrase)
+        val session = login(state, password)
+        // Pinned from the roster this device just signed, so the first roster it is
+        // served has to be a signed step from one it has already checked.
+        pinSealedRoster(session, genesis)
+        return Registered(session = session, phrase = enrollment.phrase)
     }
 
     /**
@@ -207,7 +243,13 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
             ),
             collectionKey = collectionKey,
             token = sessionToken,
-        )
+            keyEpoch = finished.optLong("key_epoch", 1L).toULong(),
+        ).apply {
+            // The server refuses writes until the recovery's rotation happens. The
+            // client has to know, because the thing to do about it is a rotation and
+            // nothing else looks like a reason a save was refused.
+            recoveryPending = finished.optBoolean("recovery_pending", false)
+        }
     }
 
     /**
@@ -281,7 +323,13 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
 
         // The lookup id is derived from the phrase and reveals nothing on its own, so
         // the server can answer before any proof is supplied.
-        val started = api.recoverStart(server, username, phraseLookupIdB64(words))
+        val opaqueStart = opaqueRegisterStart(password)
+        val started = api.recoverStart(
+            server,
+            username,
+            phraseLookupIdB64(words),
+            opaqueStart.request,
+        )
         val wrap = started.getJSONObject("wrap")
         val recoveryId = started.getString("recovery_id")
         val challenge = started.getString("challenge")
@@ -293,6 +341,75 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
         )
         val device = createDevice()
         val deviceWrap = wrapCkForDevice(collectionKey, device.hpkePk)
+
+        // The roster the account is on, checked with the key the phrase just opened.
+        // A lookup that matched nothing is answered with a decoy, so this failing on
+        // a mistyped phrase is the phrase being wrong rather than evidence about
+        // whether the account exists.
+        val collectionId = started.optString("collection_id", "")
+        val servedRoster = started.optJSONObject("roster")
+            ?: throw ManifestException(
+                "The server sent no device roster for this account, so the devices it would " +
+                    "restore access alongside cannot be checked."
+            )
+        if (collectionId.isBlank()) {
+            throw ManifestException("The server sent no collection for this account.")
+        }
+        // The server serves this roster with the phrase keys stripped, because
+        // handing out the phrase verification keys before a proof would help someone
+        // guessing phrases. They are filled in from the phrase and then checked: the
+        // MAC is keyed from the collection key the phrase wrap just opened, so a
+        // roster the server made up cannot pass.
+        val phraseKeys = phraseRecoveryMaterial(words)
+        val filled = JSONObject(servedRoster.toString()).apply {
+            put("phrase_mldsa_pk", phraseKeys.mldsaPk)
+            put("phrase_ed25519_pk", phraseKeys.ed25519Pk)
+        }
+        val current = try {
+            // The membership check `rosterVerify` makes is "is this device listed",
+            // and a recovering device is not listed yet by definition, so an existing
+            // member stands in for it. What matters here is the signature and the MAC.
+            rosterVerify(
+                collectionId = collectionId,
+                pinSeq = 0uL,
+                pinTranscriptB64 = "",
+                rostersJson = JSONArray().put(filled).toString(),
+                ckB64 = collectionKey,
+                keyEpoch = filled.getLong("key_epoch").toULong(),
+                selfDeviceId = rosterDevices(filled.toString()).firstOrNull()?.deviceId ?: "",
+            )
+        } catch (t: Throwable) {
+            throw ManifestException(t.message ?: "The account's device list does not verify.")
+        }
+
+        // The replacement password, and the collection-key wrap re-made under it from
+        // the key the phrase just opened. The phrase proof covers both, so the server
+        // cannot be handed key material the phrase holder did not produce.
+        val upload = opaqueRegisterFinish(
+            opaqueStart.state,
+            password,
+            started.getString("opaque_response"),
+        )
+        val passwordWrap = wrapCkForPassword(collectionKey, password)
+
+        // The roster step that adds the recovering device, signed by the phrase: this
+        // device has no enrolled signing key yet, so the phrase is the only member of
+        // the current roster available to sign for it.
+        val nextRoster = rosterSealPhrase(
+            collectionId = collectionId,
+            rosterSeq = rosterSeq(current.rosterJson) + 1uL,
+            keyEpoch = rosterKeyEpoch(current.rosterJson),
+            devicesJson = devicesJson(
+                rosterDevices(current.rosterJson) + DevicePublic(
+                    deviceId = device.deviceId,
+                    mldsaPk = device.mldsaPk,
+                    ed25519Pk = device.ed25519Pk,
+                    xwingHpkePk = device.hpkePk,
+                )
+            ),
+            phrase = words,
+            ckB64 = collectionKey,
+        )
 
         val finished = api.recoverFinish(server, JSONObject().apply {
             put("username", username)
@@ -319,6 +436,11 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
                 mldsaPkB64 = device.mldsaPk,
                 ed25519PkB64 = device.ed25519Pk,
                 hpkePkB64 = device.hpkePk,
+                uploadB64 = upload,
+                kdfSaltB64 = passwordWrap.kdfSalt,
+                recoveryNonceB64 = passwordWrap.recoveryNonce,
+                recoveryWrappedCkB64 = passwordWrap.recoveryWrappedCk,
+                recoveryCiphersuite = passwordWrap.recoveryCiphersuite,
             ).let { proof ->
                 JSONObject().apply {
                     put("mldsa", proof.mldsa)
@@ -332,6 +454,12 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
                 put("wrapped_ck", deviceWrap.wrappedCk)
                 put("ciphersuite", deviceWrap.ciphersuite)
             })
+            put("roster", JSONObject(nextRoster))
+            put("upload", upload)
+            put("kdf_salt", passwordWrap.kdfSalt)
+            put("recovery_nonce", passwordWrap.recoveryNonce)
+            put("recovery_wrapped_ck", passwordWrap.recoveryWrappedCk)
+            put("recovery_ciphersuite", passwordWrap.recoveryCiphersuite)
         })
 
         val state = DeviceState(
@@ -340,17 +468,32 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
             accountId = finished.getString("account_id"),
             collectionId = finished.getString("collection_id"),
             deviceId = device.deviceId,
-            kdfSalt = "",
+            kdfSalt = passwordWrap.kdfSalt,
             hpkeSk = device.hpkeSk,
             mldsaSeed = device.mldsaSeed,
             ed25519Sk = device.ed25519Sk,
         )
-        val session = login(state, password)
-        val rotation = VaultClient(api, session).rotate(revokeDeviceId = null, password = password)
-        val rotatedState = session.state.copy(kdfSalt = rotation.kdfSalt)
-        return Recovered(
-            session = session.copy(state = rotatedState, collectionKey = rotation.collectionKey),
-            phrase = rotation.phrase,
+        // Pinned from the roster this device signed with the phrase, so its first
+        // fetch from the server has to be a step from a roster it has checked.
+        val pin = rosterVerify(
+            collectionId = state.collectionId,
+            pinSeq = 0uL,
+            pinTranscriptB64 = "",
+            rostersJson = JSONArray().put(JSONObject(nextRoster)).toString(),
+            ckB64 = collectionKey,
+            keyEpoch = rosterKeyEpoch(nextRoster),
+            selfDeviceId = device.deviceId,
         )
+        val session = login(
+            state.copy(rosterSeq = pin.pinSeq, rosterTranscript = pin.pinTranscript),
+            password,
+        )
+        // The phrase just used would otherwise keep working, and so would any copy
+        // of it somebody else kept: enrolling a device does not change the key the
+        // phrase unwraps. The rotation mints a fresh key and a fresh phrase, and the
+        // server refuses writes until it lands.
+        val rotation = VaultClient(api, session).rotate(revokeDeviceId = null, password = password)
+        session.updateState(session.state.copy(kdfSalt = rotation.kdfSalt))
+        return Recovered(session = session, phrase = rotation.phrase)
     }
 }

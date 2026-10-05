@@ -9,7 +9,7 @@ import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.api.signedManifestJson
-import com.sealbook.app.data.crypto.pairConfirmationCode
+import uniffi.sealbook_android.pairConfirmationCode
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.storage.BiometricUnlockStore
@@ -33,6 +33,12 @@ data class PairState(
     val username: String = "",
     val isReady: Boolean = false,
     val pendingDevice: DeviceResult? = null,
+    /**
+     * The roster the account was on when this pairing started, which the
+     * confirmation code commits to and this device anchors on.
+     */
+    val rosterSeq: ULong = 0uL,
+    val rosterTranscript: String = "",
 )
 
 data class AuthUiState(
@@ -77,6 +83,18 @@ private fun networkErrorMessage(error: Throwable): String {
 
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val storage = DeviceStorage(application)
+
+    /**
+     * Gives a session somewhere durable to write its pins.
+     *
+     * A roster or manifest pin that moved has to survive the app closing, or
+     * reopening it would be a way to rewind the high-water mark and accept a
+     * device list the user never confirmed.
+     */
+    private fun persisting(session: Session): Session = session.apply {
+        persistState = { storage.save(it) }
+        storage.save(state)
+    }
     private val biometrics = BiometricUnlockStore(application)
     private val api = SealbookApi()
     private val auth = AuthClient(api)
@@ -153,7 +171,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         username = cleanUsername,
                         password = password,
                     )
-                    storage.save(registered.session.state)
+                    persisting(registered.session)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -184,7 +202,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val session = auth.login(device, password)
+                    val session = persisting(auth.login(device, password))
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -229,12 +247,27 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     val joined = api.pairJoin(server, joinBody)
                     val pairId = joined.getString("pair_id")
                     val pairCode = joined.getString("pair_code")
+                    val rosterSeq = joined.optLong("roster_seq", 0L).toULong()
+                    val rosterTranscript = joined.optString("roster_transcript", "")
+                    if (rosterSeq == 0uL || rosterTranscript.isBlank()) {
+                        throw IllegalStateException(
+                            "The server sent no device roster for this account to anchor on."
+                        )
+                    }
+                    // The code covers the roster this device is told the account is
+                    // on, so comparing the two codes also confirms the approver's view
+                    // of the device list. That anchor becomes this device's pin, so its
+                    // first roster fetch is checked against something the user vouched
+                    // for rather than against a MAC keyed from a collection key the
+                    // same server supplies.
                     val confirm = pairConfirmationCode(
-                        pairId,
-                        newDevice.deviceId,
-                        newDevice.mldsaPk,
-                        newDevice.ed25519Pk,
-                        newDevice.hpkePk,
+                        pairId = pairId,
+                        deviceId = newDevice.deviceId,
+                        mldsaPkB64 = newDevice.mldsaPk,
+                        ed25519PkB64 = newDevice.ed25519Pk,
+                        hpkePkB64 = newDevice.hpkePk,
+                        rosterSeq = rosterSeq,
+                        rosterTranscriptB64 = rosterTranscript,
                     )
                     if (joined.getString("confirm") != confirm) {
                         throw IllegalStateException("Pairing confirmation mismatch")
@@ -248,7 +281,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                                 confirm = confirm,
                                 username = username,
                                 isReady = false,
-                                pendingDevice = newDevice
+                                pendingDevice = newDevice,
+                                rosterSeq = rosterSeq,
+                                rosterTranscript = rosterTranscript,
                             )
                         )
                     }
@@ -307,11 +342,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         kdfSalt = "",
                         hpkeSk = pendingDevice.hpkeSk,
                         mldsaSeed = pendingDevice.mldsaSeed,
-                        ed25519Sk = pendingDevice.ed25519Sk
+                        ed25519Sk = pendingDevice.ed25519Sk,
+                        rosterSeq = pairState.rosterSeq,
+                        rosterTranscript = pairState.rosterTranscript,
                     )
 
-                    val session = auth.login(devState, password)
-                    storage.save(session.state)
+                    val session = persisting(auth.login(devState, password))
 
                     _uiState.update {
                         it.copy(
@@ -345,7 +381,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         phrase = phrase,
                         password = password,
                     )
-                    storage.save(recovered.session.state)
+                    persisting(recovered.session)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -415,7 +451,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(biometric = it.biometric.copy(isBusy = true, message = null, isError = false)) }
             try {
-                withContext(Dispatchers.IO) { auth.login(device, password) }
+                withContext(Dispatchers.IO) { persisting(auth.login(device, password)) }
                 pendingBiometricPassword = password
                 _uiState.update {
                     it.copy(biometric = it.biometric.copy(isBusy = false, awaitingPrompt = true))
@@ -528,7 +564,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                val session = withContext(Dispatchers.IO) { auth.login(device, password) }
+                val session = withContext(Dispatchers.IO) { persisting(auth.login(device, password)) }
                 _uiState.update { it.copy(isLoading = false, currentSession = session) }
             } catch (t: Throwable) {
                 val stale = t is ApiError && t.status == 401

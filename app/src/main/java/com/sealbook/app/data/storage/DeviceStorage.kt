@@ -30,6 +30,11 @@ class DeviceStorage(context: Context) {
                 hpkeSk = j.getString("hpke_sk"),
                 mldsaSeed = j.getString("mldsa_seed"),
                 ed25519Sk = j.getString("ed25519_sk"),
+                // Absent for a device enrolled before rosters were pinned, which
+                // reads as nothing pinned yet rather than as a rewind.
+                rosterSeq = j.optLong("roster_seq", 0L).toULong(),
+                rosterTranscript = j.optString("roster_transcript", ""),
+                manifestSeq = j.optLong("manifest_seq", 0L).toULong(),
             )
         } catch (_: Exception) { null }
     }
@@ -45,6 +50,9 @@ class DeviceStorage(context: Context) {
             put("hpke_sk", state.hpkeSk)
             put("mldsa_seed", state.mldsaSeed)
             put("ed25519_sk", state.ed25519Sk)
+            put("roster_seq", state.rosterSeq.toLong())
+            put("roster_transcript", state.rosterTranscript)
+            put("manifest_seq", state.manifestSeq.toLong())
         }
         prefs.edit().putString("device", j.toString()).apply()
     }

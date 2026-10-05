@@ -16,12 +16,24 @@ import uniffi.sealbook_android.manifestSign
 import uniffi.sealbook_android.manifestVerify
 import uniffi.sealbook_android.newCollectionKey
 import uniffi.sealbook_android.objectContentDigest
+import uniffi.sealbook_android.RotationRecovery
+import uniffi.sealbook_android.rosterSealDevice
 import uniffi.sealbook_android.rotationSign
+import uniffi.sealbook_android.unwrapCk
 import uniffi.sealbook_android.wrapCkForDevice
 import uniffi.sealbook_android.wrapCkForPassword
 
 /** Raised when the server serves something no device signed for. */
 class ManifestException(message: String) : Exception(message)
+
+/**
+ * How many times a read restarts because the collection changed under it.
+ *
+ * Bounded so a vault being written to continuously fails plainly rather than
+ * looping, and not as tampering: a write between two pages is a race, and
+ * reporting it as tampering is both wrong and unactionable.
+ */
+private const val MAX_SYNC_RESTARTS = 3
 
 /** A signed manifest in the shape the server expects on the wire. */
 fun signedManifestJson(manifest: SignedManifest): JSONObject = JSONObject().apply {
@@ -104,17 +116,24 @@ class VaultClient(
         )
     }
 
-    private suspend fun devices(): List<DevicePublic> {
-        val array = api.listDevices(server, token)
-        return (0 until array.length()).map { index ->
-            val device = array.getJSONObject(index)
-            DevicePublic(
-                deviceId = device.getString("device_id"),
-                mldsaPk = device.getString("mldsa_pk"),
-                ed25519Pk = device.getString("ed25519_pk"),
-                xwingHpkePk = device.getString("xwing_hpke_pk"),
-            )
+    /**
+     * The account's devices, from the signed roster.
+     *
+     * Never from a list the server composes: a device the server could add to such
+     * a list would be wrapped the collection key at the next rotation and its
+     * manifests believed, which is the substitution the roster exists to catch.
+     * The cached roster is reused only while it is the one the caller needs, which
+     * means the right epoch and a roster that already lists the signer.
+     */
+    private suspend fun devices(keyEpoch: ULong? = null, signer: String? = null): List<DevicePublic> {
+        val cached = session.roster
+        if (cached != null &&
+            (keyEpoch == null || rosterKeyEpoch(cached) == keyEpoch) &&
+            (signer == null || rosterDevices(cached).any { it.deviceId == signer })
+        ) {
+            return rosterDevices(cached)
         }
+        return rosterDevices(syncRoster(api, session))
     }
 
     /**
@@ -127,8 +146,21 @@ class VaultClient(
      */
     private suspend fun verify(manifest: JSONObject, entries: List<ManifestEntryIn>) {
         val signerId = manifest.getString("device_id")
-        val signer = devices().firstOrNull { it.deviceId == signerId }
-            ?: throw ManifestException("The vault manifest was signed by a device this account does not have.")
+        val manifestSeq = manifest.getLong("manifest_seq").toULong()
+        // A sequence below the highest this device has accepted is a rollback: the
+        // signature over it is genuine, which is exactly why the number has to be
+        // checked separately.
+        if (manifestSeq < session.state.manifestSeq) {
+            throw ManifestException(
+                "The vault went backwards: this device has seen manifest " +
+                    "${session.state.manifestSeq} but the server served $manifestSeq."
+            )
+        }
+        val keyEpoch = manifest.getLong("key_epoch").toULong()
+        val signer = devices(keyEpoch = keyEpoch, signer = signerId).firstOrNull { it.deviceId == signerId }
+            ?: throw ManifestException(
+                "The vault manifest was signed by a device that is not in this account's signed roster."
+            )
         try {
             manifestVerify(
                 signerMldsaPkB64 = signer.mldsaPk,
@@ -147,20 +179,16 @@ class VaultClient(
         if (manifest.getLong("object_count").toULong() != entries.size.toULong()) {
             throw ManifestException("The server sent a different number of objects than the manifest commits to.")
         }
+        pinManifest(session, manifestSeq)
     }
 
     private suspend fun manifestState(): ManifestState {
         val response = api.collectionManifest(server, collectionId, token)
         val entries = entriesFrom(response.optJSONArray("entries") ?: JSONArray())
-        val manifest = response.optJSONObject("manifest")
-            ?: // A collection nothing has written to yet. The next write establishes
-            // sequence 1; there is nothing signed to check against until then.
-            return ManifestState(
-                seq = 0uL,
-                keyEpoch = currentKeyEpoch(),
-                latestRevision = entries.maxOfOrNull { it.revision } ?: 0uL,
-                entries = entries,
-            )
+        // A collection nothing has written to yet has no manifest. The next write
+        // establishes sequence 1; until then there is nothing signed to check, which
+        // is accepted only while this device has never seen one.
+        val manifest = response.optJSONObject("manifest") ?: return manifestlessState(entries)
         verify(manifest, entries)
         return ManifestState(
             seq = manifest.getLong("manifest_seq").toULong(),
@@ -168,6 +196,65 @@ class VaultClient(
             latestRevision = manifest.getLong("latest_revision").toULong(),
             entries = entries,
         )
+    }
+
+    private suspend fun manifestlessState(entries: List<ManifestEntryIn>): ManifestState {
+        if (session.state.manifestSeq > 0uL) {
+            throw ManifestException(
+                "The server has no manifest for this vault, but this device has already seen " +
+                    "sequence ${session.state.manifestSeq}. Refusing to continue."
+            )
+        }
+        return ManifestState(
+            seq = 0uL,
+            keyEpoch = currentKeyEpoch(),
+            latestRevision = entries.maxOfOrNull { it.revision } ?: 0uL,
+            entries = entries,
+        )
+    }
+
+    /**
+     * Brings the cached collection key up to `keyEpoch`, or refuses the write.
+     *
+     * The epoch a write signs comes from the server's manifest while the ciphertext
+     * is sealed with whatever key this session holds, so without this a device that
+     * missed a rotation seals under the old key and signs for the new epoch.
+     */
+    private suspend fun alignKeyEpoch(keyEpoch: ULong) {
+        if (session.keyEpoch == keyEpoch) return
+        val refreshed = refreshCollectionKey()
+        if (refreshed != keyEpoch) {
+            throw ManifestException(
+                "The vault key has moved to epoch $keyEpoch and this device has epoch " +
+                    "$refreshed. Nothing was saved. Sign in again and retry."
+            )
+        }
+    }
+
+    /** Re-reads this device's wrap of the collection key, returning its epoch. */
+    private suspend fun refreshCollectionKey(): ULong {
+        val response = api.collectionKeys(server, collectionId, token)
+        val wraps = response.optJSONArray("key_wraps") ?: JSONArray()
+        val mine = (0 until wraps.length())
+            .map { wraps.getJSONObject(it) }
+            .firstOrNull {
+                it.optString("recipient_kind") == "device" &&
+                    it.optString("recipient_id") == session.state.deviceId
+            }
+            ?: throw ManifestException(
+                "This device no longer has access to the vault. It may have been revoked; sign in again."
+            )
+        // unwrapCk resolves the device wrap first and never touches the password or
+        // salt, so empty values are correct here rather than a placeholder.
+        session.collectionKey = unwrapCk(
+            password = "",
+            kdfSaltB64 = "",
+            hpkeSkB64 = session.state.hpkeSk,
+            deviceId = session.state.deviceId,
+            wrapsJson = JSONArray().put(mine).toString(),
+        )
+        session.keyEpoch = response.optLong("key_epoch", 1L).toULong()
+        return session.keyEpoch
     }
 
     private suspend fun currentKeyEpoch(): ULong {
@@ -185,11 +272,61 @@ class VaultClient(
      */
     suspend fun listSealed(): List<SealedRow> {
         var after = 0L
-        val rows = mutableListOf<SealedRow>()
+        var rows = mutableListOf<SealedRow>()
         var manifest: JSONObject? = null
+        // The server answers `resync` instead of serving the tail when this device's
+        // watermark has fallen outside the retention window, because that tail would
+        // silently skip the writes in between. A snapshot walk pages through live
+        // objects rather than the log, so it needs nothing retained; once is enough,
+        // and a second `resync` would mean the server is answering something other
+        // than what was asked.
+        var snapshot = false
+        var restarted = false
+        // Pages come from separate transactions, so a write landing between two of
+        // them leaves the accumulated set and the final manifest describing different
+        // states. The digest then disagrees and `verify` reports a withheld or
+        // substituted object, which is the loudest thing this app says and is wrong
+        // here. Every page carries the current manifest, so a walk that sees the
+        // sequence move restarts instead, bounded so that a vault being written to
+        // continuously fails plainly rather than looping.
+        var expectedSeq: Long? = null
+        var seenFirstPage = false
+        var moved = 0
         while (true) {
-            val page = api.listChanges(server, collectionId, token, after = after)
+            val page = api.listChanges(
+                server, collectionId, token, after = after, snapshot = snapshot,
+            )
+            if (page.optBoolean("resync", false) && !snapshot) {
+                if (restarted) {
+                    throw ManifestException("The server keeps asking this device to restart its sync.")
+                }
+                restarted = true
+                snapshot = true
+                after = 0L
+                rows = mutableListOf()
+                seenFirstPage = false
+                continue
+            }
             manifest = page.optJSONObject("manifest")
+            val pageSeq = manifest?.getLong("manifest_seq")
+            if (!seenFirstPage) {
+                expectedSeq = pageSeq
+                seenFirstPage = true
+            } else if (pageSeq != expectedSeq) {
+                if (moved >= MAX_SYNC_RESTARTS) {
+                    // Not a ManifestException: a write between two pages is a race,
+                    // and reporting it as tampering is both wrong and unactionable.
+                    throw IllegalStateException(
+                        "The vault kept changing while it was being read. Another device may be " +
+                            "writing to it; try again."
+                    )
+                }
+                moved += 1
+                after = 0L
+                rows = mutableListOf()
+                seenFirstPage = false
+                continue
+            }
             val objects = page.optJSONArray("objects") ?: JSONArray()
             var highest = after
             for (index in 0 until objects.length()) {
@@ -245,6 +382,15 @@ class VaultClient(
         plaintext: String,
         tombstone: Boolean = false,
     ): Long {
+        if (session.recoveryPending) {
+            // The server refuses writes until the recovery's rotation happens and
+            // would answer this with a conflict. Saying so here names what the user
+            // has to do instead of reporting a failed save.
+            throw IllegalStateException(
+                "This vault has an unfinished recovery: its key must be replaced before anything " +
+                    "can be saved, which issues a new recovery phrase."
+            )
+        }
         return try {
             attemptPut(objectId, contentType, plaintext, tombstone)
         } catch (error: ApiError) {
@@ -264,6 +410,9 @@ class VaultClient(
     ): Long {
         val state = manifestState()
         val revision = state.latestRevision + 1uL
+        // Before sealing, never after: this is the epoch the manifest below commits
+        // to, so it is the one the ciphertext has to be made under.
+        alignKeyEpoch(state.keyEpoch)
         val encrypted = encryptContact(session.collectionKey, objectId, collectionId, plaintext)
         val entry = ManifestEntryIn(
             id = objectId,
@@ -319,9 +468,13 @@ class VaultClient(
         }
 
         val state = manifestState()
+        // The key this rotation re-encrypts from has to be the one the collection is
+        // actually on, or every object is decrypted with the wrong key.
+        alignKeyEpoch(state.keyEpoch)
         val sealed = listSealed()
         val live = sealed.filter { !it.tombstone }
-        val enrolled = devices()
+        val currentRoster = syncRoster(api, session)
+        val enrolled = rosterDevices(currentRoster)
         if (revokeDeviceId != null && enrolled.none { it.deviceId == revokeDeviceId }) {
             throw IllegalArgumentException("That device has already been removed.")
         }
@@ -421,6 +574,13 @@ class VaultClient(
             latestRevision = latestRevision,
             entries = entries,
         )
+        val recovery = RotationRecovery(
+            kdfSalt = passwordWrap.kdfSalt,
+            phraseMldsaPk = newPhrase.phraseMldsaPk,
+            phraseEd25519Pk = newPhrase.phraseEd25519Pk,
+            phraseLookupId = newPhrase.phraseLookupId,
+            phraseScheme = newPhrase.phraseScheme,
+        )
         val signature = rotationSign(
             mldsaSeedB64 = session.state.mldsaSeed,
             ed25519SkB64 = session.state.ed25519Sk,
@@ -430,6 +590,23 @@ class VaultClient(
             wraps = wraps,
             objects = rotated,
             manifestDigestB64 = manifest.digest,
+            recovery = recovery,
+        )
+        // The roster the account is left on: the devices that keep access and the
+        // new phrase's keys, at the new epoch, signed by this device and MAC'd under
+        // the new key. Without it the server has no signed account of who the
+        // rotation wrapped for.
+        val newRoster = rosterSealDevice(
+            collectionId = collectionId,
+            rosterSeq = rosterSeq(currentRoster) + 1uL,
+            keyEpoch = keyEpoch,
+            devicesJson = devicesJson(remaining),
+            phraseMldsaPkB64 = newPhrase.phraseMldsaPk,
+            phraseEd25519PkB64 = newPhrase.phraseEd25519Pk,
+            signerDeviceId = session.state.deviceId,
+            mldsaSeedB64 = session.state.mldsaSeed,
+            ed25519SkB64 = session.state.ed25519Sk,
+            ckB64 = newCk,
         )
 
         val body = JSONObject().apply {
@@ -471,9 +648,20 @@ class VaultClient(
                 put("mldsa", signature.mldsa)
                 put("ed25519", signature.ed25519)
             })
+            put("roster", JSONObject(newRoster))
         }
 
         val response = api.rotate(server, collectionId, token, body)
+        // The collection is on the new key from here, and the roster this rotation
+        // carried is the one to pin. In that order: the pin is computed from the MAC
+        // under the new key.
+        session.collectionKey = newCk
+        session.keyEpoch = response.optLong("key_epoch", keyEpoch.toLong()).toULong()
+        pinManifest(session, state.seq + 1uL)
+        pinSealedRoster(session, newRoster)
+        // A rotation is exactly what an unfinished recovery owes, whatever prompted
+        // it: a new key, a new phrase, and everything re-encrypted under it.
+        session.recoveryPending = false
         return RotationResult(
             phrase = newPhrase.phrase,
             collectionKey = newCk,

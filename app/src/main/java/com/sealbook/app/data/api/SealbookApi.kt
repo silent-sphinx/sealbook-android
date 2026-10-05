@@ -2,7 +2,6 @@ package com.sealbook.app.data.api
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.sealbook_android.HttpClient
 
@@ -126,10 +125,18 @@ class SealbookApi(
      * is why the server can answer before any proof is supplied. The verification
      * keys are never handed out.
      */
-    suspend fun recoverStart(server: String, username: String, lookupId: String): JSONObject =
+    suspend fun recoverStart(
+        server: String,
+        username: String,
+        lookupId: String,
+        opaqueRequest: String,
+    ): JSONObject =
         post("$server/v1/recover/start", JSONObject().apply {
             put("username", username)
             put("lookup_id", lookupId)
+            // The replacement password's OPAQUE registration starts here, so the
+            // response comes back with the material the phrase proof has to cover.
+            put("opaque_request", opaqueRequest)
         })
 
     suspend fun recoverFinish(server: String, body: JSONObject): JSONObject =
@@ -155,19 +162,50 @@ class SealbookApi(
     suspend fun deleteAccount(server: String, token: String, body: JSONObject): JSONObject =
         delete("$server/v1/account", token, body)
 
-    suspend fun listDevices(server: String, token: String): JSONArray =
-        JSONArray(getRaw("$server/v1/account/devices", token))
-
     // -- Collections --
 
+    /**
+     * A page of the change feed.
+     *
+     * `snapshot` walks live objects instead of the revision log, which is what a
+     * device whose watermark has fallen outside the retention window has to do: the
+     * server answers `resync` rather than serving the remaining tail, since that
+     * would silently skip the writes in between.
+     */
     suspend fun listChanges(
         server: String,
         collectionId: String,
         token: String,
         after: Long = 0,
         limit: Int = 500,
+        snapshot: Boolean = false,
     ): JSONObject =
-        get("$server/v1/collections/$collectionId/changes?after=$after&limit=$limit", token)
+        get(
+            "$server/v1/collections/$collectionId/changes?after=$after&limit=$limit" +
+                if (snapshot) "&snapshot=true" else "",
+            token,
+        )
+
+    /**
+     * The account's roster history from `from` on, oldest first.
+     *
+     * This is the signed answer to which devices exist. There is no unsigned one:
+     * the server serves no device list of its own, because a list it could add to
+     * is one a client must not read.
+     */
+    suspend fun collectionRoster(
+        server: String,
+        collectionId: String,
+        token: String,
+        from: ULong,
+    ): JSONObject {
+        val base = "$server/v1/collections/$collectionId/roster"
+        return get(if (from > 0uL) "$base?from=$from" else base, token)
+    }
+
+    /** The collection key wrapped for each recipient, at the current epoch. */
+    suspend fun collectionKeys(server: String, collectionId: String, token: String): JSONObject =
+        get("$server/v1/collections/$collectionId/keys", token)
 
     /** The collection's signed manifest and the entries it commits to. */
     suspend fun collectionManifest(server: String, collectionId: String, token: String): JSONObject =

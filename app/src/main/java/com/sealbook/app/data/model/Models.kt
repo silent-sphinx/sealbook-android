@@ -13,13 +13,54 @@ data class DeviceState(
     val hpkeSk: String,
     val mldsaSeed: String,
     val ed25519Sk: String,
+    /**
+     * The newest device roster this device has accepted, with the transcript that
+     * identifies it. Sequence 0 means nothing is pinned yet, in which case the
+     * next verified roster anchors this device.
+     */
+    val rosterSeq: ULong = 0uL,
+    val rosterTranscript: String = "",
+    /** The highest manifest sequence this device has seen. */
+    val manifestSeq: ULong = 0uL,
 )
 
+/**
+ * One signed-in device, and the high-water marks it must never go back on.
+ *
+ * The pins are mutable and the session is shared by reference, because every
+ * client built from it has to see the same marks: a roster or manifest this
+ * device has already accepted is the floor for everything it accepts next.
+ */
 data class Session(
-    val state: DeviceState,
-    val collectionKey: String,
+    var state: DeviceState,
+    var collectionKey: String,
     val token: String,
-)
+    /**
+     * The epoch [collectionKey] belongs to. A write seals under the epoch its
+     * manifest commits to, so the two cannot be allowed to drift apart.
+     */
+    var keyEpoch: ULong = 1uL,
+) {
+    /** The newest roster this session has verified, as wire JSON. */
+    var roster: String? = null
+
+    /** Set when the server reports a recovery whose rotation has not happened. */
+    var recoveryPending: Boolean = false
+
+    /**
+     * Where a moved pin is written so that closing the app cannot rewind it.
+     *
+     * Wired by whoever owns durable storage. Left unset the pins last only as long
+     * as the process does, which is weaker than the protocol expects, so every
+     * caller that has storage sets it.
+     */
+    var persistState: ((DeviceState) -> Unit)? = null
+
+    fun updateState(next: DeviceState) {
+        state = next
+        persistState?.invoke(next)
+    }
+}
 
 enum class ChannelKind { WORK, HOME, MOBILE, CUSTOM }
 

@@ -5,9 +5,18 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.ManifestException
+import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
-import com.sealbook.app.data.crypto.pairConfirmationCode
+import com.sealbook.app.data.api.devicesJson
+import com.sealbook.app.data.api.pinSealedRoster
+import com.sealbook.app.data.api.rosterDevices
+import com.sealbook.app.data.api.rosterKeyEpoch
+import com.sealbook.app.data.api.rosterPhraseKeys
+import com.sealbook.app.data.api.rosterSeq
+import com.sealbook.app.data.api.verifiedRosterChain
+import uniffi.sealbook_android.pairConfirmationCode
+import uniffi.sealbook_android.rosterSealDevice
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.importer.ExportResult
 import com.sealbook.app.data.importer.ImportExportManager
@@ -26,7 +35,9 @@ import uniffi.sealbook_android.*
 data class PairPreview(
     val pairId: String,
     val confirm: String,
-    val device: DevicePublic
+    val device: DevicePublic,
+    /** The roster the joining device anchored on, when the server reports it. */
+    val rosterSeq: ULong? = null,
 )
 
 data class ImportProgress(val current: Int, val total: Int)
@@ -252,6 +263,10 @@ class ContactsViewModel(val session: Session) : ViewModel() {
      * one: it means the server served something no device signed for.
      */
     private fun vaultErrorMessage(error: Throwable, fallback: String): String = when (error) {
+        // Nothing was forged here: this device is behind the roster history the
+        // server keeps, so the only way back is to pair it again.
+        is RosterTooOldException -> error.message ?: fallback
+
         is ManifestException ->
             "This vault does not match what your devices signed for, so it was not opened. " +
                 (error.message ?: "")
@@ -479,7 +494,16 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isPairingBusy = false,
-                        pairPreview = PairPreview(pairId = pairId, confirm = confirm, device = devicePublic)
+                        pairPreview = PairPreview(
+                            pairId = pairId,
+                            confirm = confirm,
+                            device = devicePublic,
+                            rosterSeq = if (resp.isNull("roster_seq")) {
+                                null
+                            } else {
+                                resp.optLong("roster_seq", 0L).toULong()
+                            },
+                        )
                     )
                 }
             } catch (t: Throwable) {
@@ -499,12 +523,39 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isPairingBusy = true, pairError = null) }
             try {
                 withContext(Dispatchers.IO) {
+                    // The anchor is a roster this device verified, not the one the
+                    // server asserts: the code is recomputed from it and the typed code
+                    // compared against that.
+                    val anchor = verifiedRosterChain(api, session)
+                    val roster = anchor.rosterJson
+                    if (rosterKeyEpoch(roster) != session.keyEpoch) {
+                        throw IllegalStateException(
+                            "The vault key has been rotated since this device fetched it. Sign in " +
+                                "again and approve the new device after that."
+                        )
+                    }
+                    val enrolled = rosterDevices(roster)
+                    if (enrolled.any { it.deviceId == preview.device.deviceId }) {
+                        throw IllegalStateException("That device is already enrolled.")
+                    }
+                    if (preview.rosterSeq != null && preview.rosterSeq != anchor.pinSeq) {
+                        // A rotation or another pairing landed while this one waited, so
+                        // the two sides would fold different anchors into the code.
+                        throw IllegalStateException(
+                            "The new device started pairing against roster ${preview.rosterSeq} " +
+                                "but this account is now on roster ${anchor.pinSeq}. Start the " +
+                                "pairing again."
+                        )
+                    }
+                    session.roster = roster
                     val confirm = pairConfirmationCode(
-                        preview.pairId,
-                        preview.device.deviceId,
-                        preview.device.mldsaPk,
-                        preview.device.ed25519Pk,
-                        preview.device.xwingHpkePk,
+                        pairId = preview.pairId,
+                        deviceId = preview.device.deviceId,
+                        mldsaPkB64 = preview.device.mldsaPk,
+                        ed25519PkB64 = preview.device.ed25519Pk,
+                        hpkePkB64 = preview.device.xwingHpkePk,
+                        rosterSeq = anchor.pinSeq,
+                        rosterTranscriptB64 = anchor.pinTranscript,
                     )
                     if (confirm != preview.confirm) {
                         throw IllegalStateException("Pairing confirmation mismatch")
@@ -522,6 +573,20 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                         confirm = confirm
                     )
 
+                    val (phraseMldsaPk, phraseEd25519Pk) = rosterPhraseKeys(roster)
+                    val nextRoster = rosterSealDevice(
+                        collectionId = session.state.collectionId,
+                        rosterSeq = rosterSeq(roster) + 1uL,
+                        keyEpoch = rosterKeyEpoch(roster),
+                        devicesJson = devicesJson(enrolled + preview.device),
+                        phraseMldsaPkB64 = phraseMldsaPk,
+                        phraseEd25519PkB64 = phraseEd25519Pk,
+                        signerDeviceId = session.state.deviceId,
+                        mldsaSeedB64 = session.state.mldsaSeed,
+                        ed25519SkB64 = session.state.ed25519Sk,
+                        ckB64 = session.collectionKey,
+                    )
+
                     val approveBody = JSONObject().apply {
                         put("wrap", JSONObject().apply {
                             put("recipient_kind", "device")
@@ -535,9 +600,16 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                             put("ed25519", grant.ed25519)
                         })
                         put("confirmation", confirm)
+                        // The roster step that adds the device, signed by this one. It
+                        // is what lets the joining device, and every other device,
+                        // accept the new one without trusting the server's word.
+                        put("roster", JSONObject(nextRoster))
                     }
 
                     api.pairApprove(session.state.server, preview.pairId, session.token, approveBody)
+                    // The account is on the roster this device just signed, so move the
+                    // pin onto it rather than waiting to be served it back.
+                    pinSealedRoster(session, nextRoster)
                 }
 
                 _uiState.update {

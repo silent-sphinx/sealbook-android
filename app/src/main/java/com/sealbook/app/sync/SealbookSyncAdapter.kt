@@ -35,11 +35,16 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
             return
         }
 
-        val session = SyncSessionStorage(context).load() ?: run {
+        val sessions = SyncSessionStorage(context)
+        val session = sessions.load() ?: run {
             Log.e(TAG, "Sync skipped: no encrypted Sealbook session is available")
             syncResult.stats.numAuthExceptions++
             return
         }
+        // A sync verifies rosters and manifests like any other read, so the pins it
+        // moves have to be written back: a background sync that forgot them would
+        // leave the next one able to accept a roster this device had already passed.
+        session.persistState = { sessions.save(session) }
         val bookId = AccountManager.getUserData(context, account, SealbookSyncConstants.BOOK_ID_KEY)
             ?: DEFAULT_ADDRESS_BOOK_ID
 
