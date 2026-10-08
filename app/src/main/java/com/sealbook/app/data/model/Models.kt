@@ -234,6 +234,14 @@ data class DevicePublic(
 const val DEFAULT_ADDRESS_BOOK_ID = "00000000-0000-0000-0000-000000000001"
 const val DEFAULT_ADDRESS_BOOK_NAME = "Default Address Book"
 
+/**
+ * The calendar every account has, reserved under a fixed id by
+ * `sealbook-protocol` so each client recognises the one the others created.
+ * Renaming it does not make it an ordinary calendar: the id is the identity.
+ */
+const val DEFAULT_CALENDAR_ID = "00000000-0000-0000-0000-000000000003"
+const val DEFAULT_CALENDAR_NAME = "Default Calendar"
+
 /** No book filter at all, as opposed to any particular book's id. */
 const val ALL_ADDRESS_BOOKS = "all"
 const val UNNAMED_CONTACT_NAME = "Unnamed contact"

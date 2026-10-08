@@ -36,6 +36,7 @@ import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.calendar.EventSpans
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
+import com.sealbook.app.data.model.DEFAULT_CALENDAR_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookRefreshAction
@@ -334,7 +335,10 @@ fun CalendarScreen(
                 calendarComposerOpen = false
                 editingCalendar = null
             },
-            onDelete = target?.let {
+            // The default calendar renames but does not delete, as the default
+            // address book does: deleting it only means the next open recreates
+            // it.
+            onDelete = target?.takeIf { it.id != DEFAULT_CALENDAR_ID }?.let {
                 {
                     viewModel.deleteCalendar(it.id)
                     calendarComposerOpen = false

@@ -123,4 +123,17 @@ class CalendarWireParityTest {
             com.sealbook.app.data.model.CALENDAR_EVENT_CONTENT_TYPE,
         )
     }
+
+    @Test
+    fun `the default calendar matches the one the protocol crate reserves`() {
+        // `sealbook-protocol`: DEFAULT_CALENDAR_ID, _NAME and _COLOR. Two clients
+        // that disagree here would each create a default the other does not
+        // recognise, leaving the account with two.
+        assertEquals(
+            "00000000-0000-0000-0000-000000000003",
+            com.sealbook.app.data.model.DEFAULT_CALENDAR_ID,
+        )
+        assertEquals("Default Calendar", com.sealbook.app.data.model.DEFAULT_CALENDAR_NAME)
+        assertEquals("#7aa2f7", com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR)
+    }
 }

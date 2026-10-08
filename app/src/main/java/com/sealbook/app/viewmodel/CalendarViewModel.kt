@@ -17,6 +17,8 @@ import com.sealbook.app.data.model.CALENDAR_EVENT_CONTENT_TYPE
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
+import com.sealbook.app.data.model.DEFAULT_CALENDAR_ID
+import com.sealbook.app.data.model.DEFAULT_CALENDAR_NAME
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import com.sealbook.app.data.model.Session
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +80,9 @@ class CalendarViewModel(val session: Session) : ViewModel() {
     private val _uiState = MutableStateFlow(CalendarUiState())
     val uiState: StateFlow<CalendarUiState> = _uiState.asStateFlow()
 
+    /** Set on the first attempt, successful or not. See `ensureDefaultCalendar`. */
+    private var ensuredDefaultCalendar = false
+
     init {
         loadVault()
     }
@@ -90,20 +95,59 @@ class CalendarViewModel(val session: Session) : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                val loaded = withContext(Dispatchers.IO) { readCalendarObjects() }
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        calendars = loaded.calendars,
-                        events = loaded.events,
-                        // A calendar deleted on another device must not keep a
-                        // slot in the hidden set, or its id would suppress a
-                        // later calendar that happened to reuse it.
-                        hiddenCalendarIds = it.hiddenCalendarIds.intersect(loaded.calendars.map { c -> c.id }.toSet()),
-                    )
-                }
+                applyLoaded(withContext(Dispatchers.IO) { readCalendarObjects() })
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to load calendars")) }
+                return@launch
+            }
+            ensureDefaultCalendar()
+        }
+    }
+
+    private fun applyLoaded(loaded: LoadedCalendars) {
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                calendars = loaded.calendars,
+                events = loaded.events,
+                // A calendar deleted on another device must not keep a slot in
+                // the hidden set, or its id would suppress a later calendar that
+                // happened to reuse it.
+                hiddenCalendarIds = it.hiddenCalendarIds.intersect(loaded.calendars.map { c -> c.id }.toSet()),
+            )
+        }
+    }
+
+    /**
+     * Creates the reserved default calendar if the collection has none, so an
+     * event has somewhere to live on an account nobody has set a calendar up on.
+     *
+     * Attempted once per session: a write can fail where the read did not, and
+     * retrying on every refresh would turn one failure into a loop. What did
+     * load stays on screen either way, and a vault awaiting recovery is left
+     * alone, since every write to it is refused until its key is replaced.
+     */
+    private suspend fun ensureDefaultCalendar() {
+        if (ensuredDefaultCalendar || session.recoveryPending) return
+        ensuredDefaultCalendar = true
+        if (_uiState.value.calendars.any { it.id == DEFAULT_CALENDAR_ID }) return
+        try {
+            val reloaded = withContext(Dispatchers.IO) {
+                vault.put(
+                    objectId = DEFAULT_CALENDAR_ID,
+                    contentType = CALENDAR_CONTENT_TYPE,
+                    plaintext = CalendarSerialization.serializeCalendar(
+                        DEFAULT_CALENDAR_NAME,
+                        DEFAULT_CALENDAR_COLOR,
+                        false,
+                    ),
+                )
+                readCalendarObjects()
+            }
+            applyLoaded(reloaded)
+        } catch (t: Throwable) {
+            _uiState.update {
+                it.copy(errorMessage = vaultErrorMessage(t, "Failed to create the default calendar"))
             }
         }
     }
@@ -173,7 +217,12 @@ class CalendarViewModel(val session: Session) : ViewModel() {
         }
 
         return LoadedCalendars(
-            calendars = calendars.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
+            // The default calendar leads, as the default address book does in
+            // Contacts; the rest sort by name.
+            calendars = calendars.sortedWith(
+                compareByDescending<Calendar> { it.id == DEFAULT_CALENDAR_ID }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+            ),
             events = events.sortedWith(compareBy({ it.start }, { it.title })),
         )
     }
