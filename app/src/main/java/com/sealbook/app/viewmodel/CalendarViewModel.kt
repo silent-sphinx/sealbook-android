@@ -29,8 +29,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import uniffi.sealbook_android.decryptContact
 import uniffi.sealbook_android.newUuid
+import uniffi.sealbook_android.openObject
 import java.time.LocalDate
 
 data class DeleteProgress(val current: Int, val total: Int)
@@ -175,7 +175,10 @@ class CalendarViewModel(val session: Session) : ViewModel() {
         for (row in rows) {
             if (row.tombstone) continue
             try {
-                val decrypted = decryptContact(
+                // The envelope's type is the authenticated one, so it is what
+                // the dispatch below reads. The label on the row is the
+                // server's, and nothing signs it.
+                val opened = openObject(
                     ckB64 = ck,
                     objectId = row.id,
                     collectionId = collectionId,
@@ -183,19 +186,9 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                     ciphertextB64 = row.ciphertext,
                     paddedSize = row.paddedSize,
                 )
-                // Some clients wrap the payload in a versioned envelope that
-                // carries its own content type and tombstone flag; the content
-                // type on the row is the outer one and must not win over it.
-                val envelope = runCatching { JSONObject(decrypted) }.getOrNull()
-                val isEnvelope = envelope?.optInt("version", 0) == 1 &&
-                    envelope.has("payload") && envelope.has("contentType")
-                if (isEnvelope && envelope?.optBoolean("tombstone", false) == true) continue
-                val plain = if (isEnvelope) envelope?.optString("payload", "") ?: "" else decrypted
-                val contentType = if (isEnvelope) {
-                    envelope?.optString("contentType", row.contentType) ?: row.contentType
-                } else {
-                    row.contentType
-                }
+                if (opened.tombstone) continue
+                val plain = opened.payload
+                val contentType = opened.contentType
 
                 when {
                     contentType == CALENDAR_EVENT_CONTENT_TYPE || payloadType(plain) == "CalendarEvent" ->

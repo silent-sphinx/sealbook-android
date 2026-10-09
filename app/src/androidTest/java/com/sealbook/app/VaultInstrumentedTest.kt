@@ -21,7 +21,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uniffi.sealbook_android.DualSigResult
 import uniffi.sealbook_android.ManifestEntryIn
-import uniffi.sealbook_android.decryptContact
+import uniffi.sealbook_android.openObject
+import uniffi.sealbook_android.sealedContentType
 import uniffi.sealbook_android.manifestVerify
 import uniffi.sealbook_android.objectContentDigest
 import java.util.UUID
@@ -168,7 +169,7 @@ class VaultInstrumentedTest {
             val rows = vault.listSealed()
             assertEquals(2, rows.size)
             val names = rows.map { row ->
-                val plain = decryptContact(
+                val opened = openObject(
                     registered.session.collectionKey,
                     row.id,
                     registered.session.state.collectionId,
@@ -176,7 +177,11 @@ class VaultInstrumentedTest {
                     row.ciphertext,
                     row.paddedSize,
                 )
-                ContactSerialization.parseCard(row.id, plain).name
+                // The type travels in the envelope, so the row's label says only
+                // that something sealed is there.
+                assertEquals(JSCONTACT_CONTENT_TYPE, opened.contentType)
+                assertEquals(sealedContentType(), row.contentType)
+                ContactSerialization.parseCard(row.id, opened.payload).name
             }
             assertTrue(names.containsAll(listOf("Ada Lovelace", "Alan Turing")))
 
@@ -312,7 +317,7 @@ class VaultInstrumentedTest {
             // The recovered device reads the vault under the new key.
             val rows = VaultClient(api, recovered.session).listSealed()
             assertEquals(1, rows.size)
-            val plain = decryptContact(
+            val opened = openObject(
                 recovered.session.collectionKey,
                 rows[0].id,
                 recovered.session.state.collectionId,
@@ -320,7 +325,10 @@ class VaultInstrumentedTest {
                 rows[0].ciphertext,
                 rows[0].paddedSize,
             )
-            assertEquals("Grace Hopper", ContactSerialization.parseCard(rows[0].id, plain).name)
+            assertEquals(
+                "Grace Hopper",
+                ContactSerialization.parseCard(rows[0].id, opened.payload).name,
+            )
 
             // And the phrase that was just used cannot be used again.
             val reused = runCatching { auth.recover(server, username, registered.phrase, password) }

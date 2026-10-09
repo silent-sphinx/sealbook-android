@@ -9,8 +9,6 @@ import uniffi.sealbook_android.ManifestEntryIn
 import uniffi.sealbook_android.RotationObject
 import uniffi.sealbook_android.RotationWrap
 import uniffi.sealbook_android.SignedManifest
-import uniffi.sealbook_android.decryptContact
-import uniffi.sealbook_android.encryptContact
 import uniffi.sealbook_android.generateNewPhrase
 import uniffi.sealbook_android.manifestSign
 import uniffi.sealbook_android.manifestVerify
@@ -19,6 +17,9 @@ import uniffi.sealbook_android.objectContentDigest
 import uniffi.sealbook_android.RotationRecovery
 import uniffi.sealbook_android.rosterSealDevice
 import uniffi.sealbook_android.rotationSign
+import uniffi.sealbook_android.resealObject
+import uniffi.sealbook_android.sealObject
+import uniffi.sealbook_android.sealedContentType
 import uniffi.sealbook_android.unwrapCk
 import uniffi.sealbook_android.wrapCkForDevice
 import uniffi.sealbook_android.wrapCkForPassword
@@ -413,7 +414,15 @@ class VaultClient(
         // Before sealing, never after: this is the epoch the manifest below commits
         // to, so it is the one the ciphertext has to be made under.
         alignKeyEpoch(state.keyEpoch)
-        val encrypted = encryptContact(session.collectionKey, objectId, collectionId, plaintext)
+        // Sealed with its type inside, so a reader parses by the authenticated
+        // type rather than by the label the server serves back.
+        val encrypted = sealObject(
+            ckB64 = session.collectionKey,
+            objectId = objectId,
+            collectionId = collectionId,
+            contentType = contentType,
+            payload = plaintext,
+        )
         val entry = ManifestEntryIn(
             id = objectId,
             revision = revision,
@@ -438,7 +447,7 @@ class VaultClient(
             put("nonce", encrypted.nonce)
             put("ciphertext", encrypted.ciphertext)
             put("padded_size", encrypted.paddedSize.toLong())
-            put("content_type", contentType)
+            put("content_type", sealedContentType())
             put("tombstone", tombstone)
             put("manifest", signedManifestJson(manifest))
         }
@@ -524,15 +533,18 @@ class VaultClient(
         val firstRevision = state.latestRevision + 1uL
         val rotated = mutableListOf<RotationObject>()
         live.forEachIndexed { index, row ->
-            val plaintext = decryptContact(
-                ckB64 = session.collectionKey,
+            // Re-encrypted inside Rust, so the plaintext never becomes a Kotlin
+            // string: decoding it as text would rewrite any payload that is not
+            // valid UTF-8, and a rotation touches the whole vault at once.
+            val resealed = resealObject(
+                oldCkB64 = session.collectionKey,
+                newCkB64 = newCk,
                 objectId = row.id,
                 collectionId = collectionId,
                 nonceB64 = row.nonce,
                 ciphertextB64 = row.ciphertext,
                 paddedSize = row.paddedSize,
             )
-            val resealed = encryptContact(newCk, row.id, collectionId, plaintext)
             rotated.add(
                 RotationObject(
                     id = row.id,
@@ -540,7 +552,7 @@ class VaultClient(
                     nonce = resealed.nonce,
                     ciphertext = resealed.ciphertext,
                     paddedSize = resealed.paddedSize,
-                    contentType = row.contentType,
+                    contentType = sealedContentType(),
                     tombstone = false,
                 )
             )

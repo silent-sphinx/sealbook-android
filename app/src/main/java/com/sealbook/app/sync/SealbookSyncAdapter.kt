@@ -18,7 +18,7 @@ import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.data.model.isCalendarPayload
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
-import uniffi.sealbook_android.decryptContact
+import uniffi.sealbook_android.openObject
 
 class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
     android.content.AbstractThreadedSyncAdapter(context, autoInitialize, false) {
@@ -67,11 +67,12 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
         val contacts = mutableListOf<Contact>()
         for (objectValue in rows) {
             if (objectValue.tombstone) continue
-            val contentType = objectValue.contentType
-            if (contentType == ADDRESS_BOOK_CONTENT_TYPE) continue
             try {
                 val id = objectValue.id
-                val decrypted = decryptContact(
+                // The envelope's type is the authenticated one, so it is what
+                // the filters below read. The label on the row is the server's,
+                // and nothing signs it.
+                val opened = openObject(
                     session.collectionKey,
                     id,
                     session.state.collectionId,
@@ -79,16 +80,9 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
                     objectValue.ciphertext,
                     objectValue.paddedSize
                 )
-                val envelope = runCatching { org.json.JSONObject(decrypted) }.getOrNull()
-                val isEnvelope = envelope?.optInt("version", 0) == 1 &&
-                    envelope.has("payload") && envelope.has("contentType")
-                if (isEnvelope && envelope.optBoolean("tombstone", false)) continue
-                val plain = if (isEnvelope) envelope?.optString("payload", "") ?: "" else decrypted
-                val effectiveContentType = if (isEnvelope) {
-                    envelope?.optString("contentType", contentType) ?: contentType
-                } else {
-                    contentType
-                }
+                if (opened.tombstone) continue
+                val plain = opened.payload
+                val effectiveContentType = opened.contentType
                 if (effectiveContentType != com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE) continue
                 val payloadType = org.json.JSONObject(plain).optString("@type", "")
                 if (effectiveContentType == ADDRESS_BOOK_CONTENT_TYPE || payloadType == "AddressBook") continue

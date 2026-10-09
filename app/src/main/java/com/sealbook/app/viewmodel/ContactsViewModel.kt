@@ -192,10 +192,12 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                         val id = obj.id
                         val ciphertext = obj.ciphertext
                         val paddedSize = obj.paddedSize.toLong()
-                        val contentType = obj.contentType
 
                         try {
-                            val decrypted = decryptContact(
+                            // The envelope's type is the authenticated one, so it
+                            // is what the dispatch below reads. The label on the
+                            // row is the server's, and nothing signs it.
+                            val opened = openObject(
                                 ckB64 = ck,
                                 objectId = id,
                                 collectionId = collectionId,
@@ -203,16 +205,9 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                                 ciphertextB64 = ciphertext,
                                 paddedSize = obj.paddedSize
                             )
-                            val envelope = runCatching { JSONObject(decrypted) }.getOrNull()
-                            val isEnvelope = envelope?.optInt("version", 0) == 1 &&
-                                envelope.has("payload") && envelope.has("contentType")
-                            if (isEnvelope && envelope.optBoolean("tombstone", false)) continue
-                            val plain = if (isEnvelope) envelope?.optString("payload", "") ?: "" else decrypted
-                            val effectiveContentType = if (isEnvelope) {
-                                envelope?.optString("contentType", contentType) ?: contentType
-                            } else {
-                                contentType
-                            }
+                            if (opened.tombstone) continue
+                            val plain = opened.payload
+                            val effectiveContentType = opened.contentType
 
                             if (isCalendarPayload(effectiveContentType, plain)) {
                                 continue
