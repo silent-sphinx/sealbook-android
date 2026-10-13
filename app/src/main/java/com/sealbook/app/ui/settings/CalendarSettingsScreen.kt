@@ -139,6 +139,17 @@ fun CalendarSettingsScreen(
                 Text(it, color = Accent, fontSize = 12.sp)
             }
 
+            SettingsCard(title = "Time zone", description = null) {
+                Text(zone.id, color = TextPrimary, fontSize = 13.sp)
+                Text(
+                    "New events are composed in this device's time zone and stored as an instant, so they keep " +
+                        "their wall-clock time on every paired client.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
             SettingsCard(title = "Import events", description = "Read an .ics calendar or a Sealbook JSON export.") {
                 OutlinedButton(
                     onClick = { picker.launch("*/*") },
@@ -338,17 +349,6 @@ fun CalendarSettingsScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text("There are no events to export yet.", color = TextMuted, fontSize = 11.sp)
                 }
-            }
-
-            SettingsCard(title = "Time zone", description = null) {
-                Text(zone.id, color = TextPrimary, fontSize = 13.sp)
-                Text(
-                    "New events are composed in this device's time zone and stored as an instant, so they keep " +
-                        "their wall-clock time on every paired client.",
-                    color = TextMuted,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))

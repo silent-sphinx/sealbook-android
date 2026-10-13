@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -21,17 +22,21 @@ import com.sealbook.app.data.model.FeatureKey
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.theme.*
 
+/**
+ * The settings menu, laid out to match the web client's sections: account,
+ * features, appearance, then one entry per enabled section. A section switched
+ * off has no tab, so its entry is hidden rather than leading to a dead screen.
+ */
 @Composable
 fun SettingsMenuScreen(
     onBack: () -> Unit,
     onAccountSettings: () -> Unit,
+    onFeaturesSettings: () -> Unit,
     onAppearanceSettings: () -> Unit,
     onContactsSettings: () -> Unit,
     onCalendarSettings: () -> Unit,
     onNotesSettings: () -> Unit,
 ) {
-    // A section switched off has no tab, so its settings entry would lead
-    // somewhere the account has said it does not use.
     val settings by AccountSettingsStore.settings.collectAsState()
     Scaffold(
         containerColor = Background,
@@ -61,37 +66,43 @@ fun SettingsMenuScreen(
         ) {
             SettingsMenuButton(
                 icon = Icons.Default.Person,
-                title = "Account Settings",
-                description = "Password, device authorization, and account security.",
+                title = "Account",
+                description = "Password, paired devices, fingerprint unlock, and account backup.",
                 onClick = onAccountSettings
             )
             SettingsMenuButton(
+                icon = Icons.Default.Tune,
+                title = "Features",
+                description = "Turn contacts, calendar, or notes on or off.",
+                onClick = onFeaturesSettings
+            )
+            SettingsMenuButton(
                 icon = Icons.Default.Palette,
-                title = "Appearance and Sections",
-                description = "Accent colour, which sections you use, and how much of a contact to show.",
+                title = "Appearance",
+                description = "The accent colour this app and the web client use.",
                 onClick = onAppearanceSettings
             )
             if (settings.isEnabled(FeatureKey.CONTACTS)) {
                 SettingsMenuButton(
                     icon = Icons.Default.Contacts,
-                    title = "Contacts Settings",
-                    description = "Import, export, organize, and sync your contacts.",
+                    title = "Contacts",
+                    description = "Detail level, import and export, address books, and phone sync.",
                     onClick = onContactsSettings
                 )
             }
             if (settings.isEnabled(FeatureKey.CALENDAR)) {
                 SettingsMenuButton(
                     icon = Icons.Default.CalendarMonth,
-                    title = "Calendar Settings",
-                    description = "Import and export calendars and events.",
+                    title = "Calendar",
+                    description = "Time zone, and importing or exporting events.",
                     onClick = onCalendarSettings
                 )
             }
             if (settings.isEnabled(FeatureKey.NOTES)) {
                 SettingsMenuButton(
                     icon = Icons.AutoMirrored.Filled.StickyNote2,
-                    title = "Notes Settings",
-                    description = "Notebooks, and importing or exporting notes as Markdown.",
+                    title = "Notes",
+                    description = "Import and export notes as Markdown or a JSON backup.",
                     onClick = onNotesSettings
                 )
             }

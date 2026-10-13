@@ -148,6 +148,9 @@ fun SettingsScreen(
             if (section != SettingsSection.CONTACTS) unlockSection()
 
             if (section != SettingsSection.ACCOUNT) {
+                ContactDetailSection(session)
+            }
+            if (section != SettingsSection.ACCOUNT) {
                 SettingsAction(
                     icon = Icons.Default.SwapVert,
                     title = "Import and export",
@@ -372,6 +375,10 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(it, color = Accent, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+
+            if (section != SettingsSection.CONTACTS) {
+                AccountExportSection(session)
             }
 
             if (section != SettingsSection.CONTACTS) {

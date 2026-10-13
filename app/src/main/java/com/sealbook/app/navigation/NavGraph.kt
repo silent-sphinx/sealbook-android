@@ -19,7 +19,9 @@ import com.sealbook.app.ui.contacts.ContactsScreen
 import com.sealbook.app.ui.notes.NotesScreen
 import com.sealbook.app.ui.settings.AppearanceSettingsScreen
 import com.sealbook.app.ui.settings.CalendarSettingsScreen
+import com.sealbook.app.ui.settings.FeaturesSettingsScreen
 import com.sealbook.app.ui.settings.FingerprintUnlockSection
+import com.sealbook.app.ui.settings.NotesSettingsScreen
 import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.ui.settings.SettingsMenuScreen
 import com.sealbook.app.ui.settings.SettingsSection
@@ -37,9 +39,11 @@ object Routes {
     const val NOTES = "notes"
     const val SETTINGS = "settings"
     const val ACCOUNT_SETTINGS = "account-settings"
+    const val FEATURES_SETTINGS = "features-settings"
     const val APPEARANCE_SETTINGS = "appearance-settings"
     const val CONTACTS_SETTINGS = "contacts-settings"
     const val CALENDAR_SETTINGS = "calendar-settings"
+    const val NOTES_SETTINGS = "notes-settings"
 }
 
 /** The route each tab leads to. */
@@ -226,12 +230,11 @@ fun SealbookNavGraph(
                 SettingsMenuScreen(
                     onBack = { navController.popBackStack() },
                     onAccountSettings = { navController.navigate(Routes.ACCOUNT_SETTINGS) },
+                    onFeaturesSettings = { navController.navigate(Routes.FEATURES_SETTINGS) },
                     onAppearanceSettings = { navController.navigate(Routes.APPEARANCE_SETTINGS) },
                     onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) },
                     onCalendarSettings = { navController.navigate(Routes.CALENDAR_SETTINGS) },
-                    // The notebook and import controls live on the notes screen
-                    // itself, which is where the notes they act on are.
-                    onNotesSettings = { navController.switchTab(Routes.NOTES) },
+                    onNotesSettings = { navController.navigate(Routes.NOTES_SETTINGS) },
                 )
             }
         }
@@ -253,6 +256,16 @@ fun SealbookNavGraph(
                     },
                     onPasswordChanged = { authViewModel.persistPasswordChange(it) },
                     unlockSection = { FingerprintUnlockSection(authViewModel) }
+                )
+            }
+        }
+
+        composable(Routes.FEATURES_SETTINGS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                FeaturesSettingsScreen(
+                    session = session,
+                    onBack = { navController.popBackStack() },
                 )
             }
         }
@@ -286,6 +299,16 @@ fun SealbookNavGraph(
             val session = uiState.currentSession
             if (session != null) {
                 CalendarSettingsScreen(
+                    session = session,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+
+        composable(Routes.NOTES_SETTINGS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                NotesSettingsScreen(
                     session = session,
                     onBack = { navController.popBackStack() }
                 )
