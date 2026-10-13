@@ -16,6 +16,7 @@ import uniffi.sealbook_android.manifestSign
 import uniffi.sealbook_android.manifestVerify
 import uniffi.sealbook_android.newCollectionKey
 import uniffi.sealbook_android.objectContentDigest
+import uniffi.sealbook_android.OpenedObject
 import uniffi.sealbook_android.openObject
 import uniffi.sealbook_android.RotationRecovery
 import uniffi.sealbook_android.rosterSealDevice
@@ -99,6 +100,22 @@ class VaultClient(
     private val server get() = session.state.server
     private val collectionId get() = session.state.collectionId
     private val token get() = session.token
+
+    /**
+     * Opened payloads from the last read, keyed by object id and ciphertext.
+     *
+     * `openObject` is a pure function of its inputs, so a row whose ciphertext is
+     * unchanged since the last read need not be decrypted again: a single write
+     * triggers a full re-read, and without this every object is re-opened to show
+     * the one that changed. A rotation re-encrypts every object, so its new
+     * ciphertext misses and is opened afresh; the key never has to be tracked.
+     * Rebuilt each read from the rows actually served, so it holds only live
+     * ciphertexts and does not grow across refreshes. Reads are serialized by the
+     * repository, so a plain field needs no further guarding.
+     */
+    private var openedCache: Map<String, OpenedObject> = emptyMap()
+
+    private fun cacheKey(id: String, ciphertext: String) = "$id\u0000$ciphertext"
 
     private data class ManifestState(
         val seq: ULong,
@@ -402,10 +419,12 @@ class VaultClient(
         }
         val rows = listSealed()
         val objects = mutableListOf<VaultObject>()
+        val nextCache = HashMap<String, OpenedObject>(rows.size)
         var unreadable = 0
         for (row in rows) {
             if (row.tombstone) continue
-            val opened = try {
+            val key = cacheKey(row.id, row.ciphertext)
+            val opened = openedCache[key] ?: try {
                 openObject(
                     ckB64 = session.collectionKey,
                     objectId = row.id,
@@ -422,6 +441,7 @@ class VaultClient(
                 unreadable += 1
                 continue
             }
+            nextCache[key] = opened
             if (opened.tombstone) continue
             objects.add(
                 VaultObject(
@@ -433,6 +453,10 @@ class VaultClient(
                 )
             )
         }
+        // Only the ciphertexts just served are kept, so a superseded revision's
+        // entry falls out rather than accumulating. Rows that could not be opened
+        // are absent, so they are retried on the next read rather than cached.
+        openedCache = nextCache
         // A read missing rows this device could not open is the worse copy: the
         // previous snapshot still holds them, so it is left alone.
         if (unreadable == 0) session.snapshotSink?.invoke(objects)

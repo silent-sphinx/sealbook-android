@@ -200,6 +200,48 @@ class VaultInstrumentedTest {
      * client's side. The manifest here is a real one the server issued for a real
      * write; only the entry list handed to the verifier is wrong.
      */
+    /**
+     * A second read serves the decrypt cache without going stale.
+     *
+     * `readAll` caches opened payloads by id and ciphertext, so an unchanged
+     * object is not decrypted again while a changed one, whose ciphertext is new,
+     * is opened afresh. This pins the correctness that buys: the unchanged object
+     * still reads, and the rewritten one reflects its new content rather than the
+     * cached payload.
+     */
+    @Test
+    fun readAllReflectsAChangedObjectWithoutServingStaleCache() {
+        assumeTrue("no Sealbook server on $server (${whyUnreachable()})", serverReachable())
+        runBlocking {
+            val api = SealbookApi()
+            val username = uniqueUsername("droidcache")
+            val registered = AuthClient(api).register(server, username, password)
+            val vault = VaultClient(api, registered.session)
+
+            val stableId = UUID.randomUUID().toString()
+            val changingId = UUID.randomUUID().toString()
+            vault.put(stableId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Ada Lovelace")))
+            vault.put(changingId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Alan Turing")))
+
+            fun names(objects: List<com.sealbook.app.data.model.VaultObject>) =
+                objects.associate { it.id to ContactSerialization.parseCard(it.id, it.payload).name }
+
+            val first = names(vault.readAll().objects)
+            assertEquals("Ada Lovelace", first[stableId])
+            assertEquals("Alan Turing", first[changingId])
+
+            // Rewriting one object gives it a new ciphertext, so the cache entry
+            // keyed by the old one misses and it is opened afresh.
+            vault.put(changingId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Alan M. Turing")))
+
+            val second = names(vault.readAll().objects)
+            // The untouched object still reads correctly from cache.
+            assertEquals("Ada Lovelace", second[stableId])
+            // The rewritten one reflects its new content rather than the stale payload.
+            assertEquals("Alan M. Turing", second[changingId])
+        }
+    }
+
     @Test
     fun anEntrySetThatDoesNotMatchTheManifestIsRefused() {
         assumeTrue("no Sealbook server on $server (${whyUnreachable()})", serverReachable())
