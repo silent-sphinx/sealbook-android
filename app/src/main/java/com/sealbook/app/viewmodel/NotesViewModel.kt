@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
-import com.sealbook.app.data.api.SealbookApi
-import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.model.*
+import com.sealbook.app.data.model.VaultObject
+import com.sealbook.app.data.repository.VaultRepository
+import com.sealbook.app.data.repository.VaultState
+import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.note.NoteExport
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
@@ -83,14 +85,13 @@ data class NotesUiState(
 }
 
 class NotesViewModel(val session: Session) : ViewModel() {
-    private val api = SealbookApi()
 
     /**
-     * Every read and write of the vault goes through here, exactly as the
-     * contacts and calendar sides do: a note is an ordinary object in the same
-     * sealed collection.
+     * The one vault, shared with the contacts and calendar screens: a note is an
+     * ordinary object in the same sealed collection, read and decrypted once for
+     * all three rather than once per screen.
      */
-    private val vault = VaultClient(api, session)
+    private val vault: VaultRepository = VaultStore.of(session)
 
     private val _uiState = MutableStateFlow(NotesUiState())
     val uiState: StateFlow<NotesUiState> = _uiState.asStateFlow()
@@ -101,7 +102,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
     private var autosave: Job? = null
 
     init {
-        loadVault()
+        observeVault()
     }
 
     fun clearMessages() {
@@ -144,32 +145,37 @@ class NotesViewModel(val session: Session) : ViewModel() {
         _uiState.update { it.copy(showImportExportDialog = false) }
     }
 
+    /** Triggers a fresh read of the shared vault; the collector applies the result. */
     fun loadVault() {
+        vault.refresh()
+    }
+
+    /**
+     * Keeps this screen in step with the shared vault.
+     *
+     * The repository reads and decrypts the collection once; every emission here
+     * is only the inexpensive parse of the objects that are notes. [vault.start]
+     * shows the offline snapshot at once and kicks off the first server read.
+     */
+    private fun observeVault() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            try {
-                applyLoaded(withContext(Dispatchers.IO) { readNoteObjects() })
-            } catch (t: Throwable) {
-                _uiState.update {
-                    it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to load notes"))
-                }
-                return@launch
+            vault.state.collect { vs ->
+                val loaded = withContext(Dispatchers.Default) { mapNotes(vs.objects) }
+                applyLoaded(loaded, vs)
+                if (vs.loaded && vs.error == null) ensureDefaultNotebook()
             }
-            ensureDefaultNotebook()
         }
+        vault.start()
     }
 
     private data class LoadedNotes(val notes: List<Note>, val notebooks: List<Notebook>)
 
-    private suspend fun readNoteObjects(): LoadedNotes {
+    private fun mapNotes(objects: List<VaultObject>): LoadedNotes {
         val notes = mutableListOf<Note>()
         val notebooks = mutableListOf<Notebook>()
         val settings = AccountSettingsCollector()
 
-        // Verified against the collection's signed manifest before any of it is
-        // decrypted, so a withheld or rolled-back object is an error rather than
-        // a notebook that quietly looks emptier than it is.
-        for (obj in vault.readAll().objects) {
+        for (obj in objects) {
             val type = payloadType(obj.payload)
             when {
                 settings.offer(obj.id, obj.contentType, type, obj.payload) -> Unit
@@ -193,11 +199,18 @@ class NotesViewModel(val session: Session) : ViewModel() {
         )
     }
 
-    private fun applyLoaded(loaded: LoadedNotes) {
+    private fun applyLoaded(loaded: LoadedNotes, vs: VaultState) {
         _uiState.update { state ->
             val ids = loaded.notebooks.map { it.id }.toSet()
             state.copy(
-                isLoading = false,
+                isLoading = vs.isLoading,
+                // A fresh read clears the previous load error; a failed one shows it.
+                // A write failure's own message is left untouched, as no read is running.
+                errorMessage = when {
+                    vs.error != null -> vaultErrorMessage(vs.error, "Failed to load notes")
+                    vs.isLoading -> null
+                    else -> state.errorMessage
+                },
                 notes = loaded.notes,
                 notebooks = loaded.notebooks,
                 // A notebook deleted on another device must not keep the filter
@@ -242,15 +255,14 @@ class NotesViewModel(val session: Session) : ViewModel() {
         ensuredDefaultNotebook = true
         if (_uiState.value.notebooks.any { it.id == DEFAULT_NOTEBOOK_ID }) return
         try {
-            val reloaded = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 vault.put(
                     objectId = DEFAULT_NOTEBOOK_ID,
                     contentType = NOTEBOOK_CONTENT_TYPE,
                     plaintext = NoteSerialization.serializeNotebook(DEFAULT_NOTEBOOK_NAME),
                 )
-                readNoteObjects()
             }
-            applyLoaded(reloaded)
+            vault.refresh()
         } catch (t: Throwable) {
             _uiState.update {
                 it.copy(errorMessage = vaultErrorMessage(t, "Failed to create the default notebook"))
@@ -360,33 +372,14 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 _uiState.update {
                     it.copy(savingDraft = false, successMessage = if (announce) "Note saved" else null)
                 }
-                refreshKeepingDraft()
+                // The collector's applyLoaded keeps the open draft, so a reload
+                // here does not discard keystrokes made while the save was in flight.
+                vault.refresh()
             } catch (t: Throwable) {
                 _uiState.update {
                     it.copy(savingDraft = false, errorMessage = vaultErrorMessage(t, "Failed to save note"))
                 }
             }
-        }
-    }
-
-    /**
-     * Reloads the list without disturbing what is being typed.
-     *
-     * The draft is the editor's own state, and replacing it from the vault
-     * mid-edit would discard keystrokes made while the save was in flight.
-     */
-    private suspend fun refreshKeepingDraft() {
-        try {
-            val loaded = withContext(Dispatchers.IO) { readNoteObjects() }
-            _uiState.update { state ->
-                state.copy(
-                    isLoading = false,
-                    notes = loaded.notes,
-                    notebooks = loaded.notebooks,
-                )
-            }
-        } catch (t: Throwable) {
-            _uiState.update { it.copy(errorMessage = vaultErrorMessage(t, "Failed to refresh notes")) }
         }
     }
 

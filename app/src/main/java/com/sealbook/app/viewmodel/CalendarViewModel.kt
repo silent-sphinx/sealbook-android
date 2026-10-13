@@ -5,8 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
-import com.sealbook.app.data.api.SealbookApi
-import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.repository.VaultRepository
+import com.sealbook.app.data.repository.VaultState
+import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.calendar.CalendarSerialization
 import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.calendar.IcsEngine
@@ -23,6 +24,7 @@ import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import com.sealbook.app.data.model.ACCOUNT_SETTINGS_CONTENT_TYPE
 import com.sealbook.app.data.model.ACCOUNT_SETTINGS_ID
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.settings.AccountSettingsCollector
 import com.sealbook.app.data.settings.AccountSettingsSerialization
 import com.sealbook.app.data.settings.AccountSettingsStore
@@ -70,16 +72,13 @@ data class CalendarUiState(
 }
 
 class CalendarViewModel(val session: Session) : ViewModel() {
-    private val api = SealbookApi()
 
     /**
-     * Every read and write of the vault goes through here, exactly as the
-     * contacts side does: the protocol attaches a revision and a device-signed
-     * manifest to each write and verifies a read against that manifest, and
-     * calendar objects are no different from any other object in the
-     * collection.
+     * The one vault, shared with the contacts and notes screens: calendar
+     * objects are ordinary objects in the same sealed collection, read and
+     * decrypted once for all three rather than once per screen.
      */
-    private val vault = VaultClient(api, session)
+    private val vault: VaultRepository = VaultStore.of(session)
 
     private val _uiState = MutableStateFlow(CalendarUiState())
     val uiState: StateFlow<CalendarUiState> = _uiState.asStateFlow()
@@ -88,30 +87,47 @@ class CalendarViewModel(val session: Session) : ViewModel() {
     private var ensuredDefaultCalendar = false
 
     init {
-        loadVault()
+        observeVault()
     }
 
     fun clearMessages() {
         _uiState.update { it.copy(errorMessage = null, successMessage = null) }
     }
 
+    /** Triggers a fresh read of the shared vault; the collector applies the result. */
     fun loadVault() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            try {
-                applyLoaded(withContext(Dispatchers.IO) { readCalendarObjects() })
-            } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to load calendars")) }
-                return@launch
-            }
-            ensureDefaultCalendar()
-        }
+        vault.refresh()
     }
 
-    private fun applyLoaded(loaded: LoadedCalendars) {
+    /**
+     * Keeps this screen in step with the shared vault.
+     *
+     * The repository reads and decrypts the collection once; every emission here
+     * is only the inexpensive parse of the objects that are calendars or events.
+     * [vault.start] shows the offline snapshot at once and kicks off the first
+     * server read.
+     */
+    private fun observeVault() {
+        viewModelScope.launch {
+            vault.state.collect { vs ->
+                val loaded = withContext(Dispatchers.Default) { mapCalendars(vs.objects) }
+                applyLoaded(loaded, vs)
+                if (vs.loaded && vs.error == null) ensureDefaultCalendar()
+            }
+        }
+        vault.start()
+    }
+
+    private fun applyLoaded(loaded: LoadedCalendars, vs: VaultState) {
         _uiState.update {
             it.copy(
-                isLoading = false,
+                isLoading = vs.isLoading,
+                // A fresh read clears the previous load error; a failed one shows it.
+                errorMessage = when {
+                    vs.error != null -> vaultErrorMessage(vs.error, "Failed to load calendars")
+                    vs.isLoading -> null
+                    else -> it.errorMessage
+                },
                 calendars = loaded.calendars,
                 events = loaded.events,
                 // A calendar deleted on another device must not keep a slot in
@@ -136,7 +152,7 @@ class CalendarViewModel(val session: Session) : ViewModel() {
         ensuredDefaultCalendar = true
         if (_uiState.value.calendars.any { it.id == DEFAULT_CALENDAR_ID }) return
         try {
-            val reloaded = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 // This id holds the settings on an account sealed before they
                 // moved off it, and the write below would reset every
                 // preference. Copied to the canonical id first, so the calendar
@@ -163,9 +179,8 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                         false,
                     ),
                 )
-                readCalendarObjects()
             }
-            applyLoaded(reloaded)
+            vault.refresh()
         } catch (t: Throwable) {
             _uiState.update {
                 it.copy(errorMessage = vaultErrorMessage(t, "Failed to create the default calendar"))
@@ -179,23 +194,20 @@ class CalendarViewModel(val session: Session) : ViewModel() {
     )
 
     /**
-     * Reads the collection and keeps the calendar objects.
+     * Picks the calendar objects out of the shared read.
      *
-     * Verified against the collection's signed manifest before any of it is
-     * decrypted, so a withheld or rolled-back object is an error rather than a
-     * calendar that quietly looks emptier than it is.
+     * The collection was verified against its signed manifest and decrypted by
+     * the repository before this runs, so this is only the parse of what is
+     * already in hand.
      */
-    private suspend fun readCalendarObjects(): LoadedCalendars {
+    private fun mapCalendars(objects: List<VaultObject>): LoadedCalendars {
         val calendars = mutableListOf<Calendar>()
         val events = mutableListOf<CalendarEvent>()
         // Picked up on the way past rather than in a second read: this walk
         // already sees every object in the collection.
         val settings = AccountSettingsCollector()
 
-        // Verified against the collection's signed manifest before any of it is
-        // decrypted, so a withheld or rolled-back object is an error rather than
-        // a calendar that quietly looks emptier than it is.
-        for (obj in vault.readAll().objects) {
+        for (obj in objects) {
             val plain = obj.payload
             // The envelope's type is the authenticated one, so it is what the
             // dispatch below reads. The label on the row is the server's, and

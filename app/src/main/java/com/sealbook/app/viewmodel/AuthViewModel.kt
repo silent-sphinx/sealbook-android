@@ -15,6 +15,7 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.storage.BiometricUnlockStore
 import com.sealbook.app.data.storage.DeviceStorage
+import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.storage.VaultSnapshotStore
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -463,6 +464,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     fun lock() {
         val active = _uiState.value.currentSession
         _uiState.update { it.copy(currentSession = null) }
+        // The shared vault cache belongs to this session; the next one reads fresh.
+        active?.let { VaultStore.release(it) }
         AccountSettingsStore.reset()
         // An offline session holds no token, so there is nothing to revoke.
         if (active != null && !active.offline) {
@@ -490,6 +493,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun persistPasswordChange(state: DeviceState) {
+        _uiState.value.currentSession?.let { VaultStore.release(it) }
         storage.save(state)
         // The sealed password is now the old one, and nothing on the device can tell
         // that apart from a wrong password, so the enrollment goes rather than rot.

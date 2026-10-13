@@ -7,7 +7,9 @@ import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.api.SealbookApi
-import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.repository.VaultRepository
+import com.sealbook.app.data.repository.VaultState
+import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.api.devicesJson
 import com.sealbook.app.data.api.pinSealedRoster
 import com.sealbook.app.data.api.rosterDevices
@@ -82,20 +84,22 @@ class ContactsViewModel(val session: Session) : ViewModel() {
     private val auth = AuthClient(api)
 
     /**
-     * Every read and write of the vault goes through here.
+     * The one vault, shared with the calendar and notes screens: a contact and
+     * its address book are ordinary objects in the same sealed collection, read
+     * and decrypted once for all three rather than once per screen.
      *
-     * The protocol attaches a revision and a device-signed manifest to each write,
-     * and verifies what a read was served against that manifest. Keeping it in one
-     * place means the nine call sites below cannot drift apart.
+     * The protocol attaches a revision and a device-signed manifest to each
+     * write, and verifies what a read was served against that manifest; the
+     * repository is the single place that holds the client that does both.
      */
-    private val vault = VaultClient(api, session)
+    private val vault: VaultRepository = VaultStore.of(session)
     var passwordChangeListener: (DeviceState) -> Unit = {}
 
     private val _uiState = MutableStateFlow(ContactsUiState())
     val uiState: StateFlow<ContactsUiState> = _uiState.asStateFlow()
 
     init {
-        loadVault()
+        observeVault()
     }
 
     fun setSearchQuery(query: String) {
@@ -171,75 +175,94 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         _uiState.update { it.copy(errorMessage = null, successMessage = null, pairError = null, pairSuccess = null) }
     }
 
+    /** Triggers a fresh read of the shared vault; the collector applies the result. */
     fun loadVault() {
+        vault.refresh()
+    }
+
+    /**
+     * Keeps this screen in step with the shared vault.
+     *
+     * The repository reads and decrypts the collection once; every emission here
+     * is only the inexpensive parse of the objects that are contacts or address
+     * books. [vault.start] shows the offline snapshot at once and kicks off the
+     * first server read.
+     */
+    private fun observeVault() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            try {
-                withContext(Dispatchers.IO) {
-                    val books = mutableListOf<AddressBook>()
-                    val contacts = mutableListOf<Contact>()
-                    // The settings object is picked up on the way past rather
-                    // than in a second read: this walk already sees every
-                    // object in the collection.
-                    val settings = AccountSettingsCollector()
-
-                    // Verified against the collection's signed manifest before
-                    // any of it is decrypted, so a withheld or rolled-back
-                    // object is an error rather than a vault that quietly looks
-                    // emptier than it is.
-                    for (obj in vault.readAll().objects) {
-                        val id = obj.id
-                        val plain = obj.payload
-                        // The envelope's type is the authenticated one, so it is
-                        // what the dispatch below reads. The label the server
-                        // serves back is not signed by anything.
-                        val effectiveContentType = obj.contentType
-
-                        if (settings.offer(id, effectiveContentType, payloadType(plain), plain)) {
-                            continue
-                        } else if (isCalendarPayload(effectiveContentType, plain)) {
-                            continue
-                        } else if (effectiveContentType == ADDRESS_BOOK_CONTENT_TYPE ||
-                            plain.contains("\"@type\":\"AddressBook\"") ||
-                            plain.contains("\"@type\": \"AddressBook\"")
-                        ) {
-                            books.add(ContactSerialization.parseAddressBook(id, plain))
-                        } else if (effectiveContentType == JSCONTACT_CONTENT_TYPE) {
-                            // A card with no usable name still belongs in the
-                            // list: hiding it made the contact look deleted while
-                            // it stayed in the vault, and the web client shows it.
-                            contacts.add(
-                                ContactSerialization.parseCard(
-                                    id, plain, obj.ciphertext, obj.paddedSize,
-                                )
-                            )
-                        }
-                    }
-
-                    settings.publish()
-
-                    if (books.none { it.id == DEFAULT_ADDRESS_BOOK_ID }) {
-                        books.add(0, AddressBook(id = DEFAULT_ADDRESS_BOOK_ID, name = DEFAULT_ADDRESS_BOOK_NAME))
-                    }
-
-                    // Sort contacts alphabetically
-                    val sortedContacts = contacts.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            contacts = sortedContacts,
-                            addressBooks = books,
-                            // A book deleted on another device must not keep a
-                            // slot in the filter, or its id would narrow the
-                            // list to nothing with no row left to switch off.
-                            selectedBookIds = it.selectedBookIds.intersect(books.map { book -> book.id }.toSet()),
-                        )
-                    }
-                }
-            } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to load vault")) }
+            vault.state.collect { vs ->
+                val loaded = withContext(Dispatchers.Default) { mapContacts(vs.objects) }
+                applyContacts(loaded, vs)
             }
+        }
+        vault.start()
+    }
+
+    private data class LoadedContacts(val contacts: List<Contact>, val books: List<AddressBook>)
+
+    private fun mapContacts(objects: List<VaultObject>): LoadedContacts {
+        val books = mutableListOf<AddressBook>()
+        val contacts = mutableListOf<Contact>()
+        // The settings object is picked up on the way past rather than in a
+        // second read: this walk already sees every object in the collection.
+        val settings = AccountSettingsCollector()
+
+        for (obj in objects) {
+            val id = obj.id
+            val plain = obj.payload
+            // The envelope's type is the authenticated one, so it is what the
+            // dispatch below reads. The label the server serves back is not
+            // signed by anything.
+            val effectiveContentType = obj.contentType
+
+            if (settings.offer(id, effectiveContentType, payloadType(plain), plain)) {
+                continue
+            } else if (isCalendarPayload(effectiveContentType, plain)) {
+                continue
+            } else if (effectiveContentType == ADDRESS_BOOK_CONTENT_TYPE ||
+                plain.contains("\"@type\":\"AddressBook\"") ||
+                plain.contains("\"@type\": \"AddressBook\"")
+            ) {
+                books.add(ContactSerialization.parseAddressBook(id, plain))
+            } else if (effectiveContentType == JSCONTACT_CONTENT_TYPE) {
+                // A card with no usable name still belongs in the list: hiding
+                // it made the contact look deleted while it stayed in the vault,
+                // and the web client shows it.
+                contacts.add(
+                    ContactSerialization.parseCard(id, plain, obj.ciphertext, obj.paddedSize)
+                )
+            }
+        }
+
+        settings.publish()
+
+        if (books.none { it.id == DEFAULT_ADDRESS_BOOK_ID }) {
+            books.add(0, AddressBook(id = DEFAULT_ADDRESS_BOOK_ID, name = DEFAULT_ADDRESS_BOOK_NAME))
+        }
+
+        return LoadedContacts(
+            contacts = contacts.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
+            books = books,
+        )
+    }
+
+    private fun applyContacts(loaded: LoadedContacts, vs: VaultState) {
+        _uiState.update {
+            it.copy(
+                isLoading = vs.isLoading,
+                // A fresh read clears the previous load error; a failed one shows it.
+                errorMessage = when {
+                    vs.error != null -> vaultErrorMessage(vs.error, "Failed to load vault")
+                    vs.isLoading -> null
+                    else -> it.errorMessage
+                },
+                contacts = loaded.contacts,
+                addressBooks = loaded.books,
+                // A book deleted on another device must not keep a slot in the
+                // filter, or its id would narrow the list to nothing with no row
+                // left to switch off.
+                selectedBookIds = it.selectedBookIds.intersect(loaded.books.map { book -> book.id }.toSet()),
+            )
         }
     }
 
