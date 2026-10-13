@@ -72,7 +72,7 @@ fun ContactsScreen(
     session: Session,
     onLock: () -> Unit,
     onSettings: () -> Unit,
-    onNavigateCalendar: () -> Unit,
+    onNavigateTab: (SealbookTab) -> Unit,
     viewModel: ContactsViewModel = viewModel(factory = ContactsViewModelFactory(session))
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -144,6 +144,7 @@ fun ContactsScreen(
             SealbookTopBar(
                 title = "Contacts",
                 username = session.state.username,
+                offline = session.offline,
                 actions = {
                     SealbookTopBarAction(
                         icon = if (showSearch) Icons.Default.Close else Icons.Default.Search,
@@ -173,7 +174,7 @@ fun ContactsScreen(
         bottomBar = {
             SealbookTabBar(
                 current = SealbookTab.CONTACTS,
-                onSelect = { tab -> if (tab == SealbookTab.CALENDAR) onNavigateCalendar() },
+                onSelect = { tab -> if (tab != SealbookTab.CONTACTS) onNavigateTab(tab) },
             )
         },
         floatingActionButton = {

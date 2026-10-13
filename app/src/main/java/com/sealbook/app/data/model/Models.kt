@@ -48,6 +48,28 @@ data class Session(
     var recoveryPending: Boolean = false
 
     /**
+     * Whether this session was opened from the offline snapshot rather than
+     * against the server.
+     *
+     * An offline session has no token and no collection key: the vault is
+     * readable because the snapshot holds plaintext, and every write is refused
+     * rather than queued, since a write has to be signed into a manifest the
+     * server hands back.
+     */
+    var offline: Boolean = false
+
+    /**
+     * Where a successful read leaves a copy for next time, and where an offline
+     * session reads it back from.
+     *
+     * Wired by whoever owns durable storage, as [persistState] is. Left unset
+     * there is simply no offline copy, which is the right behaviour where the
+     * snapshot cannot be written.
+     */
+    var snapshotSink: ((List<VaultObject>) -> Unit)? = null
+    var snapshotSource: (() -> List<VaultObject>?)? = null
+
+    /**
      * Where a moved pin is written so that closing the app cannot rewind it.
      *
      * Wired by whoever owns durable storage. Left unset the pins last only as long
@@ -113,9 +135,12 @@ data class ContactDraft(
     val socials: List<ContactSocial> = emptyList(),
     val notes: String? = null,
     val avatar: String? = null,
+    val profile: ContactProfile? = null,
     val addressBookId: String = DEFAULT_ADDRESS_BOOK_ID,
     val createdAt: String? = null,
     val updatedAt: String? = null,
+    /** The payload this draft came from, which a save merges onto. */
+    val raw: String? = null,
 )
 
 data class Contact(
@@ -132,6 +157,7 @@ data class Contact(
     val socials: List<ContactSocial> = emptyList(),
     val notes: String? = null,
     val avatar: String? = null,
+    val profile: ContactProfile? = null,
     val addressBookId: String = DEFAULT_ADDRESS_BOOK_ID,
     val raw: String = "",
     val ciphertext: String = "",
@@ -151,9 +177,11 @@ data class Contact(
         socials = socials,
         notes = notes,
         avatar = avatar,
+        profile = profile,
         addressBookId = addressBookId,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        raw = raw.ifEmpty { null },
     )
 }
 
@@ -214,6 +242,8 @@ data class CalendarEvent(
     val timezone: String? = null,
     val calendarId: String? = null,
     val recurrence: RecurrenceRule? = null,
+    /** The payload this event came from, which a save merges onto. */
+    val raw: String? = null,
 )
 
 data class Calendar(

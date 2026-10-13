@@ -19,6 +19,7 @@ import uniffi.sealbook_android.pairConfirmationCode
 import uniffi.sealbook_android.rosterSealDevice
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.importer.ExportResult
+import com.sealbook.app.data.settings.AccountSettingsCollector
 import com.sealbook.app.data.importer.ImportExportManager
 import com.sealbook.app.data.model.*
 import kotlinx.coroutines.Dispatchers
@@ -175,58 +176,47 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val collectionId = session.state.collectionId
-                    val ck = session.collectionKey
-
-                    // Verified against the collection's signed manifest before any of
-                    // it is decrypted, so a withheld or rolled-back object is an error
-                    // rather than a vault that quietly looks emptier than it is.
-                    val rows = vault.listSealed()
-
                     val books = mutableListOf<AddressBook>()
                     val contacts = mutableListOf<Contact>()
+                    // The settings object is picked up on the way past rather
+                    // than in a second read: this walk already sees every
+                    // object in the collection.
+                    val settings = AccountSettingsCollector()
 
-                    for (obj in rows) {
-                        if (obj.tombstone) continue
-
+                    // Verified against the collection's signed manifest before
+                    // any of it is decrypted, so a withheld or rolled-back
+                    // object is an error rather than a vault that quietly looks
+                    // emptier than it is.
+                    for (obj in vault.readAll().objects) {
                         val id = obj.id
-                        val ciphertext = obj.ciphertext
-                        val paddedSize = obj.paddedSize.toLong()
+                        val plain = obj.payload
+                        // The envelope's type is the authenticated one, so it is
+                        // what the dispatch below reads. The label the server
+                        // serves back is not signed by anything.
+                        val effectiveContentType = obj.contentType
 
-                        try {
-                            // The envelope's type is the authenticated one, so it
-                            // is what the dispatch below reads. The label on the
-                            // row is the server's, and nothing signs it.
-                            val opened = openObject(
-                                ckB64 = ck,
-                                objectId = id,
-                                collectionId = collectionId,
-                                nonceB64 = obj.nonce,
-                                ciphertextB64 = ciphertext,
-                                paddedSize = obj.paddedSize
+                        if (settings.offer(id, effectiveContentType, payloadType(plain), plain)) {
+                            continue
+                        } else if (isCalendarPayload(effectiveContentType, plain)) {
+                            continue
+                        } else if (effectiveContentType == ADDRESS_BOOK_CONTENT_TYPE ||
+                            plain.contains("\"@type\":\"AddressBook\"") ||
+                            plain.contains("\"@type\": \"AddressBook\"")
+                        ) {
+                            books.add(ContactSerialization.parseAddressBook(id, plain))
+                        } else if (effectiveContentType == JSCONTACT_CONTENT_TYPE) {
+                            // A card with no usable name still belongs in the
+                            // list: hiding it made the contact look deleted while
+                            // it stayed in the vault, and the web client shows it.
+                            contacts.add(
+                                ContactSerialization.parseCard(
+                                    id, plain, obj.ciphertext, obj.paddedSize,
+                                )
                             )
-                            if (opened.tombstone) continue
-                            val plain = opened.payload
-                            val effectiveContentType = opened.contentType
-
-                            if (isCalendarPayload(effectiveContentType, plain)) {
-                                continue
-                            } else if (effectiveContentType == ADDRESS_BOOK_CONTENT_TYPE ||
-                                plain.contains("\"@type\":\"AddressBook\"") ||
-                                plain.contains("\"@type\": \"AddressBook\"")
-                            ) {
-                                books.add(ContactSerialization.parseAddressBook(id, plain))
-                            } else if (effectiveContentType == JSCONTACT_CONTENT_TYPE) {
-                                // A card with no usable name still belongs in the
-                                // list: hiding it made the contact look deleted
-                                // while it stayed in the vault, and the web client
-                                // shows it.
-                                contacts.add(ContactSerialization.parseCard(id, plain, ciphertext, paddedSize))
-                            }
-                        } catch (_: Throwable) {
-                            // Skip non-decryptable or corrupted object
                         }
                     }
+
+                    settings.publish()
 
                     if (books.none { it.id == DEFAULT_ADDRESS_BOOK_ID }) {
                         books.add(0, AddressBook(id = DEFAULT_ADDRESS_BOOK_ID, name = DEFAULT_ADDRESS_BOOK_NAME))
@@ -251,6 +241,12 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 _uiState.update { it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to load vault")) }
             }
         }
+    }
+
+    private fun payloadType(raw: String): String? = try {
+        JSONObject(raw).optString("@type").takeIf { it.isNotEmpty() }
+    } catch (_: Exception) {
+        null
     }
 
     /**
@@ -348,6 +344,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
     fun renameAddressBook(bookId: String, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isBlank()) return
+        val previousRaw = _uiState.value.addressBooks.firstOrNull { it.id == bookId }?.raw
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
@@ -355,7 +352,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                     vault.put(
                         objectId = bookId,
                         contentType = ADDRESS_BOOK_CONTENT_TYPE,
-                        plaintext = ContactSerialization.serializeAddressBook(trimmed),
+                        plaintext = ContactSerialization.serializeAddressBook(trimmed, previousRaw),
                     )
                 }
 

@@ -12,8 +12,12 @@ import com.sealbook.app.ui.auth.PairScreen
 import com.sealbook.app.ui.auth.PhraseScreen
 import com.sealbook.app.ui.auth.RecoverScreen
 import com.sealbook.app.ui.auth.ServerSettingsScreen
+import com.sealbook.app.ui.auth.WelcomeScreen
 import com.sealbook.app.ui.calendar.CalendarScreen
+import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.contacts.ContactsScreen
+import com.sealbook.app.ui.notes.NotesScreen
+import com.sealbook.app.ui.settings.AppearanceSettingsScreen
 import com.sealbook.app.ui.settings.CalendarSettingsScreen
 import com.sealbook.app.ui.settings.FingerprintUnlockSection
 import com.sealbook.app.ui.settings.SettingsScreen
@@ -24,15 +28,25 @@ import com.sealbook.app.viewmodel.AuthViewModel
 object Routes {
     const val AUTH = "auth"
     const val PHRASE = "phrase"
+    const val WELCOME = "welcome"
     const val PAIR = "pair"
     const val RECOVER = "recover"
     const val SERVER_SETTINGS = "server-settings"
     const val CONTACTS = "contacts"
     const val CALENDAR = "calendar"
+    const val NOTES = "notes"
     const val SETTINGS = "settings"
     const val ACCOUNT_SETTINGS = "account-settings"
+    const val APPEARANCE_SETTINGS = "appearance-settings"
     const val CONTACTS_SETTINGS = "contacts-settings"
     const val CALENDAR_SETTINGS = "calendar-settings"
+}
+
+/** The route each tab leads to. */
+fun routeOf(tab: SealbookTab): String = when (tab) {
+    SealbookTab.CONTACTS -> Routes.CONTACTS
+    SealbookTab.CALENDAR -> Routes.CALENDAR
+    SealbookTab.NOTES -> Routes.NOTES
 }
 
 private fun NavHostController.switchTab(route: String) {
@@ -92,11 +106,29 @@ fun SealbookNavGraph(
             PhraseScreen(
                 phrase = uiState.recoveryPhrase ?: "",
                 onContinue = {
-                    navController.navigate(Routes.CONTACTS) {
+                    // A new account is set up before it is used; a recovered one
+                    // has been through this already.
+                    val next = if (uiState.isNewAccount) Routes.WELCOME else Routes.CONTACTS
+                    navController.navigate(next) {
                         popUpTo(Routes.AUTH) { inclusive = true }
                     }
                 }
             )
+        }
+
+        composable(Routes.WELCOME) {
+            val session = uiState.currentSession
+            if (session != null) {
+                WelcomeScreen(
+                    session = session,
+                    onDone = {
+                        authViewModel.welcomeFinished()
+                        navController.navigate(Routes.CONTACTS) {
+                            popUpTo(Routes.WELCOME) { inclusive = true }
+                        }
+                    },
+                )
+            }
         }
 
         composable(Routes.PAIR) {
@@ -149,7 +181,7 @@ fun SealbookNavGraph(
                         }
                     },
                     onSettings = { navController.navigate(Routes.SETTINGS) },
-                    onNavigateCalendar = { navController.switchTab(Routes.CALENDAR) },
+                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
                 )
             }
         }
@@ -166,7 +198,24 @@ fun SealbookNavGraph(
                         }
                     },
                     onSettings = { navController.navigate(Routes.SETTINGS) },
-                    onNavigateContacts = { navController.switchTab(Routes.CONTACTS) },
+                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
+                )
+            }
+        }
+
+        composable(Routes.NOTES) {
+            val session = uiState.currentSession
+            if (session != null) {
+                NotesScreen(
+                    session = session,
+                    onLock = {
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                    onSettings = { navController.navigate(Routes.SETTINGS) },
+                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
                 )
             }
         }
@@ -177,8 +226,12 @@ fun SealbookNavGraph(
                 SettingsMenuScreen(
                     onBack = { navController.popBackStack() },
                     onAccountSettings = { navController.navigate(Routes.ACCOUNT_SETTINGS) },
+                    onAppearanceSettings = { navController.navigate(Routes.APPEARANCE_SETTINGS) },
                     onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) },
-                    onCalendarSettings = { navController.navigate(Routes.CALENDAR_SETTINGS) }
+                    onCalendarSettings = { navController.navigate(Routes.CALENDAR_SETTINGS) },
+                    // The notebook and import controls live on the notes screen
+                    // itself, which is where the notes they act on are.
+                    onNotesSettings = { navController.switchTab(Routes.NOTES) },
                 )
             }
         }
@@ -194,8 +247,22 @@ fun SealbookNavGraph(
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
                     },
+                    onSignOut = {
+                        authViewModel.signOut()
+                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+                    },
                     onPasswordChanged = { authViewModel.persistPasswordChange(it) },
                     unlockSection = { FingerprintUnlockSection(authViewModel) }
+                )
+            }
+        }
+
+        composable(Routes.APPEARANCE_SETTINGS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                AppearanceSettingsScreen(
+                    session = session,
+                    onBack = { navController.popBackStack() },
                 )
             }
         }

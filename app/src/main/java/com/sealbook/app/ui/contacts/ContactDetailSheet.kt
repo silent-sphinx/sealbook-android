@@ -321,6 +321,13 @@ fun ContactDetailDialog(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
+                // The relationship sections, shown whenever the card has them:
+                // hiding data the account is holding reads as having lost it.
+                contact.profile?.let { profile ->
+                    ContactProfileView(profile)
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
             }
         },
         confirmButton = {

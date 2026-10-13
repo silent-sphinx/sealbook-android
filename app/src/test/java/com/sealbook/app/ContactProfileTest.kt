@@ -1,0 +1,188 @@
+package com.sealbook.app
+
+import com.sealbook.app.data.contact.ContactProfileSerialization
+import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.data.model.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+/**
+ * The `sealbook:profile` half of a card, which this client used to drop on every
+ * edit: the data stayed in the vault, the app showed none of it, and saving
+ * wrote the reduced card back over it.
+ */
+class ContactProfileTest {
+
+    private val full = ContactProfile(
+        howWeMet = "At a conference in Brighton",
+        interests = listOf(ContactTag(value = "Sailing"), ContactTag(value = "")),
+        music = listOf(ContactTag(value = "Jazz")),
+        food = listOf(
+            ContactFood(polarity = FoodPolarity.LIKE, value = "Ramen", note = "no egg"),
+            ContactFood(polarity = FoodPolarity.DISLIKE, value = "Olives"),
+        ),
+        pets = listOf(ContactPet(name = "Ada", species = "cat")),
+        career = listOf(
+            ContactCareer(organization = "Admiralty", title = "Engineer", start = "2019", end = "2021"),
+            ContactCareer(organization = "", title = "Consultant"),
+        ),
+        relationships = listOf(ContactRelationship(name = "Sam", kind = "Partner", start = "2020-06")),
+        timeline = listOf(ContactLifeEvent(title = "Moved to Leeds", date = "2024-03-01")),
+        family = listOf(ContactPerson(name = "Joan", relation = "Mother")),
+        friends = listOf(ContactPerson(name = "Kit", note = "from university")),
+    )
+
+    @Test
+    fun aProfileRoundTrips() {
+        val parsed = ContactProfileSerialization.parse(ContactProfileSerialization.serialize(full))
+        assertNotNull(parsed)
+        requireNotNull(parsed)
+
+        assertEquals("At a conference in Brighton", parsed.howWeMet)
+        assertEquals(listOf("Sailing"), parsed.interests.map { it.value })
+        assertEquals(listOf("Jazz"), parsed.music.map { it.value })
+        assertEquals(2, parsed.food.size)
+        assertEquals(FoodPolarity.DISLIKE, parsed.food[1].polarity)
+        assertEquals("no egg", parsed.food[0].note)
+        assertEquals("cat", parsed.pets.single().species)
+        assertEquals(2, parsed.career.size)
+        assertEquals("Consultant", parsed.career[1].title)
+        assertEquals("Partner", parsed.relationships.single().kind)
+        assertEquals("2024-03-01", parsed.timeline.single().date)
+        assertEquals("Mother", parsed.family.single().relation)
+        assertEquals("from university", parsed.friends.single().note)
+    }
+
+    @Test
+    fun anEmptyProfileAddsNoKeyAtAll() {
+        assertNull(ContactProfileSerialization.serialize(null))
+        assertNull(ContactProfileSerialization.serialize(ContactProfile()))
+        assertNull(
+            "rows with nothing typed in them do not count",
+            ContactProfileSerialization.serialize(
+                ContactProfile(interests = listOf(ContactTag(value = "   ")))
+            ),
+        )
+    }
+
+    @Test
+    fun optionalFieldsAreOmittedRatherThanWrittenNull() {
+        val body = requireNotNull(
+            ContactProfileSerialization.serialize(ContactProfile(pets = listOf(ContactPet(name = "Ada"))))
+        )
+        val pet = body.getJSONArray("pets").getJSONObject(0)
+
+        assertFalse(pet.has("species"))
+        assertFalse(pet.has("note"))
+        assertFalse(body.has("howWeMet"))
+    }
+
+    @Test
+    fun anUnreadableEntryIsDroppedRatherThanFailingTheCard() {
+        val raw = JSONObject(
+            """{"@type":"SealbookProfile","version":"1.0",""" +
+                """"pets":[{"species":"dog"},{"name":"Rex"}],""" +
+                """"interests":["Sailing",null,""],"food":[{"polarity":"maybe","value":"Pie"}]}"""
+        )
+        val parsed = requireNotNull(ContactProfileSerialization.parse(raw))
+
+        assertEquals("a pet with no name carries nothing", listOf("Rex"), parsed.pets.map { it.name })
+        assertEquals(listOf("Sailing"), parsed.interests.map { it.value })
+        assertEquals("an unknown polarity reads as a like", FoodPolarity.LIKE, parsed.food.single().polarity)
+    }
+
+    @Test
+    fun theWebClientsCardKeepsItsProfileThroughAnEditHere() {
+        // A card as `sealbook-web` writes it, profile and all.
+        val stored = """{"@type":"Card","version":"1.0","name":{"full":"Ada Lovelace"},""" +
+            """"sealbook:addressBookId":"00000000-0000-0000-0000-000000000001",""" +
+            """"emails":{"e1":{"address":"ada@example.com"}},""" +
+            """"sealbook:profile":{"@type":"SealbookProfile","version":"1.0",""" +
+            """"howWeMet":"At the Analytical Engine","music":["Bach"],""" +
+            """"pets":[{"name":"Charles","species":"cat"}]},""" +
+            """"created":"2026-01-01T00:00:00Z","updated":"2026-01-01T00:00:00Z"}"""
+
+        val contact = ContactSerialization.parseCard("obj-1", stored)
+        assertEquals("At the Analytical Engine", contact.profile?.howWeMet)
+
+        // An ordinary edit on this client, which never shows the profile.
+        val rewritten = ContactSerialization.serializeCard(
+            contact.toDraft().copy(name = "Ada Byron")
+        )
+        val out = JSONObject(rewritten)
+
+        assertEquals("Ada Byron", out.getJSONObject("name").getString("full"))
+        val profile = out.getJSONObject(CONTACT_PROFILE_PROP)
+        assertEquals("At the Analytical Engine", profile.getString("howWeMet"))
+        assertEquals("Charles", profile.getJSONArray("pets").getJSONObject(0).getString("name"))
+    }
+
+    @Test
+    fun aVendorPropertyThisBuildDoesNotKnowSurvivesAnEdit() {
+        val stored = """{"@type":"Card","version":"1.0","name":{"full":"Grace"},""" +
+            """"sealbook:futureThing":{"keep":true},"preferredLanguages":{"en":{"pref":1}}}"""
+
+        val contact = ContactSerialization.parseCard("obj-2", stored)
+        val out = JSONObject(ContactSerialization.serializeCard(contact.toDraft()))
+
+        assertTrue(out.getJSONObject("sealbook:futureThing").getBoolean("keep"))
+        assertTrue("a standard property this build does not read is kept too", out.has("preferredLanguages"))
+    }
+
+    @Test
+    fun anAddressBookRenameKeepsWhatElseWasStored() {
+        val stored = """{"@type":"AddressBook","version":"1.0","name":"Old","icon":"briefcase"}"""
+        val out = JSONObject(ContactSerialization.serializeAddressBook("New", stored))
+
+        assertEquals("New", out.getString("name"))
+        assertEquals("briefcase", out.getString("icon"))
+    }
+
+    @Test
+    fun profileTextIsSearchable() {
+        val haystack = ContactProfileSerialization.searchText(full)
+        assertTrue(haystack.contains("Brighton"))
+        assertTrue(haystack.contains("Ramen"))
+        assertTrue(haystack.contains("Joan"))
+    }
+
+    @Test
+    fun partialDatesFormatAtWhateverPrecisionTheyCarry() {
+        assertEquals("2019", ContactProfileSerialization.formatPartialDate("2019"))
+        assertEquals("June 2020", ContactProfileSerialization.formatPartialDate("2020-06"))
+        assertEquals("1 March 2024", ContactProfileSerialization.formatPartialDate("2024-03-01"))
+        assertEquals(
+            "something a person typed is shown back verbatim",
+            "whenever",
+            ContactProfileSerialization.formatPartialDate("whenever"),
+        )
+    }
+
+    @Test
+    fun anOpenEndedRangeReadsAsPresent() {
+        assertEquals("2019 - Present", ContactProfileSerialization.formatDateRange("2019", null))
+        assertEquals("2019 - 2021", ContactProfileSerialization.formatDateRange("2019", "2021"))
+        assertEquals("", ContactProfileSerialization.formatDateRange(null, null))
+    }
+
+    @Test
+    fun recuttingAPrecisionKeepsWhatWasAlreadyTyped() {
+        val p = ContactProfileSerialization
+        assertEquals("2024", p.atPrecision("2024-03-01", ContactProfileSerialization.DatePrecision.YEAR))
+        assertEquals("2024-01", p.atPrecision("2024", ContactProfileSerialization.DatePrecision.MONTH))
+        assertEquals("2024-03-01", p.atPrecision("2024-03", ContactProfileSerialization.DatePrecision.DAY))
+        assertEquals("", p.atPrecision("nonsense", ContactProfileSerialization.DatePrecision.DAY))
+    }
+
+    @Test
+    fun theSectionListMatchesTheWebClients() {
+        assertEquals(
+            listOf(
+                "howWeMet", "interests", "food", "music", "pets",
+                "career", "relationships", "timeline", "family", "friends",
+            ),
+            ProfileSection.entries.map { it.key },
+        )
+    }
+}

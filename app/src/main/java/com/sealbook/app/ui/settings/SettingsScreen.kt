@@ -51,6 +51,7 @@ fun SettingsScreen(
     session: Session,
     onBack: () -> Unit,
     onLock: () -> Unit,
+    onSignOut: () -> Unit = {},
     onPasswordChanged: (DeviceState) -> Unit = {},
     section: SettingsSection = SettingsSection.ALL,
     // Fingerprint unlock lives on the auth view model, which this screen does not hold.
@@ -75,6 +76,7 @@ fun SettingsScreen(
     var syncBooksInitialized by remember { mutableStateOf(false) }
     var knownBookIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var syncBooksMenuExpanded by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
     if (section != SettingsSection.ACCOUNT) LaunchedEffect(uiState.addressBooks) {
         val currentBookIds = uiState.addressBooks.map { it.id }.toSet()
         if (!syncBooksInitialized) {
@@ -383,8 +385,53 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Lock vault")
                 }
+
+                OutlinedButton(
+                    onClick = { showSignOutConfirm = true },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) {
+                    Text("Sign out of this device...")
+                }
+                Text(
+                    "Removes this device's keys from this phone. Your account and everything " +
+                        "in it stays on the server.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            containerColor = Panel,
+            shape = RoundedCornerShape(14.dp),
+            title = { Text("Sign out of this device?", color = TextPrimary) },
+            text = {
+                Text(
+                    "This device's keys are removed from this phone. Nothing is deleted from " +
+                        "your account. To get back in you will need to pair from another " +
+                        "signed-in device, or use your 24 recovery words.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSignOutConfirm = false
+                    onSignOut()
+                }) { Text("Sign out", color = Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) {
+                    Text("Cancel", color = TextMuted)
+                }
+            },
+        )
     }
 
     if (uiState.showImportExportDialog) {

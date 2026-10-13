@@ -20,7 +20,12 @@ import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_ID
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_NAME
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
+import com.sealbook.app.data.model.ACCOUNT_SETTINGS_CONTENT_TYPE
+import com.sealbook.app.data.model.ACCOUNT_SETTINGS_ID
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.settings.AccountSettingsCollector
+import com.sealbook.app.data.settings.AccountSettingsSerialization
+import com.sealbook.app.data.settings.AccountSettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.newUuid
-import uniffi.sealbook_android.openObject
 import java.time.LocalDate
 
 data class DeleteProgress(val current: Int, val total: Int)
@@ -128,11 +132,28 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      * alone, since every write to it is refused until its key is replaced.
      */
     private suspend fun ensureDefaultCalendar() {
-        if (ensuredDefaultCalendar || session.recoveryPending) return
+        if (ensuredDefaultCalendar || session.offline || session.recoveryPending) return
         ensuredDefaultCalendar = true
         if (_uiState.value.calendars.any { it.id == DEFAULT_CALENDAR_ID }) return
         try {
             val reloaded = withContext(Dispatchers.IO) {
+                // This id holds the settings on an account sealed before they
+                // moved off it, and the write below would reset every
+                // preference. Copied to the canonical id first, so the calendar
+                // only lands once they are safe.
+                if (AccountSettingsStore.storedUnderLegacyId) {
+                    val settings = AccountSettingsStore.settings.value
+                    val payload = AccountSettingsSerialization.serialize(
+                        settings,
+                        AccountSettingsStore.raw,
+                    )
+                    vault.put(
+                        objectId = ACCOUNT_SETTINGS_ID,
+                        contentType = ACCOUNT_SETTINGS_CONTENT_TYPE,
+                        plaintext = payload,
+                    )
+                    AccountSettingsStore.adopt(settings, payload)
+                }
                 vault.put(
                     objectId = DEFAULT_CALENDAR_ID,
                     contentType = CALENDAR_CONTENT_TYPE,
@@ -165,50 +186,37 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      * calendar that quietly looks emptier than it is.
      */
     private suspend fun readCalendarObjects(): LoadedCalendars {
-        val collectionId = session.state.collectionId
-        val ck = session.collectionKey
-        val rows = vault.listSealed()
-
         val calendars = mutableListOf<Calendar>()
         val events = mutableListOf<CalendarEvent>()
+        // Picked up on the way past rather than in a second read: this walk
+        // already sees every object in the collection.
+        val settings = AccountSettingsCollector()
 
-        for (row in rows) {
-            if (row.tombstone) continue
-            try {
-                // The envelope's type is the authenticated one, so it is what
-                // the dispatch below reads. The label on the row is the
-                // server's, and nothing signs it.
-                val opened = openObject(
-                    ckB64 = ck,
-                    objectId = row.id,
-                    collectionId = collectionId,
-                    nonceB64 = row.nonce,
-                    ciphertextB64 = row.ciphertext,
-                    paddedSize = row.paddedSize,
-                )
-                if (opened.tombstone) continue
-                val plain = opened.payload
-                val contentType = opened.contentType
+        // Verified against the collection's signed manifest before any of it is
+        // decrypted, so a withheld or rolled-back object is an error rather than
+        // a calendar that quietly looks emptier than it is.
+        for (obj in vault.readAll().objects) {
+            val plain = obj.payload
+            // The envelope's type is the authenticated one, so it is what the
+            // dispatch below reads. The label on the row is the server's, and
+            // nothing signs it.
+            val contentType = obj.contentType
+            when {
+                settings.offer(obj.id, contentType, payloadType(plain), plain) -> Unit
 
-                when {
-                    contentType == CALENDAR_EVENT_CONTENT_TYPE || payloadType(plain) == "CalendarEvent" ->
-                        events.add(CalendarSerialization.parseEvent(row.id, plain))
+                contentType == CALENDAR_EVENT_CONTENT_TYPE || payloadType(plain) == "CalendarEvent" ->
+                    events.add(CalendarSerialization.parseEvent(obj.id, plain))
 
-                    contentType == CALENDAR_CONTENT_TYPE || payloadType(plain) == "Calendar" ->
-                        calendars.add(CalendarSerialization.parseCalendar(row.id, plain))
+                contentType == CALENDAR_CONTENT_TYPE || payloadType(plain) == "Calendar" ->
+                    calendars.add(CalendarSerialization.parseCalendar(obj.id, plain))
 
-                    // Contacts and address books share the collection and are
-                    // simply not ours.
-                    contentType == JSCONTACT_CONTENT_TYPE || contentType == ADDRESS_BOOK_CONTENT_TYPE -> Unit
-
-                    else -> Unit
-                }
-            } catch (_: Throwable) {
-                // Skip an object this device cannot open rather than failing the
-                // whole read: one corrupted row must not hide the calendar.
+                // Contacts and address books share the collection and are
+                // simply not ours.
+                else -> Unit
             }
         }
 
+        settings.publish()
         return LoadedCalendars(
             // The default calendar leads, as the default address book does in
             // Contacts; the rest sort by name.
@@ -307,6 +315,9 @@ class CalendarViewModel(val session: Session) : ViewModel() {
     fun saveCalendar(name: String, color: String, favorite: Boolean, existingId: String? = null) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
+        val previousRaw = existingId?.let { id ->
+            _uiState.value.calendars.firstOrNull { it.id == id }?.raw?.ifEmpty { null }
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
@@ -314,7 +325,9 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                     vault.put(
                         objectId = existingId ?: newUuid(),
                         contentType = CALENDAR_CONTENT_TYPE,
-                        plaintext = CalendarSerialization.serializeCalendar(trimmed, color, favorite),
+                        plaintext = CalendarSerialization.serializeCalendar(
+                            trimmed, color, favorite, previousRaw,
+                        ),
                     )
                 }
                 _uiState.update {

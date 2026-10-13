@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.contacts
 
+import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Contact
 import java.text.Normalizer
@@ -55,6 +56,11 @@ private class Haystack(contact: Contact, bookName: String?) {
     val rest: List<String> = buildList {
         contact.pronouns?.let { add(foldSearchText(it)) }
         contact.notes?.let { add(foldSearchText(it)) }
+        // The relationship sections are searchable too: "met at Brighton" is
+        // exactly the kind of thing someone keeping a history reaches for.
+        ContactProfileSerialization.searchText(contact.profile)
+            .takeIf { it.isNotEmpty() }
+            ?.let { add(foldSearchText(it)) }
         contact.address?.let { address ->
             add(
                 foldSearchText(

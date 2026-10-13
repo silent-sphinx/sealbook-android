@@ -22,7 +22,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.model.*
+import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.theme.*
 import java.time.Instant
 import java.time.LocalDate
@@ -88,6 +90,10 @@ fun ContactFormDialog(
     var dates by remember { mutableStateOf(initialDraft.dates.toList()) }
     var socials by remember { mutableStateOf(initialDraft.socials.toList()) }
     var notes by remember { mutableStateOf(initialDraft.notes ?: "") }
+    // Held whatever the contact mode is, and written back on save: switching to
+    // basic hides these sections rather than dropping what is in them.
+    var profile by remember { mutableStateOf(initialDraft.profile ?: ContactProfile()) }
+    val settings by AccountSettingsStore.settings.collectAsState()
 
     var showBookDropdown by remember { mutableStateOf(false) }
     var showAddress by remember {
@@ -370,6 +376,15 @@ fun ContactFormDialog(
                     colors = formTextFieldColors()
                 )
 
+                // The relationship sections, which are the detailed mode's
+                // reason for existing.
+                if (settings.isDetailedContacts) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    FormSectionTitle("RELATIONSHIP")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ContactProfileEditor(profile = profile, onChange = { profile = it })
+                }
+
                 // Deleting from the edit form, as the web client allows.
                 if (onDelete != null && existingId != null) {
                     Spacer(modifier = Modifier.height(20.dp))
@@ -414,8 +429,13 @@ fun ContactFormDialog(
                         socials = socials.filter { it.handle.isNotBlank() },
                         notes = notes.trim().ifBlank { null },
                         avatar = avatar?.trim()?.ifBlank { null },
+                        profile = profile.takeUnless { ContactProfileSerialization.isEmpty(it) },
                         addressBookId = addressBookId,
                         createdAt = initialDraft.createdAt,
+                        // The payload this card was parsed from, which the save
+                        // merges onto so a property this build does not own
+                        // survives the edit.
+                        raw = initialDraft.raw,
                     )
                     onSave(draft, existingId)
                 },

@@ -1,0 +1,70 @@
+package com.sealbook.app.data.model
+
+/**
+ * One note as it is drafted, before it has an object id.
+ *
+ * [raw] is the payload this draft was parsed from, when it came from one. A save
+ * merges onto it, so a field written by a newer build survives an edit here
+ * rather than being dropped.
+ */
+data class NoteDraft(
+    val title: String = "",
+    /** Markdown source, as typed. Rendered by `parseMarkdown`, never as HTML. */
+    val body: String = "",
+    val notebookId: String = DEFAULT_NOTEBOOK_ID,
+    /**
+     * The note this one sits under, making the notebook a tree rather than a
+     * flat list. Absent for a note at the notebook's top level. A parent in
+     * another notebook, or one that is missing, is read as absent rather than
+     * followed.
+     */
+    val parentId: String? = null,
+    val pinned: Boolean = false,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+    val raw: String? = null,
+)
+
+data class Note(
+    val id: String,
+    val title: String,
+    val body: String = "",
+    val notebookId: String = DEFAULT_NOTEBOOK_ID,
+    val parentId: String? = null,
+    val pinned: Boolean = false,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+    val raw: String = "",
+) {
+    fun toDraft(): NoteDraft = NoteDraft(
+        title = title,
+        body = body,
+        notebookId = notebookId,
+        parentId = parentId,
+        pinned = pinned,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        raw = raw,
+    )
+}
+
+data class Notebook(
+    val id: String,
+    val name: String,
+    val raw: String = "",
+)
+
+const val NOTE_CONTENT_TYPE = "application/sealbook.note+json"
+const val NOTEBOOK_CONTENT_TYPE = "application/sealbook.notebook+json"
+
+/**
+ * The notebook every account has, reserved under a fixed id by
+ * `sealbook-protocol` so each client recognises the one the others created.
+ */
+const val DEFAULT_NOTEBOOK_ID = "00000000-0000-0000-0000-000000000002"
+const val DEFAULT_NOTEBOOK_NAME = "Default Notebook"
+
+/** No notebook filter at all, as opposed to any particular notebook's id. */
+const val ALL_NOTEBOOKS = "all"
+const val UNTITLED_NOTE_TITLE = "Untitled note"
+const val UNTITLED_NOTEBOOK_NAME = "Untitled"

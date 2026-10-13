@@ -4,38 +4,54 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.model.FeatureKey
+import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Background
 import com.sealbook.app.ui.theme.Line
 import com.sealbook.app.ui.theme.TextMuted
 
-/** The two things the vault holds, and the two screens that show them. */
-enum class SealbookTab(val label: String, val icon: ImageVector) {
-    CONTACTS("Contacts", Icons.Default.Contacts),
-    CALENDAR("Calendar", Icons.Default.CalendarMonth),
+/** The three things the vault holds, and the three screens that show them. */
+enum class SealbookTab(val label: String, val icon: ImageVector, val feature: FeatureKey) {
+    CONTACTS("Contacts", Icons.Default.Contacts, FeatureKey.CONTACTS),
+    CALENDAR("Calendar", Icons.Default.CalendarMonth, FeatureKey.CALENDAR),
+    NOTES("Notes", Icons.AutoMirrored.Filled.StickyNote2, FeatureKey.NOTES),
 }
 
 /**
- * Switches between the contacts and calendar screens.
+ * Switches between the screens the account has turned on.
  *
  * Deliberately plainer than Material's `NavigationBar`, whose indicator pill
  * and tonal surface sit at odds with the flat dark chrome the rest of the app
  * shares with the web client.
+ *
+ * A feature switched off in the account settings loses its tab, and a single
+ * remaining feature loses the bar: one tab that cannot be left is a strip of
+ * chrome doing nothing. The tab for the screen in view is kept whatever the
+ * settings say, so turning a feature off while standing on it does not leave
+ * the bar without a current tab.
  */
 @Composable
 fun SealbookTabBar(current: SealbookTab, onSelect: (SealbookTab) -> Unit) {
+    val settings by AccountSettingsStore.settings.collectAsState()
+    val tabs = SealbookTab.entries.filter { it == current || settings.isEnabled(it.feature) }
+    if (tabs.size < 2) return
+
     Column(modifier = Modifier.fillMaxWidth().background(Background)) {
         HorizontalDivider(thickness = 1.dp, color = Line)
         Row(
@@ -44,7 +60,7 @@ fun SealbookTabBar(current: SealbookTab, onSelect: (SealbookTab) -> Unit) {
                 .navigationBarsPadding()
                 .padding(vertical = 4.dp),
         ) {
-            SealbookTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val active = tab == current
                 Column(
                     modifier = Modifier

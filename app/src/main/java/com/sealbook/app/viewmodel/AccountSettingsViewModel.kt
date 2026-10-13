@@ -1,0 +1,147 @@
+package com.sealbook.app.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.api.SealbookApi
+import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.export.AccountExport
+import com.sealbook.app.data.model.*
+import com.sealbook.app.data.settings.AccountSettingsSerialization
+import com.sealbook.app.data.settings.AccountSettingsStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class AccountSettingsUiState(
+    val saving: Boolean = false,
+    val exporting: Boolean = false,
+    val errorMessage: String? = null,
+    val successMessage: String? = null,
+    /** The finished export, waiting for the file picker to say where it goes. */
+    val pendingExport: AccountExport.ExportData? = null,
+)
+
+/**
+ * Reads and writes the one sealed object the account's preferences live in.
+ *
+ * Separate from the three screen view models because the settings are not any
+ * one screen's: the accent tints the whole app, and the feature flags decide
+ * which screens exist at all.
+ */
+class AccountSettingsViewModel(val session: Session) : ViewModel() {
+    private val api = SealbookApi()
+    private val vault = VaultClient(api, session)
+
+    private val _uiState = MutableStateFlow(AccountSettingsUiState())
+    val uiState: StateFlow<AccountSettingsUiState> = _uiState.asStateFlow()
+
+    val settings: StateFlow<AccountSettings> = AccountSettingsStore.settings
+
+    fun clearMessages() {
+        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+    }
+
+    fun setAccent(accent: AccentKey) = write(settings.value.copy(accent = accent))
+
+    fun setContactMode(mode: ContactMode) = write(settings.value.copy(contactMode = mode))
+
+    fun setFeature(feature: FeatureKey, enabled: Boolean) {
+        val next = AccountSettingsSerialization.withFeature(settings.value, feature, enabled)
+        if (next == settings.value) {
+            _uiState.update {
+                it.copy(errorMessage = "At least one section has to stay switched on.")
+            }
+            return
+        }
+        write(next)
+    }
+
+    /**
+     * Writes the settings, showing them immediately.
+     *
+     * The local value is adopted before the write rather than after it: the
+     * accent is the whole app's chrome, and waiting for a round trip to repaint
+     * makes a tap on a swatch feel broken.
+     */
+    private fun write(next: AccountSettings) {
+        val previous = settings.value
+        AccountSettingsStore.update(next)
+        viewModelScope.launch {
+            _uiState.update { it.copy(saving = true, errorMessage = null) }
+            try {
+                val raw = AccountSettingsStore.raw
+                val plaintext = withContext(Dispatchers.IO) {
+                    AccountSettingsSerialization.serialize(next, raw).also { payload ->
+                        vault.put(
+                            // Always the canonical id, which is what migrates an
+                            // account whose settings were sealed under the id
+                            // the default calendar now holds.
+                            objectId = ACCOUNT_SETTINGS_ID,
+                            contentType = ACCOUNT_SETTINGS_CONTENT_TYPE,
+                            plaintext = payload,
+                        )
+                    }
+                }
+                AccountSettingsStore.adopt(next, plaintext)
+                _uiState.update { it.copy(saving = false) }
+            } catch (t: Throwable) {
+                // Put the old value back: a preference shown as changed but not
+                // written is the one state the user cannot recover from.
+                AccountSettingsStore.update(previous)
+                _uiState.update {
+                    it.copy(saving = false, errorMessage = t.message ?: "Failed to save settings")
+                }
+            }
+        }
+    }
+
+    /**
+     * Builds a full account export.
+     *
+     * Everything in the vault, not just what this client parses: a backup has to
+     * carry an object a newer client wrote rather than quietly leaving it out.
+     */
+    fun buildAccountExport() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(exporting = true, errorMessage = null) }
+            try {
+                val data = withContext(Dispatchers.IO) {
+                    AccountExport.generate(session.state, vault.readAll())
+                }
+                _uiState.update { it.copy(exporting = false, pendingExport = data) }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(exporting = false, errorMessage = t.message ?: "Failed to build the export")
+                }
+            }
+        }
+    }
+
+    fun exportSaved(written: Boolean) {
+        _uiState.update {
+            it.copy(
+                pendingExport = null,
+                successMessage = if (written) "Account exported" else null,
+            )
+        }
+    }
+
+    fun exportFailed(message: String) {
+        _uiState.update { it.copy(pendingExport = null, errorMessage = message) }
+    }
+}
+
+class AccountSettingsViewModelFactory(private val session: Session) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(AccountSettingsViewModel::class.java)) {
+            return AccountSettingsViewModel(session) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class")
+    }
+}

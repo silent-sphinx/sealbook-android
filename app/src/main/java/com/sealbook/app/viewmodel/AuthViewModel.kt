@@ -12,8 +12,11 @@ import com.sealbook.app.data.api.signedManifestJson
 import uniffi.sealbook_android.pairConfirmationCode
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.storage.BiometricUnlockStore
 import com.sealbook.app.data.storage.DeviceStorage
+import com.sealbook.app.data.storage.VaultSnapshotStore
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +54,14 @@ data class AuthUiState(
     val pairState: PairState? = null,
     val serverCheck: ServerCheckState = ServerCheckState(),
     val biometric: BiometricUnlockState = BiometricUnlockState(),
+    /** Set when the session was opened from the offline snapshot. */
+    val offlineNotice: String? = null,
+    /**
+     * Set by registration and cleared when the welcome is finished, so a new
+     * account is set up once. Recovery reaches the same phrase screen but never
+     * sets it: a recovered account has already been set up.
+     */
+    val isNewAccount: Boolean = false,
 )
 
 /**
@@ -93,8 +104,43 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun persisting(session: Session): Session = session.apply {
         persistState = { storage.save(it) }
+        // Every successful read leaves a copy behind, which is what the vault
+        // opens from when the server cannot be reached.
+        snapshotSink = { objects -> snapshots.save(objects) }
+        snapshotSource = { snapshots.load() }
         storage.save(state)
     }
+
+    /**
+     * A read-only session over the last successful read.
+     *
+     * No token and no collection key: the snapshot holds plaintext, so the vault
+     * is readable, and every write is refused rather than queued.
+     */
+    private fun offlineSession(device: DeviceState): Session? {
+        if (!snapshots.exists) return null
+        return Session(state = device, collectionKey = "", token = "").apply {
+            offline = true
+            persistState = { storage.save(it) }
+            snapshotSource = { snapshots.load() }
+        }
+    }
+
+    /**
+     * Opens a session, falling back to the offline snapshot when the server
+     * cannot be reached.
+     *
+     * Only a transport failure takes the offline path: a refused password or a
+     * revoked device is an answer from the server, and showing the vault anyway
+     * would turn a rejection into a successful unlock.
+     */
+    private suspend fun openSessionOrOffline(device: DeviceState, password: String): Session =
+        try {
+            withContext(Dispatchers.IO) { persisting(auth.login(device, password)) }
+        } catch (io: IOException) {
+            offlineSession(device) ?: throw io
+        }
+    private val snapshots = VaultSnapshotStore(application)
     private val biometrics = BiometricUnlockStore(application)
     private val api = SealbookApi()
     private val auth = AuthClient(api)
@@ -177,7 +223,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             isLoading = false,
                             enrolledDevice = registered.session.state,
                             currentSession = registered.session,
-                            recoveryPhrase = registered.phrase
+                            recoveryPhrase = registered.phrase,
+                            isNewAccount = true
                         )
                     }
                 }
@@ -201,14 +248,17 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                withContext(Dispatchers.IO) {
-                    val session = persisting(auth.login(device, password))
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            currentSession = session
-                        )
-                    }
+                val session = openSessionOrOffline(device, password)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        currentSession = session,
+                        offlineNotice = if (session.offline) {
+                            "The server could not be reached, so the vault is open for reading only."
+                        } else {
+                            null
+                        },
+                    )
                 }
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Authentication failed") }
@@ -399,8 +449,44 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Locks the vault, and ends the session on the server.
+     *
+     * The local session goes first: a lock has to take effect whether or not
+     * the server can be reached, and a token left behind is far less of a
+     * problem than a vault that stays open because a request timed out.
+     */
+    fun welcomeFinished() {
+        _uiState.update { it.copy(isNewAccount = false) }
+    }
+
     fun lock() {
+        val active = _uiState.value.currentSession
         _uiState.update { it.copy(currentSession = null) }
+        AccountSettingsStore.reset()
+        // An offline session holds no token, so there is nothing to revoke.
+        if (active != null && !active.offline) {
+            viewModelScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        api.revokeSession(active.state.server, active.token)
+                    }
+                } catch (_: Throwable) {
+                    // The local lock already protects the vault.
+                }
+            }
+        }
+    }
+
+    /**
+     * Locks, then forgets this device's keys.
+     *
+     * Nothing is deleted from the account: getting back in means pairing from
+     * another signed-in device or using the recovery phrase.
+     */
+    fun signOut() {
+        lock()
+        resetDevice()
     }
 
     fun persistPasswordChange(state: DeviceState) {
@@ -420,6 +506,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetDevice() {
         storage.clear()
+        snapshots.clear()
+        AccountSettingsStore.reset()
         biometrics.clear()
         pendingBiometricPassword = null
         _uiState.update {
@@ -564,8 +652,18 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                val session = withContext(Dispatchers.IO) { persisting(auth.login(device, password)) }
-                _uiState.update { it.copy(isLoading = false, currentSession = session) }
+                val session = openSessionOrOffline(device, password)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        currentSession = session,
+                        offlineNotice = if (session.offline) {
+                            "The server could not be reached, so the vault is open for reading only."
+                        } else {
+                            null
+                        },
+                    )
+                }
             } catch (t: Throwable) {
                 val stale = t is ApiError && t.status == 401
                 if (stale) biometrics.clear()

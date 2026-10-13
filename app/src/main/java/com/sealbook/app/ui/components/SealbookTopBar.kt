@@ -40,6 +40,7 @@ fun SealbookTopBar(
     title: String,
     username: String,
     modifier: Modifier = Modifier,
+    offline: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -76,11 +77,23 @@ fun SealbookTopBar(
                     color = TextPrimary,
                     letterSpacing = (-0.3).sp,
                 )
-                Text(
-                    text = "@$username",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "@$username",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                    )
+                    // Says why nothing can be saved, rather than leaving the
+                    // first failed write to explain it.
+                    if (offline) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "offline, read only",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Danger,
+                        )
+                    }
+                }
             }
             actions()
         }

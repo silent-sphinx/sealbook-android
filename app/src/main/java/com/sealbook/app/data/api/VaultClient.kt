@@ -1,6 +1,8 @@
 package com.sealbook.app.data.api
 
 import com.sealbook.app.data.model.DevicePublic
+import com.sealbook.app.data.model.VaultExport
+import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.model.Session
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,6 +16,7 @@ import uniffi.sealbook_android.manifestSign
 import uniffi.sealbook_android.manifestVerify
 import uniffi.sealbook_android.newCollectionKey
 import uniffi.sealbook_android.objectContentDigest
+import uniffi.sealbook_android.openObject
 import uniffi.sealbook_android.RotationRecovery
 import uniffi.sealbook_android.rosterSealDevice
 import uniffi.sealbook_android.rotationSign
@@ -26,6 +29,12 @@ import uniffi.sealbook_android.wrapCkForPassword
 
 /** Raised when the server serves something no device signed for. */
 class ManifestException(message: String) : Exception(message)
+
+/**
+ * Raised where there is no offline copy of the vault to fall back on, or where
+ * something is asked of one that only the server can answer.
+ */
+class OfflineUnavailableException(message: String) : Exception(message)
 
 /**
  * How many times a read restarts because the collection changed under it.
@@ -371,6 +380,66 @@ class VaultClient(
     }
 
     /**
+     * Every live object in the vault, opened.
+     *
+     * The one read path for all three screens and for a full account export, so
+     * each of them sees the same objects: a screen that walked the collection
+     * itself would also have to decide what to do about the ones it does not
+     * parse, and an export of an account has to carry an object a newer client
+     * wrote rather than quietly leaving it out of the backup.
+     *
+     * Offline this answers from the snapshot the last successful read left
+     * behind, which is why the screens do not have to know which it was.
+     */
+    suspend fun readAll(): VaultExport {
+        if (session.offline) {
+            val cached = session.snapshotSource?.invoke()
+                ?: throw OfflineUnavailableException(
+                    "This device has no offline copy of the vault yet. Connect to the server once " +
+                        "before using it offline."
+                )
+            return VaultExport(cached, 0)
+        }
+        val rows = listSealed()
+        val objects = mutableListOf<VaultObject>()
+        var unreadable = 0
+        for (row in rows) {
+            if (row.tombstone) continue
+            val opened = try {
+                openObject(
+                    ckB64 = session.collectionKey,
+                    objectId = row.id,
+                    collectionId = collectionId,
+                    nonceB64 = row.nonce,
+                    ciphertextB64 = row.ciphertext,
+                    paddedSize = row.paddedSize,
+                )
+            } catch (_: Throwable) {
+                // The manifest already verified, so this row is one a device
+                // signed for and the server served faithfully: the failure is
+                // local, and dropping it silently is what would make an
+                // unreadable vault look like an emptied one.
+                unreadable += 1
+                continue
+            }
+            if (opened.tombstone) continue
+            objects.add(
+                VaultObject(
+                    id = row.id,
+                    contentType = opened.contentType,
+                    payload = opened.payload,
+                    ciphertext = row.ciphertext,
+                    paddedSize = row.paddedSize.toLong(),
+                )
+            )
+        }
+        // A read missing rows this device could not open is the worse copy: the
+        // previous snapshot still holds them, so it is left alone.
+        if (unreadable == 0) session.snapshotSink?.invoke(objects)
+        return VaultExport(objects, unreadable)
+    }
+
+    /**
      * Writes one object, signing a manifest for the state the write produces.
      *
      * A `409` means another device wrote between reading the manifest and writing,
@@ -383,6 +452,15 @@ class VaultClient(
         plaintext: String,
         tombstone: Boolean = false,
     ): Long {
+        if (session.offline) {
+            // Said here rather than letting the request fail: a write has to be
+            // signed into a manifest the server hands back, so there is nothing
+            // to queue and nothing to retry later.
+            throw OfflineUnavailableException(
+                "This device is offline, so the vault is open for reading only. Changes need a " +
+                    "connection to the server."
+            )
+        }
         if (session.recoveryPending) {
             // The server refuses writes until the recovery's rotation happens and
             // would answer this with a conflict. Saying so here names what the user

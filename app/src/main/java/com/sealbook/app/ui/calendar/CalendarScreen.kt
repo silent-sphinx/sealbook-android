@@ -68,7 +68,7 @@ fun CalendarScreen(
     session: Session,
     onLock: () -> Unit,
     onSettings: () -> Unit,
-    onNavigateContacts: () -> Unit,
+    onNavigateTab: (SealbookTab) -> Unit,
     viewModel: CalendarViewModel = viewModel(factory = CalendarViewModelFactory(session)),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -173,6 +173,7 @@ fun CalendarScreen(
             SealbookTopBar(
                 title = "Calendar",
                 username = session.state.username,
+                offline = session.offline,
                 actions = {
                     SealbookTopBarAction(
                         icon = if (showSearch) Icons.Default.Close else Icons.Default.Search,
@@ -205,7 +206,7 @@ fun CalendarScreen(
         bottomBar = {
             SealbookTabBar(
                 current = SealbookTab.CALENDAR,
-                onSelect = { tab -> if (tab == SealbookTab.CONTACTS) onNavigateContacts() },
+                onSelect = { tab -> if (tab != SealbookTab.CALENDAR) onNavigateTab(tab) },
             )
         },
         floatingActionButton = {

@@ -162,6 +162,16 @@ class SealbookApi(
     suspend fun deleteAccount(server: String, token: String, body: JSONObject): JSONObject =
         delete("$server/v1/account", token, body)
 
+    /**
+     * Ends this device's session on the server.
+     *
+     * The token is what identifies the session, so nothing else goes in the
+     * body. Locking without this leaves a usable token on the server until it
+     * expires.
+     */
+    suspend fun revokeSession(server: String, token: String): JSONObject =
+        delete("$server/v1/session", token, JSONObject())
+
     // -- Collections --
 
     /**

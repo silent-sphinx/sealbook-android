@@ -1,6 +1,8 @@
 package com.sealbook.app.data.contact
 
 import com.sealbook.app.data.model.*
+import com.sealbook.app.data.payload.PAYLOAD_SCHEMA_VERSION
+import com.sealbook.app.data.payload.mergePayload
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -8,10 +10,37 @@ import java.util.UUID
 
 object ContactSerialization {
 
+    /**
+     * Every key this build writes for a card, including the ones it only writes
+     * when the field is non-empty. See [mergePayload].
+     */
+    private val CARD_KEYS = listOf(
+        "@type",
+        "version",
+        "name",
+        ADDRESS_BOOK_ID_PROP,
+        "nickNames",
+        "emails",
+        "phones",
+        "addresses",
+        "organizations",
+        "titles",
+        "speakToAs",
+        "anniversaries",
+        "onlineServices",
+        "notes",
+        CONTACT_PROFILE_PROP,
+        "media",
+        "created",
+        "updated",
+    )
+
+    private val ADDRESS_BOOK_KEYS = listOf("@type", "version", "name")
+
     fun serializeCard(draft: ContactDraft): String {
         val root = JSONObject()
         root.put("@type", "Card")
-        root.put("version", "1.0")
+        root.put("version", PAYLOAD_SCHEMA_VERSION)
         root.put("name", JSONObject().apply { put("full", draft.name.trim()) })
         root.put(ADDRESS_BOOK_ID_PROP, resolveAddressBookId(draft.addressBookId))
 
@@ -165,11 +194,17 @@ object ContactSerialization {
             })
         }
 
+        ContactProfileSerialization.serialize(draft.profile)?.let {
+            root.put(CONTACT_PROFILE_PROP, it)
+        }
+
         val nowIso = Instant.now().toString()
         root.put("created", draft.createdAt ?: nowIso)
         root.put("updated", nowIso)
 
-        return root.toString()
+        // Merged onto the stored payload, so a property this build does not own
+        // survives an edit here instead of being dropped.
+        return mergePayload(draft.raw, root, CARD_KEYS)
     }
 
     private fun JSONObject.optNullableString(key: String): String? {
@@ -436,6 +471,7 @@ object ContactSerialization {
             socials = socials,
             notes = notes?.ifBlank { null },
             avatar = avatar?.ifBlank { null },
+            profile = ContactProfileSerialization.parse(root.opt(CONTACT_PROFILE_PROP)),
             addressBookId = addressBookId,
             raw = raw,
             ciphertext = ciphertext,
@@ -445,14 +481,12 @@ object ContactSerialization {
         )
     }
 
-    fun serializeAddressBook(name: String): String {
+    fun serializeAddressBook(name: String, previousRaw: String? = null): String {
         val root = JSONObject()
         root.put("@type", "AddressBook")
+        root.put("version", PAYLOAD_SCHEMA_VERSION)
         root.put("name", name.trim())
-        val nowIso = Instant.now().toString()
-        root.put("created", nowIso)
-        root.put("updated", nowIso)
-        return root.toString()
+        return mergePayload(previousRaw, root, ADDRESS_BOOK_KEYS)
     }
 
     fun parseAddressBook(id: String, raw: String): AddressBook {

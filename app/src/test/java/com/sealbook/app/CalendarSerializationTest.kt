@@ -32,7 +32,10 @@ class CalendarSerializationTest {
         val parsed = CalendarSerialization.parseEvent("obj-1", CalendarSerialization.serializeEvent(event))
 
         assertEquals("obj-1", parsed.id)
-        assertEquals(event.copy(id = "obj-1"), parsed)
+        // `raw` is the payload the parse came from, which a save merges onto
+        // rather than a field of the event, so it is not part of the comparison.
+        assertEquals(event.copy(id = "obj-1"), parsed.copy(raw = null))
+        assertNotNull("the stored payload is kept for the merge", parsed.raw)
     }
 
     @Test

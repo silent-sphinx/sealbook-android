@@ -1,7 +1,7 @@
 package com.sealbook.app.ui.calendar
 
 import androidx.compose.ui.graphics.Color
-import com.sealbook.app.ui.theme.Accent
+import com.sealbook.app.ui.theme.AccentFallback
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -120,12 +120,14 @@ fun minutesOf(time: LocalTime): Int = time.hour * 60 + time.minute
 fun daysBetween(from: LocalDate, to: LocalDate): Long = ChronoUnit.DAYS.between(from, to)
 
 /**
- * A stored `#rrggbb` as a [Color], falling back to the accent for anything
- * malformed. Calendar colours are user-chosen and arrive from other clients, so
- * this never assumes the string parses.
+ * A stored `#rrggbb` as a [Color], falling back to the default accent for
+ * anything malformed. Calendar colours are user-chosen and arrive from other
+ * clients, so this never assumes the string parses. The fallback is the fixed
+ * default rather than the account's accent: the value is persisted per calendar,
+ * so it cannot follow the theme once a calendar exists.
  */
 fun parseCalendarColor(hex: String?): Color {
-    val match = Regex("^#([0-9a-fA-F]{6})$").find((hex ?: "").trim()) ?: return Accent
+    val match = Regex("^#([0-9a-fA-F]{6})$").find((hex ?: "").trim()) ?: return AccentFallback
     val value = match.groupValues[1].toLong(16)
     return Color(
         red = ((value shr 16) and 0xFF) / 255f,

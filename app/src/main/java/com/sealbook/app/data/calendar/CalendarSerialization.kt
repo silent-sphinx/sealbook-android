@@ -8,6 +8,8 @@ import com.sealbook.app.data.model.RecurrenceFrequency
 import com.sealbook.app.data.model.RecurrenceRule
 import com.sealbook.app.data.model.UNTITLED_CALENDAR_NAME
 import com.sealbook.app.data.model.UNTITLED_EVENT_TITLE
+import com.sealbook.app.data.payload.PAYLOAD_SCHEMA_VERSION
+import com.sealbook.app.data.payload.mergePayload
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -23,14 +25,38 @@ import org.json.JSONObject
  */
 object CalendarSerialization {
 
-    fun serializeCalendar(name: String, color: String, favorite: Boolean): String =
-        JSONObject().apply {
+    private val CALENDAR_KEYS = listOf("@type", "version", "name", "color", "favorite")
+
+    /** Every key this build writes for an event. See [mergePayload]. */
+    private val CALENDAR_EVENT_KEYS = listOf(
+        "@type",
+        "version",
+        "title",
+        "start",
+        "end",
+        "notes",
+        "location",
+        "participants",
+        "timezone",
+        "calendarId",
+        "recurrence",
+    )
+
+    fun serializeCalendar(
+        name: String,
+        color: String,
+        favorite: Boolean,
+        previousRaw: String? = null,
+    ): String {
+        val root = JSONObject().apply {
             put("@type", "Calendar")
-            put("version", "1.0")
+            put("version", PAYLOAD_SCHEMA_VERSION)
             put("name", name.trim())
             put("color", color)
             put("favorite", favorite)
-        }.toString()
+        }
+        return mergePayload(previousRaw, root, CALENDAR_KEYS)
+    }
 
     fun parseCalendar(id: String, raw: String): Calendar {
         val root = try {
@@ -47,10 +73,10 @@ object CalendarSerialization {
         )
     }
 
-    fun serializeEvent(event: CalendarEvent): String =
-        JSONObject().apply {
+    fun serializeEvent(event: CalendarEvent): String {
+        val root = JSONObject().apply {
             put("@type", "CalendarEvent")
-            put("version", "1.0")
+            put("version", PAYLOAD_SCHEMA_VERSION)
             put("title", event.title.trim())
             put("start", event.start)
             event.end?.trim()?.takeIf { it.isNotEmpty() }?.let { put("end", it) }
@@ -61,7 +87,9 @@ object CalendarSerialization {
             event.timezone?.takeIf { it.isNotBlank() }?.let { put("timezone", it) }
             event.calendarId?.takeIf { it.isNotBlank() }?.let { put("calendarId", it) }
             event.recurrence?.let { put("recurrence", serializeRecurrence(it)) }
-        }.toString()
+        }
+        return mergePayload(event.raw, root, CALENDAR_EVENT_KEYS)
+    }
 
     fun parseEvent(id: String, raw: String): CalendarEvent {
         val root = try {
@@ -85,6 +113,7 @@ object CalendarSerialization {
             timezone = root.optNullableString("timezone"),
             calendarId = root.optNullableString("calendarId"),
             recurrence = root.optJSONObject("recurrence")?.let { parseRecurrence(it) },
+            raw = raw,
         )
     }
 
