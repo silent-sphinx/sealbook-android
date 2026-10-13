@@ -85,6 +85,21 @@ fun ContactsScreen(
     var showNewAddressBook by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf(ContactSortMode.NAME) }
 
+    // A selected contact takes the whole screen rather than a dialog: a card
+    // with a profile and several blocks outgrows one, and the list's scroll and
+    // filter are left untouched underneath for the trip back. Matches how the
+    // note editor opens over its list.
+    uiState.selectedContact?.let { contact ->
+        ContactDetailScreen(
+            contact = contact,
+            addressBooks = uiState.addressBooks,
+            onBack = { viewModel.selectContact(null) },
+            onEdit = { viewModel.openEditContact(contact) },
+            onDelete = { viewModel.deleteContact(contact.id) },
+        )
+        return
+    }
+
     val query = uiState.searchQuery
     val searching = query.isNotBlank()
 
@@ -260,16 +275,6 @@ fun ContactsScreen(
                 }
             }
         }
-    }
-
-    uiState.selectedContact?.let { contact ->
-        ContactDetailDialog(
-            contact = contact,
-            addressBooks = uiState.addressBooks,
-            onDismiss = { viewModel.selectContact(null) },
-            onEdit = { viewModel.openEditContact(contact) },
-            onDelete = { viewModel.deleteContact(contact.id) }
-        )
     }
 
     if (uiState.isAddingContact) {
