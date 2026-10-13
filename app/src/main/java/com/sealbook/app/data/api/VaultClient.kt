@@ -4,6 +4,10 @@ import com.sealbook.app.data.model.DevicePublic
 import com.sealbook.app.data.model.VaultExport
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.model.Session
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.sealbook_android.DualSigResult
@@ -418,36 +422,66 @@ class VaultClient(
             return VaultExport(cached, 0)
         }
         val rows = listSealed()
+        val live = rows.filter { !it.tombstone }
+        val keys = live.map { cacheKey(it.id, it.ciphertext) }
+
+        // Reuse the cached payload for every row whose ciphertext is unchanged;
+        // the rest are opened. Resolved without a coroutine per row, so a refresh
+        // that changed nothing does only lookups.
+        val opened = arrayOfNulls<OpenedObject>(live.size)
+        val misses = mutableListOf<Int>()
+        for (index in live.indices) {
+            val hit = openedCache[keys[index]]
+            if (hit != null) opened[index] = hit else misses.add(index)
+        }
+        // openObject is stateless and CPU-bound, so the cache-miss rows open in
+        // parallel on Dispatchers.Default, which runs at most one per core: a cold
+        // load of a large vault then scales with the cores rather than serially.
+        // Each coroutine writes its own index, so the array needs no guarding.
+        if (misses.isNotEmpty()) coroutineScope {
+            misses.map { index ->
+                val row = live[index]
+                async(Dispatchers.Default) {
+                    opened[index] = try {
+                        openObject(
+                            ckB64 = session.collectionKey,
+                            objectId = row.id,
+                            collectionId = collectionId,
+                            nonceB64 = row.nonce,
+                            ciphertextB64 = row.ciphertext,
+                            paddedSize = row.paddedSize,
+                        )
+                    } catch (_: Throwable) {
+                        // The manifest already verified, so this row is one a
+                        // device signed for and the server served faithfully: the
+                        // failure is local, and dropping it silently is what would
+                        // make an unreadable vault look like an emptied one.
+                        null
+                    }
+                }
+            }.awaitAll()
+        }
+
+        // Assembled in the rows' own order, so the result does not depend on which
+        // coroutine finished first. A still-null entry is a row that could not be
+        // opened.
         val objects = mutableListOf<VaultObject>()
-        val nextCache = HashMap<String, OpenedObject>(rows.size)
+        val nextCache = HashMap<String, OpenedObject>(live.size)
         var unreadable = 0
-        for (row in rows) {
-            if (row.tombstone) continue
-            val key = cacheKey(row.id, row.ciphertext)
-            val opened = openedCache[key] ?: try {
-                openObject(
-                    ckB64 = session.collectionKey,
-                    objectId = row.id,
-                    collectionId = collectionId,
-                    nonceB64 = row.nonce,
-                    ciphertextB64 = row.ciphertext,
-                    paddedSize = row.paddedSize,
-                )
-            } catch (_: Throwable) {
-                // The manifest already verified, so this row is one a device
-                // signed for and the server served faithfully: the failure is
-                // local, and dropping it silently is what would make an
-                // unreadable vault look like an emptied one.
+        for (index in live.indices) {
+            val result = opened[index]
+            if (result == null) {
                 unreadable += 1
                 continue
             }
-            nextCache[key] = opened
-            if (opened.tombstone) continue
+            nextCache[keys[index]] = result
+            if (result.tombstone) continue
+            val row = live[index]
             objects.add(
                 VaultObject(
                     id = row.id,
-                    contentType = opened.contentType,
-                    payload = opened.payload,
+                    contentType = result.contentType,
+                    payload = result.payload,
                     ciphertext = row.ciphertext,
                     paddedSize = row.paddedSize.toLong(),
                 )
