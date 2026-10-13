@@ -228,7 +228,13 @@ fun NotesScreen(
                 )
             }
 
-            val rows = uiState.rows
+            val rows = remember(
+                uiState.notes,
+                uiState.searchQuery,
+                uiState.pinnedOnly,
+                uiState.selectedNotebookId,
+                uiState.collapsed,
+            ) { uiState.rows }
             if (rows.isEmpty()) {
                 NotesEmptyState(
                     searching = uiState.searchQuery.isNotBlank(),

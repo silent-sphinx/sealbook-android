@@ -94,7 +94,9 @@ fun CalendarScreen(
         }
     }
 
-    val visibleEvents = uiState.visibleEvents
+    val visibleEvents = remember(uiState.events, uiState.calendars, uiState.hiddenCalendarIds) {
+        uiState.visibleEvents
+    }
     val days = remember(anchorMonth) { monthGridDays(anchorMonth) }
     val week = remember(selected) { weekDays(selected) }
 
