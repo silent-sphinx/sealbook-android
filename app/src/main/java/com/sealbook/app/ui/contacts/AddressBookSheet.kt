@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
@@ -19,10 +20,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.model.ARCHIVE_VIEW_NAME
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.ui.theme.*
@@ -50,9 +54,12 @@ fun AddressBookSheet(
     selectedBookIds: Set<String>,
     contactCounts: Map<String, Int>,
     totalContacts: Int,
+    archivedCount: Int,
+    archiveSelected: Boolean,
     onDismiss: () -> Unit,
     onToggle: (String) -> Unit,
     onShowAll: () -> Unit,
+    onShowArchive: () -> Unit,
     onCreate: () -> Unit,
     onManage: () -> Unit,
 ) {
@@ -97,22 +104,45 @@ fun AddressBookSheet(
             Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 BookRow(
                     name = "All contacts",
-                    count = totalContacts,
-                    selected = selectedBookIds.isEmpty(),
-                    isDefault = false,
+                    caption = contactCaption(totalContacts),
+                    // No book filter is not the same as showing the books: the
+                    // archive is what is on screen, so this row is not current.
+                    selected = selectedBookIds.isEmpty() && !archiveSelected,
                     onClick = onShowAll,
                     onEdit = null,
                 )
                 addressBooks.forEach { book ->
                     BookRow(
                         name = book.name,
-                        count = contactCounts[book.id] ?: 0,
+                        caption = contactCaption(contactCounts[book.id] ?: 0),
                         selected = selectedBookIds.contains(book.id),
-                        isDefault = book.id == DEFAULT_ADDRESS_BOOK_ID,
+                        tag = "Default".takeIf { book.id == DEFAULT_ADDRESS_BOOK_ID },
                         onClick = { onToggle(book.id) },
                         onEdit = onManage,
                     )
                 }
+
+                // Below the line rather than in a section of its own: the
+                // archive is not a book, and nothing can be filed into it by
+                // picking it here.
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
+                    thickness = 1.dp,
+                    color = Line,
+                )
+                BookRow(
+                    name = ARCHIVE_VIEW_NAME,
+                    caption = if (archivedCount == 0) {
+                        "Nothing archived"
+                    } else {
+                        contactCaption(archivedCount)
+                    },
+                    selected = archiveSelected,
+                    icon = Icons.Default.Archive,
+                    badgeShape = RoundedCornerShape(8.dp),
+                    onClick = onShowArchive,
+                    onEdit = null,
+                )
             }
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -141,9 +171,12 @@ fun AddressBookSheet(
 @Composable
 private fun BookRow(
     name: String,
-    count: Int,
+    caption: String,
     selected: Boolean,
-    isDefault: Boolean,
+    tag: String? = null,
+    icon: ImageVector = Icons.Default.Book,
+    /** Square marks the row that is not a book; the books keep the circle. */
+    badgeShape: Shape = CircleShape,
     onClick: () -> Unit,
     onEdit: (() -> Unit)?,
 ) {
@@ -158,9 +191,9 @@ private fun BookRow(
         Box(
             modifier = Modifier
                 .size(26.dp)
-                .clip(CircleShape)
+                .clip(badgeShape)
                 .background(if (selected) Accent else Color.Transparent)
-                .border(1.dp, if (selected) Accent else Line, CircleShape),
+                .border(1.dp, if (selected) Accent else Line, badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
@@ -172,7 +205,7 @@ private fun BookRow(
                 )
             } else {
                 Icon(
-                    Icons.Default.Book,
+                    icon,
                     contentDescription = null,
                     tint = TextMuted,
                     modifier = Modifier.size(13.dp),
@@ -193,11 +226,11 @@ private fun BookRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (isDefault) {
+                if (tag != null) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(color = Surface, shape = RoundedCornerShape(4.dp)) {
                         Text(
-                            text = "Default",
+                            text = tag,
                             color = TextMuted,
                             fontSize = 10.sp,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
@@ -206,7 +239,7 @@ private fun BookRow(
                 }
             }
             Text(
-                text = if (count == 1) "1 contact" else "$count contacts",
+                text = caption,
                 color = TextMuted,
                 fontSize = 11.sp,
             )
@@ -224,3 +257,6 @@ private fun BookRow(
         }
     }
 }
+
+private fun contactCaption(count: Int): String =
+    if (count == 1) "1 contact" else "$count contacts"

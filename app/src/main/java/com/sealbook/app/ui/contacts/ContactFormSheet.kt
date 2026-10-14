@@ -443,6 +443,10 @@ fun ContactFormDialog(
                         avatar = avatar?.trim()?.ifBlank { null },
                         profile = profile.takeUnless { ContactProfileSerialization.isEmpty(it) },
                         addressBookId = addressBookId,
+                        // Carried rather than defaulted: the form has no
+                        // archive control, and this draft is what the save
+                        // writes, so dropping it would restore the contact.
+                        archived = initialDraft.archived,
                         createdAt = initialDraft.createdAt,
                         // The payload this card was parsed from, which the save
                         // merges onto so a property this build does not own

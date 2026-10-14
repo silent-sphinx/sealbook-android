@@ -94,7 +94,12 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
                     objectValue.ciphertext,
                     objectValue.paddedSize.toLong()
                 )
-                if (contact.addressBookId == bookId && contact.name != com.sealbook.app.data.model.UNNAMED_CONTACT_NAME) {
+                // An archived contact is out of its book here too, so it does
+                // not linger in the phone's address book after being put away.
+                if (contact.addressBookId == bookId &&
+                    !contact.archived &&
+                    contact.name != com.sealbook.app.data.model.UNNAMED_CONTACT_NAME
+                ) {
                     contacts.add(contact)
                 }
             } catch (_: Throwable) {

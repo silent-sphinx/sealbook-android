@@ -57,6 +57,12 @@ data class ContactsUiState(
      * being deleted or renamed cannot leave the list showing nothing.
      */
     val selectedBookIds: Set<String> = emptySet(),
+    /**
+     * Whether the list is showing the Archive instead of the address books. A
+     * view rather than another book in the filter: an archived contact is out
+     * of every book until it is restored, so the two cannot both be on.
+     */
+    val showArchive: Boolean = false,
     val searchQuery: String = "",
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -111,16 +117,57 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         _uiState.update { state ->
             val next = state.selectedBookIds.toMutableSet()
             if (!next.remove(bookId)) next.add(bookId)
-            state.copy(selectedBookIds = next)
+            state.copy(selectedBookIds = next, showArchive = false)
         }
     }
 
     fun showAllBooks() {
-        _uiState.update { it.copy(selectedBookIds = emptySet()) }
+        _uiState.update { it.copy(selectedBookIds = emptySet(), showArchive = false) }
+    }
+
+    fun setShowArchive(showing: Boolean) {
+        _uiState.update { it.copy(showArchive = showing) }
+    }
+
+    /**
+     * Moves one contact into the Archive, or back out of it. `archived` goes
+     * back to false rather than being left set, which drops the property from
+     * the card, so a restored contact reads as one that was never archived.
+     */
+    fun setArchived(contact: Contact, archived: Boolean) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.put(
+                        objectId = contact.id,
+                        contentType = JSCONTACT_CONTENT_TYPE,
+                        plaintext = ContactSerialization.serializeCard(
+                            contact.toDraft().copy(archived = archived),
+                        ),
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        selectedContact = null,
+                        editingContact = null,
+                        successMessage = if (archived) "Contact archived" else "Contact restored",
+                    )
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = t.message ?: "Failed to archive contact",
+                    )
+                }
+            }
+        }
     }
 
     fun openAddContact() {
-        _uiState.update { it.copy(isAddingContact = true, editingContact = null) }
+        _uiState.update { it.copy(isAddingContact = true, editingContact = null, showArchive = false) }
     }
 
     fun closeAddContact() {

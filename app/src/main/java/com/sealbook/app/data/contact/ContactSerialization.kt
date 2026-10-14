@@ -19,6 +19,7 @@ object ContactSerialization {
         "version",
         "name",
         ADDRESS_BOOK_ID_PROP,
+        CONTACT_ARCHIVED_PROP,
         "nickNames",
         "emails",
         "phones",
@@ -54,6 +55,9 @@ object ContactSerialization {
         root.put("version", PAYLOAD_SCHEMA_VERSION)
         root.put("name", JSONObject().apply { put("full", draft.name.trim()) })
         root.put(ADDRESS_BOOK_ID_PROP, resolveAddressBookId(draft.addressBookId))
+        if (draft.archived) {
+            root.put(CONTACT_ARCHIVED_PROP, true)
+        }
 
         val nickname = draft.nickname?.trim()
         if (!nickname.isNullOrEmpty()) {
@@ -257,6 +261,7 @@ object ContactSerialization {
             ?: root.optNullableString("pronouns")
 
         val addressBookId = resolveAddressBookId(root.optString(ADDRESS_BOOK_ID_PROP, DEFAULT_ADDRESS_BOOK_ID))
+        val archived = root.opt(CONTACT_ARCHIVED_PROP) == true
 
         val emails = mutableListOf<ContactChannel>()
         root.optJSONObject("emails")?.let { ems ->
@@ -484,6 +489,7 @@ object ContactSerialization {
             avatar = avatar?.ifBlank { null },
             profile = ContactProfileSerialization.parse(root.opt(CONTACT_PROFILE_PROP)),
             addressBookId = addressBookId,
+            archived = archived,
             raw = raw,
             ciphertext = ciphertext,
             paddedSize = paddedSize,

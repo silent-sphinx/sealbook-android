@@ -39,15 +39,17 @@ fun ContactDetailScreen(
     addressBooks: List<AddressBook>,
     onBack: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onArchive: (() -> Unit)? = null,
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     BackHandler(onBack = onBack)
 
-    val bookName = remember(contact.addressBookId, addressBooks) {
-        addressBooks.find { it.id == contact.addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME
+    val bookName = remember(contact.addressBookId, addressBooks, contact.archived) {
+        val book = addressBooks.find { it.id == contact.addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME
+        if (contact.archived) "Archived · $book" else book
     }
 
     fun socialUrl(platform: String, handle: String): String? {
@@ -85,6 +87,16 @@ fun ContactDetailScreen(
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
+                    if (onArchive != null) {
+                        IconButton(onClick = onArchive, modifier = Modifier.size(38.dp)) {
+                            Icon(
+                                if (contact.archived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                contentDescription = if (contact.archived) "Restore contact" else "Archive contact",
+                                tint = TextMuted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                     IconButton(onClick = onEdit, modifier = Modifier.size(38.dp)) {
                         Icon(Icons.Default.Edit, contentDescription = "Edit contact", tint = Accent, modifier = Modifier.size(18.dp))
                     }

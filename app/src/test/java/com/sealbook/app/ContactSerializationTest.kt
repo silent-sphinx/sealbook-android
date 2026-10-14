@@ -2,6 +2,7 @@ package com.sealbook.app
 
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.*
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -154,5 +155,51 @@ class ContactSerializationTest {
 
         val encoded = ContactSerialization.serializeCard(draft).toByteArray(Charsets.UTF_8).size
         assertTrue("a full card at the notes cap should land in the 16 KiB bucket", encoded <= 16384)
+    }
+
+    @Test
+    fun testArchiveFlagIsOmittedUntilSet() {
+        val raw = ContactSerialization.serializeCard(
+            ContactDraft(name = "Ada Lovelace", addressBookId = "book-work"),
+        )
+        assertFalse(JSONObject(raw).has(CONTACT_ARCHIVED_PROP))
+        assertFalse(ContactSerialization.parseCard("c1", raw).archived)
+    }
+
+    @Test
+    fun testArchiveFlagRoundTripsKeepingTheBook() {
+        val raw = ContactSerialization.serializeCard(
+            ContactDraft(name = "Ada Lovelace", addressBookId = "book-work", archived = true),
+        )
+        assertTrue(JSONObject(raw).getBoolean(CONTACT_ARCHIVED_PROP))
+
+        val parsed = ContactSerialization.parseCard("c1", raw)
+        assertTrue(parsed.archived)
+        assertEquals("book-work", parsed.addressBookId)
+        // The edit form writes this draft back, so losing it here would restore
+        // the contact on the next ordinary save.
+        assertTrue(parsed.toDraft().archived)
+    }
+
+    @Test
+    fun testRestoringDropsTheArchiveFlagFromThePayload() {
+        val archived = ContactSerialization.serializeCard(
+            ContactDraft(name = "Ada Lovelace", addressBookId = "book-work", archived = true),
+        )
+        val restored = ContactSerialization.serializeCard(
+            ContactSerialization.parseCard("c1", archived).toDraft().copy(archived = false),
+        )
+        assertFalse(JSONObject(restored).has(CONTACT_ARCHIVED_PROP))
+        assertFalse(ContactSerialization.parseCard("c1", restored).archived)
+    }
+
+    @Test
+    fun testNonBooleanArchiveValueReadsAsNotArchived() {
+        val raw = JSONObject()
+            .put("@type", "Card")
+            .put("name", JSONObject().put("full", "Ada Lovelace"))
+            .put(CONTACT_ARCHIVED_PROP, "yes")
+            .toString()
+        assertFalse(ContactSerialization.parseCard("c1", raw).archived)
     }
 }

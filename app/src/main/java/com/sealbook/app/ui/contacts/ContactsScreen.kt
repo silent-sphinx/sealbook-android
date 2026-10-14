@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.data.model.ARCHIVE_VIEW_NAME
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Contact
 import com.sealbook.app.data.model.ContactDraft
@@ -96,6 +97,7 @@ fun ContactsScreen(
             onBack = { viewModel.selectContact(null) },
             onEdit = { viewModel.openEditContact(contact) },
             onDelete = { viewModel.deleteContact(contact.id) },
+            onArchive = { viewModel.setArchived(contact, !contact.archived) },
         )
         return
     }
@@ -103,15 +105,25 @@ fun ContactsScreen(
     val query = uiState.searchQuery
     val searching = query.isNotBlank()
 
-    val contactCounts = remember(uiState.contacts) {
-        uiState.contacts.groupingBy { it.addressBookId }.eachCount()
+    // Archived contacts are out of every book, so they are out of the counts the
+    // book sheet shows as well as out of the list.
+    val live = remember(uiState.contacts) { uiState.contacts.filter { !it.archived } }
+    val archived = remember(uiState.contacts) { uiState.contacts.filter { it.archived } }
+
+    val contactCounts = remember(live) {
+        live.groupingBy { it.addressBookId }.eachCount()
     }
 
     val books = uiState.selectedBookIds
-    val filtered = books.isNotEmpty()
+    val showArchive = uiState.showArchive
+    val filtered = books.isNotEmpty() || showArchive
 
-    val inBook = remember(uiState.contacts, books) {
-        if (books.isEmpty()) uiState.contacts else uiState.contacts.filter { books.contains(it.addressBookId) }
+    val inBook = remember(live, archived, books, showArchive) {
+        when {
+            showArchive -> archived
+            books.isEmpty() -> live
+            else -> live.filter { books.contains(it.addressBookId) }
+        }
     }
 
     // Ranked while searching, sectioned otherwise: a ranked list has no useful
@@ -132,19 +144,20 @@ fun ContactsScreen(
 
     // Searching inside one book hides matches sitting in the others, which
     // reads as "this contact is gone" rather than "you are filtered".
-    val matchesElsewhere = remember(uiState.contacts, query, books, results) {
-        if (!searching || !filtered) {
+    val matchesElsewhere = remember(live, query, books, showArchive, results) {
+        if (!searching || books.isEmpty() || showArchive) {
             0
         } else {
-            searchContacts(uiState.contacts, query, uiState.addressBooks).size - results.size
+            searchContacts(live, query, uiState.addressBooks).size - results.size
         }
     }
 
     // One book is named; several are counted, because three names will not fit
     // across a phone's header and a count is what you actually need to know.
-    val selectedBookName = when (books.size) {
-        0 -> "All contacts"
-        1 -> uiState.addressBooks.firstOrNull { it.id == books.first() }?.name ?: "All contacts"
+    val selectedBookName = when {
+        showArchive -> ARCHIVE_VIEW_NAME
+        books.isEmpty() -> "All contacts"
+        books.size == 1 -> uiState.addressBooks.firstOrNull { it.id == books.first() }?.name ?: "All contacts"
         else -> "${books.size} books"
     }
 
@@ -224,6 +237,7 @@ fun ContactsScreen(
                 ContactsEmptyState(
                     searching = searching,
                     filtered = filtered,
+                    archive = showArchive,
                     bookName = selectedBookName,
                     bookCount = books.size,
                     onAdd = { viewModel.openAddContact() },
@@ -250,10 +264,13 @@ fun ContactsScreen(
                                 is ContactListEntry.Header -> SectionHeader(entry.label)
                                 is ContactListEntry.Person -> ContactRow(
                                     contact = entry.contact,
+                                    // In the archive the book is where a restore
+                                    // would put the contact back, so it is worth
+                                    // showing whatever the filter is.
                                     bookName = uiState.addressBooks
                                         .firstOrNull { it.id == entry.contact.addressBookId }
                                         ?.name
-                                        ?.takeIf { searching && books.size != 1 },
+                                        ?.takeIf { showArchive || (searching && books.size != 1) },
                                     onClick = { viewModel.selectContact(entry.contact) },
                                 )
                             }
@@ -308,10 +325,13 @@ fun ContactsScreen(
             addressBooks = uiState.addressBooks,
             selectedBookIds = books,
             contactCounts = contactCounts,
-            totalContacts = uiState.contacts.size,
+            totalContacts = live.size,
+            archivedCount = archived.size,
+            archiveSelected = showArchive,
             onDismiss = { showBookSheet = false },
             onToggle = { viewModel.toggleSelectedBook(it) },
             onShowAll = { viewModel.showAllBooks() },
+            onShowArchive = { viewModel.setShowArchive(!showArchive) },
             onCreate = {
                 showBookSheet = false
                 showNewAddressBook = true
@@ -623,6 +643,7 @@ private fun AlphabetRail(available: Set<String>, onPick: (String) -> Unit) {
 private fun ContactsEmptyState(
     searching: Boolean,
     filtered: Boolean,
+    archive: Boolean,
     bookName: String,
     bookCount: Int,
     onAdd: () -> Unit,
@@ -652,6 +673,7 @@ private fun ContactsEmptyState(
             Text(
                 text = when {
                     searching -> "No matching contacts"
+                    archive -> "The Archive is empty"
                     filtered && bookCount == 1 -> "“$bookName” is empty"
                     filtered -> "Nothing in these $bookCount books"
                     else -> "No contacts yet"
@@ -666,6 +688,7 @@ private fun ContactsEmptyState(
             Text(
                 text = when {
                     searching -> "Try fewer words, or search every address book."
+                    archive -> "Archiving a contact takes it out of its address book and puts it here, without deleting anything."
                     filtered -> "Add a contact, or show every address book."
                     else -> "Add your first contact to get started."
                 },
@@ -677,6 +700,7 @@ private fun ContactsEmptyState(
 
             when {
                 searching -> EmptyStateButton(Icons.Default.Close, "Clear search", onClearSearch)
+                archive -> EmptyStateButton(Icons.Default.Book, "Back to contacts", onClearFilter)
                 filtered -> EmptyStateButton(Icons.Default.Book, "All contacts", onClearFilter)
                 else -> EmptyStateButton(Icons.Default.Add, "Add contact", onAdd)
             }

@@ -137,6 +137,12 @@ data class ContactDraft(
     val avatar: String? = null,
     val profile: ContactProfile? = null,
     val addressBookId: String = DEFAULT_ADDRESS_BOOK_ID,
+    /**
+     * Out of its address book and the contact list, into the archive the book
+     * sheet reaches on its own, with the card left in the vault untouched. `addressBookId` is kept rather than cleared, so restoring puts
+     * the contact back where it was.
+     */
+    val archived: Boolean = false,
     val createdAt: String? = null,
     val updatedAt: String? = null,
     /** The payload this draft came from, which a save merges onto. */
@@ -159,6 +165,7 @@ data class Contact(
     val avatar: String? = null,
     val profile: ContactProfile? = null,
     val addressBookId: String = DEFAULT_ADDRESS_BOOK_ID,
+    val archived: Boolean = false,
     val raw: String = "",
     val ciphertext: String = "",
     val paddedSize: Long = 0L,
@@ -179,6 +186,7 @@ data class Contact(
         avatar = avatar,
         profile = profile,
         addressBookId = addressBookId,
+        archived = archived,
         createdAt = createdAt,
         updatedAt = updatedAt,
         raw = raw.ifEmpty { null },
@@ -281,6 +289,13 @@ const val DEFAULT_CALENDAR_NAME = "Default Calendar"
 
 /** No book filter at all, as opposed to any particular book's id. */
 const val ALL_ADDRESS_BOOKS = "all"
+
+/**
+ * The archive, which is a view rather than a stored book: an archived contact
+ * keeps its `addressBookId` and carries `sealbook:archived` instead, so nothing
+ * has to be moved back on restore.
+ */
+const val ARCHIVE_VIEW_NAME = "Archived Contacts"
 const val UNNAMED_CONTACT_NAME = "Unnamed contact"
 const val UNTITLED_EVENT_TITLE = "Untitled event"
 const val UNTITLED_CALENDAR_NAME = "Untitled calendar"
@@ -295,6 +310,9 @@ const val DEFAULT_CALENDAR_COLOR = "#7aa2f7"
 const val JSCONTACT_CONTENT_TYPE = "application/jscontact+json"
 const val ADDRESS_BOOK_CONTENT_TYPE = "application/sealbook.addressbook+json"
 const val ADDRESS_BOOK_ID_PROP = "sealbook:addressBookId"
+
+/** Written only when true, so a reader predating it sees the card it expects. */
+const val CONTACT_ARCHIVED_PROP = "sealbook:archived"
 const val CALENDAR_CONTENT_TYPE = "application/sealbook.calendar+json"
 const val CALENDAR_EVENT_CONTENT_TYPE = "application/sealbook.calendar-event+json"
 
