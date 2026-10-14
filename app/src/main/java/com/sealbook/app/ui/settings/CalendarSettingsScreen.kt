@@ -65,9 +65,12 @@ fun CalendarSettingsScreen(
     var formatMenu by remember { mutableStateOf(false) }
 
     // Default the import target to the first calendar once the vault has
-    // loaded, so the common case needs no choice at all.
+    // loaded, so the common case needs no choice at all. A target that has since
+    // been deleted or archived elsewhere is replaced rather than imported into.
     LaunchedEffect(uiState.calendars) {
-        if (targetCalendarId == null) targetCalendarId = uiState.orderedCalendars.firstOrNull()?.id
+        if (uiState.orderedCalendars.none { it.id == targetCalendarId }) {
+            targetCalendarId = uiState.orderedCalendars.firstOrNull()?.id
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -177,7 +180,7 @@ fun CalendarSettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    if (uiState.calendars.isEmpty()) {
+                    if (uiState.orderedCalendars.isEmpty()) {
                         OutlinedTextField(
                             value = newCalendarName,
                             onValueChange = { newCalendarName = it },
@@ -190,7 +193,7 @@ fun CalendarSettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            "You have no calendars yet, so one will be created for these events.",
+                            "You have no calendar in use, so one will be created for these events.",
                             color = TextMuted,
                             fontSize = 11.sp,
                             modifier = Modifier.padding(top = 4.dp),
@@ -231,13 +234,14 @@ fun CalendarSettingsScreen(
                         onClick = {
                             viewModel.importEvents(
                                 drafts = parsed,
-                                targetCalendarId = if (uiState.calendars.isEmpty()) null else targetCalendarId,
+                                targetCalendarId = if (uiState.orderedCalendars.isEmpty()) null else targetCalendarId,
                                 newCalendarName = newCalendarName,
                             )
                             parsed = emptyList()
                             importFileName = null
                         },
-                        enabled = !uiState.isLoading && (uiState.calendars.isEmpty() || targetCalendarId != null),
+                        enabled = !uiState.isLoading &&
+                            (uiState.orderedCalendars.isEmpty() || targetCalendarId != null),
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -282,9 +286,14 @@ fun CalendarSettingsScreen(
                                 exportMenu = false
                             },
                         )
-                        uiState.orderedCalendars.forEach { calendar ->
+                        (uiState.orderedCalendars + uiState.archivedCalendars).forEach { calendar ->
                             DropdownMenuItem(
-                                text = { Text(calendar.name, color = TextPrimary) },
+                                text = {
+                                    Text(
+                                        text = if (calendar.archived) "${calendar.name} (archived)" else calendar.name,
+                                        color = TextPrimary,
+                                    )
+                                },
                                 onClick = {
                                     exportCalendarId = calendar.id
                                     exportMenu = false

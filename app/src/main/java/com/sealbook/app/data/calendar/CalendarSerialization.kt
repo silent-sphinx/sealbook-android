@@ -25,7 +25,7 @@ import org.json.JSONObject
  */
 object CalendarSerialization {
 
-    private val CALENDAR_KEYS = listOf("@type", "version", "name", "color", "favorite")
+    private val CALENDAR_KEYS = listOf("@type", "version", "name", "color", "favorite", "archived")
 
     /** Every key this build writes for an event. See [mergePayload]. */
     private val CALENDAR_EVENT_KEYS = listOf(
@@ -46,6 +46,7 @@ object CalendarSerialization {
         name: String,
         color: String,
         favorite: Boolean,
+        archived: Boolean = false,
         previousRaw: String? = null,
     ): String {
         val root = JSONObject().apply {
@@ -54,6 +55,9 @@ object CalendarSerialization {
             put("name", name.trim())
             put("color", color)
             put("favorite", favorite)
+            // Written only when set, so a calendar that was never archived is
+            // byte-identical to one from a build predating the field.
+            if (archived) put("archived", true)
         }
         return mergePayload(previousRaw, root, CALENDAR_KEYS)
     }
@@ -69,6 +73,7 @@ object CalendarSerialization {
             name = root.optString("name").trim().ifEmpty { UNTITLED_CALENDAR_NAME },
             color = root.optString("color").trim().ifEmpty { DEFAULT_CALENDAR_COLOR },
             favorite = root.optBoolean("favorite", false),
+            archived = root.optBoolean("archived", false),
             raw = raw,
         )
     }

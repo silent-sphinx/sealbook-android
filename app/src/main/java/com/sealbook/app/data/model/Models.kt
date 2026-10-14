@@ -251,6 +251,13 @@ data class Calendar(
     val name: String,
     val color: String = DEFAULT_CALENDAR_COLOR,
     val favorite: Boolean = false,
+    /**
+     * Put away: out of the calendar list and the event pickers, and off the grid
+     * unless it is switched on for a look, with its events left in the vault
+     * untouched. A calendar is archived instead of deleted when its events are
+     * worth keeping but not worth seeing every day.
+     */
+    val archived: Boolean = false,
     val raw: String = "",
 )
 

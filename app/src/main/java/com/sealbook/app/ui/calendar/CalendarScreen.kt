@@ -94,7 +94,12 @@ fun CalendarScreen(
         }
     }
 
-    val visibleEvents = remember(uiState.events, uiState.calendars, uiState.hiddenCalendarIds) {
+    val visibleEvents = remember(
+        uiState.events,
+        uiState.calendars,
+        uiState.hiddenCalendarIds,
+        uiState.shownArchivedCalendarIds,
+    ) {
         uiState.visibleEvents
     }
     val days = remember(anchorMonth) { monthGridDays(anchorMonth) }
@@ -112,8 +117,15 @@ fun CalendarScreen(
         EventSpans.inWindow(visibleEvents, from, to, zone)
     }
 
-    val searchResults = remember(searchQuery, uiState.events, uiState.calendars, today, zone) {
-        searchEvents(uiState.events, uiState.calendars, searchQuery, today, zone)
+    val searchResults = remember(
+        searchQuery,
+        uiState.events,
+        uiState.calendars,
+        uiState.shownArchivedCalendarIds,
+        today,
+        zone,
+    ) {
+        searchEvents(uiState.searchableEvents, uiState.calendars, searchQuery, today, zone)
     }
 
     /** Moves the view to a day, bringing the month heading with it. */
@@ -212,7 +224,7 @@ fun CalendarScreen(
             )
         },
         floatingActionButton = {
-            if (uiState.calendars.isNotEmpty()) {
+            if (uiState.orderedCalendars.isNotEmpty()) {
                 FloatingActionButton(
                     onClick = { openNewEvent() },
                     containerColor = Accent,
@@ -245,8 +257,12 @@ fun CalendarScreen(
                 onDismiss = { viewModel.clearMessages() },
             )
 
-            if (uiState.calendars.isEmpty() && !uiState.isLoading) {
-                EmptyCalendarState(onCreate = { editingCalendar = null; calendarComposerOpen = true })
+            if (uiState.orderedCalendars.isEmpty() && uiState.visibleCalendarIds.isEmpty() && !uiState.isLoading) {
+                EmptyCalendarState(
+                    archivedCount = uiState.archivedCalendars.size,
+                    onCreate = { editingCalendar = null; calendarComposerOpen = true },
+                    onOpenCalendars = { showCalendarSheet = true },
+                )
             } else {
                 when (mode) {
                     CalendarMode.MONTH -> MonthView(
@@ -304,12 +320,14 @@ fun CalendarScreen(
     if (showCalendarSheet) {
         CalendarListSheet(
             calendars = uiState.orderedCalendars,
-            hiddenCalendarIds = uiState.hiddenCalendarIds,
+            archivedCalendars = uiState.archivedCalendars,
+            visibleCalendarIds = uiState.visibleCalendarIds,
             eventCounts = uiState.events.groupingBy { it.calendarId ?: "" }.eachCount(),
             onDismiss = { showCalendarSheet = false },
             onToggleVisibility = { viewModel.toggleCalendarVisibility(it) },
             onShowAll = { viewModel.showAllCalendars() },
             onToggleFavorite = { viewModel.toggleFavorite(it) },
+            onRestore = { viewModel.toggleArchived(it) },
             onEdit = { calendar ->
                 showCalendarSheet = false
                 editingCalendar = calendar
@@ -329,12 +347,13 @@ fun CalendarScreen(
             editing = target,
             isLoading = uiState.isLoading,
             eventCount = uiState.events.count { it.calendarId == target?.id },
+            canArchive = uiState.canArchive,
             onDismiss = {
                 calendarComposerOpen = false
                 editingCalendar = null
             },
-            onSave = { name, color, favorite ->
-                viewModel.saveCalendar(name, color, favorite, target?.id)
+            onSave = { name, color, favorite, archived ->
+                viewModel.saveCalendar(name, color, favorite, archived, target?.id)
                 calendarComposerOpen = false
                 editingCalendar = null
             },
@@ -352,10 +371,18 @@ fun CalendarScreen(
     }
 
     eventComposer?.let { composer ->
+        // An event whose calendar was archived from another device keeps that
+        // calendar in the picker, so editing it is not a dialog whose save is
+        // refused for a field the user cannot reach.
+        val composerCalendars = remember(uiState.calendars, composer.draft.calendarId) {
+            val active = uiState.orderedCalendars
+            val current = uiState.calendars.firstOrNull { it.id == composer.draft.calendarId }
+            if (current != null && active.none { it.id == current.id }) active + current else active
+        }
         EventDialog(
             initialDraft = composer.draft,
             editing = composer.existingId != null,
-            calendars = uiState.orderedCalendars,
+            calendars = composerCalendars,
             zone = zone,
             isLoading = uiState.isLoading,
             onDismiss = { eventComposer = null },
@@ -541,8 +568,13 @@ private fun Banner(
     }
 }
 
+/**
+ * Shown when nothing is in play: either no calendar has been created yet, or
+ * every one of them has been archived, which is a different problem with a
+ * different way out.
+ */
 @Composable
-private fun EmptyCalendarState(onCreate: () -> Unit) {
+private fun EmptyCalendarState(archivedCount: Int, onCreate: () -> Unit, onOpenCalendars: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().padding(bottom = 60.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
@@ -560,23 +592,49 @@ private fun EmptyCalendarState(onCreate: () -> Unit) {
                 )
             }
             Spacer(modifier = Modifier.height(18.dp))
-            Text("No calendars yet", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(
+                text = if (archivedCount > 0) "Every calendar is archived" else "No calendars yet",
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "Events belong to a calendar, so create one first.",
+                text = if (archivedCount > 0) {
+                    "Your events are still in the vault. Switch a calendar on to see them, or restore one to use it."
+                } else {
+                    "Events belong to a calendar, so create one first."
+                },
                 color = TextMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(modifier = Modifier.height(20.dp))
-            Button(
-                onClick = onCreate,
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Create calendar", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            if (archivedCount > 0) {
+                Button(
+                    onClick = onOpenCalendars,
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Open calendars", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                TextButton(onClick = onCreate) {
+                    Text("Create a calendar", color = TextMuted, fontSize = 12.sp)
+                }
+            } else {
+                Button(
+                    onClick = onCreate,
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Create calendar", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
             }
         }
     }

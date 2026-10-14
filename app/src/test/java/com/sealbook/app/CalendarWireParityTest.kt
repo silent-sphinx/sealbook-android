@@ -32,6 +32,9 @@ class CalendarWireParityTest {
     private val webCalendar =
         """{"@type":"Calendar","version":"1.0","name":"Work","color":"#f7768e","favorite":true}"""
 
+    private val webArchivedCalendar =
+        """{"@type":"Calendar","version":"1.0","name":"Old Team","color":"#9ece6a","favorite":false,"archived":true}"""
+
     @Test
     fun `an event written by the web client is read whole`() {
         val parsed = CalendarSerialization.parseEvent("obj-1", webEvent)
@@ -76,6 +79,28 @@ class CalendarWireParityTest {
     fun `a calendar written here matches the web client's payload exactly`() {
         val ours = JSONObject(CalendarSerialization.serializeCalendar("Work", "#f7768e", favorite = true))
         val theirs = JSONObject(webCalendar)
+
+        assertEquals(theirs.keys().asSequence().toSortedSet(), ours.keys().asSequence().toSortedSet())
+        for (key in theirs.keys()) {
+            assertEquals("key $key", theirs.get(key).toString(), ours.get(key).toString())
+        }
+    }
+
+    @Test
+    fun `an archived calendar written by the web client is read whole`() {
+        val parsed = CalendarSerialization.parseCalendar("cal-2", webArchivedCalendar)
+
+        assertEquals("Old Team", parsed.name)
+        assertTrue(parsed.archived)
+        assertFalse(parsed.favorite)
+    }
+
+    @Test
+    fun `an archived calendar written here matches the web client's payload exactly`() {
+        val ours = JSONObject(
+            CalendarSerialization.serializeCalendar("Old Team", "#9ece6a", favorite = false, archived = true)
+        )
+        val theirs = JSONObject(webArchivedCalendar)
 
         assertEquals(theirs.keys().asSequence().toSortedSet(), ours.keys().asSequence().toSortedSet())
         for (key in theirs.keys()) {

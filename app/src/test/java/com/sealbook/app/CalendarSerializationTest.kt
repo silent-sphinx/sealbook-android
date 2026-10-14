@@ -140,5 +140,43 @@ class CalendarSerializationTest {
 
         assertEquals("#7aa2f7", parsed.color)
         assertFalse(parsed.favorite)
+        assertFalse(parsed.archived)
+    }
+
+    @Test
+    fun `an archived calendar round trips`() {
+        val raw = CalendarSerialization.serializeCalendar("Old Team", "#f7768e", favorite = false, archived = true)
+
+        assertTrue(JSONObject(raw).getBoolean("archived"))
+        assertTrue(CalendarSerialization.parseCalendar("cal-1", raw).archived)
+    }
+
+    @Test
+    fun `a calendar that is not archived says nothing about it`() {
+        val raw = CalendarSerialization.serializeCalendar("Work", "#f7768e", favorite = true, archived = false)
+
+        assertFalse(JSONObject(raw).has("archived"))
+    }
+
+    @Test
+    fun `restoring a calendar clears the stored flag rather than carrying it`() {
+        val archived = CalendarSerialization.serializeCalendar("Old Team", "#f7768e", favorite = false, archived = true)
+        val restored = CalendarSerialization.serializeCalendar(
+            "Old Team", "#f7768e", favorite = false, archived = false, previousRaw = archived,
+        )
+
+        assertFalse(JSONObject(restored).has("archived"))
+        assertFalse(CalendarSerialization.parseCalendar("cal-1", restored).archived)
+    }
+
+    @Test
+    fun `a field this build does not own survives an archive`() {
+        val previous = """{"@type":"Calendar","version":"1.0","name":"Work","color":"#f7768e","futureField":7}"""
+        val raw = CalendarSerialization.serializeCalendar(
+            "Work", "#f7768e", favorite = false, archived = true, previousRaw = previous,
+        )
+
+        assertEquals(7, JSONObject(raw).getInt("futureField"))
+        assertTrue(JSONObject(raw).getBoolean("archived"))
     }
 }

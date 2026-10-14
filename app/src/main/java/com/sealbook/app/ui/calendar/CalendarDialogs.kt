@@ -12,8 +12,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,21 +37,27 @@ import com.sealbook.app.ui.theme.*
  *
  * The web client keeps this in a sidebar column; a phone has no room for one,
  * so the same controls — visibility, favourite, edit, create — live in a sheet
- * reached from the header.
+ * reached from the header. [calendars] is the calendars in play;
+ * [archivedCalendars] sit in a collapsed group under them, where they can still
+ * be switched on for a look without being restored.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarListSheet(
     calendars: List<Calendar>,
-    hiddenCalendarIds: Set<String>,
+    archivedCalendars: List<Calendar>,
+    visibleCalendarIds: Set<String>,
     eventCounts: Map<String, Int>,
     onDismiss: () -> Unit,
     onToggleVisibility: (String) -> Unit,
     onShowAll: () -> Unit,
     onToggleFavorite: (Calendar) -> Unit,
+    onRestore: (Calendar) -> Unit,
     onEdit: (Calendar) -> Unit,
     onCreate: () -> Unit,
 ) {
+    var archivedOpen by remember { mutableStateOf(false) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Panel,
@@ -82,21 +91,28 @@ fun CalendarListSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (calendars.isEmpty()) {
-                OutlinedButton(
-                    onClick = onCreate,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                ) {
-                    Text("Create your first calendar", color = TextMuted, fontSize = 13.sp)
-                }
-            } else {
-                Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    calendars.forEach { calendar ->
+            Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                when {
+                    calendars.isEmpty() && archivedCalendars.isEmpty() -> OutlinedButton(
+                        onClick = onCreate,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                    ) {
+                        Text("Create your first calendar", color = TextMuted, fontSize = 13.sp)
+                    }
+
+                    calendars.isEmpty() -> Text(
+                        text = "Every calendar is archived. Restore one below to use it again.",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+
+                    else -> calendars.forEach { calendar ->
                         CalendarRow(
                             calendar = calendar,
-                            hidden = hiddenCalendarIds.contains(calendar.id),
+                            hidden = !visibleCalendarIds.contains(calendar.id),
                             eventCount = eventCounts[calendar.id] ?: 0,
                             onToggleVisibility = { onToggleVisibility(calendar.id) },
                             onToggleFavorite = { onToggleFavorite(calendar) },
@@ -105,12 +121,111 @@ fun CalendarListSheet(
                     }
                 }
 
-                if (calendars.any { hiddenCalendarIds.contains(it.id) }) {
-                    TextButton(onClick = onShowAll, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                        Text("Show all calendars", color = Accent, fontSize = 12.sp)
+                if (archivedCalendars.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { archivedOpen = !archivedOpen }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Archived (${archivedCalendars.size})",
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = if (archivedOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (archivedOpen) "Hide archived calendars" else "Show archived calendars",
+                            tint = TextMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    if (archivedOpen) {
+                        archivedCalendars.forEach { calendar ->
+                            ArchivedCalendarRow(
+                                calendar = calendar,
+                                shown = visibleCalendarIds.contains(calendar.id),
+                                eventCount = eventCounts[calendar.id] ?: 0,
+                                onToggleVisibility = { onToggleVisibility(calendar.id) },
+                                onRestore = { onRestore(calendar) },
+                                onEdit = { onEdit(calendar) },
+                            )
+                        }
                     }
                 }
             }
+
+            if (calendars.any { !visibleCalendarIds.contains(it.id) }) {
+                TextButton(onClick = onShowAll, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text("Show all calendars", color = Accent, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One archived calendar. Its events are still in the vault, so the row carries
+ * the count, and the swatch is the same visibility toggle an active row has:
+ * being archived only means it starts switched off.
+ */
+@Composable
+private fun ArchivedCalendarRow(
+    calendar: Calendar,
+    shown: Boolean,
+    eventCount: Int,
+    onToggleVisibility: () -> Unit,
+    onRestore: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggleVisibility)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CalendarSwatch(color = calendar.color, hidden = !shown)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = calendar.name,
+                color = if (shown) TextPrimary else TextMuted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = buildString {
+                    append(if (eventCount == 1) "1 event" else "$eventCount events")
+                    append(if (shown) ", showing" else ", archived")
+                },
+                color = TextMuted,
+                fontSize = 11.sp,
+            )
+        }
+        IconButton(onClick = onRestore, modifier = Modifier.size(34.dp)) {
+            Icon(
+                Icons.Default.Unarchive,
+                contentDescription = "Restore ${calendar.name}",
+                tint = Accent,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+        IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+            Icon(
+                Icons.Default.Edit,
+                contentDescription = "Edit ${calendar.name}",
+                tint = TextMuted,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -196,14 +311,22 @@ fun CalendarSwatch(color: String, hidden: Boolean, size: Int = 20) {
     }
 }
 
-/** Create or edit one calendar: a name, a colour, and whether it is a favourite. */
+/**
+ * Create or edit one calendar: a name, a colour, whether it is a favourite and
+ * whether it is archived.
+ *
+ * [canArchive] is false when this is the last calendar in play, which is the one
+ * calendar that cannot be put away; an already archived one can always be
+ * restored.
+ */
 @Composable
 fun CalendarEditDialog(
     editing: Calendar?,
     isLoading: Boolean,
     eventCount: Int,
+    canArchive: Boolean,
     onDismiss: () -> Unit,
-    onSave: (name: String, color: String, favorite: Boolean) -> Unit,
+    onSave: (name: String, color: String, favorite: Boolean, archived: Boolean) -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
     // Keyed on the calendar being edited, for the same reason the event
@@ -211,7 +334,9 @@ fun CalendarEditDialog(
     var name by remember(editing?.id) { mutableStateOf(editing?.name ?: "") }
     var color by remember(editing?.id) { mutableStateOf(editing?.color ?: DEFAULT_CALENDAR_COLOR) }
     var favorite by remember(editing?.id) { mutableStateOf(editing?.favorite ?: false) }
+    var archived by remember(editing?.id) { mutableStateOf(editing?.archived ?: false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val archiveAllowed = archived || canArchive
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -296,6 +421,56 @@ fun CalendarEditDialog(
                     )
                 }
 
+                // Only on an existing calendar: creating one straight into the
+                // archive has no use, and there is nothing to restore yet.
+                if (editing != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = archiveAllowed) { archived = !archived }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Archived",
+                                color = if (archiveAllowed) TextPrimary else TextMuted,
+                                fontSize = 13.sp,
+                            )
+                            Text(
+                                text = when {
+                                    !archiveAllowed ->
+                                        "This is your only calendar in use, so it cannot be archived."
+
+                                    eventCount == 0 ->
+                                        "Moved out of the calendar list and the event pickers, and off the " +
+                                            "grid until you switch it on again."
+
+                                    else ->
+                                        "Moved out of the calendar list and the event pickers, and off the " +
+                                            "grid until you switch it on again. Its $eventCount " +
+                                            "event${if (eventCount == 1) "" else "s"} stay in your vault."
+                                },
+                                color = TextMuted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Switch(
+                            checked = archived,
+                            onCheckedChange = { archived = it },
+                            enabled = archiveAllowed,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Background,
+                                checkedTrackColor = Accent,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = Surface,
+                                uncheckedBorderColor = Line,
+                            ),
+                        )
+                    }
+                }
+
                 if (onDelete != null) {
                     TextButton(
                         onClick = { confirmDelete = true },
@@ -309,7 +484,7 @@ fun CalendarEditDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name.trim(), color, favorite) },
+                onClick = { onSave(name.trim(), color, favorite, archived) },
                 enabled = name.isNotBlank() && !isLoading,
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
                 shape = RoundedCornerShape(8.dp),

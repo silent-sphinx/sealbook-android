@@ -45,7 +45,7 @@ data class CalendarUiState(
     val calendars: List<Calendar> = emptyList(),
     val events: List<CalendarEvent> = emptyList(),
     /**
-     * Calendars switched off on the grid.
+     * Calendars in play that have been switched off on the grid.
      *
      * Kept in memory for the life of the session rather than written to disk:
      * which calendars exist is vault content, and the list of ids a device is
@@ -53,22 +53,80 @@ data class CalendarUiState(
      * remembering a toggle.
      */
     val hiddenCalendarIds: Set<String> = emptySet(),
+    /**
+     * Archived calendars that have been switched back on on the grid.
+     *
+     * The two sets are each the exception to their group's default, which is
+     * what lets one toggle serve both: a calendar in play shows unless it is in
+     * [hiddenCalendarIds], and an archived one hides unless it is in here.
+     */
+    val shownArchivedCalendarIds: Set<String> = emptySet(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val importProgress: ImportProgress? = null,
     val deleteProgress: DeleteProgress? = null,
 ) {
-    /** Events on a calendar that still exists and is not switched off. */
-    val visibleEvents: List<CalendarEvent>
-        get() = events.filter { event ->
-            val calendarId = event.calendarId ?: return@filter true
-            calendars.any { it.id == calendarId } && !hiddenCalendarIds.contains(calendarId)
+    /** Whether [calendar] is drawn on the grid, archived or not. */
+    fun isCalendarVisible(calendar: Calendar): Boolean =
+        if (calendar.archived) {
+            shownArchivedCalendarIds.contains(calendar.id)
+        } else {
+            !hiddenCalendarIds.contains(calendar.id)
         }
 
-    /** Favourites first, then the order the vault handed them over in. */
+    /** The calendars drawn on the grid right now. */
+    val visibleCalendarIds: Set<String>
+        get() = calendars.filter { isCalendarVisible(it) }.map { it.id }.toSet()
+
+    /**
+     * Events on a calendar that still exists and is switched on.
+     *
+     * An event whose calendar is missing is dropped rather than drawn without
+     * one; an event belonging to no calendar at all is kept.
+     */
+    val visibleEvents: List<CalendarEvent>
+        get() {
+            val visible = visibleCalendarIds
+            return events.filter { event ->
+                val calendarId = event.calendarId ?: return@filter true
+                visible.contains(calendarId)
+            }
+        }
+
+    /**
+     * Events search will look at: everything on a calendar in play, plus an
+     * archived one that has been switched on.
+     *
+     * Hiding a calendar in play is a passing view toggle, so its events stay
+     * findable. Archiving is the standing decision to put a calendar away, so
+     * its events leave search with it — until it is switched back on, which is
+     * the point at which the user has said they want to see it again.
+     */
+    val searchableEvents: List<CalendarEvent>
+        get() = events.filter { event ->
+            val calendarId = event.calendarId ?: return@filter true
+            calendars.none { it.id == calendarId && it.archived && !isCalendarVisible(it) }
+        }
+
+    /** The calendars in play: favourites first, then the vault's own order. */
     val orderedCalendars: List<Calendar>
-        get() = calendars.sortedByDescending { it.favorite }
+        get() = calendars.filter { !it.archived }.sortedByDescending { it.favorite }
+
+    /** The ones put away, in the vault's order. See [Calendar.archived]. */
+    val archivedCalendars: List<Calendar>
+        get() = calendars.filter { it.archived }
+
+    /**
+     * Whether archiving one more calendar is allowed.
+     *
+     * An account with nothing in [orderedCalendars] has nowhere to put a new
+     * event, so the last one standing cannot be archived. The same rule holds in
+     * the other clients, but two devices archiving at once can still land there,
+     * which is why nothing downstream assumes the list is non-empty.
+     */
+    val canArchive: Boolean
+        get() = orderedCalendars.size > 1
 }
 
 class CalendarViewModel(val session: Session) : ViewModel() {
@@ -130,10 +188,17 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                 },
                 calendars = loaded.calendars,
                 events = loaded.events,
-                // A calendar deleted on another device must not keep a slot in
-                // the hidden set, or its id would suppress a later calendar that
-                // happened to reuse it.
-                hiddenCalendarIds = it.hiddenCalendarIds.intersect(loaded.calendars.map { c -> c.id }.toSet()),
+                // Each set is narrowed to the group it is the exception for, so
+                // a calendar deleted elsewhere cannot keep a slot that would
+                // suppress a later one reusing its id, and a calendar that
+                // crosses between the groups starts at its new group's default:
+                // archiving one hides it, and restoring one shows it.
+                hiddenCalendarIds = it.hiddenCalendarIds.intersect(
+                    loaded.calendars.filter { c -> !c.archived }.map { c -> c.id }.toSet(),
+                ),
+                shownArchivedCalendarIds = it.shownArchivedCalendarIds.intersect(
+                    loaded.calendars.filter { c -> c.archived }.map { c -> c.id }.toSet(),
+                ),
             )
         }
     }
@@ -324,7 +389,14 @@ class CalendarViewModel(val session: Session) : ViewModel() {
 
     // --- Calendars ----------------------------------------------------------
 
-    fun saveCalendar(name: String, color: String, favorite: Boolean, existingId: String? = null) {
+    fun saveCalendar(
+        name: String,
+        color: String,
+        favorite: Boolean,
+        archived: Boolean,
+        existingId: String? = null,
+        message: String? = null,
+    ) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
         val previousRaw = existingId?.let { id ->
@@ -338,12 +410,15 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                         objectId = existingId ?: newUuid(),
                         contentType = CALENDAR_CONTENT_TYPE,
                         plaintext = CalendarSerialization.serializeCalendar(
-                            trimmed, color, favorite, previousRaw,
+                            trimmed, color, favorite, archived, previousRaw,
                         ),
                     )
                 }
                 _uiState.update {
-                    it.copy(successMessage = if (existingId != null) "Calendar updated" else "Calendar created")
+                    it.copy(
+                        successMessage = message
+                            ?: if (existingId != null) "Calendar updated" else "Calendar created",
+                    )
                 }
                 loadVault()
             } catch (t: Throwable) {
@@ -353,7 +428,41 @@ class CalendarViewModel(val session: Session) : ViewModel() {
     }
 
     fun toggleFavorite(calendar: Calendar) {
-        saveCalendar(calendar.name, calendar.color, !calendar.favorite, calendar.id)
+        saveCalendar(
+            name = calendar.name,
+            color = calendar.color,
+            favorite = !calendar.favorite,
+            archived = calendar.archived,
+            existingId = calendar.id,
+        )
+    }
+
+    /**
+     * Moves a calendar in or out of the archive.
+     *
+     * Refused where it would leave no calendar in play, since a new event would
+     * then have nowhere to go. Checked here as well as disabled in the UI: this
+     * is the only path a write can take.
+     */
+    fun toggleArchived(calendar: Calendar) {
+        val archiving = !calendar.archived
+        if (archiving && !_uiState.value.canArchive) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = "“${calendar.name}” is your only calendar in use. " +
+                        "Create or restore another one before archiving it.",
+                )
+            }
+            return
+        }
+        saveCalendar(
+            name = calendar.name,
+            color = calendar.color,
+            favorite = calendar.favorite,
+            archived = archiving,
+            existingId = calendar.id,
+            message = if (archiving) "Calendar archived" else "Calendar restored",
+        )
     }
 
     /**
@@ -403,14 +512,23 @@ class CalendarViewModel(val session: Session) : ViewModel() {
         }
     }
 
+    /**
+     * Switches one calendar on or off on the grid.
+     *
+     * Which set the id moves in and out of depends on the calendar's own
+     * default, so an archived calendar can be switched on without being
+     * restored.
+     */
     fun toggleCalendarVisibility(calendarId: String) {
         _uiState.update { state ->
-            val hidden = state.hiddenCalendarIds.toMutableSet()
-            if (!hidden.remove(calendarId)) hidden.add(calendarId)
-            state.copy(hiddenCalendarIds = hidden)
+            val archived = state.calendars.any { it.id == calendarId && it.archived }
+            val ids = (if (archived) state.shownArchivedCalendarIds else state.hiddenCalendarIds).toMutableSet()
+            if (!ids.remove(calendarId)) ids.add(calendarId)
+            if (archived) state.copy(shownArchivedCalendarIds = ids) else state.copy(hiddenCalendarIds = ids)
         }
     }
 
+    /** Clears the switched-off calendars in play. The archive is left as it is. */
     fun showAllCalendars() {
         _uiState.update { it.copy(hiddenCalendarIds = emptySet()) }
     }
