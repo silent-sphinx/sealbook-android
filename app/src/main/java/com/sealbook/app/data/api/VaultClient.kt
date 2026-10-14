@@ -119,6 +119,28 @@ class VaultClient(
      */
     private var openedCache: Map<String, OpenedObject> = emptyMap()
 
+    /**
+     * The full set of sealed rows as last verified, tombstones included, and the
+     * key epoch it was read under.
+     *
+     * A later read fetches only the change log past the highest revision here and
+     * merges it, rather than re-downloading every object's ciphertext. Dropped on
+     * a key-epoch change, since a rotation re-encrypts every object and may retire
+     * tombstones, so nothing from the old epoch carries over. Correctness does not
+     * rest on the merge: the merged set is verified against the fresh manifest
+     * exactly as a full read is, so a stale or wrong merge fails `verify` loudly
+     * rather than being returned. Reads are serialized by the repository.
+     */
+    private var sealedCache: List<SealedRow>? = null
+    private var sealedEpoch: ULong? = null
+
+    /**
+     * Content digests by object id and ciphertext, so verifying the merged set
+     * re-hashes only the rows whose ciphertext changed. Rebuilt each read from the
+     * rows served, like [openedCache].
+     */
+    private var digestCache: Map<String, String> = emptyMap()
+
     private fun cacheKey(id: String, ciphertext: String) = "$id\u0000$ciphertext"
 
     private data class ManifestState(
@@ -300,92 +322,138 @@ class VaultClient(
      * manifest commits to the collection rather than to any slice of it. Tombstoned
      * rows are included, since the manifest counts them and dropping one would
      * otherwise be invisible.
+     *
+     * A device that has already read the collection fetches only the change log
+     * past its last revision and merges it onto what it holds, rather than pulling
+     * every ciphertext again. The merge is never trusted on its own: its result is
+     * verified against the fresh manifest, so a wrong merge fails `verify` rather
+     * than returning the wrong objects. The feed is walked afresh when there is
+     * nothing cached, when the server retired the log past the watermark (it
+     * answers `resync`), or when the key epoch moved.
      */
     suspend fun listSealed(): List<SealedRow> {
-        var after = 0L
-        var rows = mutableListOf<SealedRow>()
-        var manifest: JSONObject? = null
-        // The server answers `resync` instead of serving the tail when this device's
-        // watermark has fallen outside the retention window, because that tail would
-        // silently skip the writes in between. A snapshot walk pages through live
-        // objects rather than the log, so it needs nothing retained; once is enough,
-        // and a second `resync` would mean the server is answering something other
-        // than what was asked.
-        var snapshot = false
-        var restarted = false
-        // Pages come from separate transactions, so a write landing between two of
-        // them leaves the accumulated set and the final manifest describing different
-        // states. The digest then disagrees and `verify` reports a withheld or
-        // substituted object, which is the loudest thing this app says and is wrong
-        // here. Every page carries the current manifest, so a walk that sees the
-        // sequence move restarts instead, bounded so that a vault being written to
-        // continuously fails plainly rather than looping.
-        var expectedSeq: Long? = null
-        var seenFirstPage = false
+        val cache = sealedCache
+        val watermark = cache?.maxOfOrNull { it.revision }?.toLong() ?: 0L
+        if (cache != null && watermark > 0L && sealedEpoch != null) {
+            val delta = walkFeed(after = watermark)
+            if (!delta.resync && delta.keyEpoch == sealedEpoch) {
+                // Past revisions already in hand, plus the log tail; `finalize`
+                // collapses them to the latest of each and verifies the result.
+                return finalize(cache + delta.rows, delta.manifest, delta.keyEpoch)
+            }
+        }
+        // `after = 0` reads the live-object table, which is the whole collection
+        // rather than the log, so it needs nothing retained and never resyncs.
+        val full = walkFeed(after = 0L)
+        return finalize(full.rows, full.manifest, full.keyEpoch)
+    }
+
+    /** A page walk's accumulated change rows and the state they were read under. */
+    private data class FeedWalk(
+        val rows: List<SealedRow>,
+        val manifest: JSONObject?,
+        val keyEpoch: ULong,
+        val resync: Boolean,
+    )
+
+    /**
+     * Walks the change feed from `after` to its end, as one consistent read.
+     *
+     * Pages come from separate transactions, so a write landing between two of
+     * them leaves the accumulated set and the final manifest describing different
+     * states, and the digest would then disagree. Every page carries the current
+     * manifest, so a walk that sees the sequence move restarts from `after`,
+     * bounded so a vault being written to continuously fails plainly rather than
+     * looping. A `resync` is surfaced rather than handled here, because the caller
+     * answers it by walking the whole collection from `after = 0`.
+     */
+    private suspend fun walkFeed(after: Long): FeedWalk {
         var moved = 0
         while (true) {
-            val page = api.listChanges(
-                server, collectionId, token, after = after, snapshot = snapshot,
-            )
-            if (page.optBoolean("resync", false) && !snapshot) {
-                if (restarted) {
-                    throw ManifestException("The server keeps asking this device to restart its sync.")
+            var cursor = after
+            val rows = mutableListOf<SealedRow>()
+            var manifest: JSONObject? = null
+            var keyEpoch = 1uL
+            var expectedSeq: Long? = null
+            var seenFirstPage = false
+            var restart = false
+            while (true) {
+                val page = api.listChanges(server, collectionId, token, after = cursor)
+                keyEpoch = page.optLong("key_epoch", 1L).toULong()
+                if (page.optBoolean("resync", false)) {
+                    return FeedWalk(emptyList(), page.optJSONObject("manifest"), keyEpoch, resync = true)
                 }
-                restarted = true
-                snapshot = true
-                after = 0L
-                rows = mutableListOf()
-                seenFirstPage = false
-                continue
-            }
-            manifest = page.optJSONObject("manifest")
-            val pageSeq = manifest?.getLong("manifest_seq")
-            if (!seenFirstPage) {
-                expectedSeq = pageSeq
-                seenFirstPage = true
-            } else if (pageSeq != expectedSeq) {
-                if (moved >= MAX_SYNC_RESTARTS) {
-                    // Not a ManifestException: a write between two pages is a race,
-                    // and reporting it as tampering is both wrong and unactionable.
-                    throw IllegalStateException(
-                        "The vault kept changing while it was being read. Another device may be " +
-                            "writing to it; try again."
+                manifest = page.optJSONObject("manifest")
+                val pageSeq = manifest?.getLong("manifest_seq")
+                if (!seenFirstPage) {
+                    expectedSeq = pageSeq
+                    seenFirstPage = true
+                } else if (pageSeq != expectedSeq) {
+                    if (moved >= MAX_SYNC_RESTARTS) {
+                        // Not a ManifestException: a write between two pages is a race,
+                        // and reporting it as tampering is both wrong and unactionable.
+                        throw IllegalStateException(
+                            "The vault kept changing while it was being read. Another device may be " +
+                                "writing to it; try again."
+                        )
+                    }
+                    moved += 1
+                    restart = true
+                    break
+                }
+                val objects = page.optJSONArray("objects") ?: JSONArray()
+                var highest = cursor
+                for (index in 0 until objects.length()) {
+                    val obj = objects.getJSONObject(index)
+                    val revision = obj.optLong("revision", 0L)
+                    highest = maxOf(highest, revision)
+                    rows.add(
+                        SealedRow(
+                            id = obj.getString("id"),
+                            revision = revision.toULong(),
+                            tombstone = obj.optBoolean("tombstone", false),
+                            nonce = obj.optString("nonce", ""),
+                            ciphertext = obj.optString("ciphertext", ""),
+                            paddedSize = obj.optLong("padded_size", 0L).toULong(),
+                            contentType = obj.optString("content_type", ""),
+                        )
                     )
                 }
-                moved += 1
-                after = 0L
-                rows = mutableListOf()
-                seenFirstPage = false
-                continue
+                if (!page.optBoolean("has_more", false) || highest <= cursor) break
+                cursor = highest
             }
-            val objects = page.optJSONArray("objects") ?: JSONArray()
-            var highest = after
-            for (index in 0 until objects.length()) {
-                val obj = objects.getJSONObject(index)
-                val revision = obj.optLong("revision", 0L)
-                highest = maxOf(highest, revision)
-                rows.add(
-                    SealedRow(
-                        id = obj.getString("id"),
-                        revision = revision.toULong(),
-                        tombstone = obj.optBoolean("tombstone", false),
-                        nonce = obj.optString("nonce", ""),
-                        ciphertext = obj.optString("ciphertext", ""),
-                        paddedSize = obj.optLong("padded_size", 0L).toULong(),
-                        contentType = obj.optString("content_type", ""),
-                    )
-                )
-            }
-            if (!page.optBoolean("has_more", false) || highest <= after) break
-            after = highest
+            if (restart) continue
+            return FeedWalk(rows, manifest, keyEpoch, resync = false)
         }
+    }
 
+    /**
+     * Collapses the walked rows to the latest of each object, verifies the set
+     * against the manifest, and records it as the cache for the next read.
+     *
+     * The content digest of a row whose ciphertext is unchanged is reused rather
+     * than recomputed. The cache is replaced only once `verify` has passed, so a
+     * failed read leaves the previous good state to be retried against.
+     */
+    private suspend fun finalize(
+        rawRows: List<SealedRow>,
+        manifest: JSONObject?,
+        keyEpoch: ULong,
+    ): List<SealedRow> {
         // A later revision of the same object supersedes an earlier one.
         val latest = linkedMapOf<String, SealedRow>()
-        for (row in rows.sortedBy { it.revision }) {
+        for (row in rawRows.sortedBy { it.revision }) {
             latest[row.id] = row
         }
         val current = latest.values.toList()
+
+        val nextDigests = HashMap<String, String>(current.size)
+        fun digestOf(row: SealedRow): String {
+            val key = cacheKey(row.id, row.ciphertext)
+            val digest = digestCache[key] ?: objectContentDigest(row.nonce, row.ciphertext)
+            nextDigests[key] = digest
+            return digest
+        }
 
         if (manifest != null) {
             verify(manifest, current.map {
@@ -393,10 +461,15 @@ class VaultClient(
                     id = it.id,
                     revision = it.revision,
                     tombstone = it.tombstone,
-                    contentDigest = objectContentDigest(it.nonce, it.ciphertext),
+                    contentDigest = digestOf(it),
                 )
             })
+        } else {
+            current.forEach { digestOf(it) }
         }
+        digestCache = nextDigests
+        sealedCache = current
+        sealedEpoch = keyEpoch
         return current
     }
 

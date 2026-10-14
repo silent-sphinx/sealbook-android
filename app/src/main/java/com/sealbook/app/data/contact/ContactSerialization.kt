@@ -37,6 +37,17 @@ object ContactSerialization {
 
     private val ADDRESS_BOOK_KEYS = listOf("@type", "version", "name")
 
+    /**
+     * Longest the free-text notes field may be. Mirrors the web client's
+     * MAX_CONTACT_NOTES_CHARS. Not a storage limit: a card is nowhere near the
+     * 8 MB object ceiling. It keeps the card inside a padding bucket, whose
+     * padded_size is stored and served in the clear and doubles each step, so a
+     * card that can grow without bound turns every revision into a size delta
+     * the server can read. 8 KiB of notes on a full card still lands in the
+     * 16 KiB bucket.
+     */
+    const val MAX_CONTACT_NOTES_CHARS = 8192
+
     fun serializeCard(draft: ContactDraft): String {
         val root = JSONObject()
         root.put("@type", "Card")

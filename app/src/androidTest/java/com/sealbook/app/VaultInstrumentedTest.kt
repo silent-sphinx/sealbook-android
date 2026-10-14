@@ -194,13 +194,6 @@ class VaultInstrumentedTest {
     }
 
     /**
-     * An entry set that does not match the signed manifest must be refused.
-     *
-     * This is what a withheld, rolled-back or substituted object looks like from the
-     * client's side. The manifest here is a real one the server issued for a real
-     * write; only the entry list handed to the verifier is wrong.
-     */
-    /**
      * A second read serves the decrypt cache without going stale.
      *
      * `readAll` caches opened payloads by id and ciphertext, so an unchanged
@@ -242,6 +235,55 @@ class VaultInstrumentedTest {
         }
     }
 
+    /**
+     * An incremental read merges a new object and a tombstone onto what it holds.
+     *
+     * After the first read `listSealed` fetches only the change log past its last
+     * revision rather than every ciphertext, and merges it onto the cached set.
+     * This pins that a brand-new object appears, a tombstoned one disappears, and
+     * an untouched one survives the merge, since the merged set is what is then
+     * verified against the manifest.
+     */
+    @Test
+    fun anIncrementalReadMergesNewAndTombstonedObjects() {
+        assumeTrue("no Sealbook server on $server (${whyUnreachable()})", serverReachable())
+        runBlocking {
+            val api = SealbookApi()
+            val username = uniqueUsername("droidincr")
+            val registered = AuthClient(api).register(server, username, password)
+            val vault = VaultClient(api, registered.session)
+
+            val keepId = UUID.randomUUID().toString()
+            val dropId = UUID.randomUUID().toString()
+            val addId = UUID.randomUUID().toString()
+            vault.put(keepId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Grace Hopper")))
+            vault.put(dropId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Radia Perlman")))
+
+            // Seeds the cache and the watermark from a full read.
+            val first = vault.readAll().objects.map { it.id }.toSet()
+            assertEquals(setOf(keepId, dropId), first)
+
+            // A write past the watermark: one object added, one tombstoned. The next
+            // read fetches only these from the log and merges them onto the cache.
+            vault.put(addId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Katherine Johnson")))
+            vault.put(dropId, JSCONTACT_CONTENT_TYPE, plaintext = "", tombstone = true)
+
+            val second = vault.readAll().objects.associate {
+                it.id to ContactSerialization.parseCard(it.id, it.payload).name
+            }
+            assertEquals(setOf(keepId, addId), second.keys)
+            assertEquals("Grace Hopper", second[keepId])
+            assertEquals("Katherine Johnson", second[addId])
+        }
+    }
+
+    /**
+     * An entry set that does not match the signed manifest must be refused.
+     *
+     * This is what a withheld, rolled-back or substituted object looks like from the
+     * client's side. The manifest here is a real one the server issued for a real
+     * write; only the entry list handed to the verifier is wrong.
+     */
     @Test
     fun anEntrySetThatDoesNotMatchTheManifestIsRefused() {
         assumeTrue("no Sealbook server on $server (${whyUnreachable()})", serverReachable())

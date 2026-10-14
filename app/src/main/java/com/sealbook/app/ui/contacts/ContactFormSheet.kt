@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.contact.ContactProfileSerialization
+import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.theme.*
@@ -365,6 +366,7 @@ fun ContactFormDialog(
                 // Notes Section
                 Spacer(modifier = Modifier.height(16.dp))
                 FormSectionTitle("NOTES")
+                val notesOverLimit = notes.length > ContactSerialization.MAX_CONTACT_NOTES_CHARS
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
@@ -372,6 +374,16 @@ fun ContactFormDialog(
                     maxLines = 6,
                     placeholder = { Text("Add notes…", color = TextMuted, fontSize = 13.sp) },
                     shape = RoundedCornerShape(8.dp),
+                    isError = notesOverLimit,
+                    supportingText = if (notes.length > ContactSerialization.MAX_CONTACT_NOTES_CHARS * 4 / 5) {
+                        {
+                            Text(
+                                "${notes.length} / ${ContactSerialization.MAX_CONTACT_NOTES_CHARS}",
+                                color = if (notesOverLimit) Danger else TextMuted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    } else null,
                     modifier = Modifier.fillMaxWidth(),
                     colors = formTextFieldColors()
                 )
@@ -439,7 +451,7 @@ fun ContactFormDialog(
                     )
                     onSave(draft, existingId)
                 },
-                enabled = name.isNotBlank() && !isLoading,
+                enabled = name.isNotBlank() && notes.length <= ContactSerialization.MAX_CONTACT_NOTES_CHARS && !isLoading,
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
                 shape = RoundedCornerShape(8.dp)
             ) {

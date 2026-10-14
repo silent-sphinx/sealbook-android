@@ -130,4 +130,29 @@ class ContactSerializationTest {
 
         assertEquals("Unnamed contact", parsed.name)
     }
+
+    @Test
+    fun testNotesCapKeepsFullCardInSixteenKibBucket() {
+        val draft = ContactDraft(
+            name = "Jo Bell",
+            nickname = "Jo",
+            pronouns = "they/them",
+            emails = listOf(ContactChannel(kind = ChannelKind.WORK, value = "jo@work.com")),
+            phones = listOf(ContactChannel(kind = ChannelKind.MOBILE, value = "+1234567890")),
+            address = ContactAddress(
+                street1 = "123 Main St",
+                locality = "Springfield",
+                region = "IL",
+                postcode = "62701",
+                country = "USA",
+            ),
+            work = listOf(ContactWork(organization = "Acme Corp", title = "Engineer")),
+            dates = listOf(ContactDate(kind = ContactDateKind.BIRTHDAY, date = "1990-05-15")),
+            socials = listOf(ContactSocial(platform = "x", handle = "@jobell")),
+            notes = "x".repeat(ContactSerialization.MAX_CONTACT_NOTES_CHARS),
+        )
+
+        val encoded = ContactSerialization.serializeCard(draft).toByteArray(Charsets.UTF_8).size
+        assertTrue("a full card at the notes cap should land in the 16 KiB bucket", encoded <= 16384)
+    }
 }

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +32,8 @@ import androidx.core.graphics.ColorUtils
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Background
 import com.sealbook.app.ui.theme.Line
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 fun uriToOptimizedBase64(context: Context, uri: Uri): String? {
@@ -59,22 +62,63 @@ fun uriToOptimizedBase64(context: Context, uri: Uri): String? {
     }
 }
 
-@Composable
-fun rememberAvatarBitmap(avatarString: String?): ImageBitmap? {
-    return remember(avatarString) {
-        if (avatarString.isNullOrBlank()) null
-        else {
-            try {
-                val clean = avatarString.trim()
-                val commaIdx = clean.indexOf(',')
-                val b64 = if (commaIdx != -1) clean.substring(commaIdx + 1) else clean
-                val bytes = Base64.decode(b64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            } catch (_: Exception) {
-                null
-            }
+/**
+ * Decoded avatars, keyed by the (trimmed) source string. An entry's bitmap is
+ * null once a string is known not to decode, so a broken avatar is not retried
+ * on every scroll. Bounded by decoded byte cost, since a 400px avatar is ~640KB
+ * of ARGB and a long list would otherwise pin them all.
+ */
+private object AvatarBitmapCache {
+    private class Entry(val bitmap: ImageBitmap?)
+
+    private val maxBytes = (Runtime.getRuntime().maxMemory() / 16L)
+        .coerceIn(4L * 1024 * 1024, Int.MAX_VALUE.toLong())
+        .toInt()
+
+    private val cache = object : LruCache<String, Entry>(maxBytes) {
+        override fun sizeOf(key: String, value: Entry): Int {
+            val bmp = value.bitmap ?: return 1
+            return (bmp.width * bmp.height * 4).coerceAtLeast(1)
         }
     }
+
+    /** True once the string has been decoded, whether to a bitmap or to null. */
+    fun isDecoded(key: String): Boolean = cache.get(key) != null
+
+    /** The decoded bitmap, or null if undecoded or known not to decode. */
+    fun bitmap(key: String): ImageBitmap? = cache.get(key)?.bitmap
+
+    fun put(key: String, bitmap: ImageBitmap?) {
+        cache.put(key, Entry(bitmap))
+    }
+}
+
+private fun decodeAvatar(avatarString: String): ImageBitmap? {
+    return try {
+        val commaIdx = avatarString.indexOf(',')
+        val b64 = if (commaIdx != -1) avatarString.substring(commaIdx + 1) else avatarString
+        val bytes = Base64.decode(b64, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    } catch (_: Exception) {
+        null
+    }
+}
+
+@Composable
+fun rememberAvatarBitmap(avatarString: String?): ImageBitmap? {
+    val key = avatarString?.trim()?.takeUnless { it.isEmpty() }
+    // A cache hit renders in the first frame; a miss shows the initials
+    // placeholder until the off-thread decode completes.
+    val cached = key?.let { AvatarBitmapCache.bitmap(it) }
+    var bitmap by remember(key) { mutableStateOf(cached) }
+    LaunchedEffect(key) {
+        if (key != null && !AvatarBitmapCache.isDecoded(key)) {
+            val decoded = withContext(Dispatchers.Default) { decodeAvatar(key) }
+            AvatarBitmapCache.put(key, decoded)
+            bitmap = decoded
+        }
+    }
+    return bitmap
 }
 
 @Composable
