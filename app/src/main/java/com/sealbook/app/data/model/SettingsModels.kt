@@ -1,10 +1,11 @@
 package com.sealbook.app.data.model
 
-/** The three things the vault holds, and the three screens that show them. */
+/** The four things the vault holds, and the four screens that show them. */
 enum class FeatureKey(val key: String, val label: String) {
     CONTACTS("contacts", "Contacts"),
     CALENDAR("calendar", "Calendar"),
-    NOTES("notes", "Notes");
+    NOTES("notes", "Notes"),
+    BOOKMARKS("bookmarks", "Bookmarks");
 
     companion object {
         fun from(key: String?): FeatureKey? = entries.firstOrNull { it.key == key }

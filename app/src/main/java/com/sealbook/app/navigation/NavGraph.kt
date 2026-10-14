@@ -13,6 +13,7 @@ import com.sealbook.app.ui.auth.PhraseScreen
 import com.sealbook.app.ui.auth.RecoverScreen
 import com.sealbook.app.ui.auth.ServerSettingsScreen
 import com.sealbook.app.ui.auth.WelcomeScreen
+import com.sealbook.app.ui.bookmarks.BookmarksScreen
 import com.sealbook.app.ui.calendar.CalendarScreen
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.contacts.ContactsScreen
@@ -37,6 +38,7 @@ object Routes {
     const val CONTACTS = "contacts"
     const val CALENDAR = "calendar"
     const val NOTES = "notes"
+    const val BOOKMARKS = "bookmarks"
     const val SETTINGS = "settings"
     const val ACCOUNT_SETTINGS = "account-settings"
     const val FEATURES_SETTINGS = "features-settings"
@@ -51,6 +53,7 @@ fun routeOf(tab: SealbookTab): String = when (tab) {
     SealbookTab.CONTACTS -> Routes.CONTACTS
     SealbookTab.CALENDAR -> Routes.CALENDAR
     SealbookTab.NOTES -> Routes.NOTES
+    SealbookTab.BOOKMARKS -> Routes.BOOKMARKS
 }
 
 private fun NavHostController.switchTab(route: String) {
@@ -211,6 +214,23 @@ fun SealbookNavGraph(
             val session = uiState.currentSession
             if (session != null) {
                 NotesScreen(
+                    session = session,
+                    onLock = {
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                    onSettings = { navController.navigate(Routes.SETTINGS) },
+                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
+                )
+            }
+        }
+
+        composable(Routes.BOOKMARKS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                BookmarksScreen(
                     session = session,
                     onLock = {
                         authViewModel.lock()

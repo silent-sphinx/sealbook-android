@@ -38,7 +38,7 @@ class AccountSettingsTest {
     @Test
     fun anAllOffPayloadIsRepairedRatherThanLeavingAnEmptyAccount() {
         val parsed = AccountSettingsSerialization.parse(
-            """{"features":{"contacts":false,"calendar":false,"notes":false}}"""
+            """{"features":{"contacts":false,"calendar":false,"notes":false,"bookmarks":false}}"""
         )
         assertEquals(listOf(FeatureKey.CONTACTS), parsed.enabled)
     }
@@ -63,6 +63,7 @@ class AccountSettingsTest {
         var settings = AccountSettings()
         settings = AccountSettingsSerialization.withFeature(settings, FeatureKey.CALENDAR, false)
         settings = AccountSettingsSerialization.withFeature(settings, FeatureKey.NOTES, false)
+        settings = AccountSettingsSerialization.withFeature(settings, FeatureKey.BOOKMARKS, false)
         assertEquals(listOf(FeatureKey.CONTACTS), settings.enabled)
 
         val unchanged = AccountSettingsSerialization.withFeature(settings, FeatureKey.CONTACTS, false)
