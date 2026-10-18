@@ -31,6 +31,7 @@ class ContactProfileTest {
         timeline = listOf(ContactLifeEvent(title = "Moved to Leeds", date = "2024-03-01")),
         family = listOf(ContactPerson(name = "Joan", relation = "Mother")),
         friends = listOf(ContactPerson(name = "Kit", note = "from university")),
+        custom = listOf(ContactCustomSection(title = "Notes on first meeting", text = "We met at a cafe.")),
     )
 
     @Test
@@ -52,6 +53,9 @@ class ContactProfileTest {
         assertEquals("2024-03-01", parsed.timeline.single().date)
         assertEquals("Mother", parsed.family.single().relation)
         assertEquals("from university", parsed.friends.single().note)
+        assertEquals(1, parsed.custom.size)
+        assertEquals("Notes on first meeting", parsed.custom[0].title)
+        assertEquals("We met at a cafe.", parsed.custom[0].text)
     }
 
     @Test
@@ -140,11 +144,62 @@ class ContactProfileTest {
     }
 
     @Test
+    fun aCurrentRelationshipSuppressesEnd() {
+        val profile = ContactProfile(
+            relationships = listOf(
+                ContactRelationship(name = "Sam", kind = "Partner", start = "2020", end = "2021", current = true),
+            ),
+        )
+        val body = requireNotNull(ContactProfileSerialization.serialize(profile))
+        val rel = body.getJSONArray("relationships").getJSONObject(0)
+
+        assertTrue(rel.optBoolean("current", false))
+        assertFalse("end must not be written for a current relationship", rel.has("end"))
+    }
+
+    @Test
+    fun currentFieldRoundTrips() {
+        val profile = ContactProfile(
+            relationships = listOf(
+                ContactRelationship(name = "Alex", kind = "Spouse", current = true),
+                ContactRelationship(name = "Riley", kind = "Ex-partner", end = "2019"),
+            ),
+        )
+        val parsed = requireNotNull(ContactProfileSerialization.parse(ContactProfileSerialization.serialize(profile)))
+
+        assertEquals(true, parsed.relationships[0].current)
+        assertNull(parsed.relationships[0].end)
+        assertNull(parsed.relationships[1].current)
+        assertEquals("2019", parsed.relationships[1].end)
+    }
+
+    @Test
+    fun contactIdOnPersonRoundTrips() {
+        val cid = "00000000-0000-0000-0000-000000000099"
+        val profile = ContactProfile(
+            family = listOf(ContactPerson(name = "Joan", relation = "Mother", contactId = cid)),
+        )
+        val parsed = requireNotNull(ContactProfileSerialization.parse(ContactProfileSerialization.serialize(profile)))
+
+        assertEquals(cid, parsed.family.single().contactId)
+    }
+
+    @Test
+    fun aCustomSectionWithNeitherTitleNorTextIsEmpty() {
+        assertNull(
+            ContactProfileSerialization.serialize(
+                ContactProfile(custom = listOf(ContactCustomSection(title = "  ", text = ""))),
+            ),
+        )
+    }
+
+    @Test
     fun profileTextIsSearchable() {
         val haystack = ContactProfileSerialization.searchText(full)
         assertTrue(haystack.contains("Brighton"))
         assertTrue(haystack.contains("Ramen"))
         assertTrue(haystack.contains("Joan"))
+        assertTrue(haystack.contains("cafe"))
     }
 
     @Test

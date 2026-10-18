@@ -56,6 +56,8 @@ data class ContactRelationship(
     val kind: String = RELATIONSHIP_KINDS.first(),
     val start: String? = null,
     val end: String? = null,
+    /** Marks an ongoing relationship. A badge is shown; `end` is suppressed on serialize. */
+    val current: Boolean? = null,
     val note: String? = null,
 )
 
@@ -72,6 +74,18 @@ data class ContactPerson(
     val name: String = "",
     val relation: String? = null,
     val note: String? = null,
+    /** When set, this entry is linked to another contact in the vault. */
+    val contactId: String? = null,
+)
+
+/**
+ * A user-titled free-text section. Several may exist, so these live in a list
+ * of their own rather than in `ProfileSection`, which is a fixed set.
+ */
+data class ContactCustomSection(
+    val id: String = newId(),
+    val title: String = "",
+    val text: String = "",
 )
 
 /**
@@ -90,6 +104,7 @@ data class ContactProfile(
     val timeline: List<ContactLifeEvent> = emptyList(),
     val family: List<ContactPerson> = emptyList(),
     val friends: List<ContactPerson> = emptyList(),
+    val custom: List<ContactCustomSection> = emptyList(),
 )
 
 enum class ProfileSection(val key: String, val label: String) {

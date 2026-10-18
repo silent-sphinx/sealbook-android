@@ -123,6 +123,21 @@ data class ContactSocial(
     val handle: String = "",
 )
 
+data class ContactAttachment(
+    val id: String,
+    val filename: String,
+    val mimeType: String,
+    val byteSize: Long,
+    val width: Int? = null,
+    val height: Int? = null,
+    val adk: String,
+    val contentHash: String,
+    val chunkSize: Int,
+    val chunkCount: Int,
+    val displayWidth: Int? = null,
+    val thumbnail: String? = null,
+)
+
 data class ContactDraft(
     val name: String = "",
     val nickname: String? = null,
@@ -136,6 +151,7 @@ data class ContactDraft(
     val notes: String? = null,
     val avatar: String? = null,
     val profile: ContactProfile? = null,
+    val attachments: List<ContactAttachment> = emptyList(),
     val addressBookId: String = DEFAULT_ADDRESS_BOOK_ID,
     /**
      * Out of its address book and the contact list, into the archive the book
@@ -164,6 +180,7 @@ data class Contact(
     val notes: String? = null,
     val avatar: String? = null,
     val profile: ContactProfile? = null,
+    val attachments: List<ContactAttachment> = emptyList(),
     val addressBookId: String = DEFAULT_ADDRESS_BOOK_ID,
     val archived: Boolean = false,
     val raw: String = "",
@@ -185,6 +202,7 @@ data class Contact(
         notes = notes,
         avatar = avatar,
         profile = profile,
+        attachments = attachments,
         addressBookId = addressBookId,
         archived = archived,
         createdAt = createdAt,

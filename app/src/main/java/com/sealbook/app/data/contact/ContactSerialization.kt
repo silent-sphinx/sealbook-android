@@ -31,10 +31,13 @@ object ContactSerialization {
         "onlineServices",
         "notes",
         CONTACT_PROFILE_PROP,
+        CONTACT_ATTACHMENTS_PROP,
         "media",
         "created",
         "updated",
     )
+
+    private const val CONTACT_ATTACHMENTS_PROP = "sealbook:attachments"
 
     private val ADDRESS_BOOK_KEYS = listOf("@type", "version", "name")
 
@@ -211,6 +214,27 @@ object ContactSerialization {
 
         ContactProfileSerialization.serialize(draft.profile)?.let {
             root.put(CONTACT_PROFILE_PROP, it)
+        }
+
+        if (draft.attachments.isNotEmpty()) {
+            val arr = JSONArray()
+            draft.attachments.forEach { a ->
+                arr.put(JSONObject().apply {
+                    put("id", a.id)
+                    put("filename", a.filename)
+                    put("mimeType", a.mimeType)
+                    put("byteSize", a.byteSize)
+                    a.width?.let { put("width", it) }
+                    a.height?.let { put("height", it) }
+                    put("adk", a.adk)
+                    put("contentHash", a.contentHash)
+                    put("chunkSize", a.chunkSize)
+                    put("chunkCount", a.chunkCount)
+                    a.displayWidth?.let { put("displayWidth", it) }
+                    a.thumbnail?.let { put("thumbnail", it) }
+                })
+            }
+            root.put(CONTACT_ATTACHMENTS_PROP, arr)
         }
 
         val nowIso = Instant.now().toString()
@@ -473,6 +497,29 @@ object ContactSerialization {
         val created = root.optNullableString("created") ?: root.optNullableString("createdAt")
         val updated = root.optNullableString("updated") ?: root.optNullableString("updatedAt")
 
+        val attachments = mutableListOf<ContactAttachment>()
+        root.optJSONArray(CONTACT_ATTACHMENTS_PROP)?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val attId = item.optString("id", "").ifEmpty { continue }
+                val adk = item.optString("adk", "").ifEmpty { continue }
+                attachments.add(ContactAttachment(
+                    id = attId,
+                    filename = item.optString("filename", ""),
+                    mimeType = item.optString("mimeType", "application/octet-stream"),
+                    byteSize = item.optLong("byteSize", 0L),
+                    width = item.opt("width")?.toString()?.toIntOrNull(),
+                    height = item.opt("height")?.toString()?.toIntOrNull(),
+                    adk = adk,
+                    contentHash = item.optString("contentHash", ""),
+                    chunkSize = item.optInt("chunkSize", 0),
+                    chunkCount = item.optInt("chunkCount", 0),
+                    displayWidth = item.opt("displayWidth")?.toString()?.toIntOrNull(),
+                    thumbnail = item.optNullableString("thumbnail"),
+                ))
+            }
+        }
+
         return Contact(
             id = id,
             name = displayName,
@@ -488,6 +535,7 @@ object ContactSerialization {
             notes = notes?.ifBlank { null },
             avatar = avatar?.ifBlank { null },
             profile = ContactProfileSerialization.parse(root.opt(CONTACT_PROFILE_PROP)),
+            attachments = attachments,
             addressBookId = addressBookId,
             archived = archived,
             raw = raw,

@@ -40,7 +40,8 @@ object ContactProfileSerialization {
 
     fun isEmpty(profile: ContactProfile?): Boolean {
         if (profile == null) return true
-        return ProfileSection.entries.all { sectionIsEmpty(profile, it) }
+        return ProfileSection.entries.all { sectionIsEmpty(profile, it) } &&
+            profile.custom.none { it.title.clean().isNotEmpty() || it.text.clean().isNotEmpty() }
     }
 
     /** The sections with something in them, in display order. */
@@ -121,7 +122,11 @@ object ContactProfileSerialization {
                 put("name", name)
                 putIfPresent("kind", row.kind)
                 putIfPresent("start", row.start)
-                putIfPresent("end", row.end)
+                if (row.current == true) {
+                    put("current", true)
+                } else {
+                    putIfPresent("end", row.end)
+                }
                 putIfPresent("note", row.note)
             }
         }?.let { body.put("relationships", it) }
@@ -138,6 +143,16 @@ object ContactProfileSerialization {
         entryList(profile.family) { peopleEntry(it) }?.let { body.put("family", it) }
         entryList(profile.friends) { peopleEntry(it) }?.let { body.put("friends", it) }
 
+        entryList(profile.custom) { row ->
+            val title = row.title.cleanOrNull()
+            val text = row.text.cleanOrNull()
+            if (title == null && text == null) return@entryList null
+            JSONObject().apply {
+                if (title != null) put("title", title)
+                if (text != null) put("text", text)
+            }
+        }?.let { body.put("custom", it) }
+
         return body
     }
 
@@ -147,6 +162,8 @@ object ContactProfileSerialization {
             put("name", name)
             putIfPresent("relation", row.relation)
             putIfPresent("note", row.note)
+            val cid = row.contactId.cleanOrNull()
+            if (cid != null) put("contactId", cid)
         }
     }
 
@@ -210,11 +227,13 @@ object ContactProfileSerialization {
             },
             relationships = objects(raw, "relationships").mapNotNull { entry ->
                 val name = entry.strOrNull("name") ?: return@mapNotNull null
+                val current = if (entry.optBoolean("current", false)) true else null
                 ContactRelationship(
                     name = name,
                     kind = entry.strOrNull("kind") ?: RELATIONSHIP_KINDS.first(),
                     start = entry.strOrNull("start"),
-                    end = entry.strOrNull("end"),
+                    end = if (current == true) null else entry.strOrNull("end"),
+                    current = current,
                     note = entry.strOrNull("note"),
                 )
             },
@@ -228,6 +247,12 @@ object ContactProfileSerialization {
             },
             family = objects(raw, "family").mapNotNull { person(it) },
             friends = objects(raw, "friends").mapNotNull { person(it) },
+            custom = objects(raw, "custom").mapNotNull { entry ->
+                val title = entry.str("title")
+                val text = entry.str("text")
+                if (title.isEmpty() && text.isEmpty()) return@mapNotNull null
+                ContactCustomSection(title = title, text = text)
+            },
         )
         return if (isEmpty(profile)) null else profile
     }
@@ -238,6 +263,7 @@ object ContactProfileSerialization {
             name = name,
             relation = entry.strOrNull("relation"),
             note = entry.strOrNull("note"),
+            contactId = entry.strOrNull("contactId"),
         )
     }
 
@@ -255,6 +281,7 @@ object ContactProfileSerialization {
         (profile.family + profile.friends).forEach {
             parts.add(it.name); parts.add(it.relation); parts.add(it.note)
         }
+        profile.custom.forEach { parts.add(it.title); parts.add(it.text) }
         return parts.filterNot { it.isNullOrBlank() }.joinToString(" ")
     }
 

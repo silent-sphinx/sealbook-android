@@ -259,7 +259,7 @@ fun ContactsScreen(
                                     is ContactListEntry.Person -> entry.contact.id
                                 }
                             },
-                        ) { _, entry ->
+                        ) { index, entry ->
                             when (entry) {
                                 is ContactListEntry.Header -> SectionHeader(entry.label)
                                 is ContactListEntry.Person -> ContactRow(
@@ -271,6 +271,7 @@ fun ContactsScreen(
                                         .firstOrNull { it.id == entry.contact.addressBookId }
                                         ?.name
                                         ?.takeIf { showArchive || (searching && books.size != 1) },
+                                    showDivider = entries.getOrNull(index + 1) is ContactListEntry.Person,
                                     onClick = { viewModel.selectContact(entry.contact) },
                                 )
                             }
@@ -563,7 +564,7 @@ private fun SectionHeader(label: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp, bottom = 4.dp, end = 16.dp),
+            .padding(top = 8.dp, bottom = 4.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (label.length == 1) {
@@ -759,52 +760,76 @@ private fun Banner(text: String, tint: Color, icon: ImageVector, onDismiss: () -
  * repeating the filter you are already looking at.
  */
 @Composable
-fun ContactRow(contact: Contact, bookName: String? = null, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(top = 12.dp, bottom = 12.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ContactAvatar(name = contact.displayName(), avatar = contact.avatar, size = 44.dp)
+fun ContactRow(contact: Contact, bookName: String? = null, showDivider: Boolean = true, onClick: () -> Unit) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(top = 10.dp, bottom = if (showDivider) 10.dp else 4.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ContactAvatar(name = contact.displayName(), avatar = contact.avatar, size = 36.dp)
 
-        Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = contact.displayName(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary,
-                    letterSpacing = (-0.2).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (!contact.pronouns.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("(${contact.pronouns})", color = TextMuted, fontSize = 11.sp)
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = contact.displayName(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (!contact.nickname.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "\"${contact.nickname}\"",
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                val sub = contact.companyName()
+                    ?: contact.email
+                    ?: contact.emails.firstOrNull()?.value?.takeIf { it.isNotBlank() }
+                    ?: contact.phones.firstOrNull()?.value?.takeIf { it.isNotBlank() }
+                if (sub != null) {
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
-            val sub = contact.companyName()
-                ?: contact.email
-                ?: contact.emails.firstOrNull()?.value?.takeIf { it.isNotBlank() }
-                ?: contact.phones.firstOrNull()?.value?.takeIf { it.isNotBlank() }
-            if (sub != null || bookName != null) {
+            if (bookName != null) {
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = listOfNotNull(sub, bookName).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = bookName,
                     color = TextMuted,
-                    fontSize = 12.sp,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 100.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(1.dp, Line, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
         }
-
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Line, modifier = Modifier.size(18.dp))
+        if (showDivider) HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
     }
 }
