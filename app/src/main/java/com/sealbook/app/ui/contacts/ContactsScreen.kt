@@ -56,7 +56,9 @@ import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The contacts list.
@@ -78,6 +80,13 @@ fun ContactsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    // The sync adapter signs in with its own stored copy of the session, which
+    // goes stale when this device unlocks with a new one.
+    LaunchedEffect(session.token) {
+        withContext(Dispatchers.IO) {
+            if (SealbookContactSources.isEnabled(context)) SealbookContactSources.syncNow(context, session)
+        }
+    }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 

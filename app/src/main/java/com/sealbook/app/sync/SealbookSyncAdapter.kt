@@ -1,26 +1,44 @@
 package com.sealbook.app.sync
 
 import android.accounts.Account
-import android.util.Log
 import android.content.ContentProviderOperation
-import android.content.ContentResolver
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.SyncResult
-import android.util.Base64
+import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds
+import android.util.Base64
+import android.util.Log
+import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.contact.ContactSerialization
-import com.sealbook.app.data.model.ADDRESS_BOOK_CONTENT_TYPE
 import com.sealbook.app.data.model.Contact
-import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
-import com.sealbook.app.data.model.isCalendarPayload
+import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
+import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.model.UNNAMED_CONTACT_NAME
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
 
 class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
     android.content.AbstractThreadedSyncAdapter(context, autoInitialize, false) {
 
+    private class SyncedContact(val contact: Contact, val fingerprint: String)
+
+    private class VaultContacts(val byBook: Map<String, List<SyncedContact>>, val unreadable: Int)
+
+    private class SessionUnavailableException(message: String) : Exception(message)
+
+    /**
+     * Syncs the queued books (or all of them, for a run nobody queued) in one
+     * run, whichever account Android started it for: the vault is read once,
+     * then each book's account is written in turn. The queue lives in
+     * [ContactSyncStatus] rather than the sync extras, which Android truncates. The other accounts' queued jobs are cancelled since this run
+     * covers them, and one that still fires straight after is skipped.
+     */
     override fun onPerformSync(
         account: Account,
         extras: android.os.Bundle,
@@ -28,48 +46,100 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
         provider: android.content.ContentProviderClient,
         syncResult: SyncResult
     ) {
-        if (!SealbookContactSources.hasWriteContactsPermission(context)) {
-            Log.w(TAG, "Contact sync skipped: WRITE_CONTACTS permission is unavailable")
-            return
-        }
+        val accounts = SealbookContactSources.accountsByBook(context)
+        val queued = ContactSyncStatus.queuedBookIds(context).intersect(accounts.keys)
+        val targets = if (queued.isEmpty()) accounts else accounts.filterKeys { it in queued }
+        if (targets.isEmpty()) return
+        val manual = extras.getBoolean(android.content.ContentResolver.SYNC_EXTRAS_MANUAL, false)
+        val freshSince = System.currentTimeMillis() - RECENT_SYNC_WINDOW_MS
+        if (!manual && ContactSyncStatus.syncedSince(context, targets.keys, freshSince)) return
 
-        val sessions = SyncSessionStorage(context)
-        val stored = sessions.load() ?: run {
-            vaultClients.remove(account.name)
-            cachedSessions.remove(account.name)
-            Log.e(TAG, "Sync skipped: no encrypted Sealbook session is available")
-            syncResult.stats.numAuthExceptions++
-            return
-        }
-        val session = sessionFor(account, stored, sessions)
-        val bookId = AccountManager.getUserData(context, account, SealbookSyncConstants.BOOK_ID_KEY)
-            ?: DEFAULT_ADDRESS_BOOK_ID
+        targets.values
+            .filter { it != account }
+            .forEach { android.content.ContentResolver.cancelSync(it, authority) }
+        ContactSyncStatus.fetching(context, targets.keys)
 
-        try {
-            SealbookContactSources.ensureAccountVisible(context, account)
-            val contacts = runBlocking { fetchContacts(session, bookId, account.name) }
-            replaceAccountContacts(account, contacts)
+        val vault = try {
+            if (!SealbookContactSources.hasWriteContactsPermission(context)) {
+                throw SecurityException("WRITE_CONTACTS is not granted")
+            }
+            val sessions = SyncSessionStorage(context)
+            val stored = sessions.load() ?: run {
+                cachedSession = null
+                vaultClient = null
+                throw SessionUnavailableException("no stored session")
+            }
+            runBlocking { fetchContacts(sessionFor(stored, sessions)) }
         } catch (error: Throwable) {
-            Log.e(TAG, "Sealbook contact sync failed for ${account.name}", error)
-            syncResult.stats.numIoExceptions++
+            fail(targets.keys, error, syncResult)
+            return
+        }
+
+        ContactSyncStatus.queued(context, targets.keys)
+        val remaining = targets.keys.toMutableList()
+        for ((bookId, bookAccount) in targets) {
+            try {
+                if (Thread.interrupted()) throw InterruptedException()
+                SealbookContactSources.ensureAccountVisible(context, bookAccount)
+                val contacts = vault.byBook[bookId].orEmpty()
+                ContactSyncStatus.writing(context, bookId, 0, 0)
+                val plan = writeAccountContacts(bookAccount, contacts, keepMissing = vault.unreadable > 0) { done, total ->
+                    ContactSyncStatus.writing(context, bookId, done, total)
+                }
+                syncResult.stats.numInserts += plan.inserts.size
+                syncResult.stats.numUpdates += plan.updates.size
+                syncResult.stats.numDeletes += plan.deletes.size
+                syncResult.stats.numSkippedEntries += plan.unchanged
+                ContactSyncStatus.finished(
+                    context,
+                    bookId,
+                    count = contacts.size,
+                    added = plan.inserts.size,
+                    updated = plan.updates.size,
+                    removed = plan.deletes.size,
+                    unreadable = vault.unreadable,
+                )
+                remaining.remove(bookId)
+            } catch (error: InterruptedException) {
+                fail(remaining, error, syncResult)
+                return
+            } catch (error: Throwable) {
+                fail(listOf(bookId), error, syncResult)
+                remaining.remove(bookId)
+            }
         }
     }
 
+    private fun fail(bookIds: Collection<String>, error: Throwable, syncResult: SyncResult) {
+        Log.e(TAG, "Sealbook contact sync failed for ${bookIds.size} address book(s)", error)
+        val authFailure = error is SessionUnavailableException ||
+            (error is ApiError && (error.status == 401 || error.status == 403))
+        if (authFailure) syncResult.stats.numAuthExceptions++ else syncResult.stats.numIoExceptions++
+        val message = describe(error)
+        bookIds.forEach { ContactSyncStatus.failed(context, it, message) }
+    }
+
+    private fun describe(error: Throwable): String = when {
+        error is SecurityException -> "Contacts permission was removed. Grant it again to resume syncing."
+        error is SessionUnavailableException ->
+            "This device's sync session is missing. Open Sealbook and unlock to resume syncing."
+        error is ApiError && (error.status == 401 || error.status == 403) ->
+            "The server rejected this device's session. Unlock Sealbook to refresh it."
+        error is InterruptedException -> "The sync was cancelled before it finished."
+        error is IOException || error is ApiError -> "Couldn't reach the server. Android will retry shortly."
+        else -> error.message?.takeIf { it.isNotBlank() } ?: "The sync failed for an unknown reason."
+    }
+
     /**
-     * Reuses the previous sync's session and vault client for this account while
-     * the stored credentials match, so [VaultClient.readAll] walks only the change
-     * feed since last time rather than the whole vault again. A sync verifies
-     * rosters and manifests like any other read, so the pins it moves still have
-     * to be written back through `persistState`: a background sync that forgot
-     * them would leave the next one able to accept a roster this device had
-     * already passed.
+     * Reuses the previous sync's session and vault client while the stored
+     * credentials match, so [VaultClient.readAll] walks only the change feed
+     * since last time. Every book's account shares one client, so syncing
+     * several books opens the vault once. The pins a sync moves are written
+     * back through `persistState`, or the next sync could accept a roster this
+     * device had already passed.
      */
-    private fun sessionFor(
-        account: Account,
-        stored: com.sealbook.app.data.model.Session,
-        sessions: SyncSessionStorage
-    ): com.sealbook.app.data.model.Session {
-        val cached = cachedSessions[account.name]
+    private fun sessionFor(stored: Session, sessions: SyncSessionStorage): Session {
+        val cached = cachedSession
         if (cached != null &&
             cached.token == stored.token &&
             cached.collectionKey == stored.collectionKey &&
@@ -78,130 +148,193 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
             return cached
         }
         stored.persistState = { sessions.save(stored) }
-        cachedSessions[account.name] = stored
-        vaultClients.remove(account.name)
+        cachedSession = stored
+        vaultClient = null
         return stored
     }
 
-    private fun vaultClientFor(accountKey: String, session: com.sealbook.app.data.model.Session): VaultClient =
-        vaultClients.getOrPut(accountKey) { VaultClient(SealbookApi(), session) }
-
-    private suspend fun fetchContacts(
-        session: com.sealbook.app.data.model.Session,
-        bookId: String,
-        accountKey: String
-    ): List<Contact> {
-        // Through readAll, the same manifest-verified read every screen and the
-        // account export use: it walks the change feed, verifies it against the
-        // signed manifest, and opens cache-miss rows in parallel instead of one at
-        // a time, so a sync no longer re-decrypts the whole vault serially. Reusing
-        // the vault client across syncs (see sessionFor) is what lets that change
-        // feed walk start from where the last sync left off instead of from zero.
-        val export = vaultClientFor(accountKey, session).readAll()
-        val contacts = mutableListOf<Contact>()
+    private suspend fun fetchContacts(session: Session): VaultContacts {
+        val client = vaultClient ?: VaultClient(SealbookApi(), session).also { vaultClient = it }
+        val export = client.readAll()
+        val contacts = mutableListOf<SyncedContact>()
         for (objectValue in export.objects) {
+            if (objectValue.contentType != JSCONTACT_CONTENT_TYPE) continue
             try {
-                val id = objectValue.id
                 val plain = objectValue.payload
-                val effectiveContentType = objectValue.contentType
-                if (effectiveContentType != com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE) continue
-                val payloadType = org.json.JSONObject(plain).optString("@type", "")
-                if (effectiveContentType == ADDRESS_BOOK_CONTENT_TYPE || payloadType == "AddressBook") continue
-                if (isCalendarPayload(effectiveContentType, plain)) continue
-                if (payloadType != "Card") continue
+                if (JSONObject(plain).optString("@type", "") != "Card") continue
                 val contact = ContactSerialization.parseCard(
-                    id,
+                    objectValue.id,
                     plain,
                     objectValue.ciphertext,
                     objectValue.paddedSize
                 )
                 // An archived contact is out of its book here too, so it does
                 // not linger in the phone's address book after being put away.
-                if (contact.addressBookId == bookId &&
-                    !contact.archived &&
-                    contact.name != com.sealbook.app.data.model.UNNAMED_CONTACT_NAME
-                ) {
-                    contacts.add(contact)
+                if (!contact.archived && contact.name != UNNAMED_CONTACT_NAME) {
+                    contacts += SyncedContact(contact, contactFingerprint(plain))
                 }
             } catch (_: Throwable) {
                 // Ignore malformed records during a read-only sync.
             }
         }
-        return contacts
+        return VaultContacts(contacts.groupBy { it.contact.addressBookId }, export.unreadable)
     }
 
-    private fun replaceAccountContacts(account: Account, contacts: List<Contact>) {
+    private fun writeAccountContacts(
+        account: Account,
+        contacts: List<SyncedContact>,
+        keepMissing: Boolean,
+        onProgress: (done: Int, total: Int) -> Unit,
+    ): ContactSyncPlan<SyncedContact> {
         val resolver = context.contentResolver
-        val rawUri = ContactsContract.RawContacts.CONTENT_URI
-        val selection = "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND ${ContactsContract.RawContacts.ACCOUNT_TYPE} = ?"
-        resolver.delete(rawUri, selection, arrayOf(account.name, account.type))
+        val rawUri = asSyncAdapter(ContactsContract.RawContacts.CONTENT_URI, account)
+        val dataUri = asSyncAdapter(ContactsContract.Data.CONTENT_URI, account)
+        val plan = planContactSync(deviceRows(account), contacts, { it.contact.id }, { it.fingerprint }, keepMissing)
+
+        val total = plan.writes
+        var done = 0
+        onProgress(done, total)
+        fun apply(operations: ArrayList<ContentProviderOperation>, count: Int) {
+            if (Thread.interrupted()) throw InterruptedException()
+            if (operations.isNotEmpty()) resolver.applyBatch(ContactsContract.AUTHORITY, operations)
+            done += count
+            onProgress(done, total)
+        }
+
+        for (chunk in plan.deletes.chunked(DELETE_BATCH_CHUNK_SIZE)) {
+            val operations = chunk.mapTo(arrayListOf()) { rawId ->
+                ContentProviderOperation.newDelete(ContentUris.withAppendedId(rawUri, rawId)).build()
+            }
+            apply(operations, chunk.size)
+        }
+
+        // Updated in place: the old data rows go and new ones are written
+        // against the same raw contact id.
+        for (chunk in plan.updates.chunked(CONTACTS_BATCH_CHUNK_SIZE)) {
+            val operations = arrayListOf<ContentProviderOperation>()
+            for ((rawId, item) in chunk) {
+                operations += ContentProviderOperation.newDelete(dataUri)
+                    .withSelection("${ContactsContract.Data.RAW_CONTACT_ID} = ?", arrayOf(rawId.toString()))
+                    .build()
+                operations += ContentProviderOperation.newUpdate(ContentUris.withAppendedId(rawUri, rawId))
+                    .withValue(ContactsContract.RawContacts.SYNC1, item.fingerprint)
+                    .withValue(ContactsContract.RawContacts.DIRTY, 0)
+                    .build()
+                dataRows(item.contact).forEach { values ->
+                    operations += ContentProviderOperation.newInsert(dataUri)
+                        .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId)
+                        .withValues(values)
+                        .build()
+                }
+            }
+            apply(operations, chunk.size)
+        }
 
         // Chunked rather than one batch for the whole account: a contact's photo
         // can be large, and a single oversized transaction risks
         // TransactionTooLargeException on the binder call to the provider.
-        for (chunk in contacts.chunked(CONTACTS_BATCH_CHUNK_SIZE)) {
+        for (chunk in plan.inserts.chunked(CONTACTS_BATCH_CHUNK_SIZE)) {
             val operations = arrayListOf<ContentProviderOperation>()
-            for (contact in chunk) {
-                // The raw contact and its data rows go in the same batch, with the
-                // data rows pointing back at the raw contact by operation index
-                // rather than by id: a per-contact insert()+applyBatch() pair would
-                // cost two provider round trips per contact instead of one per chunk.
+            for (item in chunk) {
                 val rawContactOpIndex = operations.size
                 operations += ContentProviderOperation.newInsert(rawUri)
                     .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, account.name)
                     .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, account.type)
-                    .withValue(ContactsContract.RawContacts.SOURCE_ID, contact.id)
-                    .withValue(ContactsContract.RawContacts.DIRTY, 0)
-                    .withValue(ContactsContract.RawContacts.DELETED, 0)
+                    .withValue(ContactsContract.RawContacts.SOURCE_ID, item.contact.id)
+                    .withValue(ContactsContract.RawContacts.SYNC1, item.fingerprint)
                     .build()
-
-                operations += dataOperation(rawContactOpIndex, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE) {
-                    put(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, contact.name)
-                    put(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, contact.name.substringBeforeLast(' ', missingDelimiterValue = contact.name))
-                    if (contact.name.contains(' ')) {
-                        put(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME, contact.name.substringAfterLast(' '))
-                    }
-                }
-                contact.emails.forEach { email ->
-                    operations += dataOperation(rawContactOpIndex, ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE) {
-                        put(ContactsContract.CommonDataKinds.Email.ADDRESS, email.value)
-                        put(ContactsContract.CommonDataKinds.Email.TYPE, ContactsContract.CommonDataKinds.Email.TYPE_OTHER)
-                    }
-                }
-                avatarBytes(contact.avatar)?.let { photoBytes ->
-                    operations += dataOperation(rawContactOpIndex, ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE) {
-                        put(ContactsContract.CommonDataKinds.Photo.PHOTO, photoBytes)
-                    }
-                }
-                contact.phones.forEach { phone ->
-                    operations += dataOperation(rawContactOpIndex, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE) {
-                        put(ContactsContract.CommonDataKinds.Phone.NUMBER, phone.value)
-                        put(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_OTHER)
-                    }
-                }
-                contact.work.firstOrNull()?.let { work ->
-                    operations += dataOperation(rawContactOpIndex, ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE) {
-                        put(ContactsContract.CommonDataKinds.Organization.COMPANY, work.organization)
-                        work.title?.let { put(ContactsContract.CommonDataKinds.Organization.TITLE, it) }
-                    }
-                }
-                contact.address?.let { address ->
-                    operations += dataOperation(rawContactOpIndex, ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE) {
-                        put(ContactsContract.CommonDataKinds.StructuredPostal.STREET, listOfNotNull(address.street1, address.street2).joinToString("\n"))
-                        put(ContactsContract.CommonDataKinds.StructuredPostal.CITY, address.locality)
-                        put(ContactsContract.CommonDataKinds.StructuredPostal.REGION, address.region)
-                        put(ContactsContract.CommonDataKinds.StructuredPostal.POSTCODE, address.postcode)
-                        put(ContactsContract.CommonDataKinds.StructuredPostal.COUNTRY, address.country)
-                    }
-                }
-                contact.notes?.let { note ->
-                    operations += dataOperation(rawContactOpIndex, ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE) {
-                        put(ContactsContract.CommonDataKinds.Note.NOTE, note)
-                    }
+                dataRows(item.contact).forEach { values ->
+                    operations += ContentProviderOperation.newInsert(dataUri)
+                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactOpIndex)
+                        .withValues(values)
+                        .build()
                 }
             }
-            if (operations.isNotEmpty()) resolver.applyBatch(ContactsContract.AUTHORITY, operations)
+            apply(operations, chunk.size)
         }
+        return plan
+    }
+
+    private fun deviceRows(account: Account): List<DeviceRawContact> {
+        val rows = mutableListOf<DeviceRawContact>()
+        context.contentResolver.query(
+            asSyncAdapter(ContactsContract.RawContacts.CONTENT_URI, account),
+            arrayOf(
+                ContactsContract.RawContacts._ID,
+                ContactsContract.RawContacts.SOURCE_ID,
+                ContactsContract.RawContacts.SYNC1,
+                ContactsContract.RawContacts.DELETED,
+            ),
+            "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND ${ContactsContract.RawContacts.ACCOUNT_TYPE} = ?",
+            arrayOf(account.name, account.type),
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                rows += DeviceRawContact(
+                    rawId = cursor.getLong(0),
+                    sourceId = cursor.getString(1),
+                    fingerprint = cursor.getString(2),
+                    deleted = cursor.getInt(3) != 0,
+                )
+            }
+        }
+        return rows
+    }
+
+    private fun dataRows(contact: Contact): List<ContentValues> {
+        val rows = mutableListOf<ContentValues>()
+        fun row(mimeType: String, values: ContentValues.() -> Unit) {
+            rows += ContentValues().apply {
+                put(ContactsContract.Data.MIMETYPE, mimeType)
+                values()
+            }
+        }
+
+        row(CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE) {
+            put(CommonDataKinds.StructuredName.DISPLAY_NAME, contact.name)
+            put(CommonDataKinds.StructuredName.GIVEN_NAME, contact.name.substringBeforeLast(' ', missingDelimiterValue = contact.name))
+            if (contact.name.contains(' ')) {
+                put(CommonDataKinds.StructuredName.FAMILY_NAME, contact.name.substringAfterLast(' '))
+            }
+        }
+        contact.emails.filter { it.value.isNotBlank() }.forEach { email ->
+            row(CommonDataKinds.Email.CONTENT_ITEM_TYPE) {
+                put(CommonDataKinds.Email.ADDRESS, email.value)
+                put(CommonDataKinds.Email.TYPE, CommonDataKinds.Email.TYPE_OTHER)
+            }
+        }
+        contact.phones.filter { it.value.isNotBlank() }.forEach { phone ->
+            row(CommonDataKinds.Phone.CONTENT_ITEM_TYPE) {
+                put(CommonDataKinds.Phone.NUMBER, phone.value)
+                put(CommonDataKinds.Phone.TYPE, CommonDataKinds.Phone.TYPE_OTHER)
+            }
+        }
+        avatarBytes(contact.avatar)?.let { photoBytes ->
+            row(CommonDataKinds.Photo.CONTENT_ITEM_TYPE) {
+                put(CommonDataKinds.Photo.PHOTO, photoBytes)
+            }
+        }
+        contact.work.firstOrNull()?.let { work ->
+            row(CommonDataKinds.Organization.CONTENT_ITEM_TYPE) {
+                put(CommonDataKinds.Organization.COMPANY, work.organization)
+                work.title?.let { put(CommonDataKinds.Organization.TITLE, it) }
+            }
+        }
+        contact.address?.let { address ->
+            row(CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE) {
+                put(CommonDataKinds.StructuredPostal.STREET, listOfNotNull(address.street1, address.street2).joinToString("\n"))
+                put(CommonDataKinds.StructuredPostal.CITY, address.locality)
+                put(CommonDataKinds.StructuredPostal.REGION, address.region)
+                put(CommonDataKinds.StructuredPostal.POSTCODE, address.postcode)
+                put(CommonDataKinds.StructuredPostal.COUNTRY, address.country)
+            }
+        }
+        contact.notes?.let { note ->
+            row(CommonDataKinds.Note.CONTENT_ITEM_TYPE) {
+                put(CommonDataKinds.Note.NOTE, note)
+            }
+        }
+        return rows
     }
 
     private fun avatarBytes(avatar: String?): ByteArray? {
@@ -216,34 +349,37 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
         }
     }
 
-    private fun dataOperation(
-        rawContactOpIndex: Int,
-        mimeType: String,
-        values: android.content.ContentValues.() -> Unit
-    ): ContentProviderOperation = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
-        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactOpIndex)
-        .withValue(ContactsContract.Data.MIMETYPE, mimeType)
-        .apply { android.content.ContentValues().apply(values).valueSet().forEach { entry -> withValue(entry.key, entry.value) } }
-        .build()
-
     companion object {
         /**
-         * Kept for the life of the sync service's process, keyed by account name,
-         * so consecutive syncs reuse the same [VaultClient] (and the session whose
-         * credentials it was built from) instead of re-fetching and re-verifying
-         * every object in the vault on each run.
+         * Kept for the life of the sync service's process so consecutive syncs
+         * reuse the same [VaultClient] instead of re-fetching and re-verifying
+         * every object in the vault on each run. Syncs never run in parallel
+         * (see `syncadapter.xml`), so these need no locking.
          */
-        private val cachedSessions = java.util.concurrent.ConcurrentHashMap<String, com.sealbook.app.data.model.Session>()
-        private val vaultClients = java.util.concurrent.ConcurrentHashMap<String, VaultClient>()
+        @Volatile
+        private var cachedSession: Session? = null
+
+        @Volatile
+        private var vaultClient: VaultClient? = null
     }
 }
+
+/**
+ * Marks a provider call as coming from the sync adapter: deletes then remove
+ * rows outright instead of flagging them `DELETED` for a sync to purge, and
+ * writes do not set `DIRTY`.
+ */
+internal fun asSyncAdapter(uri: Uri, account: Account): Uri = uri.buildUpon()
+    .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
+    .appendQueryParameter(ContactsContract.RawContacts.ACCOUNT_NAME, account.name)
+    .appendQueryParameter(ContactsContract.RawContacts.ACCOUNT_TYPE, account.type)
+    .build()
 
 /** Contacts per `applyBatch` call: large enough to cut round trips, small enough to stay under the provider's per-transaction size limit even with photos attached. */
 private const val CONTACTS_BATCH_CHUNK_SIZE = 50
 
-private const val TAG = "SealbookSync"
+private const val DELETE_BATCH_CHUNK_SIZE = 200
 
-private object AccountManager {
-    fun getUserData(context: Context, account: Account, key: String): String? =
-        android.accounts.AccountManager.get(context).getUserData(account, key)
-}
+private const val RECENT_SYNC_WINDOW_MS = 2 * 60 * 1000L
+
+private const val TAG = "SealbookSync"

@@ -20,6 +20,7 @@ import com.sealbook.app.ui.contacts.ContactsScreen
 import com.sealbook.app.ui.notes.NotesScreen
 import com.sealbook.app.ui.settings.AppearanceSettingsScreen
 import com.sealbook.app.ui.settings.CalendarSettingsScreen
+import com.sealbook.app.ui.settings.ContactSyncScreen
 import com.sealbook.app.ui.settings.FeaturesSettingsScreen
 import com.sealbook.app.ui.settings.FingerprintUnlockSection
 import com.sealbook.app.ui.settings.NotesSettingsScreen
@@ -44,6 +45,7 @@ object Routes {
     const val FEATURES_SETTINGS = "features-settings"
     const val APPEARANCE_SETTINGS = "appearance-settings"
     const val CONTACTS_SETTINGS = "contacts-settings"
+    const val CONTACTS_SYNC = "contacts-sync"
     const val CALENDAR_SETTINGS = "calendar-settings"
     const val NOTES_SETTINGS = "notes-settings"
 }
@@ -307,10 +309,21 @@ fun SealbookNavGraph(
                     session = session,
                     section = SettingsSection.CONTACTS,
                     onBack = { navController.popBackStack() },
+                    onPhoneSync = { navController.navigate(Routes.CONTACTS_SYNC) },
                     onLock = {
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
                     }
+                )
+            }
+        }
+
+        composable(Routes.CONTACTS_SYNC) {
+            val session = uiState.currentSession
+            if (session != null) {
+                ContactSyncScreen(
+                    session = session,
+                    onBack = { navController.popBackStack() }
                 )
             }
         }

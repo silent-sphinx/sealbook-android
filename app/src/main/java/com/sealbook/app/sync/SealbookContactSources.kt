@@ -6,11 +6,19 @@ import android.accounts.AccountManager
 import android.content.ContentResolver
 import android.content.Context
 import android.os.Bundle
+import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Session
 
 object SealbookContactSources {
+    private const val PERIODIC_SYNC_SECONDS = 6L * 60 * 60
+
+    /**
+     * Makes the phone's Sealbook accounts match [selectedBookIds]: one account
+     * per selected book, named after it. Accounts are matched by book id, so a
+     * renamed book replaces its account instead of gaining a second one.
+     */
     fun enable(
         context: Context,
         session: Session,
@@ -20,120 +28,147 @@ object SealbookContactSources {
         if (!hasWriteContactsPermission(context)) return
 
         val accountManager = AccountManager.get(context)
-        SyncSessionStorage(context).save(session)
+        storeSession(context, session)
 
         val selectedBooks = addressBooks.filter { it.id in selectedBookIds }
-        accountManager.getAccountsByType(SealbookSyncConstants.ACCOUNT_TYPE)
-            .filter { account ->
-                accountManager.getUserData(account, SealbookSyncConstants.BOOK_ID_KEY) !in selectedBookIds
-            }
-            .forEach { account ->
-                ContentResolver.cancelSync(account, SealbookSyncConstants.AUTHORITY)
-                ContentResolver.setSyncAutomatically(account, SealbookSyncConstants.AUTHORITY, false)
-                removeAccountContacts(context, account)
-                accountManager.removeAccountExplicitly(account)
-            }
+        val wanted = selectedBooks.associate { it.id to accountName(session, it) }
+        val kept = mutableSetOf<String>()
+        val removedBookIds = mutableSetOf<String>()
+        accountManager.getAccountsByType(SealbookSyncConstants.ACCOUNT_TYPE).forEach { account ->
+            val bookId = accountManager.getUserData(account, SealbookSyncConstants.BOOK_ID_KEY)
+            if (bookId != null && wanted[bookId] == account.name && kept.add(bookId)) return@forEach
+            removeAccount(context, account)
+            if (bookId != null && bookId !in wanted) removedBookIds += bookId
+        }
+        ContactSyncStatus.forget(context, removedBookIds)
 
+        val added = mutableMapOf<String, Account>()
         selectedBooks.forEach { book ->
-            val account = Account(accountName(session, book), SealbookSyncConstants.ACCOUNT_TYPE)
-            if (accountManager.getAccountsByType(SealbookSyncConstants.ACCOUNT_TYPE).none { it.name == account.name }) {
+            val account = Account(wanted.getValue(book.id), SealbookSyncConstants.ACCOUNT_TYPE)
+            if (book.id !in kept) {
                 accountManager.addAccountExplicitly(
                     account,
                     null,
-                    Bundle().apply {
-                        putString(SealbookSyncConstants.BOOK_ID_KEY, book.id)
-                    }
+                    Bundle().apply { putString(SealbookSyncConstants.BOOK_ID_KEY, book.id) }
                 )
             }
             ContentResolver.setIsSyncable(account, SealbookSyncConstants.AUTHORITY, 1)
             ContentResolver.setSyncAutomatically(account, SealbookSyncConstants.AUTHORITY, true)
+            ContentResolver.addPeriodicSync(account, SealbookSyncConstants.AUTHORITY, Bundle.EMPTY, PERIODIC_SYNC_SECONDS)
             ensureAccountVisible(context, account)
-            ContentResolver.requestSync(
-                account,
-                SealbookSyncConstants.AUTHORITY,
-                Bundle().apply {
-                    putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
-                    putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
-                }
-            )
+            if (book.id !in kept) added[book.id] = account
         }
+        requestSync(context, added)
     }
 
-    fun isEnabled(context: Context): Boolean =
-        AccountManager.get(context).getAccountsByType(SealbookSyncConstants.ACCOUNT_TYPE).isNotEmpty()
+    fun isEnabled(context: Context): Boolean = accounts(context).isNotEmpty()
 
-    fun enabledBookIds(context: Context): Set<String> =
-        AccountManager.get(context)
-            .getAccountsByType(SealbookSyncConstants.ACCOUNT_TYPE)
+    fun enabledBookIds(context: Context): Set<String> = accountsByBook(context).keys
+
+    fun accountsByBook(context: Context): Map<String, Account> {
+        val accountManager = AccountManager.get(context)
+        return accounts(context)
             .mapNotNull { account ->
-                AccountManager.get(context).getUserData(account, SealbookSyncConstants.BOOK_ID_KEY)
+                accountManager.getUserData(account, SealbookSyncConstants.BOOK_ID_KEY)?.let { it to account }
             }
-            .toSet()
+            .toMap()
+    }
 
     fun disable(context: Context) {
-        val accountManager = AccountManager.get(context)
-        accountManager.getAccountsByType(SealbookSyncConstants.ACCOUNT_TYPE).forEach { account ->
-            ContentResolver.cancelSync(account, SealbookSyncConstants.AUTHORITY)
-            ContentResolver.setSyncAutomatically(account, SealbookSyncConstants.AUTHORITY, false)
-            removeAccountContacts(context, account)
-            accountManager.removeAccountExplicitly(account)
-        }
+        accounts(context).forEach { removeAccount(context, it) }
         SyncSessionStorage(context).clear()
+        ContactSyncStatus.clear(context)
     }
 
-    private fun removeAccountContacts(context: Context, account: Account) {
-        if (!hasWriteContactsPermission(context)) return
+    fun syncNow(context: Context, session: Session, bookIds: Set<String>? = null) {
+        storeSession(context, session)
+        requestSync(context, accountsByBook(context).filterKeys { bookIds == null || it in bookIds })
+    }
 
-        context.contentResolver.delete(
-            android.provider.ContactsContract.RawContacts.CONTENT_URI,
-            "${android.provider.ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
-                "${android.provider.ContactsContract.RawContacts.ACCOUNT_TYPE} = ?",
-            arrayOf(account.name, account.type)
-        )
+    fun cancel(context: Context) {
+        accounts(context).forEach { ContentResolver.cancelSync(it, SealbookSyncConstants.AUTHORITY) }
+        ContactSyncStatus.settleQueued(context)
+    }
+
+    fun isPending(account: Account): Boolean =
+        runCatching { ContentResolver.isSyncPending(account, SealbookSyncConstants.AUTHORITY) }.getOrDefault(false)
+
+    fun isActive(account: Account): Boolean =
+        runCatching { ContentResolver.isSyncActive(account, SealbookSyncConstants.AUTHORITY) }.getOrDefault(false)
+
+    fun isAutoSyncOn(): Boolean = runCatching { ContentResolver.getMasterSyncAutomatically() }.getOrDefault(true)
+
+    fun deviceContactCount(context: Context, account: Account): Int? {
+        if (!hasReadContactsPermission(context)) return null
+        return context.contentResolver.query(
+            ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(ContactsContract.RawContacts._ID),
+            "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
+                "${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
+                "${ContactsContract.RawContacts.DELETED} = 0",
+            arrayOf(account.name, account.type),
+            null
+        )?.use { it.count }
     }
 
     fun hasWriteContactsPermission(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.WRITE_CONTACTS
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun hasReadContactsPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
 
     fun ensureAccountVisible(context: Context, account: Account) {
         if (!hasWriteContactsPermission(context)) return
 
         val resolver = context.contentResolver
-        val selection = "${android.provider.ContactsContract.Settings.ACCOUNT_NAME} = ? AND " +
-            "${android.provider.ContactsContract.Settings.ACCOUNT_TYPE} = ?"
+        val selection = "${ContactsContract.Settings.ACCOUNT_NAME} = ? AND " +
+            "${ContactsContract.Settings.ACCOUNT_TYPE} = ?"
         val values = android.content.ContentValues().apply {
-            put(android.provider.ContactsContract.Settings.ACCOUNT_NAME, account.name)
-            put(android.provider.ContactsContract.Settings.ACCOUNT_TYPE, account.type)
-            put(android.provider.ContactsContract.Settings.UNGROUPED_VISIBLE, 1)
+            put(ContactsContract.Settings.ACCOUNT_NAME, account.name)
+            put(ContactsContract.Settings.ACCOUNT_TYPE, account.type)
+            put(ContactsContract.Settings.UNGROUPED_VISIBLE, 1)
         }
-        if (resolver.update(
-                android.provider.ContactsContract.Settings.CONTENT_URI,
-                values,
-                selection,
-                arrayOf(account.name, account.type)
-            ) == 0
-        ) {
-            resolver.insert(android.provider.ContactsContract.Settings.CONTENT_URI, values)
+        if (resolver.update(ContactsContract.Settings.CONTENT_URI, values, selection, arrayOf(account.name, account.type)) == 0) {
+            resolver.insert(ContactsContract.Settings.CONTENT_URI, values)
         }
     }
-    
-    fun syncNow(context: Context, session: Session) {
-        SyncSessionStorage(context).save(session)
-        val accounts = AccountManager.get(context)
-            .getAccountsByType(SealbookSyncConstants.ACCOUNT_TYPE)
-        accounts.forEach { account ->
-            ContentResolver.requestSync(
-                account,
-                SealbookSyncConstants.AUTHORITY,
-                Bundle().apply {
-                    putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
-                    putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
-                }
+
+    /** An offline session has no token or collection key, so it must not replace a working one. */
+    private fun storeSession(context: Context, session: Session) {
+        if (!session.offline) SyncSessionStorage(context).save(session)
+    }
+
+    private fun accounts(context: Context): Array<Account> =
+        AccountManager.get(context).getAccountsByType(SealbookSyncConstants.ACCOUNT_TYPE)
+
+    private fun removeAccount(context: Context, account: Account) {
+        ContentResolver.cancelSync(account, SealbookSyncConstants.AUTHORITY)
+        ContentResolver.setSyncAutomatically(account, SealbookSyncConstants.AUTHORITY, false)
+        if (hasWriteContactsPermission(context)) {
+            context.contentResolver.delete(
+                asSyncAdapter(ContactsContract.RawContacts.CONTENT_URI, account),
+                "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
+                    "${ContactsContract.RawContacts.ACCOUNT_TYPE} = ?",
+                arrayOf(account.name, account.type)
             )
         }
+        AccountManager.get(context).removeAccountExplicitly(account)
+    }
+
+    /** One job for all of [accounts]: the adapter syncs every queued book in a single run. */
+    private fun requestSync(context: Context, accounts: Map<String, Account>) {
+        val account = accounts.values.firstOrNull() ?: return
+        ContactSyncStatus.queued(context, accounts.keys)
+        ContentResolver.requestSync(
+            account,
+            SealbookSyncConstants.AUTHORITY,
+            Bundle().apply {
+                putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+                putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+            }
+        )
     }
 
     private fun accountName(session: Session, book: AddressBook): String =
