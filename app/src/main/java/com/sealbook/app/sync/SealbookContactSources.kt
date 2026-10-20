@@ -128,7 +128,10 @@ object SealbookContactSources {
             ContentResolver.requestSync(
                 account,
                 SealbookSyncConstants.AUTHORITY,
-                Bundle().apply { putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true) }
+                Bundle().apply {
+                    putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+                    putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+                }
             )
         }
     }
