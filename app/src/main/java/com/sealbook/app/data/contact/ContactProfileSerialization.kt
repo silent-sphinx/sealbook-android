@@ -3,7 +3,9 @@ package com.sealbook.app.data.contact
 import com.sealbook.app.data.model.*
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.format.DateTimeParseException
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.Month
 import java.util.Locale
@@ -322,19 +324,33 @@ object ContactProfileSerialization {
      * Accepts `YYYY`, `YYYY-MM` and `YYYY-MM-DD`. Anything else is a string the
      * user typed and is shown back verbatim rather than rejected.
      */
-    fun formatPartialDate(value: String?): String {
+    fun formatPartialDate(value: String?, locale: Locale = Locale.getDefault(Locale.Category.FORMAT)): String {
         val text = value?.trim() ?: return ""
         val match = PARTIAL.find(text) ?: return text
         val (year, month, day) = match.destructured
         if (month.isEmpty()) return year
-        val monthName = try {
-            Month.of(month.toInt()).getDisplayName(TextStyle.FULL, Locale.getDefault())
-        } catch (_: DateTimeParseException) {
-            return text
+        return try {
+            if (day.isEmpty()) {
+                "${Month.of(month.toInt()).getDisplayName(TextStyle.FULL_STANDALONE, locale)} $year"
+            } else {
+                LocalDate.of(year.toInt(), month.toInt(), day.toInt())
+                    .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
+            }
         } catch (_: java.time.DateTimeException) {
-            return text
+            text
         }
-        return if (day.isEmpty()) "$monthName $year" else "${day.toInt()} $monthName $year"
+    }
+
+    /**
+     * A stored `YYYY-MM-DD` in the region's short-but-unambiguous form, for
+     * fields: "21 Oct 2026" in the UK, "Oct 21, 2026" in the US. Storage stays
+     * ISO; this is display only.
+     */
+    fun formatFieldDate(value: String, locale: Locale = Locale.getDefault(Locale.Category.FORMAT)): String = try {
+        LocalDate.parse(value.trim())
+            .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+    } catch (_: java.time.DateTimeException) {
+        value
     }
 
     /** `start` to `end` as one label, with an open end reading as "Present". */

@@ -68,7 +68,8 @@ data class ContactsUiState(
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val isAddingContact: Boolean = false,
-    val editingContact: Contact? = null,
+    /** Whether the open contact's detail page is showing its edit form instead of its read-only view. */
+    val isEditingContact: Boolean = false,
     val selectedContact: Contact? = null,
     val showAddressBookDialog: Boolean = false,
     val showImportExportDialog: Boolean = false,
@@ -150,7 +151,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         selectedContact = null,
-                        editingContact = null,
+                        isEditingContact = false,
                         successMessage = if (archived) "Contact archived" else "Contact restored",
                     )
                 }
@@ -167,23 +168,19 @@ class ContactsViewModel(val session: Session) : ViewModel() {
     }
 
     fun openAddContact() {
-        _uiState.update { it.copy(isAddingContact = true, editingContact = null, showArchive = false) }
+        _uiState.update { it.copy(isAddingContact = true, isEditingContact = false, showArchive = false) }
     }
 
     fun closeAddContact() {
         _uiState.update { it.copy(isAddingContact = false) }
     }
 
-    fun openEditContact(contact: Contact) {
-        _uiState.update { it.copy(editingContact = contact, selectedContact = null) }
-    }
-
-    fun closeEditContact() {
-        _uiState.update { it.copy(editingContact = null) }
+    fun setEditingContact(editing: Boolean) {
+        _uiState.update { it.copy(isEditingContact = editing, errorMessage = null) }
     }
 
     fun selectContact(contact: Contact?) {
-        _uiState.update { it.copy(selectedContact = contact) }
+        _uiState.update { it.copy(selectedContact = contact, isEditingContact = false, errorMessage = null) }
     }
 
     fun openAddressBookDialog() {
@@ -309,6 +306,10 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 // filter, or its id would narrow the list to nothing with no row
                 // left to switch off.
                 selectedBookIds = it.selectedBookIds.intersect(loaded.books.map { book -> book.id }.toSet()),
+                // Keeps the open detail page showing what was just saved rather
+                // than the snapshot it was opened with, and backs out of a
+                // contact removed elsewhere.
+                selectedContact = it.selectedContact?.let { sel -> loaded.contacts.firstOrNull { c -> c.id == sel.id } },
             )
         }
     }
@@ -351,13 +352,42 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isAddingContact = false,
-                        editingContact = null,
+                        isEditingContact = false,
                         successMessage = if (existingId != null) "Contact updated" else "Contact added"
                     )
                 }
                 loadVault()
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to save contact") }
+            }
+        }
+    }
+
+    /**
+     * Writes only the photo, from the stored card rather than any open form,
+     * and leaves the edit mode alone so a photo changed mid-edit keeps the form.
+     */
+    fun saveAvatar(contact: Contact, avatar: String?) {
+        val draft = contact.toDraft().let { d ->
+            d.copy(
+                emails = d.emails.filter { it.value.isNotBlank() },
+                phones = d.phones.filter { it.value.isNotBlank() },
+                avatar = avatar,
+            )
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.put(
+                        objectId = contact.id,
+                        contentType = JSCONTACT_CONTENT_TYPE,
+                        plaintext = ContactSerialization.serializeCard(draft),
+                    )
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to save photo") }
             }
         }
     }
@@ -378,7 +408,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         selectedContact = null,
-                        editingContact = null,
+                        isEditingContact = false,
                         successMessage = "Contact deleted"
                     )
                 }

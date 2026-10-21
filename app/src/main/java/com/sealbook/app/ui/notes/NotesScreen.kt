@@ -118,7 +118,6 @@ fun NotesScreen(
         topBar = {
             SealbookTopBar(
                 title = "Notes",
-                username = session.state.username,
                 offline = session.offline,
                 actions = {
                     SealbookTopBarAction(

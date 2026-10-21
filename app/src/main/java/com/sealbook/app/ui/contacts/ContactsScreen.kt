@@ -103,8 +103,13 @@ fun ContactsScreen(
         ContactDetailScreen(
             contact = contact,
             addressBooks = uiState.addressBooks,
+            editing = uiState.isEditingContact,
+            isLoading = uiState.isLoading,
+            errorMessage = uiState.errorMessage,
             onBack = { viewModel.selectContact(null) },
-            onEdit = { viewModel.openEditContact(contact) },
+            onEditingChange = { viewModel.setEditingContact(it) },
+            onSave = { draft -> viewModel.saveContact(draft, contact.id) },
+            onSaveAvatar = { avatar -> viewModel.saveAvatar(contact, avatar) },
             onDelete = { viewModel.deleteContact(contact.id) },
             onArchive = { viewModel.setArchived(contact, !contact.archived) },
         )
@@ -180,8 +185,8 @@ fun ContactsScreen(
         topBar = {
             SealbookTopBar(
                 title = "Contacts",
-                username = session.state.username,
                 offline = session.offline,
+                divider = false,
                 actions = {
                     SealbookTopBarAction(
                         icon = if (showSearch) Icons.Default.Close else Icons.Default.Search,
@@ -197,13 +202,7 @@ fun ContactsScreen(
                 },
             ) {
                 ContactsFilterBar(
-                    bookName = selectedBookName,
-                    count = if (searching) results.size else inBook.size,
-                    searching = searching,
-                    filtered = filtered,
                     sortMode = sortMode,
-                    onOpenBooks = { showBookSheet = true },
-                    onClearFilter = { viewModel.showAllBooks() },
                     onSortMode = { sortMode = it },
                 )
             }
@@ -310,23 +309,11 @@ fun ContactsScreen(
         val targetBook = books.singleOrNull() ?: DEFAULT_ADDRESS_BOOK_ID
         ContactFormDialog(
             initialDraft = ContactDraft(addressBookId = targetBook),
-            existingId = null,
             addressBooks = uiState.addressBooks,
             isLoading = uiState.isLoading,
+            errorMessage = uiState.errorMessage,
             onDismiss = { viewModel.closeAddContact() },
-            onSave = { draft, _ -> viewModel.saveContact(draft, null) }
-        )
-    }
-
-    uiState.editingContact?.let { contact ->
-        ContactFormDialog(
-            initialDraft = contact.toDraft(),
-            existingId = contact.id,
-            addressBooks = uiState.addressBooks,
-            isLoading = uiState.isLoading,
-            onDismiss = { viewModel.closeEditContact() },
-            onSave = { draft, id -> viewModel.saveContact(draft, id) },
-            onDelete = { viewModel.deleteContact(contact.id) }
+            onSave = { draft -> viewModel.saveContact(draft, null) }
         )
     }
 
@@ -390,69 +377,13 @@ private fun flattenGroups(groups: List<ContactGroup>, showHeaders: Boolean): Lis
         }
     }
 
-/**
- * The book being shown, and how the list is ordered.
- *
- * Same two-row shape as the calendar's period bar — a heading with its reset
- * on the right, a segmented switch under it — so the two screens' headers line
- * up rather than merely resemble each other.
- */
+/** How the list is ordered. */
 @Composable
 private fun ContactsFilterBar(
-    bookName: String,
-    count: Int,
-    searching: Boolean,
-    filtered: Boolean,
     sortMode: ContactSortMode,
-    onOpenBooks: () -> Unit,
-    onClearFilter: () -> Unit,
     onSortMode: (ContactSortMode) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(36.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(7.dp))
-                    .clickable(onClick = onOpenBooks)
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Default.Book, contentDescription = null, tint = TextMuted, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(7.dp))
-                Text(
-                    text = bookName,
-                    color = TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.2).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(modifier = Modifier.width(7.dp))
-                Text(
-                    text = if (searching) "$count found" else count.toString(),
-                    color = TextMuted,
-                    fontSize = 11.sp,
-                )
-            }
-
-            if (filtered) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .clickable(onClick = onClearFilter)
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                ) {
-                    Text("All", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -623,7 +554,7 @@ private fun AlphabetRail(available: Set<String>, onPick: (String) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxHeight()
-            .width(26.dp)
+            .width(30.dp)
             .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -632,7 +563,11 @@ private fun AlphabetRail(available: Set<String>, onPick: (String) -> Unit) {
             val enabled = available.contains(label)
             Box(
                 modifier = Modifier
-                    .size(20.dp)
+                    // A weight rather than a fixed size: the rail takes the
+                    // whole column height whatever the letter count, and the
+                    // targets grow with it instead of being clipped.
+                    .weight(1f)
+                    .fillMaxWidth()
                     .clip(CircleShape)
                     .clickable(enabled = enabled) { onPick(label) },
                 contentAlignment = Alignment.Center,
@@ -640,7 +575,7 @@ private fun AlphabetRail(available: Set<String>, onPick: (String) -> Unit) {
                 Text(
                     text = label,
                     color = if (enabled) Accent else TextMuted.copy(alpha = 0.3f),
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }

@@ -204,14 +204,24 @@ class ContactProfileTest {
 
     @Test
     fun partialDatesFormatAtWhateverPrecisionTheyCarry() {
-        assertEquals("2019", ContactProfileSerialization.formatPartialDate("2019"))
-        assertEquals("June 2020", ContactProfileSerialization.formatPartialDate("2020-06"))
-        assertEquals("1 March 2024", ContactProfileSerialization.formatPartialDate("2024-03-01"))
+        val uk = java.util.Locale.UK
+        assertEquals("2019", ContactProfileSerialization.formatPartialDate("2019", uk))
+        assertEquals("June 2020", ContactProfileSerialization.formatPartialDate("2020-06", uk))
+        assertEquals("1 March 2024", ContactProfileSerialization.formatPartialDate("2024-03-01", uk))
+        assertEquals("March 1, 2024", ContactProfileSerialization.formatPartialDate("2024-03-01", java.util.Locale.US))
         assertEquals(
             "something a person typed is shown back verbatim",
             "whenever",
             ContactProfileSerialization.formatPartialDate("whenever"),
         )
+    }
+
+    @Test
+    fun fieldDatesFollowTheRegionButStayIsoUnderneath() {
+        assertEquals("21 Oct 2026", ContactProfileSerialization.formatFieldDate("2026-10-21", java.util.Locale.UK))
+        assertEquals("Oct 21, 2026", ContactProfileSerialization.formatFieldDate("2026-10-21", java.util.Locale.US))
+        assertEquals("21.10.2026", ContactProfileSerialization.formatFieldDate("2026-10-21", java.util.Locale.GERMANY))
+        assertEquals("--05-21", ContactProfileSerialization.formatFieldDate("--05-21", java.util.Locale.UK))
     }
 
     @Test

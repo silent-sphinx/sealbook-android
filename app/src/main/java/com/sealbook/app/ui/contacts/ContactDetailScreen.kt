@@ -3,8 +3,11 @@ package com.sealbook.app.ui.contacts
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -23,9 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -34,31 +39,46 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.theme.*
 
 /**
- * One contact, open as its own screen.
+ * One contact, open as its own screen, and edited in place on it.
  *
- * The web client shows this in a modal, but a phone has the whole screen to
- * spend and a card with a profile, several address blocks and a notes field
- * outgrows a dialog quickly. It swaps in over the list the way the note editor
- * does, rather than navigating a route, so the list's scroll and filter survive
- * the trip; the system back and the header arrow both lead back to it.
+ * Follows the web client's detail pane: the identity header stays put, the
+ * photo is changed from it straight to the vault, and Edit swaps the body for
+ * the form under an "Editing contact" bar with Cancel and Save. It swaps in over
+ * the list rather than navigating a route, so the list's scroll and filter
+ * survive the trip.
  */
 @Composable
 fun ContactDetailScreen(
     contact: Contact,
     addressBooks: List<AddressBook>,
+    editing: Boolean,
+    isLoading: Boolean,
+    errorMessage: String?,
     onBack: () -> Unit,
-    onEdit: () -> Unit,
+    onEditingChange: (Boolean) -> Unit,
+    onSave: (ContactDraft) -> Unit,
+    onSaveAvatar: (String?) -> Unit,
     onDelete: () -> Unit,
     onArchive: (() -> Unit)? = null,
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    BackHandler(onBack = onBack)
+    // Keyed on the id, not the revision, so a photo saved mid-edit does not
+    // reset what has been typed.
+    val form = if (editing) rememberContactFormState(contact.id) { contact.toDraft() } else null
 
-    val bookName = remember(contact.addressBookId, addressBooks, contact.archived) {
-        val book = addressBooks.find { it.id == contact.addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME
-        if (contact.archived) "Archived · $book" else book
+    BackHandler {
+        when {
+            form == null -> onBack()
+            form.isDirty -> showDiscardConfirm = true
+            else -> onEditingChange(false)
+        }
+    }
+
+    val bookName = remember(contact.addressBookId, addressBooks) {
+        addressBooks.find { it.id == contact.addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME
     }
 
     fun socialUrl(platform: String, handle: String): String? {
@@ -84,110 +104,98 @@ fun ContactDetailScreen(
         containerColor = Background,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth().background(Background).statusBarsPadding()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to contacts",
-                            tint = TextPrimary,
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (onArchive != null) {
-                        IconButton(onClick = onArchive, modifier = Modifier.size(38.dp)) {
+                if (!editing) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = onBack) {
                             Icon(
-                                if (contact.archived) Icons.Default.Unarchive else Icons.Default.Archive,
-                                contentDescription = if (contact.archived) "Restore contact" else "Archive contact",
-                                tint = TextMuted,
-                                modifier = Modifier.size(18.dp),
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to contacts",
+                                tint = TextPrimary,
                             )
                         }
-                    }
-                    IconButton(onClick = onEdit, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit contact", tint = Accent, modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete contact", tint = Danger, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.weight(1f))
+                        HeaderAction(
+                            icon = Icons.Default.Edit,
+                            label = "Edit contact",
+                            tint = Accent,
+                            container = Accent.copy(alpha = 0.1f),
+                            border = AccentDim.copy(alpha = 0.4f),
+                            onClick = { onEditingChange(true) },
+                        )
+                        if (onArchive != null) {
+                            HeaderAction(
+                                icon = if (contact.archived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                label = if (contact.archived) "Restore contact" else "Archive contact",
+                                tint = TextMuted,
+                                container = Surface.copy(alpha = 0.4f),
+                                border = Line,
+                                enabled = !isLoading,
+                                onClick = onArchive,
+                            )
+                        }
+                        HeaderAction(
+                            icon = Icons.Default.Delete,
+                            label = "Delete contact",
+                            tint = Danger.copy(alpha = 0.7f),
+                            container = Danger.copy(alpha = 0.05f),
+                            border = Danger.copy(alpha = 0.2f),
+                            enabled = !isLoading,
+                            onClick = { showDeleteConfirm = true },
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
                 }
+
+                ContactIdentityHeader(
+                    contact = contact,
+                    bookName = bookName,
+                    isLoading = isLoading,
+                    onSaveAvatar = onSaveAvatar,
+                )
                 HorizontalDivider(thickness = 1.dp, color = Line)
+
+                if (form != null) {
+                    EditingBar(
+                        isLoading = isLoading,
+                        onCancel = { onEditingChange(false) },
+                        onSave = { if (form.validate() == null) onSave(form.toDraft(avatar = contact.avatar)) },
+                    )
+                }
+                if (errorMessage != null) {
+                    Text(
+                        errorMessage,
+                        color = Danger,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Danger.copy(alpha = 0.1f))
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                    )
+                }
             }
         },
     ) { innerPadding ->
+        if (form != null) {
+            ContactFormBody(
+                state = form,
+                addressBooks = addressBooks,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding(),
+            )
+            return@Scaffold
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState()),
         ) {
-            // Identity block
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ContactAvatar(
-                    name = contact.name,
-                    avatar = contact.avatar,
-                    size = 56.dp,
-                    showCameraBadge = true,
-                    onClick = onEdit,
-                )
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = contact.displayName(),
-                            color = TextPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 20.sp,
-                            letterSpacing = (-0.3).sp,
-                        )
-                        if (!contact.pronouns.isNullOrBlank()) {
-                            Text(
-                                text = contact.pronouns,
-                                color = TextMuted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Surface)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 2.dp),
-                    ) {
-                        if (!contact.nickname.isNullOrBlank()) {
-                            Text(
-                                text = "\"${contact.nickname}\"",
-                                color = TextMuted,
-                                fontSize = 12.sp,
-                            )
-                        }
-                        Text(
-                            text = bookName,
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(thickness = 1.dp, color = Line)
-
             // Emails
             if (contact.emails.isNotEmpty()) {
                 DetailSection("Emails") {
@@ -347,14 +355,12 @@ fun ContactDetailScreen(
                 }
             }
 
-            // Attachment thumbnails
-            if (contact.attachments.isNotEmpty()) {
-                ContactAttachmentsSection(contact.attachments)
-            }
-
-            // Relationship sections
             contact.profile?.let { profile ->
                 ContactProfileView(profile)
+            }
+
+            if (contact.attachments.isNotEmpty()) {
+                ContactAttachmentsSection(contact.attachments)
             }
 
             // Timestamps
@@ -388,38 +394,285 @@ fun ContactDetailScreen(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            containerColor = Panel,
-            title = {
-                Text("Delete contact?", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+        ConfirmDialog(
+            heading = "Delete \u201c${contact.name}\u201d?",
+            body = "This contact will be permanently deleted from your encrypted vault across all paired devices. This action cannot be undone.",
+            confirmLabel = "Delete contact",
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete()
             },
-            text = {
-                Text(
-                    "Are you sure you want to delete \"${contact.name}\"? This action cannot be undone and will remove the contact from your encrypted vault.",
-                    color = TextMuted,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Text("Delete", fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
-            },
+            onDismiss = { showDeleteConfirm = false },
         )
     }
+
+    if (showDiscardConfirm) {
+        ConfirmDialog(
+            heading = "Discard your changes to this contact?",
+            body = "The contact is still open for editing. Anything you have typed since you started is lost, and the saved contact is left as it was.",
+            confirmLabel = "Discard changes",
+            dismissLabel = "Keep editing",
+            onConfirm = {
+                showDiscardConfirm = false
+                onEditingChange(false)
+            },
+            onDismiss = { showDiscardConfirm = false },
+        )
+    }
+}
+
+/**
+ * Avatar, name and the lines under it. Stays in place while the form is open,
+ * and is where the photo is changed: that writes straight to the vault, as on
+ * the web, rather than waiting for the form's Save.
+ */
+@Composable
+private fun ContactIdentityHeader(
+    contact: Contact,
+    bookName: String,
+    isLoading: Boolean,
+    onSaveAvatar: (String?) -> Unit,
+) {
+    val context = LocalContext.current
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    var avatarError by remember { mutableStateOf<String?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        menuOpen = false
+        if (uri == null) return@rememberLauncherForActivityResult
+        val avatar = uriToOptimizedBase64(context, uri)
+        if (avatar == null) {
+            avatarError = "Couldn't process that image. Try a different file."
+        } else {
+            avatarError = null
+            onSaveAvatar(avatar)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            ContactAvatar(
+                name = contact.name,
+                avatar = contact.avatar,
+                size = 56.dp,
+                showCameraBadge = true,
+                onClick = { menuOpen = true },
+            )
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                containerColor = Elevated,
+            ) {
+                DropdownMenuItem(
+                    text = { Text(if (contact.avatar != null) "Replace photo" else "Upload photo", color = TextPrimary, fontSize = 13.sp) },
+                    onClick = { picker.launch("image/*") },
+                )
+                DropdownMenuItem(
+                    text = { Text("Remove photo", color = Danger, fontSize = 13.sp) },
+                    enabled = contact.avatar != null && !isLoading,
+                    onClick = {
+                        menuOpen = false
+                        confirmRemove = true
+                    },
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = contact.displayName(),
+                    color = TextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp,
+                    letterSpacing = (-0.3).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (!contact.pronouns.isNullOrBlank()) {
+                    Text(
+                        text = contact.pronouns,
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Panel)
+                            .border(1.dp, Line, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                if (!contact.nickname.isNullOrBlank()) {
+                    Text(text = "\"${contact.nickname}\"", color = TextMuted, fontSize = 12.sp)
+                }
+                Text(text = bookName, color = TextMuted, fontSize = 12.sp)
+                if (contact.archived) {
+                    Text(
+                        text = "Archived",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Panel)
+                            .border(1.dp, Line, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    avatarError?.let {
+        Text(
+            it,
+            color = Danger,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Danger.copy(alpha = 0.1f))
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+        )
+    }
+
+    if (confirmRemove) {
+        ConfirmDialog(
+            heading = "Remove this profile photo?",
+            body = "The photo is deleted from your encrypted vault on every paired device. You can upload a new one at any time.",
+            confirmLabel = "Remove photo",
+            onConfirm = {
+                confirmRemove = false
+                onSaveAvatar(null)
+            },
+            onDismiss = { confirmRemove = false },
+        )
+    }
+}
+
+@Composable
+private fun HeaderAction(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    container: Color,
+    border: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .size(36.dp)
+            .clip(shape)
+            .background(container)
+            .border(1.dp, border, shape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (enabled) tint else tint.copy(alpha = 0.5f),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun EditingBar(isLoading: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Accent.copy(alpha = 0.1f))
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Editing contact",
+                color = Accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            val shape = RoundedCornerShape(6.dp)
+            Box(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(shape)
+                    .background(Surface)
+                    .border(1.dp, Line, shape)
+                    .clickable(enabled = !isLoading, onClick = onCancel)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Cancel", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(shape)
+                    .background(if (isLoading) Accent.copy(alpha = 0.5f) else Accent)
+                    .clickable(enabled = !isLoading, onClick = onSave)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (isLoading) "Saving" else "Save", color = Background, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        HorizontalDivider(thickness = 1.dp, color = AccentDim.copy(alpha = 0.5f))
+    }
+}
+
+@Composable
+private fun ConfirmDialog(
+    heading: String,
+    body: String,
+    confirmLabel: String,
+    dismissLabel: String = "Cancel",
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text(heading, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
+        text = { Text(body, color = TextMuted, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Background),
+                shape = RoundedCornerShape(8.dp),
+            ) {
+                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(dismissLabel, color = TextMuted)
+            }
+        },
+    )
 }
 
 @Composable

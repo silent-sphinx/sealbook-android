@@ -31,16 +31,16 @@ import com.sealbook.app.ui.theme.*
  * immediately, down to different icon sizes and a stray box border on one of
  * them. One composable, and the metrics below are the only ones there are.
  *
- * [content] is for whatever a screen needs under the identity row, such as the
+ * [content] is for whatever a screen needs under the title row, such as the
  * calendar's period navigation; the closing divider is drawn after it, so the
  * whole header reads as one block whether or not a screen uses it.
  */
 @Composable
 fun SealbookTopBar(
     title: String,
-    username: String,
     modifier: Modifier = Modifier,
     offline: Boolean = false,
+    divider: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -77,29 +77,21 @@ fun SealbookTopBar(
                     color = TextPrimary,
                     letterSpacing = (-0.3).sp,
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Says why nothing can be saved, rather than leaving the
+                // first failed write to explain it.
+                if (offline) {
                     Text(
-                        text = "@$username",
+                        text = "offline, read only",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted,
+                        color = Danger,
                     )
-                    // Says why nothing can be saved, rather than leaving the
-                    // first failed write to explain it.
-                    if (offline) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "offline, read only",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Danger,
-                        )
-                    }
                 }
             }
             actions()
         }
 
         content()
-        HorizontalDivider(thickness = 1.dp, color = Line)
+        if (divider) HorizontalDivider(thickness = 1.dp, color = Line)
     }
 }
 

@@ -186,7 +186,6 @@ fun CalendarScreen(
         topBar = {
             SealbookTopBar(
                 title = "Calendar",
-                username = session.state.username,
                 offline = session.offline,
                 actions = {
                     SealbookTopBarAction(

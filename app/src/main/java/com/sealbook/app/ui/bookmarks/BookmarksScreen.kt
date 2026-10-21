@@ -87,7 +87,6 @@ fun BookmarksScreen(
         topBar = {
             SealbookTopBar(
                 title = "Bookmarks",
-                username = session.state.username,
                 offline = session.offline,
                 actions = {
                     SealbookTopBarAction(

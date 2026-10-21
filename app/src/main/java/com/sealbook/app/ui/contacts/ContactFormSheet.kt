@@ -1,13 +1,14 @@
 package com.sealbook.app.ui.contacts
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,12 +17,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.PopupProperties
 import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.*
@@ -43,11 +49,11 @@ private val SOCIAL_PLATFORM_SUGGESTIONS = listOf(
     "Mastodon",
 )
 
-private fun channelKindLabel(kind: ChannelKind, label: String?): String = when (kind) {
+private fun channelKindLabel(kind: ChannelKind): String = when (kind) {
     ChannelKind.WORK -> "Work"
     ChannelKind.HOME -> "Home"
     ChannelKind.MOBILE -> "Mobile"
-    ChannelKind.CUSTOM -> label?.trim()?.ifEmpty { null } ?: "Custom"
+    ChannelKind.CUSTOM -> "Custom"
 }
 
 private fun dateKindLabel(kind: ContactDateKind): String = when (kind) {
@@ -56,627 +62,696 @@ private fun dateKindLabel(kind: ContactDateKind): String = when (kind) {
     ContactDateKind.CUSTOM -> "Custom"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ContactFormDialog(
-    initialDraft: ContactDraft = ContactDraft(),
-    existingId: String? = null,
-    addressBooks: List<AddressBook>,
-    isLoading: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (draft: ContactDraft, existingId: String?) -> Unit,
-    onDelete: (() -> Unit)? = null,
-) {
-    val context = LocalContext.current
+/** The form's fields, hoisted so the composer and the detail page's editor share them. */
+class ContactFormState(private val initialDraft: ContactDraft) {
+    var name by mutableStateOf(initialDraft.name)
+    var nickname by mutableStateOf(initialDraft.nickname ?: "")
+    var pronouns by mutableStateOf(initialDraft.pronouns ?: "")
+    var addressBookId by mutableStateOf(initialDraft.addressBookId)
 
-    var name by remember { mutableStateOf(initialDraft.name) }
-    var nickname by remember { mutableStateOf(initialDraft.nickname ?: "") }
-    var pronouns by remember { mutableStateOf(initialDraft.pronouns ?: "") }
-    var avatar by remember { mutableStateOf(initialDraft.avatar) }
-    var addressBookId by remember { mutableStateOf(initialDraft.addressBookId) }
+    var emails by mutableStateOf(initialDraft.emails.toList())
+    var phones by mutableStateOf(initialDraft.phones.toList())
+    var work by mutableStateOf(initialDraft.work.toList())
 
-    var emails by remember { mutableStateOf(initialDraft.emails.toList()) }
-    var phones by remember { mutableStateOf(initialDraft.phones.toList()) }
-    // A contact may hold several workplaces. Editing used to collapse them to the
-    // first one, which silently dropped the rest on save.
-    var work by remember { mutableStateOf(initialDraft.work.toList()) }
+    var street1 by mutableStateOf(initialDraft.address?.street1 ?: "")
+    var street2 by mutableStateOf(initialDraft.address?.street2 ?: "")
+    var locality by mutableStateOf(initialDraft.address?.locality ?: "")
+    var region by mutableStateOf(initialDraft.address?.region ?: "")
+    var postcode by mutableStateOf(initialDraft.address?.postcode ?: "")
+    var country by mutableStateOf(initialDraft.address?.country ?: "")
 
-    var street1 by remember { mutableStateOf(initialDraft.address?.street1 ?: "") }
-    var street2 by remember { mutableStateOf(initialDraft.address?.street2 ?: "") }
-    var locality by remember { mutableStateOf(initialDraft.address?.locality ?: "") }
-    var region by remember { mutableStateOf(initialDraft.address?.region ?: "") }
-    var postcode by remember { mutableStateOf(initialDraft.address?.postcode ?: "") }
-    var country by remember { mutableStateOf(initialDraft.address?.country ?: "") }
-
-    var dates by remember { mutableStateOf(initialDraft.dates.toList()) }
-    var socials by remember { mutableStateOf(initialDraft.socials.toList()) }
-    var notes by remember { mutableStateOf(initialDraft.notes ?: "") }
+    var dates by mutableStateOf(initialDraft.dates.toList())
+    var socials by mutableStateOf(initialDraft.socials.toList())
+    var notes by mutableStateOf(initialDraft.notes ?: "")
     // Held whatever the contact mode is, and written back on save: switching to
     // basic hides these sections rather than dropping what is in them.
-    var profile by remember { mutableStateOf(initialDraft.profile ?: ContactProfile()) }
-    val settings by AccountSettingsStore.settings.collectAsState()
+    var profile by mutableStateOf(initialDraft.profile ?: ContactProfile())
 
-    var showBookDropdown by remember { mutableStateOf(false) }
-    var showAddress by remember {
-        mutableStateOf(
-            initialDraft.address?.let {
-                listOf(it.street1, it.street2, it.locality, it.region, it.postcode, it.country)
-                    .any { value -> !value.isNullOrBlank() }
-            } == true
-        )
-    }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showAddress by mutableStateOf(false)
+    var validationError by mutableStateOf<String?>(null)
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val b64 = uriToOptimizedBase64(context, uri)
-            if (b64 != null) {
-                avatar = b64
-            }
-        }
+    val addressOpen: Boolean
+        get() = showAddress || listOf(street1, street2, locality, region, postcode, country).any { it.isNotBlank() }
+
+    fun clearAddress() {
+        street1 = ""
+        street2 = ""
+        locality = ""
+        region = ""
+        postcode = ""
+        country = ""
+        showAddress = false
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        containerColor = Panel,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (existingId != null) "Edit contact" else "New contact",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.titleLarge
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                // Avatar Picker Section matching web
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
-                ) {
-                    ContactAvatar(
-                        name = name.ifBlank { "New Contact" },
-                        avatar = avatar,
-                        size = 72.dp,
-                        showCameraBadge = true,
-                        onClick = { photoPickerLauncher.launch("image/*") }
-                    )
+    /**
+     * [avatar] is passed in rather than held: the detail page edits the photo
+     * from its header straight to the vault, so the form must save the live one.
+     */
+    fun toDraft(avatar: String? = initialDraft.avatar): ContactDraft {
+        val addressObj = if (listOf(street1, street2, locality, region, postcode, country).any { it.isNotBlank() }) {
+            ContactAddress(
+                street1 = street1.trim().ifBlank { null },
+                street2 = street2.trim().ifBlank { null },
+                locality = locality.trim().ifBlank { null },
+                region = region.trim().ifBlank { null },
+                postcode = postcode.trim().ifBlank { null },
+                country = country.trim().ifBlank { null }
+            )
+        } else null
 
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    Column {
-                        Button(
-                            onClick = { photoPickerLauncher.launch("image/*") },
-                            colors = ButtonDefaults.buttonColors(containerColor = Surface, contentColor = TextPrimary),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (avatar != null) "Change photo" else "Add photo", fontSize = 13.sp)
-                        }
-                        if (avatar != null) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            TextButton(
-                                onClick = { avatar = null },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                Text("Remove", color = Danger, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-
-                // Name, Nickname, Pronouns
-                FormSectionTitle("BASIC INFO")
-                InputField(label = "Full Name *", value = name, onValueChange = { name = it })
-                InputField(label = "Nickname", value = nickname, onValueChange = { nickname = it })
-                InputField(label = "Pronouns", value = pronouns, onValueChange = { pronouns = it }, placeholder = "e.g. they/them")
-
-                // Address Book Selector
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Address Book", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                Spacer(modifier = Modifier.height(4.dp))
-                Box {
-                    val currentBookName = addressBooks.find { it.id == addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME
-                    OutlinedCard(
-                        onClick = { showBookDropdown = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.outlinedCardColors(containerColor = Background),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(currentBookName, color = TextPrimary, fontSize = 14.sp)
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextMuted)
-                        }
-                    }
-                    DropdownMenu(
-                        expanded = showBookDropdown,
-                        onDismissRequest = { showBookDropdown = false },
-                        modifier = Modifier.background(Panel).border(1.dp, Line, RoundedCornerShape(8.dp))
-                    ) {
-                        addressBooks.forEach { b ->
-                            DropdownMenuItem(
-                                text = { Text(b.name, color = TextPrimary) },
-                                onClick = {
-                                    addressBookId = b.id
-                                    showBookDropdown = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Emails Section
-                Spacer(modifier = Modifier.height(16.dp))
-                SectionHeader(
-                    title = "EMAIL ADDRESSES",
-                    addLabel = "Add new email",
-                    onAdd = { emails = emails + ContactChannel(kind = ChannelKind.HOME) }
-                )
-                emails.forEachIndexed { index, channel ->
-                    ChannelRow(
-                        channel = channel,
-                        placeholder = "email@example.com",
-                        keyboardType = KeyboardType.Email,
-                        onChange = { updated ->
-                            emails = emails.toMutableList().also { it[index] = updated }
-                        },
-                        onRemove = {
-                            emails = emails.toMutableList().also { it.removeAt(index) }
-                        }
-                    )
-                }
-
-                // Phones Section
-                Spacer(modifier = Modifier.height(16.dp))
-                SectionHeader(
-                    title = "PHONE NUMBERS",
-                    addLabel = "Add new phone",
-                    onAdd = { phones = phones + ContactChannel(kind = ChannelKind.MOBILE) }
-                )
-                phones.forEachIndexed { index, channel ->
-                    ChannelRow(
-                        channel = channel,
-                        placeholder = "+1 555 123 4567",
-                        keyboardType = KeyboardType.Phone,
-                        onChange = { updated ->
-                            phones = phones.toMutableList().also { it[index] = updated }
-                        },
-                        onRemove = {
-                            phones = phones.toMutableList().also { it.removeAt(index) }
-                        }
-                    )
-                }
-
-                // Work Section
-                Spacer(modifier = Modifier.height(16.dp))
-                SectionHeader(
-                    title = "WORK",
-                    addLabel = "Add new workplace",
-                    onAdd = { work = work + ContactWork() }
-                )
-                work.forEachIndexed { index, row ->
-                    WorkRow(
-                        row = row,
-                        onChange = { updated ->
-                            work = work.toMutableList().also { it[index] = updated }
-                        },
-                        onRemove = {
-                            work = work.toMutableList().also { it.removeAt(index) }
-                        }
-                    )
-                }
-
-                // Physical Address
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FormSectionTitle("POSTAL ADDRESS")
-                    TextButton(
-                        onClick = {
-                            if (showAddress) {
-                                street1 = ""
-                                street2 = ""
-                                locality = ""
-                                region = ""
-                                postcode = ""
-                                country = ""
-                                showAddress = false
-                            } else {
-                                showAddress = true
-                            }
-                        }
-                    ) {
-                        if (!showAddress) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add new address", color = Accent, fontSize = 13.sp)
-                        } else {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Clear address", color = TextMuted, fontSize = 13.sp)
-                        }
-                    }
-                }
-                if (showAddress) {
-                    InputField(label = "Street 1", value = street1, onValueChange = { street1 = it })
-                    InputField(label = "Street 2", value = street2, onValueChange = { street2 = it })
-                    InputField(label = "City / Locality", value = locality, onValueChange = { locality = it })
-                    InputField(label = "State / Region", value = region, onValueChange = { region = it })
-                    InputField(label = "Postal Code", value = postcode, onValueChange = { postcode = it })
-                    InputField(label = "Country", value = country, onValueChange = { country = it })
-                }
-
-                // Dates Section
-                Spacer(modifier = Modifier.height(16.dp))
-                SectionHeader(
-                    title = "DATES",
-                    addLabel = "Add new date",
-                    onAdd = { dates = dates + ContactDate(kind = ContactDateKind.BIRTHDAY) }
-                )
-                dates.forEachIndexed { index, row ->
-                    DateRow(
-                        row = row,
-                        onChange = { updated ->
-                            dates = dates.toMutableList().also { it[index] = updated }
-                        },
-                        onRemove = {
-                            dates = dates.toMutableList().also { it.removeAt(index) }
-                        }
-                    )
-                }
-
-                // Socials Section
-                Spacer(modifier = Modifier.height(16.dp))
-                SectionHeader(
-                    title = "SOCIAL PROFILES",
-                    addLabel = "Add new social",
-                    onAdd = { socials = socials + ContactSocial(platform = "x", handle = "") }
-                )
-                socials.forEachIndexed { index, row ->
-                    SocialRow(
-                        row = row,
-                        onChange = { updated ->
-                            socials = socials.toMutableList().also { it[index] = updated }
-                        },
-                        onRemove = {
-                            socials = socials.toMutableList().also { it.removeAt(index) }
-                        }
-                    )
-                }
-
-                // Notes Section
-                Spacer(modifier = Modifier.height(16.dp))
-                FormSectionTitle("NOTES")
-                val notesOverLimit = notes.length > ContactSerialization.MAX_CONTACT_NOTES_CHARS
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    minLines = 3,
-                    maxLines = 6,
-                    placeholder = { Text("Add notes…", color = TextMuted, fontSize = 13.sp) },
-                    shape = RoundedCornerShape(8.dp),
-                    isError = notesOverLimit,
-                    supportingText = if (notes.length > ContactSerialization.MAX_CONTACT_NOTES_CHARS * 4 / 5) {
-                        {
-                            Text(
-                                "${notes.length} / ${ContactSerialization.MAX_CONTACT_NOTES_CHARS}",
-                                color = if (notesOverLimit) Danger else TextMuted,
-                                fontSize = 11.sp,
-                            )
-                        }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = formTextFieldColors()
-                )
-
-                // The relationship sections, which are the detailed mode's
-                // reason for existing.
-                if (settings.isDetailedContacts) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    FormSectionTitle("RELATIONSHIP")
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ContactProfileEditor(profile = profile, onChange = { profile = it })
-                }
-
-                // Deleting from the edit form, as the web client allows.
-                if (onDelete != null && existingId != null) {
-                    Spacer(modifier = Modifier.height(20.dp))
-                    TextButton(
-                        onClick = { showDeleteConfirm = true },
-                        enabled = !isLoading,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Delete contact", color = Danger, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val addressObj = if (street1.isNotBlank() || street2.isNotBlank() || locality.isNotBlank() ||
-                        region.isNotBlank() || postcode.isNotBlank() || country.isNotBlank()
-                    ) {
-                        ContactAddress(
-                            street1 = street1.trim().ifBlank { null },
-                            street2 = street2.trim().ifBlank { null },
-                            locality = locality.trim().ifBlank { null },
-                            region = region.trim().ifBlank { null },
-                            postcode = postcode.trim().ifBlank { null },
-                            country = country.trim().ifBlank { null }
-                        )
-                    } else null
-
-                    val draft = ContactDraft(
-                        name = name.trim(),
-                        nickname = nickname.trim().ifBlank { null },
-                        pronouns = pronouns.trim().ifBlank { null },
-                        emails = emails.filter { it.value.isNotBlank() },
-                        phones = phones.filter { it.value.isNotBlank() },
-                        address = addressObj,
-                        work = work.filter { it.organization.isNotBlank() || !it.title.isNullOrBlank() }
-                            .map { it.copy(organization = it.organization.trim(), title = it.title?.trim()?.ifBlank { null }) },
-                        dates = dates.filter { it.date.isNotBlank() },
-                        socials = socials.filter { it.handle.isNotBlank() },
-                        notes = notes.trim().ifBlank { null },
-                        avatar = avatar?.trim()?.ifBlank { null },
-                        profile = profile.takeUnless { ContactProfileSerialization.isEmpty(it) },
-                        addressBookId = addressBookId,
-                        // Carried rather than defaulted: the form has no
-                        // archive control, and this draft is what the save
-                        // writes, so dropping it would restore the contact.
-                        archived = initialDraft.archived,
-                        createdAt = initialDraft.createdAt,
-                        // The payload this card was parsed from, which the save
-                        // merges onto so a property this build does not own
-                        // survives the edit.
-                        raw = initialDraft.raw,
-                    )
-                    onSave(draft, existingId)
-                },
-                enabled = name.isNotBlank() && notes.length <= ContactSerialization.MAX_CONTACT_NOTES_CHARS && !isLoading,
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Background, strokeWidth = 2.dp)
-                } else {
-                    Text(if (existingId != null) "Update contact" else "Save contact", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextMuted)
-            }
-        }
-    )
-
-    if (showDeleteConfirm && onDelete != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            containerColor = Panel,
-            title = { Text("Delete contact?", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
-            text = {
-                Text(
-                    "Are you sure you want to delete \"${name.trim().ifBlank { "this contact" }}\"? " +
-                        "This action cannot be undone and will remove the contact from your encrypted vault.",
-                    color = TextMuted,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = androidx.compose.ui.graphics.Color.White),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Delete", fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
-            }
+        return ContactDraft(
+            name = name.trim(),
+            nickname = nickname.trim().ifBlank { null },
+            pronouns = pronouns.trim().ifBlank { null },
+            emails = emails.filter { it.value.isNotBlank() },
+            phones = phones.filter { it.value.isNotBlank() },
+            address = addressObj,
+            work = work.filter { it.organization.isNotBlank() || !it.title.isNullOrBlank() }
+                .map { it.copy(organization = it.organization.trim(), title = it.title?.trim()?.ifBlank { null }) },
+            dates = dates.filter { it.date.isNotBlank() },
+            socials = socials.filter { it.handle.isNotBlank() },
+            notes = notes.trim().ifBlank { null },
+            avatar = avatar?.trim()?.ifBlank { null },
+            profile = profile.takeUnless { ContactProfileSerialization.isEmpty(it) },
+            // `sealbook:attachments` is a key the save owns, so leaving these
+            // out would delete them.
+            attachments = initialDraft.attachments,
+            addressBookId = addressBookId,
+            // Carried rather than defaulted: the form has no archive control,
+            // and dropping it would restore the contact.
+            archived = initialDraft.archived,
+            createdAt = initialDraft.createdAt,
+            raw = initialDraft.raw,
         )
+    }
+
+    private val baseline = toDraft()
+
+    val isDirty: Boolean
+        get() = toDraft() != baseline
+
+    /** Sets and returns the problem that stops a save, matching the web client's messages. */
+    fun validate(): String? {
+        val max = ContactSerialization.MAX_CONTACT_NOTES_CHARS
+        val problem = when {
+            name.isBlank() -> "Add a name to save this contact."
+            notes.length > max ->
+                "Notes hold %,d characters. Shorten by %,d, or move the rest to a note.".format(max, notes.length - max)
+            else -> null
+        }
+        validationError = problem
+        return problem
     }
 }
 
-/** Section heading with an "add row" action, as every repeating section has one. */
 @Composable
-private fun SectionHeader(title: String, addLabel: String, onAdd: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+fun rememberContactFormState(key: Any, initialDraft: () -> ContactDraft): ContactFormState =
+    remember(key) { ContactFormState(initialDraft()) }
+
+/**
+ * Adding a contact, as the web client's "New contact" modal: the same form the
+ * detail page edits with, and Cancel and Add contact beneath it.
+ */
+@Composable
+fun ContactFormDialog(
+    initialDraft: ContactDraft,
+    addressBooks: List<AddressBook>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onSave: (draft: ContactDraft) -> Unit,
+) {
+    val state = rememberContactFormState(Unit) { initialDraft }
+
+    Dialog(
+        onDismissRequest = { if (!isLoading) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        FormSectionTitle(title)
-        TextButton(onClick = onAdd) {
-            Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(addLabel, color = Accent, fontSize = 13.sp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Panel)
+                .border(1.dp, Line, RoundedCornerShape(16.dp)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "New contact",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss, enabled = !isLoading) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted, modifier = Modifier.size(18.dp))
+                }
+            }
+            HorizontalDivider(thickness = 1.dp, color = Line)
+
+            ContactFormBody(state = state, addressBooks = addressBooks, modifier = Modifier.weight(1f))
+
+            HorizontalDivider(thickness = 1.dp, color = Line)
+            if (errorMessage != null) {
+                Text(
+                    errorMessage,
+                    color = Danger,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(8.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Surface, contentColor = TextPrimary),
+                    modifier = Modifier.weight(1f).height(42.dp),
+                ) {
+                    Text("Cancel", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                Button(
+                    onClick = { if (state.validate() == null) onSave(state.toDraft()) },
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
+                    modifier = Modifier.weight(1f).height(42.dp),
+                ) {
+                    Text(if (isLoading) "Please wait…" else "Add contact", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
 
 /**
- * One email or phone: its type, its value, and a label when the type is custom.
- *
- * The type is what JSContact stores as contexts and features, so leaving it
- * uneditable meant a contact's work address could never be marked as one, and a
- * custom label could not be set at all.
+ * The form itself, scrolling on its own with the validation strip pinned
+ * beneath it, as the web client's `ContactForm`.
  */
 @Composable
-private fun ChannelRow(
-    channel: ContactChannel,
-    placeholder: String,
-    keyboardType: KeyboardType,
-    onChange: (ContactChannel) -> Unit,
-    onRemove: () -> Unit,
+fun ContactFormBody(
+    state: ContactFormState,
+    addressBooks: List<AddressBook>,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            KindDropdown(
-                label = channelKindLabel(channel.kind, null),
-                options = ChannelKind.entries.map { channelKindLabel(it, null) to it },
-                onSelect = { kind ->
-                    // Dropping a stale label keeps a hidden custom label from
-                    // reappearing if the type is switched back.
-                    onChange(channel.copy(kind = kind, label = if (kind == ChannelKind.CUSTOM) channel.label else null))
-                },
-                modifier = Modifier.width(104.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            OutlinedTextField(
-                value = channel.value,
-                onValueChange = { onChange(channel.copy(value = it)) },
-                placeholder = { Text(placeholder, color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.weight(1f),
-                colors = formTextFieldColors()
-            )
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Default.Close, contentDescription = "Remove", tint = TextMuted, modifier = Modifier.size(18.dp))
+    val settings by AccountSettingsStore.settings.collectAsState()
+
+    // A book deleted elsewhere while this form is open would leave the select
+    // showing nothing and the save writing an id no book has.
+    LaunchedEffect(addressBooks) {
+        if (addressBooks.isNotEmpty() && addressBooks.none { it.id == state.addressBookId }) {
+            state.addressBookId = (addressBooks.find { it.id == DEFAULT_ADDRESS_BOOK_ID } ?: addressBooks.first()).id
+        }
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 20.dp)
+                .imePadding(),
+        ) {
+            FormSection("Identity", first = true) {
+                if (addressBooks.isNotEmpty()) {
+                    LabeledField("Address book") {
+                        SelectField(
+                            label = addressBooks.find { it.id == state.addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME,
+                            options = addressBooks.map { it.name to it.id },
+                            onSelect = { state.addressBookId = it },
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                LabeledField("Full name") {
+                    FormField(value = state.name, onValueChange = { state.name = it; state.validationError = null })
+                }
+                Spacer(Modifier.height(12.dp))
+                LabeledField("Nickname") {
+                    FormField(value = state.nickname, onValueChange = { state.nickname = it })
+                }
+                Spacer(Modifier.height(12.dp))
+                LabeledField("Pronouns") {
+                    FormField(value = state.pronouns, onValueChange = { state.pronouns = it }, placeholder = "e.g. they/them")
+                }
+            }
+
+            FormSection("Emails") {
+                ChannelList(
+                    channels = state.emails,
+                    placeholder = "Email",
+                    keyboardType = KeyboardType.Email,
+                    addLabel = "Email",
+                    newChannel = { ContactChannel(kind = ChannelKind.HOME) },
+                    onChange = { state.emails = it },
+                )
+            }
+
+            FormSection("Phones") {
+                ChannelList(
+                    channels = state.phones,
+                    placeholder = "Phone",
+                    keyboardType = KeyboardType.Phone,
+                    addLabel = "Phone",
+                    newChannel = { ContactChannel(kind = ChannelKind.MOBILE) },
+                    onChange = { state.phones = it },
+                )
+            }
+
+            FormSection("Dates") {
+                RowList(
+                    rows = state.dates,
+                    addLabel = "Date",
+                    onAdd = { state.dates = state.dates + ContactDate(kind = ContactDateKind.BIRTHDAY) },
+                ) { row ->
+                    DateRow(
+                        row = row,
+                        onChange = { updated -> state.dates = state.dates.map { if (it.id == row.id) updated else it } },
+                        onRemove = { state.dates = state.dates.filter { it.id != row.id } },
+                    )
+                }
+            }
+
+            FormSection("Social Profiles") {
+                RowList(
+                    rows = state.socials,
+                    addLabel = "Social Profile",
+                    onAdd = { state.socials = state.socials + ContactSocial() },
+                ) { row ->
+                    SocialRow(
+                        row = row,
+                        onChange = { updated -> state.socials = state.socials.map { if (it.id == row.id) updated else it } },
+                        onRemove = { state.socials = state.socials.filter { it.id != row.id } },
+                    )
+                }
+            }
+
+            FormSection(
+                "Address",
+                action = if (state.addressOpen) {
+                    { GhostButton("Clear", onClick = state::clearAddress) }
+                } else null,
+            ) {
+                if (state.addressOpen) {
+                    LabeledField("Street line 1") { FormField(state.street1, { state.street1 = it }) }
+                    Spacer(Modifier.height(12.dp))
+                    LabeledField("Street line 2") { FormField(state.street2, { state.street2 = it }) }
+                    Spacer(Modifier.height(12.dp))
+                    LabeledField("City / town") { FormField(state.locality, { state.locality = it }) }
+                    Spacer(Modifier.height(12.dp))
+                    LabeledField("Region / state / province") { FormField(state.region, { state.region = it }) }
+                    Spacer(Modifier.height(12.dp))
+                    LabeledField("Postal code") { FormField(state.postcode, { state.postcode = it }) }
+                    Spacer(Modifier.height(12.dp))
+                    LabeledField("Country") { FormField(state.country, { state.country = it }) }
+                } else {
+                    AddLink("Address", onClick = { state.showAddress = true })
+                }
+            }
+
+            FormSection("Work") {
+                RowList(
+                    rows = state.work,
+                    addLabel = "Workplace",
+                    onAdd = { state.work = state.work + ContactWork() },
+                ) { row ->
+                    WorkRow(
+                        row = row,
+                        onChange = { updated -> state.work = state.work.map { if (it.id == row.id) updated else it } },
+                        onRemove = { state.work = state.work.filter { it.id != row.id } },
+                    )
+                }
+            }
+
+            FormSection("Notes") {
+                FormField(
+                    value = state.notes,
+                    onValueChange = { state.notes = it; state.validationError = null },
+                    placeholder = "Add notes, context, or meeting reminders…",
+                    singleLine = false,
+                    minHeight = 88.dp,
+                )
+                NotesCounter(length = state.notes.length, detailed = settings.isDetailedContacts)
+            }
+
+            if (settings.isDetailedContacts) {
+                FormSection("Relationship") {
+                    ContactProfileEditor(profile = state.profile, onChange = { state.profile = it })
+                }
             }
         }
-        if (channel.kind == ChannelKind.CUSTOM) {
-            OutlinedTextField(
-                value = channel.label ?: "",
-                onValueChange = { onChange(channel.copy(label = it)) },
-                placeholder = { Text("Label", color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 48.dp),
-                colors = formTextFieldColors()
+
+        state.validationError?.let { problem ->
+            Text(
+                problem,
+                color = Danger,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Danger.copy(alpha = 0.1f))
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
             )
         }
     }
 }
 
+/** Appears only as the field fills up: a counter on an empty box reads as a target. */
 @Composable
-private fun WorkRow(
-    row: ContactWork,
-    onChange: (ContactWork) -> Unit,
-    onRemove: () -> Unit,
-) {
+private fun NotesCounter(length: Int, detailed: Boolean) {
+    val max = ContactSerialization.MAX_CONTACT_NOTES_CHARS
+    if (length <= max * 4 / 5) return
+    val over = length > max
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            OutlinedTextField(
-                value = row.organization,
-                onValueChange = { onChange(row.copy(organization = it)) },
-                placeholder = { Text("Workplace", color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = formTextFieldColors()
-            )
-            OutlinedTextField(
-                value = row.title ?: "",
-                onValueChange = { onChange(row.copy(title = it)) },
-                placeholder = { Text("Occupation", color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                colors = formTextFieldColors()
-            )
+        Text(
+            if (over && !detailed) "Keeping history on people? Turn on detailed contacts in Settings." else "",
+            color = TextMuted,
+            fontSize = 11.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text("%,d / %,d".format(length, max), color = if (over) Danger else TextMuted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun FormSection(
+    title: String,
+    first: Boolean = false,
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (!first) {
+            Spacer(Modifier.height(24.dp))
+            HorizontalDivider(thickness = 1.dp, color = Line)
+            Spacer(Modifier.height(20.dp))
         }
-        IconButton(onClick = onRemove) {
-            Icon(Icons.Default.Close, contentDescription = "Remove workplace", tint = TextMuted, modifier = Modifier.size(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(14.dp)
+                    .background(Accent.copy(alpha = 0.4f))
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = title.uppercase(),
+                color = TextMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.5.sp,
+                modifier = Modifier.weight(1f),
+            )
+            action?.invoke()
         }
+        Spacer(Modifier.height(12.dp))
+        content()
+    }
+}
+
+@Composable
+private fun LabeledField(label: String, field: @Composable () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(label, color = TextMuted, fontSize = 14.sp)
+        Spacer(Modifier.height(6.dp))
+        field()
+    }
+}
+
+/** A 40dp text box in the web client's field style, which a Material text field cannot shrink to. */
+@Composable
+private fun FormField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true,
+    minHeight: Dp = 40.dp,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(8.dp)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = singleLine,
+        textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp),
+        cursorBrush = SolidColor(Accent),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        interactionSource = interaction,
+        modifier = modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = minHeight)
+                    .clip(shape)
+                    .background(Background)
+                    .border(1.dp, if (focused) AccentDim else Line, shape)
+                    .padding(start = 12.dp, end = if (trailing != null) 4.dp else 12.dp),
+                verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = if (singleLine) 8.dp else 10.dp),
+                ) {
+                    if (value.isEmpty() && placeholder != null) {
+                        Text(placeholder, color = TextMuted.copy(alpha = 0.7f), fontSize = 14.sp, lineHeight = 20.sp)
+                    }
+                    inner()
+                }
+                trailing?.invoke()
+            }
+        },
+    )
+}
+
+/** A select in the field style, for the address book and the row types. */
+@Composable
+private fun <T> SelectField(
+    label: String,
+    options: List<Pair<String, T>>,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(8.dp)
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(shape)
+                .background(Background)
+                .border(1.dp, if (expanded) AccentDim else Line, shape)
+                .clickable { expanded = true }
+                .padding(start = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, color = TextPrimary, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = Elevated,
+        ) {
+            options.forEach { (optionLabel, value) ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel, color = TextPrimary, fontSize = 14.sp) },
+                    onClick = {
+                        onSelect(value)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoveButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Default.Close, contentDescription = label, tint = TextMuted, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun AddLink(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.Add, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = TextMuted, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun GhostButton(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        color = TextMuted,
+        fontSize = 14.sp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun <T> RowList(
+    rows: List<T>,
+    addLabel: String,
+    onAdd: () -> Unit,
+    row: @Composable (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        rows.forEach { row(it) }
+        AddLink(addLabel, onClick = onAdd)
+    }
+}
+
+/** Emails or phones: each row's type, value, and a label when the type is custom. */
+@Composable
+private fun ChannelList(
+    channels: List<ContactChannel>,
+    placeholder: String,
+    keyboardType: KeyboardType,
+    addLabel: String,
+    newChannel: () -> ContactChannel,
+    onChange: (List<ContactChannel>) -> Unit,
+) {
+    fun update(id: String, transform: (ContactChannel) -> ContactChannel) =
+        onChange(channels.map { if (it.id == id) transform(it) else it })
+
+    RowList(rows = channels, addLabel = addLabel, onAdd = { onChange(channels + newChannel()) }) { channel ->
+        Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+            SelectField(
+                label = channelKindLabel(channel.kind),
+                options = ChannelKind.entries.map { channelKindLabel(it) to it },
+                onSelect = { kind ->
+                    // Dropping a stale label keeps a hidden custom label from
+                    // reappearing if the type is switched back.
+                    update(channel.id) { it.copy(kind = kind, label = if (kind == ChannelKind.CUSTOM) it.label else null) }
+                },
+                modifier = Modifier.width(92.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FormField(
+                    value = channel.value,
+                    onValueChange = { v -> update(channel.id) { it.copy(value = v) } },
+                    placeholder = placeholder,
+                    keyboardType = keyboardType,
+                )
+                if (channel.kind == ChannelKind.CUSTOM) {
+                    FormField(
+                        value = channel.label ?: "",
+                        onValueChange = { v -> update(channel.id) { it.copy(label = v) } },
+                        placeholder = "Label",
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            RemoveButton("Remove ${placeholder.lowercase()}") { onChange(channels.filter { it.id != channel.id }) }
+        }
+    }
+}
+
+@Composable
+private fun WorkRow(row: ContactWork, onChange: (ContactWork) -> Unit, onRemove: () -> Unit) {
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FormField(row.organization, { onChange(row.copy(organization = it)) }, placeholder = "Workplace")
+            FormField(row.title ?: "", { onChange(row.copy(title = it)) }, placeholder = "Occupation")
+        }
+        Spacer(Modifier.width(8.dp))
+        RemoveButton("Remove workplace", onRemove)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateRow(
-    row: ContactDate,
-    onChange: (ContactDate) -> Unit,
-    onRemove: () -> Unit,
-) {
+private fun DateRow(row: ContactDate, onChange: (ContactDate) -> Unit, onRemove: () -> Unit) {
     var showPicker by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            KindDropdown(
-                label = dateKindLabel(row.kind),
-                options = ContactDateKind.entries.map { dateKindLabel(it) to it },
-                onSelect = { kind ->
-                    onChange(row.copy(kind = kind, label = if (kind == ContactDateKind.CUSTOM) row.label else null))
-                },
-                modifier = Modifier.width(126.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            OutlinedTextField(
-                value = row.date,
-                onValueChange = { onChange(row.copy(date = it)) },
-                placeholder = { Text("YYYY-MM-DD", color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                trailingIcon = {
-                    IconButton(onClick = { showPicker = true }) {
-                        Icon(Icons.Default.Event, contentDescription = "Pick a date", tint = TextMuted, modifier = Modifier.size(18.dp))
-                    }
-                },
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.weight(1f),
-                colors = formTextFieldColors()
-            )
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Default.Close, contentDescription = "Remove date", tint = TextMuted, modifier = Modifier.size(18.dp))
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+        SelectField(
+            label = dateKindLabel(row.kind),
+            options = ContactDateKind.entries.map { dateKindLabel(it) to it },
+            onSelect = { kind -> onChange(row.copy(kind = kind, label = if (kind == ContactDateKind.CUSTOM) row.label else null)) },
+            modifier = Modifier.width(118.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val shape = RoundedCornerShape(8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(shape)
+                    .background(Background)
+                    .border(1.dp, if (showPicker) AccentDim else Line, shape)
+                    .clickable { showPicker = true }
+                    .padding(start = 12.dp, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (row.date.isBlank()) "Pick a date" else ContactProfileSerialization.formatFieldDate(row.date),
+                    color = if (row.date.isBlank()) TextMuted.copy(alpha = 0.7f) else TextPrimary,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Default.Event, contentDescription = "Pick a date", tint = TextMuted, modifier = Modifier.size(16.dp))
+            }
+            if (row.kind == ContactDateKind.CUSTOM) {
+                FormField(row.label ?: "", { onChange(row.copy(label = it)) }, placeholder = "Label (e.g. Graduation)")
             }
         }
-        if (row.kind == ContactDateKind.CUSTOM) {
-            OutlinedTextField(
-                value = row.label ?: "",
-                onValueChange = { onChange(row.copy(label = it)) },
-                placeholder = { Text("Label (e.g. Graduation)", color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 48.dp),
-                colors = formTextFieldColors()
-            )
-        }
+        Spacer(Modifier.width(8.dp))
+        RemoveButton("Remove date", onRemove)
     }
 
     if (showPicker) {
         val initialMillis = runCatching {
             LocalDate.parse(row.date).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         }.getOrNull()
-        val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
         DatePickerDialog(
             onDismissRequest = { showPicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    state.selectedDateMillis?.let { millis ->
+                    pickerState.selectedDateMillis?.let { millis ->
                         // The picker works in UTC, so read the date back in UTC or a
                         // negative local offset shifts it a day earlier.
                         val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
@@ -694,144 +769,72 @@ private fun DateRow(
             },
             colors = DatePickerDefaults.colors(containerColor = Panel)
         ) {
-            DatePicker(state = state)
+            DatePicker(state = pickerState)
         }
     }
 }
 
 @Composable
-private fun SocialRow(
-    row: ContactSocial,
-    onChange: (ContactSocial) -> Unit,
-    onRemove: () -> Unit,
-) {
+private fun SocialRow(row: ContactSocial, onChange: (ContactSocial) -> Unit, onRemove: () -> Unit) {
     var showSuggestions by remember { mutableStateOf(false) }
+    var filterSuggestions by remember { mutableStateOf(false) }
+    val query = row.platform.trim()
+    val suggestions = if (filterSuggestions && query.isNotEmpty()) {
+        SOCIAL_PLATFORM_SUGGESTIONS.filter {
+            it.contains(query, ignoreCase = true) && !it.equals(query, ignoreCase = true)
+        }
+    } else {
+        SOCIAL_PLATFORM_SUGGESTIONS
+    }
 
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(modifier = Modifier.weight(0.42f)) {
-            OutlinedTextField(
-                value = row.platform,
-                onValueChange = { onChange(row.copy(platform = it)) },
-                placeholder = { Text("Platform", color = TextMuted, fontSize = 12.sp) },
-                singleLine = true,
-                trailingIcon = {
-                    IconButton(onClick = { showSuggestions = true }) {
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = "Platform suggestions", tint = TextMuted)
-                    }
-                },
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = formTextFieldColors()
-            )
-            DropdownMenu(
-                expanded = showSuggestions,
-                onDismissRequest = { showSuggestions = false },
-                modifier = Modifier.background(Panel).border(1.dp, Line, RoundedCornerShape(8.dp))
-            ) {
-                SOCIAL_PLATFORM_SUGGESTIONS.forEach { platform ->
-                    DropdownMenuItem(
-                        text = { Text(platform, color = TextPrimary) },
-                        onClick = {
-                            onChange(row.copy(platform = platform))
-                            showSuggestions = false
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box {
+                FormField(
+                    value = row.platform,
+                    onValueChange = {
+                        onChange(row.copy(platform = it))
+                        filterSuggestions = true
+                        showSuggestions = true
+                    },
+                    placeholder = "Platform",
+                    trailing = {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    filterSuggestions = false
+                                    showSuggestions = true
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = "Platform suggestions", tint = TextMuted, modifier = Modifier.size(18.dp))
                         }
-                    )
+                    },
+                )
+                DropdownMenu(
+                    expanded = showSuggestions && suggestions.isNotEmpty(),
+                    onDismissRequest = { showSuggestions = false },
+                    containerColor = Elevated,
+                    properties = PopupProperties(focusable = false),
+                ) {
+                    suggestions.forEach { platform ->
+                        DropdownMenuItem(
+                            text = { Text(platform, color = TextPrimary, fontSize = 14.sp) },
+                            onClick = {
+                                onChange(row.copy(platform = platform))
+                                showSuggestions = false
+                            },
+                        )
+                    }
                 }
             }
+            FormField(row.handle, { onChange(row.copy(handle = it)) }, placeholder = "Username or handle")
         }
-        Spacer(modifier = Modifier.width(6.dp))
-        OutlinedTextField(
-            value = row.handle,
-            onValueChange = { onChange(row.copy(handle = it)) },
-            placeholder = { Text("@username", color = TextMuted, fontSize = 12.sp) },
-            singleLine = true,
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.weight(0.58f),
-            colors = formTextFieldColors()
-        )
-        IconButton(onClick = onRemove) {
-            Icon(Icons.Default.Close, contentDescription = "Remove social profile", tint = TextMuted, modifier = Modifier.size(18.dp))
-        }
+        Spacer(Modifier.width(8.dp))
+        RemoveButton("Remove social profile", onRemove)
     }
-}
-
-/** Compact dropdown used for the channel and date type selectors. */
-@Composable
-private fun <T> KindDropdown(
-    label: String,
-    options: List<Pair<String, T>>,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        OutlinedCard(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.outlinedCardColors(containerColor = Background),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(label, color = TextPrimary, fontSize = 13.sp, maxLines = 1)
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
-            }
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.background(Panel).border(1.dp, Line, RoundedCornerShape(8.dp))
-        ) {
-            options.forEach { (optionLabel, value) ->
-                DropdownMenuItem(
-                    text = { Text(optionLabel, color = TextPrimary) },
-                    onClick = {
-                        onSelect(value)
-                        expanded = false
-                    }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FormSectionTitle(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelSmall,
-        color = TextMuted,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-    )
-}
-
-@Composable
-private fun InputField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String? = null
-) {
-    Text(text = label, style = MaterialTheme.typography.bodySmall, color = TextMuted)
-    Spacer(modifier = Modifier.height(4.dp))
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        placeholder = placeholder?.let { { Text(it, color = TextMuted, fontSize = 13.sp) } },
-        singleLine = true,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        colors = formTextFieldColors()
-    )
 }
 
 @Composable

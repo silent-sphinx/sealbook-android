@@ -8,19 +8,29 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.contact.ContactProfileSerialization
@@ -55,10 +65,9 @@ fun ContactProfileEditor(
         shown = shown + section
         picking = false
         when (section) {
-            ProfileSection.HOW_WE_MET -> Unit
-            ProfileSection.INTERESTS -> onChange(profile.copy(interests = profile.interests + ContactTag()))
-            ProfileSection.MUSIC -> onChange(profile.copy(music = profile.music + ContactTag()))
-            ProfileSection.FOOD -> onChange(profile.copy(food = profile.food + ContactFood()))
+            // Interests, music and food add themselves via their tag input's
+            // own text field, so there's nothing to seed here.
+            ProfileSection.HOW_WE_MET, ProfileSection.INTERESTS, ProfileSection.MUSIC, ProfileSection.FOOD -> Unit
             ProfileSection.PETS -> onChange(profile.copy(pets = profile.pets + ContactPet()))
             ProfileSection.CAREER -> onChange(profile.copy(career = profile.career + ContactCareer()))
             ProfileSection.RELATIONSHIPS -> onChange(profile.copy(relationships = profile.relationships + ContactRelationship()))
@@ -86,10 +95,8 @@ fun ContactProfileEditor(
 
     fun addEntry(section: ProfileSection) {
         when (section) {
-            ProfileSection.HOW_WE_MET -> Unit
-            ProfileSection.INTERESTS -> onChange(profile.copy(interests = profile.interests + ContactTag()))
-            ProfileSection.MUSIC -> onChange(profile.copy(music = profile.music + ContactTag()))
-            ProfileSection.FOOD -> onChange(profile.copy(food = profile.food + ContactFood()))
+            // Hidden from the header's add pill; see addSection above.
+            ProfileSection.HOW_WE_MET, ProfileSection.INTERESTS, ProfileSection.MUSIC, ProfileSection.FOOD -> Unit
             ProfileSection.PETS -> onChange(profile.copy(pets = profile.pets + ContactPet()))
             ProfileSection.CAREER -> onChange(profile.copy(career = profile.career + ContactCareer()))
             ProfileSection.RELATIONSHIPS -> onChange(profile.copy(relationships = profile.relationships + ContactRelationship()))
@@ -117,7 +124,11 @@ fun ContactProfileEditor(
             if (index > 0) HorizontalDivider(color = Line.copy(alpha = 0.6f))
             ProfileSectionHeader(
                 title = section.label,
-                onAdd = if (section == ProfileSection.HOW_WE_MET) null else { -> addEntry(section) },
+                onAdd = if (section == ProfileSection.HOW_WE_MET ||
+                    section == ProfileSection.INTERESTS ||
+                    section == ProfileSection.MUSIC ||
+                    section == ProfileSection.FOOD
+                ) null else { -> addEntry(section) },
                 addDisabled = sectionCount(section) >= MAX_PROFILE_ENTRIES,
                 onRemove = { removeSection(section) },
             )
@@ -307,43 +318,6 @@ private fun PillInput(
     }
 }
 
-@Composable
-private fun FoodPolarityDropdown(
-    polarity: FoodPolarity,
-    onSelect: (FoodPolarity) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(Elevated)
-                .border(1.dp, Line, RoundedCornerShape(8.dp))
-                .clickable { open = true }
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (polarity == FoodPolarity.LIKE) "Likes" else "Dislikes",
-                color = TextPrimary,
-                fontSize = 12.sp,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(Icons.Default.ExpandMore, contentDescription = null, tint = TextMuted, modifier = Modifier.size(13.dp))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Elevated) {
-            FoodPolarity.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(if (option == FoodPolarity.LIKE) "Likes" else "Dislikes", color = TextPrimary, fontSize = 13.sp) },
-                    onClick = { onSelect(option); open = false },
-                )
-            }
-        }
-    }
-}
-
 private fun <T> List<T>.updateAt(index: Int, transform: T.() -> T): List<T> =
     mapIndexed { i, item -> if (i == index) item.transform() else item }
 
@@ -360,17 +334,17 @@ private fun SectionBody(
             placeholder = "Where you met, who introduced you, what you talked about…",
             singleLine = false,
         )
-        ProfileSection.INTERESTS -> TagRowsEditor(
+        ProfileSection.INTERESTS -> TagsInputEditor(
             rows = profile.interests,
             placeholder = "e.g. Rock climbing",
             onChange = { onChange(profile.copy(interests = it)) },
         )
-        ProfileSection.MUSIC -> TagRowsEditor(
+        ProfileSection.MUSIC -> TagsInputEditor(
             rows = profile.music,
             placeholder = "e.g. Talking Heads",
             onChange = { onChange(profile.copy(music = it)) },
         )
-        ProfileSection.FOOD -> FoodRowsEditor(
+        ProfileSection.FOOD -> FoodPillsEditor(
             rows = profile.food,
             onChange = { onChange(profile.copy(food = it)) },
         )
@@ -431,65 +405,273 @@ private fun RowRemoveButton(label: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * A type-and-Enter tag field: existing entries sit as removable chips in a
+ * wrapping row, in front of a text input that commits on Enter/Done or on
+ * losing focus. Replaces a stacked list of single-value rows, since each
+ * entry here is just a word or two rather than something that needs its own
+ * line.
+ */
 @Composable
-private fun TagRowsEditor(
+private fun TagsInputEditor(
     rows: List<ContactTag>,
     placeholder: String,
     onChange: (List<ContactTag>) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEachIndexed { index, tag ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ProfileField(
-                    value = tag.value,
-                    onValueChange = { onChange(rows.updateAt(index) { copy(value = it) }) },
-                    placeholder = placeholder,
-                    modifier = Modifier.weight(1f),
-                )
-                RowRemoveButton("Remove") { onChange(rows.filterIndexed { i, _ -> i != index }) }
+    var draft by remember { mutableStateOf("") }
+    val atCap = rows.size >= MAX_PROFILE_ENTRIES
+    val focusRequester = remember { FocusRequester() }
+    val tapInteractionSource = remember { MutableInteractionSource() }
+
+    fun commit() {
+        val value = draft.trim()
+        draft = ""
+        if (value.isEmpty() || atCap) return
+        onChange(rows + ContactTag(value = value))
+    }
+
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, Line, RoundedCornerShape(8.dp))
+            .background(Background)
+            .clickable(
+                interactionSource = tapInteractionSource,
+                indication = null,
+                enabled = !atCap,
+            ) { focusRequester.requestFocus() }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        rows.forEach { tag ->
+            TagChip(text = tag.value, modifier = Modifier.align(Alignment.CenterVertically)) {
+                onChange(rows.filter { it.id != tag.id })
             }
+        }
+        BasicTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            enabled = !atCap,
+            singleLine = true,
+            textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
+            cursorBrush = SolidColor(Accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { commit() }),
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .weight(1f)
+                .widthIn(min = 96.dp)
+                .focusRequester(focusRequester)
+                .onFocusChanged { if (!it.isFocused) commit() }
+                .onKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown &&
+                        event.key == Key.Backspace &&
+                        draft.isEmpty() &&
+                        rows.isNotEmpty()
+                    ) {
+                        onChange(rows.dropLast(1))
+                        true
+                    } else {
+                        false
+                    }
+                },
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (draft.isEmpty() && rows.isEmpty()) {
+                        Text(
+                            text = if (atCap) "Up to $MAX_PROFILE_ENTRIES entries" else placeholder,
+                            color = TextMuted.copy(alpha = 0.7f),
+                            fontSize = 13.sp,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TagChip(text: String, modifier: Modifier = Modifier, onRemove: () -> Unit) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .border(1.dp, Line, RoundedCornerShape(6.dp))
+            .background(Surface.copy(alpha = 0.5f))
+            .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(text = text, color = TextPrimary, fontSize = 12.sp)
+        IconButton(onClick = onRemove, modifier = Modifier.size(22.dp)) {
+            Icon(
+                Icons.Default.Close,
+                contentDescription = "Remove $text",
+                tint = TextMuted,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Food likes and dislikes as two type-and-Enter pill inputs, one green, one
+ * red, instead of a stacked list of polarity-dropdown rows. A per-entry note
+ * no longer has anywhere to live here, so an existing note rides along
+ * unedited until that entry is removed, and new entries carry none.
+ */
+@Composable
+private fun FoodPillsEditor(
+    rows: List<ContactFood>,
+    onChange: (List<ContactFood>) -> Unit,
+) {
+    val atCap = rows.size >= MAX_PROFILE_ENTRIES
+
+    fun commit(polarity: FoodPolarity, value: String) {
+        val text = value.trim()
+        if (text.isEmpty() || atCap) return
+        onChange(rows + ContactFood(polarity = polarity, value = text))
+    }
+
+    fun remove(id: String) {
+        onChange(rows.filter { it.id != id })
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FoodPolarityGroup(
+            label = "Likes",
+            color = Success,
+            rows = rows.filter { it.polarity == FoodPolarity.LIKE },
+            atCap = atCap,
+            placeholder = "e.g. Coriander",
+            onCommit = { commit(FoodPolarity.LIKE, it) },
+            onRemove = ::remove,
+        )
+        FoodPolarityGroup(
+            label = "Dislikes",
+            color = Danger,
+            rows = rows.filter { it.polarity == FoodPolarity.DISLIKE },
+            atCap = atCap,
+            placeholder = "e.g. Oysters",
+            onCommit = { commit(FoodPolarity.DISLIKE, it) },
+            onRemove = ::remove,
+        )
+    }
+}
+
+@Composable
+private fun FoodPolarityGroup(
+    label: String,
+    color: Color,
+    rows: List<ContactFood>,
+    atCap: Boolean,
+    placeholder: String,
+    onCommit: (String) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    var draft by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val tapInteractionSource = remember { MutableInteractionSource() }
+
+    fun commit() {
+        val value = draft
+        draft = ""
+        onCommit(value)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label.uppercase(),
+            color = TextMuted.copy(alpha = 0.8f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, Line, RoundedCornerShape(8.dp))
+                .background(Background)
+                .clickable(
+                    interactionSource = tapInteractionSource,
+                    indication = null,
+                    enabled = !atCap,
+                ) { focusRequester.requestFocus() }
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            rows.forEach { row ->
+                FoodChip(text = row.value, color = color, modifier = Modifier.align(Alignment.CenterVertically)) {
+                    onRemove(row.id)
+                }
+            }
+            BasicTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                enabled = !atCap,
+                singleLine = true,
+                textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
+                cursorBrush = SolidColor(Accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { commit() }),
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .weight(1f)
+                    .widthIn(min = 96.dp)
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { if (!it.isFocused) commit() }
+                    .onKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown &&
+                            event.key == Key.Backspace &&
+                            draft.isEmpty() &&
+                            rows.isNotEmpty()
+                        ) {
+                            onRemove(rows.last().id)
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (draft.isEmpty() && rows.isEmpty()) {
+                            Text(
+                                text = if (atCap) "Up to $MAX_PROFILE_ENTRIES entries" else placeholder,
+                                color = TextMuted.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                            )
+                        }
+                        inner()
+                    }
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun FoodRowsEditor(
-    rows: List<ContactFood>,
-    onChange: (List<ContactFood>) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEachIndexed { index, row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FoodPolarityDropdown(
-                    polarity = row.polarity,
-                    onSelect = { onChange(rows.updateAt(index) { copy(polarity = it) }) },
-                    modifier = Modifier.width(90.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ProfileField(
-                        value = row.value,
-                        onValueChange = { onChange(rows.updateAt(index) { copy(value = it) }) },
-                        placeholder = "e.g. Coriander",
-                    )
-                    ProfileField(
-                        value = row.note ?: "",
-                        onValueChange = { onChange(rows.updateAt(index) { copy(note = it.ifBlank { null }) }) },
-                        placeholder = "Note (optional)",
-                    )
-                }
-                RowRemoveButton("Remove food") { onChange(rows.filterIndexed { i, _ -> i != index }) }
-            }
+private fun FoodChip(text: String, color: Color, modifier: Modifier = Modifier, onRemove: () -> Unit) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.1f))
+            .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(text = text, color = color, fontSize = 12.sp)
+        IconButton(onClick = onRemove, modifier = Modifier.size(22.dp)) {
+            Icon(
+                Icons.Default.Close,
+                contentDescription = "Remove $text",
+                tint = TextMuted,
+                modifier = Modifier.size(12.dp),
+            )
         }
     }
 }
@@ -837,23 +1019,11 @@ fun ContactProfileView(profile: ContactProfile) {
                 when (section) {
                     ProfileSection.HOW_WE_MET -> ProfileLine(profile.howWeMet ?: "")
 
-                    ProfileSection.INTERESTS -> ProfileLine(
-                        profile.interests.filter { it.value.isNotBlank() }.joinToString(", ") { it.value }
-                    )
+                    ProfileSection.INTERESTS -> TagChipsLine(profile.interests.map { it.value })
 
-                    ProfileSection.MUSIC -> ProfileLine(
-                        profile.music.filter { it.value.isNotBlank() }.joinToString(", ") { it.value }
-                    )
+                    ProfileSection.MUSIC -> TagChipsLine(profile.music.map { it.value })
 
-                    ProfileSection.FOOD -> profile.food
-                        .filter { it.value.isNotBlank() }
-                        .forEach { row ->
-                            ProfileLine(
-                                text = row.value,
-                                lead = if (row.polarity == FoodPolarity.DISLIKE) "Dislikes" else "Likes",
-                                note = row.note,
-                            )
-                        }
+                    ProfileSection.FOOD -> FoodChipsLine(profile.food.filter { it.value.isNotBlank() })
 
                     ProfileSection.PETS -> profile.pets
                         .filter { it.name.isNotBlank() }
@@ -947,6 +1117,53 @@ private fun ProfileViewSection(title: String, content: @Composable ColumnScope.(
         content = content,
     )
     HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
+}
+
+@Composable
+private fun TagChipsLine(values: List<String>) {
+    val filled = values.filter { it.isNotBlank() }
+    if (filled.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        filled.forEach { value ->
+            Text(
+                text = value,
+                color = TextPrimary,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .border(1.dp, Line, RoundedCornerShape(6.dp))
+                    .background(Surface.copy(alpha = 0.5f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+/** Likes and dislikes as green and red pills, in that order, polarity doing the labelling. */
+@Composable
+private fun FoodChipsLine(rows: List<ContactFood>) {
+    if (rows.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        rows.sortedBy { if (it.polarity == FoodPolarity.DISLIKE) 1 else 0 }.forEach { row ->
+            val color = if (row.polarity == FoodPolarity.DISLIKE) Danger else Success
+            Text(
+                text = row.value,
+                color = color,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                    .background(color.copy(alpha = 0.1f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+    }
 }
 
 @Composable
