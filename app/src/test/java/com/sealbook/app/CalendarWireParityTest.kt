@@ -12,28 +12,20 @@ import org.junit.Test
  * The calendar plaintext is shared with every other Sealbook client, so these
  * are the bytes rather than this client's own round trip.
  *
- * The fixtures below are the literal output of `sealbook-web`'s
- * `putCalendarEvent` and `putCalendar`. A key this client writes that the web
- * client does not read, or one it reads that this does not write, shows up as
- * an event that silently loses a field when it crosses between them — which a
- * round-trip test of either client alone cannot catch.
+ * The fixtures are the literal output of `sealbook-web`'s `putCalendarEvent`
+ * and `putCalendar`, read from the shared set in `sealbook-protocol/fixtures`
+ * so the web and Rust tests are held to the same bytes. A key this client
+ * writes that the web client does not read, or one it reads that this does not
+ * write, shows up as an event that silently loses a field when it crosses
+ * between them, which a round-trip test of either client alone cannot catch.
  */
 class CalendarWireParityTest {
 
-    private val webEvent = """
-        {"@type":"CalendarEvent","version":"1.0","title":"Standup",
-        "start":"2026-10-01T09:00:00.000Z","end":"2026-10-01T09:15:00.000Z",
-        "notes":"Daily sync","location":"Room 3",
-        "participants":["alice@example.com","bob@example.com"],
-        "timezone":"Europe/London","calendarId":"cal-1",
-        "recurrence":{"frequency":"weekly","weekdays":[1,2,3,4,5]}}
-    """.trimIndent().replace("\n", "")
+    private val webEvent = SharedFixtures.read("payloads/calendar-event.json")
 
-    private val webCalendar =
-        """{"@type":"Calendar","version":"1.0","name":"Work","color":"#f7768e","favorite":true}"""
+    private val webCalendar = SharedFixtures.read("payloads/calendar.json")
 
-    private val webArchivedCalendar =
-        """{"@type":"Calendar","version":"1.0","name":"Old Team","color":"#9ece6a","favorite":false,"archived":true}"""
+    private val webArchivedCalendar = SharedFixtures.read("payloads/calendar-archived.json")
 
     @Test
     fun `an event written by the web client is read whole`() {
