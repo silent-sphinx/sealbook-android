@@ -630,12 +630,12 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                     if (enrolled.any { it.deviceId == preview.device.deviceId }) {
                         throw IllegalStateException("That device is already enrolled.")
                     }
-                    if (preview.rosterSeq != null && preview.rosterSeq != anchor.pinSeq) {
+                    if (preview.rosterSeq != null && preview.rosterSeq != anchor.pin.rosterSeq) {
                         // A rotation or another pairing landed while this one waited, so
                         // the two sides would fold different anchors into the code.
                         throw IllegalStateException(
                             "The new device started pairing against roster ${preview.rosterSeq} " +
-                                "but this account is now on roster ${anchor.pinSeq}. Start the " +
+                                "but this account is now on roster ${anchor.pin.rosterSeq}. Start the " +
                                 "pairing again."
                         )
                     }
@@ -646,8 +646,8 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                         mldsaPkB64 = preview.device.mldsaPk,
                         ed25519PkB64 = preview.device.ed25519Pk,
                         hpkePkB64 = preview.device.xwingHpkePk,
-                        rosterSeq = anchor.pinSeq,
-                        rosterTranscriptB64 = anchor.pinTranscript,
+                        rosterSeq = anchor.pin.rosterSeq,
+                        rosterTranscriptB64 = anchor.pin.transcript,
                     )
                     if (confirm != preview.confirm) {
                         throw IllegalStateException("Pairing confirmation mismatch")

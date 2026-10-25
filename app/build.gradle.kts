@@ -40,7 +40,27 @@ android {
             useLegacyPackaging = false
         }
     }
+
+    testOptions {
+        unitTests.all {
+            // The uniffi bindings load through JNA, which searches this path. The
+            // checked-in jniLibs are Android .so files, so a JVM test needs the host
+            // build scripts/build-native.sh leaves behind. A test that reaches the
+            // native library fails with UnsatisfiedLinkError without it.
+            it.systemProperty("jna.library.path", hostNativeLibDir)
+        }
+    }
 }
+
+/**
+ * Where the host build of libsealbook_android lives, for JVM unit tests.
+ *
+ * Overridable with -PsealbookNativeDir= for a checkout that is not beside this
+ * one, or a release profile.
+ */
+val hostNativeLibDir: String =
+    (findProperty("sealbookNativeDir") as String?)
+        ?: rootProject.file("../sealbook/target/debug").absolutePath
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
@@ -85,6 +105,10 @@ dependencies {
 
     // UniFFI JNA with 16 KB page-size-compatible native binaries.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // The @aar above ships only Android .so files, so a JVM unit test that
+    // reaches the uniffi bindings has no jnidispatch to load. The plain jar
+    // carries the desktop ones.
+    testImplementation("net.java.dev.jna:jna:5.19.1")
 
     // 16KB page aligned graphics-path
     implementation("androidx.graphics:graphics-path:1.1.0")

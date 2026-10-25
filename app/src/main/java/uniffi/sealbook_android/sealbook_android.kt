@@ -727,8 +727,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_roster_seal_phrase(
     ): Int
-    external fun uniffi_sealbook_android_checksum_func_roster_verify(
-    ): Int
     external fun uniffi_sealbook_android_checksum_func_rotation_sign(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_seal_object(
@@ -826,8 +824,6 @@ internal object UniffiLib {
     external fun uniffi_sealbook_android_fn_func_roster_seal_device(`collectionId`: RustBuffer.ByValue,`rosterSeq`: Long,`keyEpoch`: Long,`devicesJson`: RustBuffer.ByValue,`phraseMldsaPkB64`: RustBuffer.ByValue,`phraseEd25519PkB64`: RustBuffer.ByValue,`signerDeviceId`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_roster_seal_phrase(`collectionId`: RustBuffer.ByValue,`rosterSeq`: Long,`keyEpoch`: Long,`devicesJson`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_roster_verify(`collectionId`: RustBuffer.ByValue,`pinSeq`: Long,`pinTranscriptB64`: RustBuffer.ByValue,`rostersJson`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`selfDeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_rotation_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`revokedDeviceId`: RustBuffer.ByValue,`keyEpoch`: Long,`wraps`: RustBuffer.ByValue,`objects`: RustBuffer.ByValue,`manifestDigestB64`: RustBuffer.ByValue,`recovery`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1038,9 +1034,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_roster_seal_phrase() and 0xFFFF) != 2674) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sealbook_android_checksum_func_roster_verify() and 0xFFFF) != 39759) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_rotation_sign() and 0xFFFF) != 36177) {
@@ -2694,56 +2687,6 @@ public object FfiConverterTypeSignedManifest: FfiConverterRustBuffer<SignedManif
 
 
 
-data class VerifiedRoster (
-    /**
-     * The verified roster in wire format. Its devices are the only ones to wrap
-     * the collection key for or accept manifest signatures from.
-     */
-    var `rosterJson`: kotlin.String
-    , 
-    /**
-     * The pin to store in place of the old one.
-     */
-    var `pinSeq`: kotlin.ULong
-    , 
-    var `pinTranscript`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeVerifiedRoster: FfiConverterRustBuffer<VerifiedRoster> {
-    override fun read(buf: ByteBuffer): VerifiedRoster {
-        return VerifiedRoster(
-            FfiConverterString.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: VerifiedRoster) = (
-            FfiConverterString.allocationSize(value.`rosterJson`) +
-            FfiConverterULong.allocationSize(value.`pinSeq`) +
-            FfiConverterString.allocationSize(value.`pinTranscript`)
-    )
-
-    override fun write(value: VerifiedRoster, buf: ByteBuffer) {
-            FfiConverterString.write(value.`rosterJson`, buf)
-            FfiConverterULong.write(value.`pinSeq`, buf)
-            FfiConverterString.write(value.`pinTranscript`, buf)
-    }
-}
-
-
-
 data class WrapResult (
     var `enc`: kotlin.String
     , 
@@ -3522,30 +3465,6 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
         FfiConverterString.lower(`devicesJson`),
         FfiConverterString.lower(`phrase`),
         FfiConverterString.lower(`ckB64`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Verifies a served roster history from this device's pin.
-         *
-         * `pin_seq` 0 means nothing is pinned yet, in which case `ck_b64` and
-         * `key_epoch` must be the current collection key and its epoch.
-         */
-    @Throws(CryptoException::class) fun `rosterVerify`(`collectionId`: kotlin.String, `pinSeq`: kotlin.ULong, `pinTranscriptB64`: kotlin.String, `rostersJson`: kotlin.String, `ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `selfDeviceId`: kotlin.String): VerifiedRoster {
-            return FfiConverterTypeVerifiedRoster.lift(
-    uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.uniffi_sealbook_android_fn_func_roster_verify(
-    
-        
-        FfiConverterString.lower(`collectionId`),
-        FfiConverterULong.lower(`pinSeq`),
-        FfiConverterString.lower(`pinTranscriptB64`),
-        FfiConverterString.lower(`rostersJson`),
-        FfiConverterOptionalString.lower(`ckB64`),
-        FfiConverterULong.lower(`keyEpoch`),
-        FfiConverterString.lower(`selfDeviceId`),_status)
 }
     )
     }

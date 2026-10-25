@@ -203,15 +203,14 @@ class SealbookApi(
      * the server serves no device list of its own, because a list it could add to
      * is one a client must not read.
      */
-    suspend fun collectionRoster(
-        server: String,
-        collectionId: String,
-        token: String,
-        from: ULong,
-    ): JSONObject {
-        val base = "$server/v1/collections/$collectionId/roster"
-        return get(if (from > 0uL) "$base?from=$from" else base, token)
-    }
+    /**
+     * The roster history at the server-relative [path] core asked for, as served.
+     *
+     * Returned unparsed: core reads the history itself, so parsing it here would
+     * only be undone.
+     */
+    suspend fun collectionRoster(server: String, path: String, token: String): String =
+        getRaw("$server$path", token)
 
     /** The collection key wrapped for each recipient, at the current epoch. */
     suspend fun collectionKeys(server: String, collectionId: String, token: String): JSONObject =

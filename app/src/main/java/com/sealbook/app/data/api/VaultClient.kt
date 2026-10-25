@@ -180,10 +180,7 @@ class VaultClient(
      */
     private suspend fun devices(keyEpoch: ULong? = null, signer: String? = null): List<DevicePublic> {
         val cached = session.roster
-        if (cached != null &&
-            (keyEpoch == null || rosterKeyEpoch(cached) == keyEpoch) &&
-            (signer == null || rosterDevices(cached).any { it.deviceId == signer })
-        ) {
+        if (cached != null && rosterAnswers(cached, keyEpoch, signer)) {
             return rosterDevices(cached)
         }
         return rosterDevices(syncRoster(api, session))

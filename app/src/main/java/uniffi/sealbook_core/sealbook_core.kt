@@ -676,6 +676,18 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_checksum_func_core_build(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_pin_roster(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_read_roster(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_roster_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_roster_accept_sealed(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_roster_answers_for(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_roster_request(
+    ): Int
     external fun ffi_sealbook_core_uniffi_contract_version(
     ): Int
 
@@ -692,6 +704,18 @@ internal object UniffiLib {
 
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_fn_func_core_build(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_pin_roster(`context`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_read_roster(`rosterJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_roster_accept(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_roster_accept_sealed(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`rosterJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_roster_answers_for(`cached`: RustBuffer.ByValue,`keyEpoch`: RustBuffer.ByValue,`signer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_sealbook_core_fn_func_roster_request(`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_sealbook_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -813,6 +837,24 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_core_build() and 0xFFFF) != 45042) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_pin_roster() and 0xFFFF) != 160) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_read_roster() and 0xFFFF) != 33155) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept() and 0xFFFF) != 33812) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_sealed() and 0xFFFF) != 8500) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_answers_for() and 0xFFFF) != 29159) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_request() and 0xFFFF) != 39699) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -961,6 +1003,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 /**
  * @suppress
  */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     // Note: we don't inherit from FfiConverterRustBuffer, because we use a
     // special encoding when lowering/lifting.  We can use `RustBuffer.len` to
@@ -1087,6 +1152,54 @@ public object FfiConverterTypeCoreBuild: FfiConverterRustBuffer<CoreBuild> {
 
 
 
+data class CoreDevice (
+    var `deviceId`: Uuid
+    , 
+    var `mldsaPk`: kotlin.String
+    , 
+    var `ed25519Pk`: kotlin.String
+    , 
+    var `xwingHpkePk`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDevice: FfiConverterRustBuffer<CoreDevice> {
+    override fun read(buf: ByteBuffer): CoreDevice {
+        return CoreDevice(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDevice) = (
+            FfiConverterTypeUuid.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`mldsaPk`) +
+            FfiConverterString.allocationSize(value.`ed25519Pk`) +
+            FfiConverterString.allocationSize(value.`xwingHpkePk`)
+    )
+
+    override fun write(value: CoreDevice, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`mldsaPk`, buf)
+            FfiConverterString.write(value.`ed25519Pk`, buf)
+            FfiConverterString.write(value.`xwingHpkePk`, buf)
+    }
+}
+
+
+
 /**
  * Exactly the field set all three clients already persist, so a host converts
  * to and from its own on-disk format in memory and no stored format changes.
@@ -1095,6 +1208,8 @@ public object FfiConverterTypeCoreBuild: FfiConverterRustBuffer<CoreBuild> {
  * bindings and persisted by the host, so the copy that lives long enough to
  * matter is the host's. The CLI keeps that wiping in its own `LocalState`
  * wrapper rather than aliasing this type.
+ *
+ * No `Debug`: it carries the device's signing and HPKE secrets.
  */
 data class CoreDeviceState (
     var `server`: kotlin.String
@@ -1192,6 +1307,110 @@ public object FfiConverterTypeCoreDeviceState: FfiConverterRustBuffer<CoreDevice
             FfiConverterULong.write(value.`manifestSeq`, buf)
             FfiConverterULong.write(value.`rosterSeq`, buf)
             FfiConverterByteArray.write(value.`rosterTranscript`, buf)
+    }
+}
+
+
+
+/**
+ * A roster as a host reads it, with the binary fields base64 as all three
+ * clients already hold them. The signature and MAC are not here: they are
+ * spent by the time this exists, and a host has no use for them.
+ */
+data class CoreRoster (
+    var `rosterSeq`: kotlin.ULong
+    , 
+    var `keyEpoch`: kotlin.ULong
+    , 
+    var `devices`: List<CoreDevice>
+    , 
+    var `phraseMldsaPk`: kotlin.String
+    , 
+    var `phraseEd25519Pk`: kotlin.String
+    , 
+    var `signer`: CoreRosterSigner
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreRoster: FfiConverterRustBuffer<CoreRoster> {
+    override fun read(buf: ByteBuffer): CoreRoster {
+        return CoreRoster(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeCoreDevice.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCoreRosterSigner.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreRoster) = (
+            FfiConverterULong.allocationSize(value.`rosterSeq`) +
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterSequenceTypeCoreDevice.allocationSize(value.`devices`) +
+            FfiConverterString.allocationSize(value.`phraseMldsaPk`) +
+            FfiConverterString.allocationSize(value.`phraseEd25519Pk`) +
+            FfiConverterTypeCoreRosterSigner.allocationSize(value.`signer`)
+    )
+
+    override fun write(value: CoreRoster, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`rosterSeq`, buf)
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterSequenceTypeCoreDevice.write(value.`devices`, buf)
+            FfiConverterString.write(value.`phraseMldsaPk`, buf)
+            FfiConverterString.write(value.`phraseEd25519Pk`, buf)
+            FfiConverterTypeCoreRosterSigner.write(value.`signer`, buf)
+    }
+}
+
+
+
+data class CoreRosterPin (
+    var `rosterSeq`: kotlin.ULong
+    , 
+    /**
+     * base64 of the 32-byte transcript.
+     */
+    var `transcript`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreRosterPin: FfiConverterRustBuffer<CoreRosterPin> {
+    override fun read(buf: ByteBuffer): CoreRosterPin {
+        return CoreRosterPin(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreRosterPin) = (
+            FfiConverterULong.allocationSize(value.`rosterSeq`) +
+            FfiConverterString.allocationSize(value.`transcript`)
+    )
+
+    override fun write(value: CoreRosterPin, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`rosterSeq`, buf)
+            FfiConverterString.write(value.`transcript`, buf)
     }
 }
 
@@ -1324,6 +1543,114 @@ public object FfiConverterTypeHttpResponse: FfiConverterRustBuffer<HttpResponse>
             FfiConverterUShort.write(value.`status`, buf)
             FfiConverterSequenceTypeHeader.write(value.`headers`, buf)
             FfiConverterByteArray.write(value.`body`, buf)
+    }
+}
+
+
+
+/**
+ * Just what a roster decision reads out of the persisted state.
+ *
+ * Narrow on purpose: a host converts four fields rather than its whole stored
+ * format, and the transcript is base64 as all three already hold it.
+ */
+data class RosterContext (
+    var `collectionId`: Uuid
+    , 
+    var `deviceId`: Uuid
+    , 
+    /**
+     * 0 means unpinned.
+     */
+    var `rosterSeq`: kotlin.ULong
+    , 
+    var `rosterTranscript`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRosterContext: FfiConverterRustBuffer<RosterContext> {
+    override fun read(buf: ByteBuffer): RosterContext {
+        return RosterContext(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RosterContext) = (
+            FfiConverterTypeUuid.allocationSize(value.`collectionId`) +
+            FfiConverterTypeUuid.allocationSize(value.`deviceId`) +
+            FfiConverterULong.allocationSize(value.`rosterSeq`) +
+            FfiConverterString.allocationSize(value.`rosterTranscript`)
+    )
+
+    override fun write(value: RosterContext, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`collectionId`, buf)
+            FfiConverterTypeUuid.write(value.`deviceId`, buf)
+            FfiConverterULong.write(value.`rosterSeq`, buf)
+            FfiConverterString.write(value.`rosterTranscript`, buf)
+    }
+}
+
+
+
+data class VerifiedRoster (
+    var `roster`: CoreRoster
+    , 
+    /**
+     * The pin to store in place of the old one. Storing it is a separate step:
+     * a read of the roster may not move the pin.
+     */
+    var `pin`: CoreRosterPin
+    , 
+    /**
+     * The verified roster in wire form, for a host that must hand the same
+     * bytes on to a signature or cache them for the session.
+     */
+    var `rosterJson`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVerifiedRoster: FfiConverterRustBuffer<VerifiedRoster> {
+    override fun read(buf: ByteBuffer): VerifiedRoster {
+        return VerifiedRoster(
+            FfiConverterTypeCoreRoster.read(buf),
+            FfiConverterTypeCoreRosterPin.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VerifiedRoster) = (
+            FfiConverterTypeCoreRoster.allocationSize(value.`roster`) +
+            FfiConverterTypeCoreRosterPin.allocationSize(value.`pin`) +
+            FfiConverterString.allocationSize(value.`rosterJson`)
+    )
+
+    override fun write(value: VerifiedRoster, buf: ByteBuffer) {
+            FfiConverterTypeCoreRoster.write(value.`roster`, buf)
+            FfiConverterTypeCoreRosterPin.write(value.`pin`, buf)
+            FfiConverterString.write(value.`rosterJson`, buf)
     }
 }
 
@@ -1733,6 +2060,83 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
 
 
 
+/**
+ * Who signed a roster step. A phrase signer is a recovery, which is why it
+ * carries no device.
+ */
+sealed class CoreRosterSigner {
+    
+    data class Device(
+        val `deviceId`: uniffi.sealbook_core.Uuid) : CoreRosterSigner()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object Phrase : CoreRosterSigner()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreRosterSigner : FfiConverterRustBuffer<CoreRosterSigner>{
+    override fun read(buf: ByteBuffer): CoreRosterSigner {
+        return when(buf.getInt()) {
+            1 -> CoreRosterSigner.Device(
+                FfiConverterTypeUuid.read(buf),
+                )
+            2 -> CoreRosterSigner.Phrase
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: CoreRosterSigner): ULong = when(value) {
+        is CoreRosterSigner.Device -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeUuid.allocationSize(value.`deviceId`)
+            )
+        }
+        is CoreRosterSigner.Phrase -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: CoreRosterSigner, buf: ByteBuffer) {
+        when(value) {
+            is CoreRosterSigner.Device -> {
+                buf.putInt(1)
+                FfiConverterTypeUuid.write(value.`deviceId`, buf)
+                Unit
+            }
+            is CoreRosterSigner.Phrase -> {
+                buf.putInt(2)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 enum class Method {
     
@@ -1773,6 +2177,38 @@ public object FfiConverterTypeMethod: FfiConverterRustBuffer<Method> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
+    override fun read(buf: ByteBuffer): kotlin.ULong? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterULong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ULong?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ULong?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -1795,6 +2231,66 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeUuid: FfiConverterRustBuffer<Uuid?> {
+    override fun read(buf: ByteBuffer): Uuid? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeUuid.read(buf)
+    }
+
+    override fun allocationSize(value: Uuid?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeUuid.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Uuid?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeUuid.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreDevice: FfiConverterRustBuffer<List<CoreDevice>> {
+    override fun read(buf: ByteBuffer): List<CoreDevice> {
+        val len = buf.getInt()
+        return List<CoreDevice>(len) {
+            FfiConverterTypeCoreDevice.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreDevice>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreDevice.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreDevice>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreDevice.write(it, buf)
         }
     }
 }
@@ -1836,6 +2332,85 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     UniffiLib.uniffi_sealbook_core_fn_func_core_build(
     
         _status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `pinRoster`(`context`: RosterContext, `pin`: CoreRosterPin): RosterContext {
+            return FfiConverterTypeRosterContext.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pin_roster(
+    
+        
+        FfiConverterTypeRosterContext.lower(`context`),
+        FfiConverterTypeCoreRosterPin.lower(`pin`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `readRoster`(`rosterJson`: kotlin.String): CoreRoster {
+            return FfiConverterTypeCoreRoster.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_read_roster(
+    
+        
+        FfiConverterString.lower(`rosterJson`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `rosterAccept`(`context`: RosterContext, `ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `body`: kotlin.String): VerifiedRoster {
+            return FfiConverterTypeVerifiedRoster.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_roster_accept(
+    
+        
+        FfiConverterTypeRosterContext.lower(`context`),
+        FfiConverterOptionalString.lower(`ckB64`),
+        FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `rosterAcceptSealed`(`context`: RosterContext, `ckB64`: kotlin.String?, `rosterJson`: kotlin.String): VerifiedRoster {
+            return FfiConverterTypeVerifiedRoster.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_roster_accept_sealed(
+    
+        
+        FfiConverterTypeRosterContext.lower(`context`),
+        FfiConverterOptionalString.lower(`ckB64`),
+        FfiConverterString.lower(`rosterJson`),_status)
+}
+    )
+    }
+    
+ fun `rosterAnswersFor`(`cached`: CoreRoster, `keyEpoch`: kotlin.ULong?, `signer`: Uuid?): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_roster_answers_for(
+    
+        
+        FfiConverterTypeCoreRoster.lower(`cached`),
+        FfiConverterOptionalULong.lower(`keyEpoch`),
+        FfiConverterOptionalTypeUuid.lower(`signer`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `rosterRequest`(`context`: RosterContext): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_roster_request(
+    
+        
+        FfiConverterTypeRosterContext.lower(`context`),_status)
 }
     )
     }

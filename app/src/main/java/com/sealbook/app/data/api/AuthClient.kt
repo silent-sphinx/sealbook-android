@@ -21,11 +21,12 @@ import uniffi.sealbook_android.phraseRecoveryMaterial
 import uniffi.sealbook_android.phraseRecoveryProof
 import uniffi.sealbook_android.rosterSealDevice
 import uniffi.sealbook_android.rosterSealPhrase
-import uniffi.sealbook_android.rosterVerify
 import uniffi.sealbook_android.unwrapCk
 import uniffi.sealbook_android.unwrapPhraseCk
 import uniffi.sealbook_android.wrapCkForDevice
 import uniffi.sealbook_android.wrapCkForPassword
+import uniffi.sealbook_core.RosterContext
+import uniffi.sealbook_core.rosterAcceptSealed
 
 /**
  * Registration, sign-in and recovery, protocol `sealbook-v1`.
@@ -366,17 +367,18 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
             put("phrase_ed25519_pk", phraseKeys.ed25519Pk)
         }
         val current = try {
-            // The membership check `rosterVerify` makes is "is this device listed",
-            // and a recovering device is not listed yet by definition, so an existing
-            // member stands in for it. What matters here is the signature and the MAC.
-            rosterVerify(
-                collectionId = collectionId,
-                pinSeq = 0uL,
-                pinTranscriptB64 = "",
-                rostersJson = JSONArray().put(filled).toString(),
+            // The membership check core makes is "is this device listed", and a
+            // recovering device is not listed yet by definition, so an existing member
+            // stands in for it. What matters here is the signature and the MAC.
+            rosterAcceptSealed(
+                context = RosterContext(
+                    collectionId = collectionId,
+                    deviceId = rosterDevices(filled.toString()).firstOrNull()?.deviceId ?: "",
+                    rosterSeq = 0uL,
+                    rosterTranscript = "",
+                ),
                 ckB64 = collectionKey,
-                keyEpoch = filled.getLong("key_epoch").toULong(),
-                selfDeviceId = rosterDevices(filled.toString()).firstOrNull()?.deviceId ?: "",
+                rosterJson = filled.toString(),
             )
         } catch (t: Throwable) {
             throw ManifestException(t.message ?: "The account's device list does not verify.")
@@ -475,17 +477,18 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
         )
         // Pinned from the roster this device signed with the phrase, so its first
         // fetch from the server has to be a step from a roster it has checked.
-        val pin = rosterVerify(
-            collectionId = state.collectionId,
-            pinSeq = 0uL,
-            pinTranscriptB64 = "",
-            rostersJson = JSONArray().put(JSONObject(nextRoster)).toString(),
+        val pin = rosterAcceptSealed(
+            context = RosterContext(
+                collectionId = state.collectionId,
+                deviceId = device.deviceId,
+                rosterSeq = 0uL,
+                rosterTranscript = "",
+            ),
             ckB64 = collectionKey,
-            keyEpoch = rosterKeyEpoch(nextRoster),
-            selfDeviceId = device.deviceId,
-        )
+            rosterJson = nextRoster,
+        ).pin
         val session = login(
-            state.copy(rosterSeq = pin.pinSeq, rosterTranscript = pin.pinTranscript),
+            state.copy(rosterSeq = pin.rosterSeq, rosterTranscript = pin.transcript),
             password,
         )
         // The phrase just used would otherwise keep working, and so would any copy
