@@ -714,6 +714,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_roster_request(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_reseal_row(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_rotation_entries(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_rotation_plan(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_rotation_recipients(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_changes_request(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_latest_revisions(
@@ -780,6 +788,14 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_roster_answers_for(`cached`: RustBuffer.ByValue,`keyEpoch`: RustBuffer.ByValue,`signer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_sealbook_core_fn_func_roster_request(`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_reseal_row(`oldCkB64`: RustBuffer.ByValue,`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_rotation_entries(`plan`: RustBuffer.ByValue,`resealed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_rotation_plan(`ckB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_rotation_recipients(`selfDeviceId`: RustBuffer.ByValue,`revokeDeviceId`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_changes_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -970,6 +986,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_roster_request() and 0xFFFF) != 39699) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_reseal_row() and 0xFFFF) != 17968) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_entries() and 0xFFFF) != 37816) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_plan() and 0xFFFF) != 7544) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_recipients() and 0xFFFF) != 6296) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_changes_request() and 0xFFFF) != 16508) {
@@ -2142,6 +2170,65 @@ public object FfiConverterTypeManifestSigner: FfiConverterRustBuffer<ManifestSig
 
 
 /**
+ * One row to be re-sealed, with the revision the rotation gives it.
+ */
+data class ResealRow (
+    var `id`: Uuid
+    , 
+    /**
+     * The revision after the rotation, not the one the row was served at.
+     */
+    var `revision`: kotlin.ULong
+    , 
+    var `nonce`: kotlin.String
+    , 
+    var `ciphertext`: kotlin.String
+    , 
+    var `paddedSize`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeResealRow: FfiConverterRustBuffer<ResealRow> {
+    override fun read(buf: ByteBuffer): ResealRow {
+        return ResealRow(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ResealRow) = (
+            FfiConverterTypeUuid.allocationSize(value.`id`) +
+            FfiConverterULong.allocationSize(value.`revision`) +
+            FfiConverterString.allocationSize(value.`nonce`) +
+            FfiConverterString.allocationSize(value.`ciphertext`) +
+            FfiConverterULong.allocationSize(value.`paddedSize`)
+    )
+
+    override fun write(value: ResealRow, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`id`, buf)
+            FfiConverterULong.write(value.`revision`, buf)
+            FfiConverterString.write(value.`nonce`, buf)
+            FfiConverterString.write(value.`ciphertext`, buf)
+            FfiConverterULong.write(value.`paddedSize`, buf)
+    }
+}
+
+
+
+/**
  * Just what a roster decision reads out of the persisted state.
  *
  * Narrow on purpose: a host converts four fields rather than its whole stored
@@ -2193,6 +2280,131 @@ public object FfiConverterTypeRosterContext: FfiConverterRustBuffer<RosterContex
             FfiConverterTypeUuid.write(value.`deviceId`, buf)
             FfiConverterULong.write(value.`rosterSeq`, buf)
             FfiConverterString.write(value.`rosterTranscript`, buf)
+    }
+}
+
+
+
+/**
+ * What a rotation writes.
+ */
+data class RotationPlan (
+    /**
+     * Re-sealed under the new key, in the order served, at consecutive
+     * revisions from the collection's next one.
+     */
+    var `reseal`: List<ResealRow>
+    , 
+    /**
+     * Tombstones the manifest still commits to, at their stored revision and
+     * digest. There is no plaintext left to re-seal, but they are still rows
+     * and the manifest commits to every row: leaving them out made the
+     * manifest short and the rotation refused on any collection that had ever
+     * had a deletion.
+     */
+    var `carried`: List<CoreManifestEntry>
+    , 
+    /**
+     * Tombstones below the floor, whose rows the rotation drops instead of
+     * signing for them again, named in the request's `drop_tombstones`. The
+     * manifest is what authorises that: the server retires exactly these rows
+     * and recomputes the digest from what it then holds.
+     */
+    var `retired`: List<Uuid>
+    , 
+    /**
+     * The sequence, epoch and revision the rotation's manifest is signed over.
+     */
+    var `manifest`: ManifestPlan
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRotationPlan: FfiConverterRustBuffer<RotationPlan> {
+    override fun read(buf: ByteBuffer): RotationPlan {
+        return RotationPlan(
+            FfiConverterSequenceTypeResealRow.read(buf),
+            FfiConverterSequenceTypeCoreManifestEntry.read(buf),
+            FfiConverterSequenceTypeUuid.read(buf),
+            FfiConverterTypeManifestPlan.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RotationPlan) = (
+            FfiConverterSequenceTypeResealRow.allocationSize(value.`reseal`) +
+            FfiConverterSequenceTypeCoreManifestEntry.allocationSize(value.`carried`) +
+            FfiConverterSequenceTypeUuid.allocationSize(value.`retired`) +
+            FfiConverterTypeManifestPlan.allocationSize(value.`manifest`)
+    )
+
+    override fun write(value: RotationPlan, buf: ByteBuffer) {
+            FfiConverterSequenceTypeResealRow.write(value.`reseal`, buf)
+            FfiConverterSequenceTypeCoreManifestEntry.write(value.`carried`, buf)
+            FfiConverterSequenceTypeUuid.write(value.`retired`, buf)
+            FfiConverterTypeManifestPlan.write(value.`manifest`, buf)
+    }
+}
+
+
+
+/**
+ * Where the collection is when a rotation starts, as a verified read left it.
+ */
+data class RotationState (
+    var `manifestSeq`: kotlin.ULong
+    , 
+    var `keyEpoch`: kotlin.ULong
+    , 
+    var `latestRevision`: kotlin.ULong
+    , 
+    /**
+     * Below this revision no incremental answer can still carry a delete.
+     */
+    var `tombstoneFloor`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRotationState: FfiConverterRustBuffer<RotationState> {
+    override fun read(buf: ByteBuffer): RotationState {
+        return RotationState(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RotationState) = (
+            FfiConverterULong.allocationSize(value.`manifestSeq`) +
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterULong.allocationSize(value.`latestRevision`) +
+            FfiConverterULong.allocationSize(value.`tombstoneFloor`)
+    )
+
+    override fun write(value: RotationState, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`manifestSeq`, buf)
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterULong.write(value.`latestRevision`, buf)
+            FfiConverterULong.write(value.`tombstoneFloor`, buf)
     }
 }
 
@@ -2755,6 +2967,14 @@ sealed class CoreException: kotlin.Exception() {
             get() = ""
     }
     
+    class Rotation(
+        
+        val `refusal`: RotationRefusal
+        ) : CoreException() {
+        override val message
+            get() = "refusal=${ `refusal` }"
+    }
+    
     /**
      * A core function called out of order by its host, not a server fault.
      */
@@ -2824,7 +3044,10 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             16 -> CoreException.PairPending()
             17 -> CoreException.CollectionBusy()
             18 -> CoreException.RecoveryRotationPending()
-            19 -> CoreException.Misuse(
+            19 -> CoreException.Rotation(
+                FfiConverterTypeRotationRefusal.read(buf),
+                )
+            20 -> CoreException.Misuse(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -2915,6 +3138,11 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             is CoreException.RecoveryRotationPending -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
+            )
+            is CoreException.Rotation -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterTypeRotationRefusal.allocationSize(value.`refusal`)
             )
             is CoreException.Misuse -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -3009,8 +3237,13 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 buf.putInt(18)
                 Unit
             }
-            is CoreException.Misuse -> {
+            is CoreException.Rotation -> {
                 buf.putInt(19)
+                FfiConverterTypeRotationRefusal.write(value.`refusal`, buf)
+                Unit
+            }
+            is CoreException.Misuse -> {
+                buf.putInt(20)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -3227,6 +3460,138 @@ public object FfiConverterTypeMethod: FfiConverterRustBuffer<Method> {
 
     override fun write(value: Method, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Why a rotation cannot be planned as asked.
+ *
+ * Typed rather than free text because each of these is something to tell the
+ * user about, and each host has its own wording for it.
+ */
+sealed class RotationRefusal {
+    
+    object RevokingSelf : RotationRefusal()
+    
+    
+    object NotInRoster : RotationRefusal()
+    
+    
+    object LastDevice : RotationRefusal()
+    
+    
+    object NotEnrolled : RotationRefusal()
+    
+    
+    /**
+     * A live row this device cannot open. Every other read counts one of these
+     * and carries on, because raising would hide every readable row behind it.
+     * A rotation cannot: it re-encrypts each row from its plaintext, so a row
+     * it cannot read is a row it would leave sealed under the retired key, and
+     * counting it would drop the object from the collection for good.
+     */
+    data class Unreadable(
+        val `object`: uniffi.sealbook_core.Uuid, 
+        val `reason`: uniffi.sealbook_core.UnreadableReason) : RotationRefusal()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRotationRefusal : FfiConverterRustBuffer<RotationRefusal>{
+    override fun read(buf: ByteBuffer): RotationRefusal {
+        return when(buf.getInt()) {
+            1 -> RotationRefusal.RevokingSelf
+            2 -> RotationRefusal.NotInRoster
+            3 -> RotationRefusal.LastDevice
+            4 -> RotationRefusal.NotEnrolled
+            5 -> RotationRefusal.Unreadable(
+                FfiConverterTypeUuid.read(buf),
+                FfiConverterTypeUnreadableReason.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RotationRefusal): ULong = when(value) {
+        is RotationRefusal.RevokingSelf -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RotationRefusal.NotInRoster -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RotationRefusal.LastDevice -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RotationRefusal.NotEnrolled -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RotationRefusal.Unreadable -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeUuid.allocationSize(value.`object`)
+                + FfiConverterTypeUnreadableReason.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: RotationRefusal, buf: ByteBuffer) {
+        when(value) {
+            is RotationRefusal.RevokingSelf -> {
+                buf.putInt(1)
+                Unit
+            }
+            is RotationRefusal.NotInRoster -> {
+                buf.putInt(2)
+                Unit
+            }
+            is RotationRefusal.LastDevice -> {
+                buf.putInt(3)
+                Unit
+            }
+            is RotationRefusal.NotEnrolled -> {
+                buf.putInt(4)
+                Unit
+            }
+            is RotationRefusal.Unreadable -> {
+                buf.putInt(5)
+                FfiConverterTypeUuid.write(value.`object`, buf)
+                FfiConverterTypeUnreadableReason.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -3737,6 +4102,34 @@ public object FfiConverterSequenceTypeCoreManifestEntry: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreSealedRow: FfiConverterRustBuffer<List<CoreSealedRow>> {
+    override fun read(buf: ByteBuffer): List<CoreSealedRow> {
+        val len = buf.getInt()
+        return List<CoreSealedRow>(len) {
+            FfiConverterTypeCoreSealedRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreSealedRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreSealedRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreSealedRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreSealedRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header>> {
     override fun read(buf: ByteBuffer): List<Header> {
         val len = buf.getInt()
@@ -3755,6 +4148,34 @@ public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeHeader.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeResealRow: FfiConverterRustBuffer<List<ResealRow>> {
+    override fun read(buf: ByteBuffer): List<ResealRow> {
+        val len = buf.getInt()
+        return List<ResealRow>(len) {
+            FfiConverterTypeResealRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ResealRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeResealRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ResealRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeResealRow.write(it, buf)
         }
     }
 }
@@ -4079,6 +4500,63 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeRosterContext.lower(`context`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `resealRow`(`oldCkB64`: kotlin.String, `newCkB64`: kotlin.String, `collectionId`: Uuid, `row`: ResealRow): CoreSealedRow {
+            return FfiConverterTypeCoreSealedRow.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_reseal_row(
+    
+        
+        FfiConverterString.lower(`oldCkB64`),
+        FfiConverterString.lower(`newCkB64`),
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeResealRow.lower(`row`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `rotationEntries`(`plan`: RotationPlan, `resealed`: List<CoreSealedRow>): List<CoreManifestEntry> {
+            return FfiConverterSequenceTypeCoreManifestEntry.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_rotation_entries(
+    
+        
+        FfiConverterTypeRotationPlan.lower(`plan`),
+        FfiConverterSequenceTypeCoreSealedRow.lower(`resealed`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `rotationPlan`(`ckB64`: kotlin.String, `collectionId`: Uuid, `state`: RotationState, `rows`: List<CoreSealedRow>): RotationPlan {
+            return FfiConverterTypeRotationPlan.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_rotation_plan(
+    
+        
+        FfiConverterString.lower(`ckB64`),
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeRotationState.lower(`state`),
+        FfiConverterSequenceTypeCoreSealedRow.lower(`rows`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `rotationRecipients`(`selfDeviceId`: Uuid, `revokeDeviceId`: Uuid?, `devices`: List<CoreDevice>): List<CoreDevice> {
+            return FfiConverterSequenceTypeCoreDevice.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_rotation_recipients(
+    
+        
+        FfiConverterTypeUuid.lower(`selfDeviceId`),
+        FfiConverterOptionalTypeUuid.lower(`revokeDeviceId`),
+        FfiConverterSequenceTypeCoreDevice.lower(`devices`),_status)
 }
     )
     }

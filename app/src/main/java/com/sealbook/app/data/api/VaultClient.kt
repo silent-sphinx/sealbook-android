@@ -18,7 +18,6 @@ import uniffi.sealbook_android.objectContentDigest
 import uniffi.sealbook_android.RotationRecovery
 import uniffi.sealbook_android.rosterSealDevice
 import uniffi.sealbook_android.rotationSign
-import uniffi.sealbook_android.resealObject
 import uniffi.sealbook_android.sealObject
 import uniffi.sealbook_android.sealedContentType
 import uniffi.sealbook_android.unwrapCk
@@ -35,6 +34,8 @@ import uniffi.sealbook_core.ManifestContext
 import uniffi.sealbook_core.ManifestOutcome
 import uniffi.sealbook_core.ManifestPlan
 import uniffi.sealbook_core.ManifestSigner
+import uniffi.sealbook_core.RotationRefusal
+import uniffi.sealbook_core.RotationState
 import uniffi.sealbook_core.RowOutcome
 import uniffi.sealbook_core.RowRef
 import uniffi.sealbook_core.WalkStep
@@ -53,6 +54,10 @@ import uniffi.sealbook_core.manifestSignRoot
 import uniffi.sealbook_core.manifestSigner
 import uniffi.sealbook_core.manifestVerify
 import uniffi.sealbook_core.openRow
+import uniffi.sealbook_core.resealRow
+import uniffi.sealbook_core.rotationEntries
+import uniffi.sealbook_core.rotationPlan
+import uniffi.sealbook_core.rotationRecipients
 import uniffi.sealbook_core.walkPage
 import uniffi.sealbook_core.walkStart
 
@@ -387,6 +392,11 @@ class VaultClient(
         val keyEpoch: ULong,
         /** Whether the rows are the whole collection rather than the tail. */
         val full: Boolean,
+        /**
+         * Below this revision no incremental answer can still carry a delete, so
+         * a tombstone under it is one a rotation may retire.
+         */
+        val tombstoneFloor: ULong,
     )
 
     /**
@@ -438,6 +448,7 @@ class VaultClient(
                         manifestJson = step.walk.manifestJson,
                         keyEpoch = step.walk.keyEpoch,
                         full = step.walk.full,
+                        tombstoneFloor = step.walk.tombstoneFloor,
                     )
                 }
             }
@@ -468,12 +479,51 @@ class VaultClient(
      * between two pages is a race, and reporting it as tampering is both wrong
      * and unactionable.
      */
+    /**
+     * A rotation core would not plan, in this client's own words.
+     *
+     * The conditions are core's, so all four clients refuse the same rotations;
+     * the sentence shown to the user stays here.
+     */
+    private fun rotationFailure(error: CoreException): Exception = when (error) {
+        is CoreException.Rotation -> when (val refusal = error.refusal) {
+            is RotationRefusal.RevokingSelf ->
+                IllegalArgumentException("You cannot revoke the device you are signed in on.")
+            is RotationRefusal.NotInRoster ->
+                IllegalArgumentException("That device has already been removed.")
+            is RotationRefusal.LastDevice ->
+                IllegalStateException("You cannot revoke the last device.")
+            is RotationRefusal.NotEnrolled ->
+                IllegalStateException("This device is not enrolled.")
+            // Counting this row would leave it sealed under the key the rotation
+            // retires, which drops the object from the vault for good.
+            is RotationRefusal.Unreadable -> IllegalStateException(
+                "One object in this vault cannot be re-encrypted, so the key was not " +
+                    "rotated. Sign in again on a device that can read it."
+            )
+        }
+        else -> coreFailure(error)
+    }
+
     private fun walkFailure(error: CoreException): Exception = when (error) {
         is CoreException.CollectionBusy -> IllegalStateException(
             "The vault kept changing while it was being read. Another device may be " +
                 "writing to it; try again."
         )
         else -> coreFailure(error)
+    }
+
+    /**
+     * The whole collection, verified, with the floor that says which of its
+     * tombstones a rotation may retire.
+     *
+     * A full read rather than `listSealed`: a rotation rewrites every row, so it
+     * reads the collection as the server serves it rather than merging a tail
+     * onto a cache.
+     */
+    private suspend fun readForRotation(): Pair<List<SealedRow>, ULong> {
+        val walk = walkFeed(after = 0L)
+        return finalize(walk.rows, walk.manifestJson, walk.keyEpoch) to walk.tombstoneFloor
     }
 
     /**
@@ -742,24 +792,59 @@ class VaultClient(
         password: String,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): RotationResult {
-        if (revokeDeviceId == session.state.deviceId) {
-            throw IllegalArgumentException("You cannot revoke the device you are signed in on.")
-        }
-
         val state = manifestState()
         // The key this rotation re-encrypts from has to be the one the collection is
         // actually on, or every object is decrypted with the wrong key.
         alignKeyEpoch(state.keyEpoch)
-        val sealed = listSealed()
-        val live = sealed.filter { !it.tombstone }
+        // Core decides which devices keep a wrap of the new key, from the verified
+        // roster rather than the server's device list. Asked before the collection
+        // is read, so a rotation that cannot start does not read the whole vault
+        // first.
         val currentRoster = syncRoster(api, session)
-        val enrolled = rosterDevices(currentRoster)
-        if (revokeDeviceId != null && enrolled.none { it.deviceId == revokeDeviceId }) {
-            throw IllegalArgumentException("That device has already been removed.")
+        val remaining = try {
+            rotationRecipients(
+                selfDeviceId = session.state.deviceId,
+                revokeDeviceId = revokeDeviceId,
+                devices = rosterCoreDevices(currentRoster),
+            )
+        } catch (error: CoreException) {
+            throw rotationFailure(error)
+        }.map { device ->
+            DevicePublic(
+                deviceId = device.deviceId,
+                mldsaPk = device.mldsaPk,
+                ed25519Pk = device.ed25519Pk,
+                xwingHpkePk = device.xwingHpkePk,
+            )
         }
-        val remaining = enrolled.filter { it.deviceId != revokeDeviceId }
-        if (remaining.none { it.deviceId == session.state.deviceId }) {
-            throw IllegalStateException("This device is not enrolled.")
+
+        // The plan is what says which rows are re-sealed and at which revision,
+        // which tombstones the manifest carries, and which rows this rotation
+        // retires. Every client takes the same answer from it.
+        val (rows, tombstoneFloor) = readForRotation()
+        val plan = try {
+            rotationPlan(
+                ckB64 = session.collectionKey,
+                collectionId = collectionId,
+                state = RotationState(
+                    manifestSeq = state.seq,
+                    keyEpoch = state.keyEpoch,
+                    latestRevision = state.latestRevision,
+                    tombstoneFloor = tombstoneFloor,
+                ),
+                rows = rows.map { row ->
+                    CoreSealedRow(
+                        id = row.id,
+                        revision = row.revision,
+                        tombstone = row.tombstone,
+                        nonce = row.nonce,
+                        ciphertext = row.ciphertext,
+                        paddedSize = row.paddedSize,
+                    )
+                },
+            )
+        } catch (error: CoreException) {
+            throw rotationFailure(error)
         }
 
         val newCk = newCollectionKey()
@@ -798,64 +883,44 @@ class VaultClient(
             )
         )
 
-        // Revisions run consecutively from the collection's next one, in the order
-        // the objects are sent, and the manifest commits to each of them.
-        val firstRevision = state.latestRevision + 1uL
+        val resealed = mutableListOf<CoreSealedRow>()
         val rotated = mutableListOf<RotationObject>()
-        live.forEachIndexed { index, row ->
+        plan.reseal.forEachIndexed { index, row ->
             // Re-encrypted inside Rust, so the plaintext never becomes a Kotlin
             // string: decoding it as text would rewrite any payload that is not
             // valid UTF-8, and a rotation touches the whole vault at once.
-            val resealed = resealObject(
-                oldCkB64 = session.collectionKey,
-                newCkB64 = newCk,
-                objectId = row.id,
-                collectionId = collectionId,
-                nonceB64 = row.nonce,
-                ciphertextB64 = row.ciphertext,
-                paddedSize = row.paddedSize,
-            )
+            val sealed = try {
+                resealRow(
+                    oldCkB64 = session.collectionKey,
+                    newCkB64 = newCk,
+                    collectionId = collectionId,
+                    row = row,
+                )
+            } catch (error: CoreException) {
+                throw rotationFailure(error)
+            }
+            resealed.add(sealed)
             rotated.add(
                 RotationObject(
-                    id = row.id,
-                    revision = firstRevision + index.toULong(),
-                    nonce = resealed.nonce,
-                    ciphertext = resealed.ciphertext,
-                    paddedSize = resealed.paddedSize,
+                    id = sealed.id,
+                    revision = sealed.revision,
+                    nonce = sealed.nonce,
+                    ciphertext = sealed.ciphertext,
+                    paddedSize = sealed.paddedSize,
                     contentType = sealedContentType(),
-                    tombstone = false,
+                    tombstone = sealed.tombstone,
                 )
             )
-            onProgress(index + 1, live.size)
+            onProgress(index + 1, plan.reseal.size)
         }
 
-        // Tombstoned rows keep their existing revision and digest, because a
-        // rotation does not touch them — but the manifest still counts them.
-        val untouched = state.entries.filter { entry -> rotated.none { it.id == entry.id } }
-        val entries = untouched + rotated.map {
-            CoreManifestEntry(
-                id = it.id,
-                revision = it.revision,
-                tombstone = false,
-                contentDigest = objectContentDigest(it.nonce, it.ciphertext),
-            )
-        }
-        val keyEpoch = state.keyEpoch + 1uL
-        val latestRevision = if (rotated.isEmpty()) {
-            state.latestRevision
-        } else {
-            firstRevision + (rotated.size - 1).toULong()
-        }
+        val keyEpoch = plan.manifest.keyEpoch
         val manifest = manifestSign(
             mldsaSeedB64 = session.state.mldsaSeed,
             ed25519SkB64 = session.state.ed25519Sk,
             context = manifestContext(),
-            plan = ManifestPlan(
-                manifestSeq = state.seq + 1uL,
-                keyEpoch = keyEpoch,
-                latestRevision = latestRevision,
-            ),
-            entries = entries,
+            plan = plan.manifest,
+            entries = rotationEntries(plan, resealed),
         )
         val recovery = RotationRecovery(
             kdfSalt = passwordWrap.kdfSalt,
@@ -932,6 +997,11 @@ class VaultClient(
                 put("ed25519", signature.ed25519)
             })
             put("roster", JSONObject(newRoster))
+            // The rows the manifest above leaves out. It is what authorises the
+            // server to retire exactly these and recompute the digest from what
+            // it then holds, so a list that does not match the manifest is
+            // refused.
+            put("drop_tombstones", JSONArray().apply { plan.retired.forEach { put(it) } })
         }
 
         val response = api.rotate(server, collectionId, token, body)
@@ -940,7 +1010,7 @@ class VaultClient(
         // under the new key.
         session.collectionKey = newCk
         session.keyEpoch = response.optLong("key_epoch", keyEpoch.toLong()).toULong()
-        pinManifest(session, state.seq + 1uL)
+        pinManifest(session, plan.manifest.manifestSeq)
         pinSealedRoster(session, newRoster)
         // A rotation is exactly what an unfinished recovery owes, whatever prompted
         // it: a new key, a new phrase, and everything re-encrypted under it.

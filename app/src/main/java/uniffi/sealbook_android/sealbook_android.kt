@@ -717,8 +717,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_phrase_recovery_proof(
     ): Int
-    external fun uniffi_sealbook_android_checksum_func_reseal_object(
-    ): Int
     external fun uniffi_sealbook_android_checksum_func_roster_seal_device(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_roster_seal_phrase(
@@ -810,8 +808,6 @@ internal object UniffiLib {
     external fun uniffi_sealbook_android_fn_func_phrase_recovery_material(`phrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_phrase_recovery_proof(`phrase`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`recoveryId`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`kdfSaltB64`: RustBuffer.ByValue,`recoveryNonceB64`: RustBuffer.ByValue,`recoveryWrappedCkB64`: RustBuffer.ByValue,`recoveryCiphersuite`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_reseal_object(`oldCkB64`: RustBuffer.ByValue,`newCkB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,`paddedSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_roster_seal_device(`collectionId`: RustBuffer.ByValue,`rosterSeq`: Long,`keyEpoch`: Long,`devicesJson`: RustBuffer.ByValue,`phraseMldsaPkB64`: RustBuffer.ByValue,`phraseEd25519PkB64`: RustBuffer.ByValue,`signerDeviceId`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1011,9 +1007,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_phrase_recovery_proof() and 0xFFFF) != 25833) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sealbook_android_checksum_func_reseal_object() and 0xFFFF) != 62123) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_roster_seal_device() and 0xFFFF) != 53954) {
@@ -3270,32 +3263,6 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
         FfiConverterString.lower(`recoveryNonceB64`),
         FfiConverterString.lower(`recoveryWrappedCkB64`),
         FfiConverterString.lower(`recoveryCiphersuite`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Re-encrypts one stored object from the old collection key to the new one,
-         * for a rotation.
-         *
-         * The plaintext never becomes a Kotlin string: a rotation that decoded it as
-         * text would rewrite any payload that is not valid UTF-8, and a rotation
-         * touches the whole vault at once.
-         */
-    @Throws(CryptoException::class) fun `resealObject`(`oldCkB64`: kotlin.String, `newCkB64`: kotlin.String, `objectId`: kotlin.String, `collectionId`: kotlin.String, `nonceB64`: kotlin.String, `ciphertextB64`: kotlin.String, `paddedSize`: kotlin.ULong): EncryptedResult {
-            return FfiConverterTypeEncryptedResult.lift(
-    uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.uniffi_sealbook_android_fn_func_reseal_object(
-    
-        
-        FfiConverterString.lower(`oldCkB64`),
-        FfiConverterString.lower(`newCkB64`),
-        FfiConverterString.lower(`objectId`),
-        FfiConverterString.lower(`collectionId`),
-        FfiConverterString.lower(`nonceB64`),
-        FfiConverterString.lower(`ciphertextB64`),
-        FfiConverterULong.lower(`paddedSize`),_status)
 }
     )
     }
