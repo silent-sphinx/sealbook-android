@@ -216,9 +216,15 @@ class SealbookApi(
     suspend fun collectionKeys(server: String, collectionId: String, token: String): JSONObject =
         get("$server/v1/collections/$collectionId/keys", token)
 
-    /** The collection's signed manifest and the entries it commits to. */
-    suspend fun collectionManifest(server: String, collectionId: String, token: String): JSONObject =
-        get("$server/v1/collections/$collectionId/manifest", token)
+    /**
+     * The manifest at the server-relative [path] core asked for, as served.
+     *
+     * Returned unparsed, like [collectionRoster]: core reads it itself, and the
+     * same call serves both the whole manifest and a bucket answer because core
+     * is what decides which was asked for.
+     */
+    suspend fun collectionManifest(server: String, path: String, token: String): String =
+        getRaw("$server$path", token)
 
     suspend fun putObject(server: String, collectionId: String, token: String, body: JSONObject): JSONObject =
         put("$server/v1/collections/$collectionId/objects", body, token)

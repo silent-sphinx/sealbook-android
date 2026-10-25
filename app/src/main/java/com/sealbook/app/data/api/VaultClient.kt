@@ -10,14 +10,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
-import uniffi.sealbook_android.DualSigResult
-import uniffi.sealbook_android.ManifestEntryIn
 import uniffi.sealbook_android.RotationObject
 import uniffi.sealbook_android.RotationWrap
-import uniffi.sealbook_android.SignedManifest
 import uniffi.sealbook_android.generateNewPhrase
-import uniffi.sealbook_android.manifestSign
-import uniffi.sealbook_android.manifestVerify
 import uniffi.sealbook_android.newCollectionKey
 import uniffi.sealbook_android.objectContentDigest
 import uniffi.sealbook_android.OpenedObject
@@ -31,6 +26,27 @@ import uniffi.sealbook_android.sealedContentType
 import uniffi.sealbook_android.unwrapCk
 import uniffi.sealbook_android.wrapCkForDevice
 import uniffi.sealbook_android.wrapCkForPassword
+import uniffi.sealbook_core.BucketedManifest
+import uniffi.sealbook_core.BucketsOutcome
+import uniffi.sealbook_core.CoreDevice
+import uniffi.sealbook_core.CoreException
+import uniffi.sealbook_core.CoreManifestEntry
+import uniffi.sealbook_core.ManifestContext
+import uniffi.sealbook_core.ManifestOutcome
+import uniffi.sealbook_core.ManifestPlan
+import uniffi.sealbook_core.ManifestSigner
+import uniffi.sealbook_core.manifestAbsenceOk
+import uniffi.sealbook_core.manifestAccept
+import uniffi.sealbook_core.manifestApply
+import uniffi.sealbook_core.manifestBucketsAccept
+import uniffi.sealbook_core.manifestBucketsFromWhole
+import uniffi.sealbook_core.manifestBucketsRequest
+import uniffi.sealbook_core.manifestEntryFor
+import uniffi.sealbook_core.manifestRequest
+import uniffi.sealbook_core.manifestSign
+import uniffi.sealbook_core.manifestSignRoot
+import uniffi.sealbook_core.manifestSigner
+import uniffi.sealbook_core.manifestVerify
 
 /** Raised when the server serves something no device signed for. */
 class ManifestException(message: String) : Exception(message)
@@ -49,20 +65,6 @@ class OfflineUnavailableException(message: String) : Exception(message)
  * reporting it as tampering is both wrong and unactionable.
  */
 private const val MAX_SYNC_RESTARTS = 3
-
-/** A signed manifest in the shape the server expects on the wire. */
-fun signedManifestJson(manifest: SignedManifest): JSONObject = JSONObject().apply {
-    put("manifest_seq", manifest.manifestSeq.toLong())
-    put("key_epoch", manifest.keyEpoch.toLong())
-    put("latest_revision", manifest.latestRevision.toLong())
-    put("object_count", manifest.objectCount.toLong())
-    put("digest", manifest.digest)
-    put("device_id", manifest.deviceId)
-    put("signature", JSONObject().apply {
-        put("mldsa", manifest.signature.mldsa)
-        put("ed25519", manifest.signature.ed25519)
-    })
-}
 
 /** One object exactly as stored, before its envelope is opened. */
 data class SealedRow(
@@ -144,30 +146,19 @@ class VaultClient(
     private fun cacheKey(id: String, ciphertext: String) = "$id\u0000$ciphertext"
 
     private data class ManifestState(
-        val seq: ULong,
-        val keyEpoch: ULong,
-        val latestRevision: ULong,
-        val entries: List<ManifestEntryIn>,
-    )
-
-    private fun entriesFrom(array: JSONArray): List<ManifestEntryIn> =
-        (0 until array.length()).map { index ->
-            val entry = array.getJSONObject(index)
-            ManifestEntryIn(
-                id = entry.getString("id"),
-                revision = entry.getLong("revision").toULong(),
-                tombstone = entry.optBoolean("tombstone", false),
-                contentDigest = entry.getString("content_digest"),
-            )
-        }
-
-    private fun signatureOf(manifest: JSONObject): DualSigResult {
-        val signature = manifest.getJSONObject("signature")
-        return DualSigResult(
-            mldsa = signature.getString("mldsa"),
-            ed25519 = signature.getString("ed25519"),
-        )
+        val plan: ManifestPlan,
+        val entries: List<CoreManifestEntry>,
+    ) {
+        val seq get() = plan.manifestSeq
+        val keyEpoch get() = plan.keyEpoch
+        val latestRevision get() = plan.latestRevision
     }
+
+    private fun manifestContext() = ManifestContext(
+        collectionId = collectionId,
+        deviceId = session.state.deviceId,
+        manifestSeq = session.state.manifestSeq,
+    )
 
     /**
      * The account's devices, from the signed roster.
@@ -178,12 +169,26 @@ class VaultClient(
      * The cached roster is reused only while it is the one the caller needs, which
      * means the right epoch and a roster that already lists the signer.
      */
-    private suspend fun devices(keyEpoch: ULong? = null, signer: String? = null): List<DevicePublic> {
+    private suspend fun devices(keyEpoch: ULong? = null, signer: String? = null): List<DevicePublic> =
+        rosterDevices(roster(keyEpoch, signer))
+
+    private suspend fun roster(keyEpoch: ULong? = null, signer: String? = null): String {
         val cached = session.roster
         if (cached != null && rosterAnswers(cached, keyEpoch, signer)) {
-            return rosterDevices(cached)
+            return cached
         }
-        return rosterDevices(syncRoster(api, session))
+        return syncRoster(api, session)
+    }
+
+    /**
+     * The roster a served manifest's signature is checked against.
+     *
+     * Fetched here because core names the epoch and the signer but cannot go and
+     * get them, and nothing is needed at all when no manifest was served.
+     */
+    private suspend fun devicesFor(signer: ManifestSigner?): List<CoreDevice> {
+        if (signer == null) return emptyList()
+        return rosterCoreDevices(roster(keyEpoch = signer.keyEpoch, signer = signer.deviceId))
     }
 
     /**
@@ -194,73 +199,94 @@ class VaultClient(
      * signature over a different state is exactly what a rollback looks like, so
      * both are required.
      */
-    private suspend fun verify(manifest: JSONObject, entries: List<ManifestEntryIn>) {
-        val signerId = manifest.getString("device_id")
-        val manifestSeq = manifest.getLong("manifest_seq").toULong()
-        // A sequence below the highest this device has accepted is a rollback: the
-        // signature over it is genuine, which is exactly why the number has to be
-        // checked separately.
-        if (manifestSeq < session.state.manifestSeq) {
-            throw ManifestException(
-                "The vault went backwards: this device has seen manifest " +
-                    "${session.state.manifestSeq} but the server served $manifestSeq."
-            )
-        }
-        val keyEpoch = manifest.getLong("key_epoch").toULong()
-        val signer = devices(keyEpoch = keyEpoch, signer = signerId).firstOrNull { it.deviceId == signerId }
-            ?: throw ManifestException(
-                "The vault manifest was signed by a device that is not in this account's signed roster."
-            )
-        try {
-            manifestVerify(
-                signerMldsaPkB64 = signer.mldsaPk,
-                signerEd25519PkB64 = signer.ed25519Pk,
-                collectionId = collectionId,
-                manifestSeq = manifest.getLong("manifest_seq").toULong(),
-                keyEpoch = manifest.getLong("key_epoch").toULong(),
-                latestRevision = manifest.getLong("latest_revision").toULong(),
-                entries = entries,
-                expectedDigestB64 = manifest.getString("digest"),
-                signature = signatureOf(manifest),
-            )
-        } catch (t: Throwable) {
-            throw ManifestException(t.message ?: "The vault does not match what any device signed for.")
-        }
-        if (manifest.getLong("object_count").toULong() != entries.size.toULong()) {
-            throw ManifestException("The server sent a different number of objects than the manifest commits to.")
-        }
-        pinManifest(session, manifestSeq)
-    }
-
-    private suspend fun manifestState(): ManifestState {
-        val response = api.collectionManifest(server, collectionId, token)
-        val entries = entriesFrom(response.optJSONArray("entries") ?: JSONArray())
-        // A collection nothing has written to yet has no manifest. The next write
-        // establishes sequence 1; until then there is nothing signed to check, which
-        // is accepted only while this device has never seen one.
-        val manifest = response.optJSONObject("manifest") ?: return manifestlessState(entries)
-        verify(manifest, entries)
-        return ManifestState(
-            seq = manifest.getLong("manifest_seq").toULong(),
+    private suspend fun verify(manifest: JSONObject, entries: List<CoreManifestEntry>) {
+        val context = manifestContext()
+        val signer = ManifestSigner(
             keyEpoch = manifest.getLong("key_epoch").toULong(),
-            latestRevision = manifest.getLong("latest_revision").toULong(),
-            entries = entries,
+            deviceId = manifest.getString("device_id"),
         )
+        val plan = try {
+            manifestVerify(context, manifest.toString(), entries, devicesFor(signer))
+        } catch (error: CoreException) {
+            throw coreFailure(error)
+        }
+        pinManifest(session, plan.manifestSeq)
     }
 
-    private suspend fun manifestlessState(entries: List<ManifestEntryIn>): ManifestState {
-        if (session.state.manifestSeq > 0uL) {
-            throw ManifestException(
-                "The server has no manifest for this vault, but this device has already seen " +
-                    "sequence ${session.state.manifestSeq}. Refusing to continue."
+    /** The rule for a server that served objects with no manifest at all. */
+    private fun requireManifestAbsenceOk() {
+        try {
+            manifestAbsenceOk(manifestContext())
+        } catch (error: CoreException) {
+            throw coreFailure(error)
+        }
+    }
+
+    /** The whole manifest and every entry it commits to, verified. */
+    private suspend fun manifestState(): ManifestState {
+        val context = manifestContext()
+        val body = api.collectionManifest(server, manifestRequest(context).path, token)
+        val outcome = try {
+            manifestAccept(context, body, devicesFor(manifestSigner(body)))
+        } catch (error: CoreException) {
+            throw coreFailure(error)
+        }
+        return when (outcome) {
+            is ManifestOutcome.Signed -> {
+                pinManifest(session, outcome.plan.manifestSeq)
+                ManifestState(outcome.plan, outcome.entries)
+            }
+            // A collection nothing has written a manifest for. The epoch the next
+            // write signs under is the server's current one: there is no signed
+            // one to read, and core will not guess.
+            is ManifestOutcome.Unmanifested -> ManifestState(
+                ManifestPlan(
+                    manifestSeq = 0uL,
+                    keyEpoch = currentKeyEpoch(),
+                    latestRevision = outcome.latestRevision,
+                ),
+                outcome.entries,
             )
         }
-        return ManifestState(
-            seq = 0uL,
-            keyEpoch = currentKeyEpoch(),
-            latestRevision = entries.maxOfOrNull { it.revision } ?: 0uL,
-            entries = entries,
+    }
+
+    /**
+     * The manifest and only the buckets these objects fall in, verified.
+     *
+     * A write changes one bucket per object, and the root is a hash of 256 bucket
+     * digests, so this is the guarantee the whole-collection read gives over a
+     * fraction of the entries. It is what stops a write in a large vault moving
+     * bytes proportional to the whole of it.
+     */
+    private suspend fun bucketState(context: ManifestContext, ids: List<String>): BucketedManifest {
+        val body = api.collectionManifest(
+            server,
+            manifestBucketsRequest(context, ids).path,
+            token,
         )
+        val outcome = try {
+            manifestBucketsAccept(context, ids, body, devicesFor(manifestSigner(body)))
+        } catch (error: CoreException) {
+            throw coreFailure(error)
+        }
+        return when (outcome) {
+            is BucketsOutcome.Signed -> {
+                pinManifest(session, outcome.held.plan.manifestSeq)
+                outcome.held
+            }
+            // A bucket answer carries no revision for the entries it did not
+            // serve, so the revision this write takes cannot be chosen from it.
+            // One extra request, on a path nothing takes once anything has
+            // written a manifest.
+            is BucketsOutcome.Unmanifested -> {
+                val whole = manifestState()
+                try {
+                    manifestBucketsFromWhole(whole.plan, whole.entries)
+                } catch (error: CoreException) {
+                    throw coreFailure(error)
+                }
+            }
+        }
     }
 
     /**
@@ -454,7 +480,7 @@ class VaultClient(
 
         if (manifest != null) {
             verify(manifest, current.map {
-                ManifestEntryIn(
+                CoreManifestEntry(
                     id = it.id,
                     revision = it.revision,
                     tombstone = it.tombstone,
@@ -462,6 +488,7 @@ class VaultClient(
                 )
             })
         } else {
+            requireManifestAbsenceOk()
             current.forEach { digestOf(it) }
         }
         digestCache = nextDigests
@@ -615,11 +642,14 @@ class VaultClient(
         plaintext: String,
         tombstone: Boolean,
     ): Long {
-        val state = manifestState()
-        val revision = state.latestRevision + 1uL
+        val context = manifestContext()
+        // Only the bucket this object falls in is read, so a write in a large
+        // vault costs the same as a write in a small one.
+        val held = bucketState(context, listOf(objectId))
+        val revision = held.plan.latestRevision + 1uL
         // Before sealing, never after: this is the epoch the manifest below commits
         // to, so it is the one the ciphertext has to be made under.
-        alignKeyEpoch(state.keyEpoch)
+        alignKeyEpoch(held.plan.keyEpoch)
         // Sealed with its type inside, so a reader parses by the authenticated
         // type rather than by the label the server serves back.
         val encrypted = sealObject(
@@ -629,23 +659,29 @@ class VaultClient(
             contentType = contentType,
             payload = plaintext,
         )
-        val entry = ManifestEntryIn(
-            id = objectId,
-            revision = revision,
-            tombstone = tombstone,
-            contentDigest = objectContentDigest(encrypted.nonce, encrypted.ciphertext),
-        )
-        val entries = state.entries.filter { it.id != objectId } + entry
-        val manifest = manifestSign(
-            mldsaSeedB64 = session.state.mldsaSeed,
-            ed25519SkB64 = session.state.ed25519Sk,
-            collectionId = collectionId,
-            deviceId = session.state.deviceId,
-            manifestSeq = state.seq + 1uL,
-            keyEpoch = state.keyEpoch,
-            latestRevision = revision,
-            entries = entries,
-        )
+        val writtenSeq = held.plan.manifestSeq + 1uL
+        val manifest = try {
+            val entry = manifestEntryFor(
+                id = objectId,
+                revision = revision,
+                tombstone = tombstone,
+                nonceB64 = encrypted.nonce,
+                ciphertextB64 = encrypted.ciphertext,
+            )
+            manifestSignRoot(
+                mldsaSeedB64 = session.state.mldsaSeed,
+                ed25519SkB64 = session.state.ed25519Sk,
+                context = context,
+                plan = ManifestPlan(
+                    manifestSeq = writtenSeq,
+                    keyEpoch = held.plan.keyEpoch,
+                    latestRevision = revision,
+                ),
+                applied = manifestApply(held, listOf(entry)),
+            )
+        } catch (error: CoreException) {
+            throw coreFailure(error)
+        }
 
         val body = JSONObject().apply {
             put("id", objectId)
@@ -655,9 +691,12 @@ class VaultClient(
             put("padded_size", encrypted.paddedSize.toLong())
             put("content_type", sealedContentType())
             put("tombstone", tombstone)
-            put("manifest", signedManifestJson(manifest))
+            put("manifest", JSONObject(manifest.manifestJson))
         }
         val response = api.putObject(server, collectionId, token, body)
+        // The server stored the manifest this device signed, so that sequence is
+        // now the floor: anything older served back is a rollback.
+        pinManifest(session, writtenSeq)
         return response.optLong("revision", revision.toLong())
     }
 
@@ -769,7 +808,7 @@ class VaultClient(
         // rotation does not touch them — but the manifest still counts them.
         val untouched = state.entries.filter { entry -> rotated.none { it.id == entry.id } }
         val entries = untouched + rotated.map {
-            ManifestEntryIn(
+            CoreManifestEntry(
                 id = it.id,
                 revision = it.revision,
                 tombstone = false,
@@ -785,11 +824,12 @@ class VaultClient(
         val manifest = manifestSign(
             mldsaSeedB64 = session.state.mldsaSeed,
             ed25519SkB64 = session.state.ed25519Sk,
-            collectionId = collectionId,
-            deviceId = session.state.deviceId,
-            manifestSeq = state.seq + 1uL,
-            keyEpoch = keyEpoch,
-            latestRevision = latestRevision,
+            context = manifestContext(),
+            plan = ManifestPlan(
+                manifestSeq = state.seq + 1uL,
+                keyEpoch = keyEpoch,
+                latestRevision = latestRevision,
+            ),
             entries = entries,
         )
         val recovery = RotationRecovery(
@@ -861,7 +901,7 @@ class VaultClient(
                     })
                 }
             })
-            put("manifest", signedManifestJson(manifest))
+            put("manifest", JSONObject(manifest.manifestJson))
             put("rotation_signature", JSONObject().apply {
                 put("mldsa", signature.mldsa)
                 put("ed25519", signature.ed25519)

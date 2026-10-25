@@ -34,9 +34,11 @@ private const val ROSTER_TOO_OLD =
  * Core's verdict as the exception the rest of the app catches.
  *
  * Core states the condition; the sentence shown to the user is this client's, so
- * all three can word it their own way without the decision differing.
+ * all three can word it their own way without the decision differing. Shared
+ * with the manifest paths in [VaultClient], which reach the roster through core
+ * and so can raise either class.
  */
-private fun rosterFailure(error: CoreException): Exception = when (error) {
+internal fun coreFailure(error: CoreException): Exception = when (error) {
     is CoreException.RosterTooOld -> RosterTooOldException(ROSTER_TOO_OLD)
     is CoreException.Roster -> ManifestException(error.detail)
     is CoreException.Manifest -> ManifestException(error.detail)
@@ -61,6 +63,10 @@ fun rosterDevices(rosterJson: String): List<DevicePublic> =
         )
     }
 
+/** The devices a roster lists, in the shape core's own checks take. */
+fun rosterCoreDevices(rosterJson: String): List<uniffi.sealbook_core.CoreDevice> =
+    coreRoster(rosterJson).devices
+
 fun rosterSeq(rosterJson: String): ULong = coreRoster(rosterJson).rosterSeq
 
 fun rosterKeyEpoch(rosterJson: String): ULong = coreRoster(rosterJson).keyEpoch
@@ -78,7 +84,7 @@ fun rosterPhraseKeys(rosterJson: String): Pair<String, String> =
 private fun coreRoster(rosterJson: String): CoreRoster = try {
     readRoster(rosterJson)
 } catch (error: CoreException) {
-    throw rosterFailure(error)
+    throw coreFailure(error)
 }
 
 /** Devices in the wire shape `roster_seal_device` expects. */
@@ -107,7 +113,7 @@ suspend fun verifiedRosterChain(api: SealbookApi, session: Session): VerifiedRos
     val request = try {
         rosterRequest(context)
     } catch (error: CoreException) {
-        throw rosterFailure(error)
+        throw coreFailure(error)
     }
     val served = api.collectionRoster(session.state.server, request.path, session.token)
     return try {
@@ -118,7 +124,7 @@ suspend fun verifiedRosterChain(api: SealbookApi, session: Session): VerifiedRos
             body = served,
         )
     } catch (error: CoreException) {
-        throw rosterFailure(error)
+        throw coreFailure(error)
     }
 }
 
@@ -147,7 +153,7 @@ fun pinSealedRoster(session: Session, rosterJson: String) {
             rosterJson = rosterJson,
         )
     } catch (error: CoreException) {
-        throw rosterFailure(error)
+        throw coreFailure(error)
     }
     pinRoster(session, verified.pin.rosterSeq, verified.pin.transcript)
     session.roster = rosterJson
@@ -166,7 +172,7 @@ fun pinRoster(session: Session, seq: ULong, transcript: String) {
             uniffi.sealbook_core.CoreRosterPin(rosterSeq = seq, transcript = transcript),
         )
     } catch (error: CoreException) {
-        throw rosterFailure(error)
+        throw coreFailure(error)
     }
     session.updateState(
         session.state.copy(rosterSeq = next.rosterSeq, rosterTranscript = next.rosterTranscript)

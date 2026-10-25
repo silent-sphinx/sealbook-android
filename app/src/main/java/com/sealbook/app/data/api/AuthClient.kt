@@ -10,7 +10,6 @@ import uniffi.sealbook_android.accountOpSign
 import uniffi.sealbook_android.createDevice
 import uniffi.sealbook_android.createEnrollment
 import uniffi.sealbook_android.loginStartProof
-import uniffi.sealbook_android.manifestSign
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_android.opaqueLoginFinish
 import uniffi.sealbook_android.opaqueLoginStart
@@ -25,6 +24,9 @@ import uniffi.sealbook_android.unwrapCk
 import uniffi.sealbook_android.unwrapPhraseCk
 import uniffi.sealbook_android.wrapCkForDevice
 import uniffi.sealbook_android.wrapCkForPassword
+import uniffi.sealbook_core.ManifestContext
+import uniffi.sealbook_core.ManifestPlan
+import uniffi.sealbook_core.manifestSign
 import uniffi.sealbook_core.RosterContext
 import uniffi.sealbook_core.rosterAcceptSealed
 
@@ -129,17 +131,18 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
             put("roster", JSONObject(genesis))
             // The account carries a signed manifest from the moment it exists, so a
             // client is never asked to accept an unsigned "your vault is empty".
-            put("manifest", signedManifestJson(
+            put("manifest", JSONObject(
                 manifestSign(
                     mldsaSeedB64 = enrollment.mldsaSeed,
                     ed25519SkB64 = enrollment.ed25519Sk,
-                    collectionId = collectionId,
-                    deviceId = enrollment.deviceId,
-                    manifestSeq = 1uL,
-                    keyEpoch = 1uL,
-                    latestRevision = 0uL,
+                    context = ManifestContext(
+                        collectionId = collectionId,
+                        deviceId = enrollment.deviceId,
+                        manifestSeq = 0uL,
+                    ),
+                    plan = ManifestPlan(manifestSeq = 1uL, keyEpoch = 1uL, latestRevision = 0uL),
                     entries = emptyList(),
-                )
+                ).manifestJson
             ))
         })
 

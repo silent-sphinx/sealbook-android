@@ -8,7 +8,6 @@ import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
-import com.sealbook.app.data.api.signedManifestJson
 import uniffi.sealbook_android.pairConfirmationCode
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session

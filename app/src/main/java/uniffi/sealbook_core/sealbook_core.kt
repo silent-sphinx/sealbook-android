@@ -676,6 +676,32 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_checksum_func_core_build(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_accept_manifest_seq(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_absence_ok(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_apply(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_buckets_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_buckets_from_whole(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_buckets_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_entry_for(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_sign(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_sign_root(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_signer(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_manifest_verify(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_pin_roster(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_read_roster(
@@ -704,6 +730,32 @@ internal object UniffiLib {
 
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_fn_func_core_build(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_accept_manifest_seq(`current`: Long,`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_sealbook_core_fn_func_manifest_absence_ok(`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_sealbook_core_fn_func_manifest_accept(`context`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_apply(`held`: RustBuffer.ByValue,`written`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_buckets_accept(`context`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_buckets_from_whole(`plan`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_buckets_request(`context`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_entry_for(`id`: RustBuffer.ByValue,`revision`: Long,`tombstone`: Byte,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_request(`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_sign_root(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,`applied`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_signer(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_manifest_verify(`context`: RustBuffer.ByValue,`manifestJson`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pin_roster(`context`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -837,6 +889,45 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_core_build() and 0xFFFF) != 45042) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_accept_manifest_seq() and 0xFFFF) != 46577) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_absence_ok() and 0xFFFF) != 53828) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_accept() and 0xFFFF) != 35106) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_apply() and 0xFFFF) != 37478) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_buckets_accept() and 0xFFFF) != 46267) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_buckets_from_whole() and 0xFFFF) != 57292) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_buckets_request() and 0xFFFF) != 19485) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_entry_for() and 0xFFFF) != 36727) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_request() and 0xFFFF) != 31262) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_sign() and 0xFFFF) != 25327) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_sign_root() and 0xFFFF) != 23054) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_signer() and 0xFFFF) != 49587) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_verify() and 0xFFFF) != 17219) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_pin_roster() and 0xFFFF) != 160) {
@@ -1102,6 +1193,116 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 
 
 /**
+ * What the manifest after a write has to carry.
+ */
+data class AppliedManifest (
+    var `objectCount`: kotlin.ULong
+    , 
+    var `root`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAppliedManifest: FfiConverterRustBuffer<AppliedManifest> {
+    override fun read(buf: ByteBuffer): AppliedManifest {
+        return AppliedManifest(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AppliedManifest) = (
+            FfiConverterULong.allocationSize(value.`objectCount`) +
+            FfiConverterString.allocationSize(value.`root`)
+    )
+
+    override fun write(value: AppliedManifest, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`objectCount`, buf)
+            FfiConverterString.write(value.`root`, buf)
+    }
+}
+
+
+
+/**
+ * The collection as one write needs to see it.
+ *
+ * A write changes one bucket per object, so it needs those buckets' entries
+ * and the remaining digests rather than the whole collection.
+ * [`manifest_apply`] folds the write in and says what the next manifest must
+ * commit to.
+ */
+data class BucketedManifest (
+    var `plan`: ManifestPlan
+    , 
+    var `objectCount`: kotlin.ULong
+    , 
+    /**
+     * The 256 bucket digests concatenated, 32 bytes each, base64.
+     */
+    var `buckets`: kotlin.String
+    , 
+    /**
+     * The buckets whose entries are held, ascending. An entry outside them
+     * cannot be folded in, because its bucket's digest cannot be recomputed
+     * from entries this client was not served.
+     */
+    var `held`: kotlin.ByteArray
+    , 
+    var `entries`: List<CoreManifestEntry>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBucketedManifest: FfiConverterRustBuffer<BucketedManifest> {
+    override fun read(buf: ByteBuffer): BucketedManifest {
+        return BucketedManifest(
+            FfiConverterTypeManifestPlan.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterSequenceTypeCoreManifestEntry.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BucketedManifest) = (
+            FfiConverterTypeManifestPlan.allocationSize(value.`plan`) +
+            FfiConverterULong.allocationSize(value.`objectCount`) +
+            FfiConverterString.allocationSize(value.`buckets`) +
+            FfiConverterByteArray.allocationSize(value.`held`) +
+            FfiConverterSequenceTypeCoreManifestEntry.allocationSize(value.`entries`)
+    )
+
+    override fun write(value: BucketedManifest, buf: ByteBuffer) {
+            FfiConverterTypeManifestPlan.write(value.`plan`, buf)
+            FfiConverterULong.write(value.`objectCount`, buf)
+            FfiConverterString.write(value.`buckets`, buf)
+            FfiConverterByteArray.write(value.`held`, buf)
+            FfiConverterSequenceTypeCoreManifestEntry.write(value.`entries`, buf)
+    }
+}
+
+
+
+/**
  * This core build, for the pinning check each client's build runs.
  *
  * Boundary types derive `Tsify` for their TypeScript declaration only. The
@@ -1307,6 +1508,61 @@ public object FfiConverterTypeCoreDeviceState: FfiConverterRustBuffer<CoreDevice
             FfiConverterULong.write(value.`manifestSeq`, buf)
             FfiConverterULong.write(value.`rosterSeq`, buf)
             FfiConverterByteArray.write(value.`rosterTranscript`, buf)
+    }
+}
+
+
+
+/**
+ * One object as the manifest commits to it, with the digest base64 as all
+ * three clients already hold it.
+ */
+data class CoreManifestEntry (
+    var `id`: Uuid
+    , 
+    var `revision`: kotlin.ULong
+    , 
+    var `tombstone`: kotlin.Boolean
+    , 
+    /**
+     * base64 of `SHA-256(nonce || ciphertext)`.
+     */
+    var `contentDigest`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreManifestEntry: FfiConverterRustBuffer<CoreManifestEntry> {
+    override fun read(buf: ByteBuffer): CoreManifestEntry {
+        return CoreManifestEntry(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreManifestEntry) = (
+            FfiConverterTypeUuid.allocationSize(value.`id`) +
+            FfiConverterULong.allocationSize(value.`revision`) +
+            FfiConverterBoolean.allocationSize(value.`tombstone`) +
+            FfiConverterString.allocationSize(value.`contentDigest`)
+    )
+
+    override fun write(value: CoreManifestEntry, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`id`, buf)
+            FfiConverterULong.write(value.`revision`, buf)
+            FfiConverterBoolean.write(value.`tombstone`, buf)
+            FfiConverterString.write(value.`contentDigest`, buf)
     }
 }
 
@@ -1549,6 +1805,145 @@ public object FfiConverterTypeHttpResponse: FfiConverterRustBuffer<HttpResponse>
 
 
 /**
+ * Just what a manifest decision reads out of the persisted state.
+ */
+data class ManifestContext (
+    var `collectionId`: Uuid
+    , 
+    var `deviceId`: Uuid
+    , 
+    /**
+     * Highest sequence this device has accepted. 0 means none.
+     */
+    var `manifestSeq`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeManifestContext: FfiConverterRustBuffer<ManifestContext> {
+    override fun read(buf: ByteBuffer): ManifestContext {
+        return ManifestContext(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ManifestContext) = (
+            FfiConverterTypeUuid.allocationSize(value.`collectionId`) +
+            FfiConverterTypeUuid.allocationSize(value.`deviceId`) +
+            FfiConverterULong.allocationSize(value.`manifestSeq`)
+    )
+
+    override fun write(value: ManifestContext, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`collectionId`, buf)
+            FfiConverterTypeUuid.write(value.`deviceId`, buf)
+            FfiConverterULong.write(value.`manifestSeq`, buf)
+    }
+}
+
+
+
+/**
+ * What a manifest says about the collection, apart from its contents.
+ *
+ * The three numbers travel together everywhere: a read returns them, a write
+ * derives the next from them, and a signature covers them.
+ */
+data class ManifestPlan (
+    var `manifestSeq`: kotlin.ULong
+    , 
+    var `keyEpoch`: kotlin.ULong
+    , 
+    var `latestRevision`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeManifestPlan: FfiConverterRustBuffer<ManifestPlan> {
+    override fun read(buf: ByteBuffer): ManifestPlan {
+        return ManifestPlan(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ManifestPlan) = (
+            FfiConverterULong.allocationSize(value.`manifestSeq`) +
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterULong.allocationSize(value.`latestRevision`)
+    )
+
+    override fun write(value: ManifestPlan, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`manifestSeq`, buf)
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterULong.write(value.`latestRevision`, buf)
+    }
+}
+
+
+
+/**
+ * The key epoch and device a served manifest must be checked against.
+ */
+data class ManifestSigner (
+    var `keyEpoch`: kotlin.ULong
+    , 
+    var `deviceId`: Uuid
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeManifestSigner: FfiConverterRustBuffer<ManifestSigner> {
+    override fun read(buf: ByteBuffer): ManifestSigner {
+        return ManifestSigner(
+            FfiConverterULong.read(buf),
+            FfiConverterTypeUuid.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ManifestSigner) = (
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterTypeUuid.allocationSize(value.`deviceId`)
+    )
+
+    override fun write(value: ManifestSigner, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterTypeUuid.write(value.`deviceId`, buf)
+    }
+}
+
+
+
+/**
  * Just what a roster decision reads out of the persisted state.
  *
  * Narrow on purpose: a host converts four fields rather than its whole stored
@@ -1605,6 +2000,76 @@ public object FfiConverterTypeRosterContext: FfiConverterRustBuffer<RosterContex
 
 
 
+/**
+ * A manifest this device has signed, in the shape the server expects.
+ */
+data class SignedManifest (
+    var `plan`: ManifestPlan
+    , 
+    var `objectCount`: kotlin.ULong
+    , 
+    var `digest`: kotlin.String
+    , 
+    var `deviceId`: Uuid
+    , 
+    var `mldsa`: kotlin.String
+    , 
+    var `ed25519`: kotlin.String
+    , 
+    /**
+     * The wire form, for the host that embeds it in a write body it builds
+     * itself rather than reassembling the fields above.
+     */
+    var `manifestJson`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignedManifest: FfiConverterRustBuffer<SignedManifest> {
+    override fun read(buf: ByteBuffer): SignedManifest {
+        return SignedManifest(
+            FfiConverterTypeManifestPlan.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignedManifest) = (
+            FfiConverterTypeManifestPlan.allocationSize(value.`plan`) +
+            FfiConverterULong.allocationSize(value.`objectCount`) +
+            FfiConverterString.allocationSize(value.`digest`) +
+            FfiConverterTypeUuid.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`mldsa`) +
+            FfiConverterString.allocationSize(value.`ed25519`) +
+            FfiConverterString.allocationSize(value.`manifestJson`)
+    )
+
+    override fun write(value: SignedManifest, buf: ByteBuffer) {
+            FfiConverterTypeManifestPlan.write(value.`plan`, buf)
+            FfiConverterULong.write(value.`objectCount`, buf)
+            FfiConverterString.write(value.`digest`, buf)
+            FfiConverterTypeUuid.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`mldsa`, buf)
+            FfiConverterString.write(value.`ed25519`, buf)
+            FfiConverterString.write(value.`manifestJson`, buf)
+    }
+}
+
+
+
 data class VerifiedRoster (
     var `roster`: CoreRoster
     , 
@@ -1653,6 +2118,86 @@ public object FfiConverterTypeVerifiedRoster: FfiConverterRustBuffer<VerifiedRos
             FfiConverterString.write(value.`rosterJson`, buf)
     }
 }
+
+
+
+sealed class BucketsOutcome {
+    
+    data class Signed(
+        val `held`: uniffi.sealbook_core.BucketedManifest) : BucketsOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * No manifest yet. A bucket answer carries no revision for the entries it
+     * did not serve, so the collection's next revision cannot be chosen from
+     * it: the host reads the whole set and calls
+     * [`manifest_buckets_from_whole`]. One extra request, on a path nothing
+     * takes once anything has written a manifest.
+     */
+    object Unmanifested : BucketsOutcome()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBucketsOutcome : FfiConverterRustBuffer<BucketsOutcome>{
+    override fun read(buf: ByteBuffer): BucketsOutcome {
+        return when(buf.getInt()) {
+            1 -> BucketsOutcome.Signed(
+                FfiConverterTypeBucketedManifest.read(buf),
+                )
+            2 -> BucketsOutcome.Unmanifested
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: BucketsOutcome): ULong = when(value) {
+        is BucketsOutcome.Signed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeBucketedManifest.allocationSize(value.`held`)
+            )
+        }
+        is BucketsOutcome.Unmanifested -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: BucketsOutcome, buf: ByteBuffer) {
+        when(value) {
+            is BucketsOutcome.Signed -> {
+                buf.putInt(1)
+                FfiConverterTypeBucketedManifest.write(value.`held`, buf)
+                Unit
+            }
+            is BucketsOutcome.Unmanifested -> {
+                buf.putInt(2)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
 
 
 
@@ -2137,6 +2682,106 @@ public object FfiConverterTypeCoreRosterSigner : FfiConverterRustBuffer<CoreRost
 
 
 
+/**
+ * A verified whole-collection manifest, or the absence of one.
+ */
+sealed class ManifestOutcome {
+    
+    data class Signed(
+        val `plan`: uniffi.sealbook_core.ManifestPlan, 
+        val `entries`: List<uniffi.sealbook_core.CoreManifestEntry>) : ManifestOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A collection no manifest-writing client has written yet. Accepted only
+     * while this device has never seen a manifest, which core has checked, so
+     * a server cannot pretend one away. The key epoch is the host's to supply:
+     * there is no signed one to read.
+     */
+    data class Unmanifested(
+        val `latestRevision`: kotlin.ULong, 
+        val `entries`: List<uniffi.sealbook_core.CoreManifestEntry>) : ManifestOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeManifestOutcome : FfiConverterRustBuffer<ManifestOutcome>{
+    override fun read(buf: ByteBuffer): ManifestOutcome {
+        return when(buf.getInt()) {
+            1 -> ManifestOutcome.Signed(
+                FfiConverterTypeManifestPlan.read(buf),
+                FfiConverterSequenceTypeCoreManifestEntry.read(buf),
+                )
+            2 -> ManifestOutcome.Unmanifested(
+                FfiConverterULong.read(buf),
+                FfiConverterSequenceTypeCoreManifestEntry.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: ManifestOutcome): ULong = when(value) {
+        is ManifestOutcome.Signed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeManifestPlan.allocationSize(value.`plan`)
+                + FfiConverterSequenceTypeCoreManifestEntry.allocationSize(value.`entries`)
+            )
+        }
+        is ManifestOutcome.Unmanifested -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`latestRevision`)
+                + FfiConverterSequenceTypeCoreManifestEntry.allocationSize(value.`entries`)
+            )
+        }
+    }
+
+    override fun write(value: ManifestOutcome, buf: ByteBuffer) {
+        when(value) {
+            is ManifestOutcome.Signed -> {
+                buf.putInt(1)
+                FfiConverterTypeManifestPlan.write(value.`plan`, buf)
+                FfiConverterSequenceTypeCoreManifestEntry.write(value.`entries`, buf)
+                Unit
+            }
+            is ManifestOutcome.Unmanifested -> {
+                buf.putInt(2)
+                FfiConverterULong.write(value.`latestRevision`, buf)
+                FfiConverterSequenceTypeCoreManifestEntry.write(value.`entries`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 enum class Method {
     
@@ -2241,6 +2886,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeManifestSigner: FfiConverterRustBuffer<ManifestSigner?> {
+    override fun read(buf: ByteBuffer): ManifestSigner? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeManifestSigner.read(buf)
+    }
+
+    override fun allocationSize(value: ManifestSigner?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeManifestSigner.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ManifestSigner?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeManifestSigner.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeUuid: FfiConverterRustBuffer<Uuid?> {
     override fun read(buf: ByteBuffer): Uuid? {
         if (buf.get().toInt() == 0) {
@@ -2301,6 +2978,34 @@ public object FfiConverterSequenceTypeCoreDevice: FfiConverterRustBuffer<List<Co
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreManifestEntry: FfiConverterRustBuffer<List<CoreManifestEntry>> {
+    override fun read(buf: ByteBuffer): List<CoreManifestEntry> {
+        val len = buf.getInt()
+        return List<CoreManifestEntry>(len) {
+            FfiConverterTypeCoreManifestEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreManifestEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreManifestEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreManifestEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreManifestEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header>> {
     override fun read(buf: ByteBuffer): List<Header> {
         val len = buf.getInt()
@@ -2325,6 +3030,34 @@ public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header
 
 
 
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeUuid: FfiConverterRustBuffer<List<Uuid>> {
+    override fun read(buf: ByteBuffer): List<Uuid> {
+        val len = buf.getInt()
+        return List<Uuid>(len) {
+            FfiConverterTypeUuid.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Uuid>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeUuid.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Uuid>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeUuid.write(it, buf)
+        }
+    }
+}
+
+
+
 public typealias Uuid = kotlin.String
 public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): CoreBuild {
             return FfiConverterTypeCoreBuild.lift(
@@ -2332,6 +3065,182 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     UniffiLib.uniffi_sealbook_core_fn_func_core_build(
     
         _status)
+}
+    )
+    }
+    
+ fun `acceptManifestSeq`(`current`: kotlin.ULong, `seq`: kotlin.ULong): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_accept_manifest_seq(
+    
+        
+        FfiConverterULong.lower(`current`),
+        FfiConverterULong.lower(`seq`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `manifestAbsenceOk`(`context`: ManifestContext)
+        = 
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_absence_ok(
+    
+        
+        FfiConverterTypeManifestContext.lower(`context`),_status)
+}
+    
+    
+
+    @Throws(CoreException::class) fun `manifestAccept`(`context`: ManifestContext, `body`: kotlin.String, `devices`: List<CoreDevice>): ManifestOutcome {
+            return FfiConverterTypeManifestOutcome.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_accept(
+    
+        
+        FfiConverterTypeManifestContext.lower(`context`),
+        FfiConverterString.lower(`body`),
+        FfiConverterSequenceTypeCoreDevice.lower(`devices`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `manifestApply`(`held`: BucketedManifest, `written`: List<CoreManifestEntry>): AppliedManifest {
+            return FfiConverterTypeAppliedManifest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_apply(
+    
+        
+        FfiConverterTypeBucketedManifest.lower(`held`),
+        FfiConverterSequenceTypeCoreManifestEntry.lower(`written`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `manifestBucketsAccept`(`context`: ManifestContext, `ids`: List<Uuid>, `body`: kotlin.String, `devices`: List<CoreDevice>): BucketsOutcome {
+            return FfiConverterTypeBucketsOutcome.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_buckets_accept(
+    
+        
+        FfiConverterTypeManifestContext.lower(`context`),
+        FfiConverterSequenceTypeUuid.lower(`ids`),
+        FfiConverterString.lower(`body`),
+        FfiConverterSequenceTypeCoreDevice.lower(`devices`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `manifestBucketsFromWhole`(`plan`: ManifestPlan, `entries`: List<CoreManifestEntry>): BucketedManifest {
+            return FfiConverterTypeBucketedManifest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_buckets_from_whole(
+    
+        
+        FfiConverterTypeManifestPlan.lower(`plan`),
+        FfiConverterSequenceTypeCoreManifestEntry.lower(`entries`),_status)
+}
+    )
+    }
+    
+ fun `manifestBucketsRequest`(`context`: ManifestContext, `ids`: List<Uuid>): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_buckets_request(
+    
+        
+        FfiConverterTypeManifestContext.lower(`context`),
+        FfiConverterSequenceTypeUuid.lower(`ids`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `manifestEntryFor`(`id`: Uuid, `revision`: kotlin.ULong, `tombstone`: kotlin.Boolean, `nonceB64`: kotlin.String, `ciphertextB64`: kotlin.String): CoreManifestEntry {
+            return FfiConverterTypeCoreManifestEntry.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_entry_for(
+    
+        
+        FfiConverterTypeUuid.lower(`id`),
+        FfiConverterULong.lower(`revision`),
+        FfiConverterBoolean.lower(`tombstone`),
+        FfiConverterString.lower(`nonceB64`),
+        FfiConverterString.lower(`ciphertextB64`),_status)
+}
+    )
+    }
+    
+ fun `manifestRequest`(`context`: ManifestContext): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_request(
+    
+        
+        FfiConverterTypeManifestContext.lower(`context`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `manifestSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `context`: ManifestContext, `plan`: ManifestPlan, `entries`: List<CoreManifestEntry>): SignedManifest {
+            return FfiConverterTypeSignedManifest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_sign(
+    
+        
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),
+        FfiConverterTypeManifestContext.lower(`context`),
+        FfiConverterTypeManifestPlan.lower(`plan`),
+        FfiConverterSequenceTypeCoreManifestEntry.lower(`entries`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `manifestSignRoot`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `context`: ManifestContext, `plan`: ManifestPlan, `applied`: AppliedManifest): SignedManifest {
+            return FfiConverterTypeSignedManifest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_sign_root(
+    
+        
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),
+        FfiConverterTypeManifestContext.lower(`context`),
+        FfiConverterTypeManifestPlan.lower(`plan`),
+        FfiConverterTypeAppliedManifest.lower(`applied`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `manifestSigner`(`body`: kotlin.String): ManifestSigner? {
+            return FfiConverterOptionalTypeManifestSigner.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_signer(
+    
+        
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `manifestVerify`(`context`: ManifestContext, `manifestJson`: kotlin.String, `entries`: List<CoreManifestEntry>, `devices`: List<CoreDevice>): ManifestPlan {
+            return FfiConverterTypeManifestPlan.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_manifest_verify(
+    
+        
+        FfiConverterTypeManifestContext.lower(`context`),
+        FfiConverterString.lower(`manifestJson`),
+        FfiConverterSequenceTypeCoreManifestEntry.lower(`entries`),
+        FfiConverterSequenceTypeCoreDevice.lower(`devices`),_status)
 }
     )
     }

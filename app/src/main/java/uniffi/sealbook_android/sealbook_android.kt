@@ -691,10 +691,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_manifest_digest_of(
     ): Int
-    external fun uniffi_sealbook_android_checksum_func_manifest_sign(
-    ): Int
-    external fun uniffi_sealbook_android_checksum_func_manifest_verify(
-    ): Int
     external fun uniffi_sealbook_android_checksum_func_new_collection_key(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_new_uuid(
@@ -789,10 +785,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_manifest_digest_of(`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_manifest_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`manifestSeq`: Long,`keyEpoch`: Long,`latestRevision`: Long,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_manifest_verify(`signerMldsaPkB64`: RustBuffer.ByValue,`signerEd25519PkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`manifestSeq`: Long,`keyEpoch`: Long,`latestRevision`: Long,`entries`: RustBuffer.ByValue,`expectedDigestB64`: RustBuffer.ByValue,`signature`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
     external fun uniffi_sealbook_android_fn_func_new_collection_key(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_new_uuid(uniffi_out_err: UniffiRustCallStatus, 
@@ -980,12 +972,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_manifest_digest_of() and 0xFFFF) != 63872) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sealbook_android_checksum_func_manifest_sign() and 0xFFFF) != 8472) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sealbook_android_checksum_func_manifest_verify() and 0xFFFF) != 42965) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_new_collection_key() and 0xFFFF) != 35055) {
@@ -2624,69 +2610,6 @@ public object FfiConverterTypeRotationWrap: FfiConverterRustBuffer<RotationWrap>
 
 
 
-data class SignedManifest (
-    var `manifestSeq`: kotlin.ULong
-    , 
-    var `keyEpoch`: kotlin.ULong
-    , 
-    var `latestRevision`: kotlin.ULong
-    , 
-    var `objectCount`: kotlin.ULong
-    , 
-    var `digest`: kotlin.String
-    , 
-    var `deviceId`: kotlin.String
-    , 
-    var `signature`: DualSigResult
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSignedManifest: FfiConverterRustBuffer<SignedManifest> {
-    override fun read(buf: ByteBuffer): SignedManifest {
-        return SignedManifest(
-            FfiConverterULong.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeDualSigResult.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SignedManifest) = (
-            FfiConverterULong.allocationSize(value.`manifestSeq`) +
-            FfiConverterULong.allocationSize(value.`keyEpoch`) +
-            FfiConverterULong.allocationSize(value.`latestRevision`) +
-            FfiConverterULong.allocationSize(value.`objectCount`) +
-            FfiConverterString.allocationSize(value.`digest`) +
-            FfiConverterString.allocationSize(value.`deviceId`) +
-            FfiConverterTypeDualSigResult.allocationSize(value.`signature`)
-    )
-
-    override fun write(value: SignedManifest, buf: ByteBuffer) {
-            FfiConverterULong.write(value.`manifestSeq`, buf)
-            FfiConverterULong.write(value.`keyEpoch`, buf)
-            FfiConverterULong.write(value.`latestRevision`, buf)
-            FfiConverterULong.write(value.`objectCount`, buf)
-            FfiConverterString.write(value.`digest`, buf)
-            FfiConverterString.write(value.`deviceId`, buf)
-            FfiConverterTypeDualSigResult.write(value.`signature`, buf)
-    }
-}
-
-
-
 data class WrapResult (
     var `enc`: kotlin.String
     , 
@@ -3129,52 +3052,6 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
 }
     )
     }
-    
-
-        /**
-         * Signs a manifest for the state a write produces.
-         */
-    @Throws(CryptoException::class) fun `manifestSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `collectionId`: kotlin.String, `deviceId`: kotlin.String, `manifestSeq`: kotlin.ULong, `keyEpoch`: kotlin.ULong, `latestRevision`: kotlin.ULong, `entries`: List<ManifestEntryIn>): SignedManifest {
-            return FfiConverterTypeSignedManifest.lift(
-    uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.uniffi_sealbook_android_fn_func_manifest_sign(
-    
-        
-        FfiConverterString.lower(`mldsaSeedB64`),
-        FfiConverterString.lower(`ed25519SkB64`),
-        FfiConverterString.lower(`collectionId`),
-        FfiConverterString.lower(`deviceId`),
-        FfiConverterULong.lower(`manifestSeq`),
-        FfiConverterULong.lower(`keyEpoch`),
-        FfiConverterULong.lower(`latestRevision`),
-        FfiConverterSequenceTypeManifestEntryIn.lower(`entries`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Checks a served manifest against the entries it is supposed to describe.
-         *
-         * An error here means the server served something no device signed for.
-         */
-    @Throws(CryptoException::class) fun `manifestVerify`(`signerMldsaPkB64`: kotlin.String, `signerEd25519PkB64`: kotlin.String, `collectionId`: kotlin.String, `manifestSeq`: kotlin.ULong, `keyEpoch`: kotlin.ULong, `latestRevision`: kotlin.ULong, `entries`: List<ManifestEntryIn>, `expectedDigestB64`: kotlin.String, `signature`: DualSigResult)
-        = 
-    uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.uniffi_sealbook_android_fn_func_manifest_verify(
-    
-        
-        FfiConverterString.lower(`signerMldsaPkB64`),
-        FfiConverterString.lower(`signerEd25519PkB64`),
-        FfiConverterString.lower(`collectionId`),
-        FfiConverterULong.lower(`manifestSeq`),
-        FfiConverterULong.lower(`keyEpoch`),
-        FfiConverterULong.lower(`latestRevision`),
-        FfiConverterSequenceTypeManifestEntryIn.lower(`entries`),
-        FfiConverterString.lower(`expectedDigestB64`),
-        FfiConverterTypeDualSigResult.lower(`signature`),_status)
-}
-    
     
 
         /**
