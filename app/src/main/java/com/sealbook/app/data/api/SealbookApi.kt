@@ -226,6 +226,16 @@ class SealbookApi(
     suspend fun collectionManifest(server: String, path: String, token: String): String =
         getRaw("$server$path", token)
 
+    /**
+     * One page of the change feed at the server-relative [path] core asked for.
+     *
+     * Core decides the cursor, the page size and whether the walk reads the
+     * live rows or the revision log, so there is nothing here to pass but the
+     * path it produced.
+     */
+    suspend fun listChangesAt(server: String, path: String, token: String): JSONObject =
+        get("$server$path", token)
+
     suspend fun putObject(server: String, collectionId: String, token: String, body: JSONObject): JSONObject =
         put("$server/v1/collections/$collectionId/objects", body, token)
 

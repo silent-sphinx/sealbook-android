@@ -714,6 +714,18 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_roster_request(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_changes_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_latest_revisions(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_open_row(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_require_key_epoch(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_walk_page(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_walk_start(
+    ): Int
     external fun ffi_sealbook_core_uniffi_contract_version(
     ): Int
 
@@ -768,6 +780,18 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_roster_answers_for(`cached`: RustBuffer.ByValue,`keyEpoch`: RustBuffer.ByValue,`signer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_sealbook_core_fn_func_roster_request(`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_changes_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_latest_revisions(`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_open_row(`ckB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_require_key_epoch(`expected`: Long,`held`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_sealbook_core_fn_func_walk_page(`cursor`: RustBuffer.ByValue,`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_walk_start(`after`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_sealbook_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -948,6 +972,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_roster_request() and 0xFFFF) != 39699) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_changes_request() and 0xFFFF) != 16508) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_latest_revisions() and 0xFFFF) != 37477) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_open_row() and 0xFFFF) != 9539) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_require_key_epoch() and 0xFFFF) != 52245) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_walk_page() and 0xFFFF) != 54634) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_walk_start() and 0xFFFF) != 22263) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
 }
 
 /**
@@ -1065,6 +1107,29 @@ public object FfiConverterUShort: FfiConverter<UShort, Short> {
 
     override fun write(value: UShort, buf: ByteBuffer) {
         buf.putShort(value.toShort())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUInt: FfiConverter<UInt, Int> {
+    override fun lift(value: Int): UInt {
+        return value.toUInt()
+    }
+
+    override fun read(buf: ByteBuffer): UInt {
+        return lift(buf.getInt())
+    }
+
+    override fun lower(value: UInt): Int {
+        return value.toInt()
+    }
+
+    override fun allocationSize(value: UInt) = 4UL
+
+    override fun write(value: UInt, buf: ByteBuffer) {
+        buf.putInt(value.toInt())
     }
 }
 
@@ -1297,6 +1362,78 @@ public object FfiConverterTypeBucketedManifest: FfiConverterRustBuffer<BucketedM
             FfiConverterString.write(value.`buckets`, buf)
             FfiConverterByteArray.write(value.`held`, buf)
             FfiConverterSequenceTypeCoreManifestEntry.write(value.`entries`, buf)
+    }
+}
+
+
+
+/**
+ * What a walk decision reads out of a page, with the rows left to the host.
+ */
+data class ChangesPage (
+    /**
+     * The page's manifest, verbatim, or `None` for a collection with none.
+     */
+    var `manifestJson`: kotlin.String?
+    , 
+    var `keyEpoch`: kotlin.ULong
+    , 
+    var `latestRevision`: kotlin.ULong
+    , 
+    var `tombstoneFloor`: kotlin.ULong
+    , 
+    var `hasMore`: kotlin.Boolean
+    , 
+    var `resync`: kotlin.Boolean
+    , 
+    /**
+     * The highest revision among the page's rows, or 0 for an empty page.
+     */
+    var `highestRevision`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChangesPage: FfiConverterRustBuffer<ChangesPage> {
+    override fun read(buf: ByteBuffer): ChangesPage {
+        return ChangesPage(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChangesPage) = (
+            FfiConverterOptionalString.allocationSize(value.`manifestJson`) +
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterULong.allocationSize(value.`latestRevision`) +
+            FfiConverterULong.allocationSize(value.`tombstoneFloor`) +
+            FfiConverterBoolean.allocationSize(value.`hasMore`) +
+            FfiConverterBoolean.allocationSize(value.`resync`) +
+            FfiConverterULong.allocationSize(value.`highestRevision`)
+    )
+
+    override fun write(value: ChangesPage, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`manifestJson`, buf)
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterULong.write(value.`latestRevision`, buf)
+            FfiConverterULong.write(value.`tombstoneFloor`, buf)
+            FfiConverterBoolean.write(value.`hasMore`, buf)
+            FfiConverterBoolean.write(value.`resync`, buf)
+            FfiConverterULong.write(value.`highestRevision`, buf)
     }
 }
 
@@ -1672,6 +1809,67 @@ public object FfiConverterTypeCoreRosterPin: FfiConverterRustBuffer<CoreRosterPi
 
 
 
+/**
+ * An object as the feed served it.
+ */
+data class CoreSealedRow (
+    var `id`: Uuid
+    , 
+    var `revision`: kotlin.ULong
+    , 
+    var `tombstone`: kotlin.Boolean
+    , 
+    var `nonce`: kotlin.String
+    , 
+    var `ciphertext`: kotlin.String
+    , 
+    var `paddedSize`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSealedRow: FfiConverterRustBuffer<CoreSealedRow> {
+    override fun read(buf: ByteBuffer): CoreSealedRow {
+        return CoreSealedRow(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSealedRow) = (
+            FfiConverterTypeUuid.allocationSize(value.`id`) +
+            FfiConverterULong.allocationSize(value.`revision`) +
+            FfiConverterBoolean.allocationSize(value.`tombstone`) +
+            FfiConverterString.allocationSize(value.`nonce`) +
+            FfiConverterString.allocationSize(value.`ciphertext`) +
+            FfiConverterULong.allocationSize(value.`paddedSize`)
+    )
+
+    override fun write(value: CoreSealedRow, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`id`, buf)
+            FfiConverterULong.write(value.`revision`, buf)
+            FfiConverterBoolean.write(value.`tombstone`, buf)
+            FfiConverterString.write(value.`nonce`, buf)
+            FfiConverterString.write(value.`ciphertext`, buf)
+            FfiConverterULong.write(value.`paddedSize`, buf)
+    }
+}
+
+
+
 data class Header (
     var `name`: kotlin.String
     , 
@@ -2001,6 +2199,47 @@ public object FfiConverterTypeRosterContext: FfiConverterRustBuffer<RosterContex
 
 
 /**
+ * Just what the dedupe reads out of a row.
+ */
+data class RowRef (
+    var `id`: Uuid
+    , 
+    var `revision`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRowRef: FfiConverterRustBuffer<RowRef> {
+    override fun read(buf: ByteBuffer): RowRef {
+        return RowRef(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RowRef) = (
+            FfiConverterTypeUuid.allocationSize(value.`id`) +
+            FfiConverterULong.allocationSize(value.`revision`)
+    )
+
+    override fun write(value: RowRef, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`id`, buf)
+            FfiConverterULong.write(value.`revision`, buf)
+    }
+}
+
+
+
+/**
  * A manifest this device has signed, in the shape the server expects.
  */
 data class SignedManifest (
@@ -2116,6 +2355,183 @@ public object FfiConverterTypeVerifiedRoster: FfiConverterRustBuffer<VerifiedRos
             FfiConverterTypeCoreRoster.write(value.`roster`, buf)
             FfiConverterTypeCoreRosterPin.write(value.`pin`, buf)
             FfiConverterString.write(value.`rosterJson`, buf)
+    }
+}
+
+
+
+/**
+ * Where a walk is, and what it has read out of the pages so far.
+ *
+ * Carries no rows: the host accumulates those and drops them when core
+ * answers [`WalkStep::Restart`].
+ */
+data class WalkCursor (
+    /**
+     * The revision the walk started after. A restart returns here, so an
+     * incremental walk restarts incrementally rather than silently becoming a
+     * full read.
+     */
+    var `origin`: kotlin.ULong
+    , 
+    var `after`: kotlin.ULong
+    , 
+    /**
+     * Walk the collection's live rows rather than the revision log. Set for a
+     * walk that starts from nothing, and for the rest of a walk that resynced.
+     */
+    var `snapshot`: kotlin.Boolean
+    , 
+    var `resynced`: kotlin.Boolean
+    , 
+    var `seenPage`: kotlin.Boolean
+    , 
+    /**
+     * The manifest sequence every page of this walk must carry. `None` is a
+     * collection with no manifest, which is distinct from not yet knowing:
+     * `seen_page` is what says which.
+     */
+    var `expectedSeq`: kotlin.ULong?
+    , 
+    var `restarts`: kotlin.UInt
+    , 
+    var `keyEpoch`: kotlin.ULong
+    , 
+    var `latestRevision`: kotlin.ULong
+    , 
+    var `tombstoneFloor`: kotlin.ULong
+    , 
+    /**
+     * The manifest the walk was served, verbatim, to be checked once the walk
+     * is complete.
+     */
+    var `manifestJson`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWalkCursor: FfiConverterRustBuffer<WalkCursor> {
+    override fun read(buf: ByteBuffer): WalkCursor {
+        return WalkCursor(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WalkCursor) = (
+            FfiConverterULong.allocationSize(value.`origin`) +
+            FfiConverterULong.allocationSize(value.`after`) +
+            FfiConverterBoolean.allocationSize(value.`snapshot`) +
+            FfiConverterBoolean.allocationSize(value.`resynced`) +
+            FfiConverterBoolean.allocationSize(value.`seenPage`) +
+            FfiConverterOptionalULong.allocationSize(value.`expectedSeq`) +
+            FfiConverterUInt.allocationSize(value.`restarts`) +
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterULong.allocationSize(value.`latestRevision`) +
+            FfiConverterULong.allocationSize(value.`tombstoneFloor`) +
+            FfiConverterOptionalString.allocationSize(value.`manifestJson`)
+    )
+
+    override fun write(value: WalkCursor, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`origin`, buf)
+            FfiConverterULong.write(value.`after`, buf)
+            FfiConverterBoolean.write(value.`snapshot`, buf)
+            FfiConverterBoolean.write(value.`resynced`, buf)
+            FfiConverterBoolean.write(value.`seenPage`, buf)
+            FfiConverterOptionalULong.write(value.`expectedSeq`, buf)
+            FfiConverterUInt.write(value.`restarts`, buf)
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterULong.write(value.`latestRevision`, buf)
+            FfiConverterULong.write(value.`tombstoneFloor`, buf)
+            FfiConverterOptionalString.write(value.`manifestJson`, buf)
+    }
+}
+
+
+
+/**
+ * A completed walk, apart from its rows.
+ */
+data class WalkOutcome (
+    /**
+     * To be checked against the rows with `manifest_verify`. `None` means
+     * `manifest_absence_ok` is the rule instead.
+     */
+    var `manifestJson`: kotlin.String?
+    , 
+    var `keyEpoch`: kotlin.ULong
+    , 
+    var `latestRevision`: kotlin.ULong
+    , 
+    /**
+     * Below this revision no incremental answer can still carry a delete, so
+     * a tombstone under it has done its job.
+     */
+    var `tombstoneFloor`: kotlin.ULong
+    , 
+    /**
+     * Whether the rows are the whole collection rather than what changed since
+     * the walk's origin. True for a walk that started from nothing, and for
+     * one that resynced part way: a host merging onto a cache has to replace
+     * it instead, because the rows no longer describe only the tail.
+     */
+    var `full`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWalkOutcome: FfiConverterRustBuffer<WalkOutcome> {
+    override fun read(buf: ByteBuffer): WalkOutcome {
+        return WalkOutcome(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WalkOutcome) = (
+            FfiConverterOptionalString.allocationSize(value.`manifestJson`) +
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterULong.allocationSize(value.`latestRevision`) +
+            FfiConverterULong.allocationSize(value.`tombstoneFloor`) +
+            FfiConverterBoolean.allocationSize(value.`full`)
+    )
+
+    override fun write(value: WalkOutcome, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`manifestJson`, buf)
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterULong.write(value.`latestRevision`, buf)
+            FfiConverterULong.write(value.`tombstoneFloor`, buf)
+            FfiConverterBoolean.write(value.`full`, buf)
     }
 }
 
@@ -2818,6 +3234,293 @@ public object FfiConverterTypeMethod: FfiConverterRustBuffer<Method> {
 
 
 
+/**
+ * What one served row turned out to be.
+ */
+sealed class RowOutcome {
+    
+    data class Object(
+        val `contentType`: kotlin.String, 
+        val `payload`: kotlin.String) : RowOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A delete, with nothing to read. Either the row-level flag or a sealed
+     * tombstone inside the envelope, which the web client writes.
+     */
+    object Deleted : RowOutcome()
+    
+    
+    data class Unreadable(
+        val `reason`: uniffi.sealbook_core.UnreadableReason) : RowOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRowOutcome : FfiConverterRustBuffer<RowOutcome>{
+    override fun read(buf: ByteBuffer): RowOutcome {
+        return when(buf.getInt()) {
+            1 -> RowOutcome.Object(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            2 -> RowOutcome.Deleted
+            3 -> RowOutcome.Unreadable(
+                FfiConverterTypeUnreadableReason.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RowOutcome): ULong = when(value) {
+        is RowOutcome.Object -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`contentType`)
+                + FfiConverterString.allocationSize(value.`payload`)
+            )
+        }
+        is RowOutcome.Deleted -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RowOutcome.Unreadable -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeUnreadableReason.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: RowOutcome, buf: ByteBuffer) {
+        when(value) {
+            is RowOutcome.Object -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`contentType`, buf)
+                FfiConverterString.write(value.`payload`, buf)
+                Unit
+            }
+            is RowOutcome.Deleted -> {
+                buf.putInt(2)
+                Unit
+            }
+            is RowOutcome.Unreadable -> {
+                buf.putInt(3)
+                FfiConverterTypeUnreadableReason.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Why a row this device was served could not be read.
+ *
+ * Every one of these is local: the manifest has already vouched for the row,
+ * so the server served faithfully and what failed is this device's key or this
+ * build's understanding of the payload. Reported rather than raised, because
+ * dropping them silently is what made an unreadable collection look like an
+ * emptied one, and raising them is what made one unreadable object hide every
+ * readable one behind it.
+ */
+
+enum class UnreadableReason {
+    
+    /**
+     * Stored nonce is not 24 bytes, or the row is not base64.
+     */
+    STORED,
+    /**
+     * The collection key this device holds does not open it, which is a key
+     * epoch this device has not caught up to.
+     */
+    KEY,
+    /**
+     * An envelope generation this build does not know.
+     */
+    ENVELOPE,
+    /**
+     * Inside the envelope, but not valid UTF-8.
+     */
+    PAYLOAD;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnreadableReason: FfiConverterRustBuffer<UnreadableReason> {
+    override fun read(buf: ByteBuffer) = try {
+        UnreadableReason.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: UnreadableReason) = 4UL
+
+    override fun write(value: UnreadableReason, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * One turn of a walk.
+ */
+sealed class WalkStep {
+    
+    /**
+     * Ask again with this cursor, keeping the rows read so far.
+     */
+    data class Next(
+        val `cursor`: uniffi.sealbook_core.WalkCursor) : WalkStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Ask again with this cursor, dropping the rows read so far: they and the
+     * manifest that would check them describe different states.
+     */
+    data class Restart(
+        val `cursor`: uniffi.sealbook_core.WalkCursor) : WalkStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The feed is exhausted. The accumulated rows are the walk.
+     */
+    data class Done(
+        val `walk`: uniffi.sealbook_core.WalkOutcome) : WalkStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWalkStep : FfiConverterRustBuffer<WalkStep>{
+    override fun read(buf: ByteBuffer): WalkStep {
+        return when(buf.getInt()) {
+            1 -> WalkStep.Next(
+                FfiConverterTypeWalkCursor.read(buf),
+                )
+            2 -> WalkStep.Restart(
+                FfiConverterTypeWalkCursor.read(buf),
+                )
+            3 -> WalkStep.Done(
+                FfiConverterTypeWalkOutcome.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: WalkStep): ULong = when(value) {
+        is WalkStep.Next -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeWalkCursor.allocationSize(value.`cursor`)
+            )
+        }
+        is WalkStep.Restart -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeWalkCursor.allocationSize(value.`cursor`)
+            )
+        }
+        is WalkStep.Done -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeWalkOutcome.allocationSize(value.`walk`)
+            )
+        }
+    }
+
+    override fun write(value: WalkStep, buf: ByteBuffer) {
+        when(value) {
+            is WalkStep.Next -> {
+                buf.putInt(1)
+                FfiConverterTypeWalkCursor.write(value.`cursor`, buf)
+                Unit
+            }
+            is WalkStep.Restart -> {
+                buf.putInt(2)
+                FfiConverterTypeWalkCursor.write(value.`cursor`, buf)
+                Unit
+            }
+            is WalkStep.Done -> {
+                buf.putInt(3)
+                FfiConverterTypeWalkOutcome.write(value.`walk`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 /**
  * @suppress
@@ -2950,6 +3653,34 @@ public object FfiConverterOptionalTypeUuid: FfiConverterRustBuffer<Uuid?> {
 /**
  * @suppress
  */
+public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>> {
+    override fun read(buf: ByteBuffer): List<kotlin.UInt> {
+        val len = buf.getInt()
+        return List<kotlin.UInt>(len) {
+            FfiConverterUInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.UInt>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterUInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.UInt>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterUInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreDevice: FfiConverterRustBuffer<List<CoreDevice>> {
     override fun read(buf: ByteBuffer): List<CoreDevice> {
         val len = buf.getInt()
@@ -3024,6 +3755,34 @@ public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeHeader.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRowRef: FfiConverterRustBuffer<List<RowRef>> {
+    override fun read(buf: ByteBuffer): List<RowRef> {
+        val len = buf.getInt()
+        return List<RowRef>(len) {
+            FfiConverterTypeRowRef.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RowRef>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRowRef.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RowRef>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRowRef.write(it, buf)
         }
     }
 }
@@ -3320,6 +4079,82 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeRosterContext.lower(`context`),_status)
+}
+    )
+    }
+    
+ fun `changesRequest`(`collectionId`: Uuid, `cursor`: WalkCursor): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_changes_request(
+    
+        
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeWalkCursor.lower(`cursor`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The rows to keep out of a walk, as indices into the rows walked.
+         */ fun `latestRevisions`(`rows`: List<RowRef>): List<kotlin.UInt> {
+            return FfiConverterSequenceUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_latest_revisions(
+    
+        
+        FfiConverterSequenceTypeRowRef.lower(`rows`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `openRow`(`ckB64`: kotlin.String, `collectionId`: Uuid, `row`: CoreSealedRow): RowOutcome {
+            return FfiConverterTypeRowOutcome.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_open_row(
+    
+        
+        FfiConverterString.lower(`ckB64`),
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeCoreSealedRow.lower(`row`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `requireKeyEpoch`(`expected`: kotlin.ULong, `held`: kotlin.ULong)
+        = 
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_require_key_epoch(
+    
+        
+        FfiConverterULong.lower(`expected`),
+        FfiConverterULong.lower(`held`),_status)
+}
+    
+    
+
+    @Throws(CoreException::class) fun `walkPage`(`cursor`: WalkCursor, `page`: ChangesPage): WalkStep {
+            return FfiConverterTypeWalkStep.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_walk_page(
+    
+        
+        FfiConverterTypeWalkCursor.lower(`cursor`),
+        FfiConverterTypeChangesPage.lower(`page`),_status)
+}
+    )
+    }
+    
+ fun `walkStart`(`after`: kotlin.ULong): WalkCursor {
+            return FfiConverterTypeWalkCursor.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_walk_start(
+    
+        
+        FfiConverterULong.lower(`after`),_status)
 }
     )
     }

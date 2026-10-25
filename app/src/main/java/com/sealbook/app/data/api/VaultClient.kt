@@ -15,8 +15,6 @@ import uniffi.sealbook_android.RotationWrap
 import uniffi.sealbook_android.generateNewPhrase
 import uniffi.sealbook_android.newCollectionKey
 import uniffi.sealbook_android.objectContentDigest
-import uniffi.sealbook_android.OpenedObject
-import uniffi.sealbook_android.openObject
 import uniffi.sealbook_android.RotationRecovery
 import uniffi.sealbook_android.rosterSealDevice
 import uniffi.sealbook_android.rotationSign
@@ -27,14 +25,21 @@ import uniffi.sealbook_android.unwrapCk
 import uniffi.sealbook_android.wrapCkForDevice
 import uniffi.sealbook_android.wrapCkForPassword
 import uniffi.sealbook_core.BucketedManifest
+import uniffi.sealbook_core.ChangesPage
 import uniffi.sealbook_core.BucketsOutcome
 import uniffi.sealbook_core.CoreDevice
 import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CoreManifestEntry
+import uniffi.sealbook_core.CoreSealedRow
 import uniffi.sealbook_core.ManifestContext
 import uniffi.sealbook_core.ManifestOutcome
 import uniffi.sealbook_core.ManifestPlan
 import uniffi.sealbook_core.ManifestSigner
+import uniffi.sealbook_core.RowOutcome
+import uniffi.sealbook_core.RowRef
+import uniffi.sealbook_core.WalkStep
+import uniffi.sealbook_core.changesRequest
+import uniffi.sealbook_core.latestRevisions
 import uniffi.sealbook_core.manifestAbsenceOk
 import uniffi.sealbook_core.manifestAccept
 import uniffi.sealbook_core.manifestApply
@@ -47,6 +52,9 @@ import uniffi.sealbook_core.manifestSign
 import uniffi.sealbook_core.manifestSignRoot
 import uniffi.sealbook_core.manifestSigner
 import uniffi.sealbook_core.manifestVerify
+import uniffi.sealbook_core.openRow
+import uniffi.sealbook_core.walkPage
+import uniffi.sealbook_core.walkStart
 
 /** Raised when the server serves something no device signed for. */
 class ManifestException(message: String) : Exception(message)
@@ -56,15 +64,6 @@ class ManifestException(message: String) : Exception(message)
  * something is asked of one that only the server can answer.
  */
 class OfflineUnavailableException(message: String) : Exception(message)
-
-/**
- * How many times a read restarts because the collection changed under it.
- *
- * Bounded so a vault being written to continuously fails plainly rather than
- * looping, and not as tampering: a write between two pages is a race, and
- * reporting it as tampering is both wrong and unactionable.
- */
-private const val MAX_SYNC_RESTARTS = 3
 
 /** One object exactly as stored, before its envelope is opened. */
 data class SealedRow(
@@ -110,7 +109,7 @@ class VaultClient(
     /**
      * Opened payloads from the last read, keyed by object id and ciphertext.
      *
-     * `openObject` is a pure function of its inputs, so a row whose ciphertext is
+     * `openRow` is a pure function of its inputs, so a row whose ciphertext is
      * unchanged since the last read need not be decrypted again: a single write
      * triggers a full re-read, and without this every object is re-opened to show
      * the one that changed. A rotation re-encrypts every object, so its new
@@ -119,7 +118,7 @@ class VaultClient(
      * ciphertexts and does not grow across refreshes. Reads are serialized by the
      * repository, so a plain field needs no further guarding.
      */
-    private var openedCache: Map<String, OpenedObject> = emptyMap()
+    private var openedCache: Map<String, RowOutcome> = emptyMap()
 
     /**
      * The full set of sealed rows as last verified, tombstones included, and the
@@ -199,14 +198,18 @@ class VaultClient(
      * signature over a different state is exactly what a rollback looks like, so
      * both are required.
      */
-    private suspend fun verify(manifest: JSONObject, entries: List<CoreManifestEntry>) {
+    private suspend fun verify(manifestJson: String, entries: List<CoreManifestEntry>) {
         val context = manifestContext()
+        // Read rather than reassembled: the signature covers the bytes the
+        // server sent, and the manifest is what says which roster to check them
+        // against.
+        val manifest = JSONObject(manifestJson)
         val signer = ManifestSigner(
             keyEpoch = manifest.getLong("key_epoch").toULong(),
             deviceId = manifest.getString("device_id"),
         )
         val plan = try {
-            manifestVerify(context, manifest.toString(), entries, devicesFor(signer))
+            manifestVerify(context, manifestJson, entries, devicesFor(signer))
         } catch (error: CoreException) {
             throw coreFailure(error)
         }
@@ -357,102 +360,126 @@ class VaultClient(
     suspend fun listSealed(): List<SealedRow> {
         val cache = sealedCache
         val watermark = cache?.maxOfOrNull { it.revision }?.toLong() ?: 0L
-        if (cache != null && watermark > 0L && sealedEpoch != null) {
-            val delta = walkFeed(after = watermark)
-            if (!delta.resync && delta.keyEpoch == sealedEpoch) {
-                // Past revisions already in hand, plus the log tail; `finalize`
-                // collapses them to the latest of each and verifies the result.
-                return finalize(cache + delta.rows, delta.manifest, delta.keyEpoch)
-            }
+        val incremental = cache != null && watermark > 0L && sealedEpoch != null
+        val walk = walkFeed(after = if (incremental) watermark else 0L)
+        // Core says whether the rows are the whole collection or only the tail.
+        // A walk that resynced part way read the whole of it, so the cache it
+        // was started from must be replaced rather than merged onto.
+        val rows = if (!walk.full && walk.keyEpoch == sealedEpoch) {
+            // Past revisions already in hand, plus the log tail; `finalize`
+            // collapses them to the latest of each and verifies the result.
+            cache!! + walk.rows
+        } else if (walk.full) {
+            walk.rows
+        } else {
+            // The key epoch moved under an incremental walk, so nothing from the
+            // old epoch carries over and the whole collection is read again.
+            val full = walkFeed(after = 0L)
+            return finalize(full.rows, full.manifestJson, full.keyEpoch)
         }
-        // `after = 0` reads the live-object table, which is the whole collection
-        // rather than the log, so it needs nothing retained and never resyncs.
-        val full = walkFeed(after = 0L)
-        return finalize(full.rows, full.manifest, full.keyEpoch)
+        return finalize(rows, walk.manifestJson, walk.keyEpoch)
     }
 
     /** A page walk's accumulated change rows and the state they were read under. */
     private data class FeedWalk(
         val rows: List<SealedRow>,
-        val manifest: JSONObject?,
+        val manifestJson: String?,
         val keyEpoch: ULong,
-        val resync: Boolean,
+        /** Whether the rows are the whole collection rather than the tail. */
+        val full: Boolean,
     )
 
     /**
      * Walks the change feed from `after` to its end, as one consistent read.
      *
-     * Pages come from separate transactions, so a write landing between two of
-     * them leaves the accumulated set and the final manifest describing different
-     * states, and the digest would then disagree. Every page carries the current
-     * manifest, so a walk that sees the sequence move restarts from `after`,
-     * bounded so a vault being written to continuously fails plainly rather than
-     * looping. A `resync` is surfaced rather than handled here, because the caller
-     * answers it by walking the whole collection from `after = 0`.
+     * Every rule the walk follows is core's: the cursor, when a page means the
+     * walk has to start over, when the server has asked for the whole
+     * collection instead, and when the walk is complete. This moves the bytes
+     * and keeps the rows.
      */
     private suspend fun walkFeed(after: Long): FeedWalk {
-        var moved = 0
+        var cursor = walkStart(after.toULong())
+        var rows = mutableListOf<SealedRow>()
         while (true) {
-            var cursor = after
-            val rows = mutableListOf<SealedRow>()
-            var manifest: JSONObject? = null
-            var keyEpoch = 1uL
-            var expectedSeq: Long? = null
-            var seenFirstPage = false
-            var restart = false
-            while (true) {
-                val page = api.listChanges(server, collectionId, token, after = cursor)
-                keyEpoch = page.optLong("key_epoch", 1L).toULong()
-                if (page.optBoolean("resync", false)) {
-                    return FeedWalk(emptyList(), page.optJSONObject("manifest"), keyEpoch, resync = true)
+            val page = api.listChangesAt(server, changesRequest(collectionId, cursor).path, token)
+            val manifest = page.optJSONObject("manifest")
+            val served = rowsOf(page)
+            val step = try {
+                walkPage(
+                    cursor,
+                    ChangesPage(
+                        manifestJson = manifest?.toString(),
+                        keyEpoch = page.optLong("key_epoch", 1L).toULong(),
+                        latestRevision = page.optLong("latest_revision", 0L).toULong(),
+                        tombstoneFloor = page.optLong("tombstone_floor", 0L).toULong(),
+                        hasMore = page.optBoolean("has_more", false),
+                        resync = page.optBoolean("resync", false),
+                        highestRevision = served.maxOfOrNull { it.revision }?.toULong() ?: 0uL,
+                    ),
+                )
+            } catch (error: CoreException) {
+                throw walkFailure(error)
+            }
+            when (step) {
+                is WalkStep.Next -> {
+                    rows.addAll(served)
+                    cursor = step.cursor
                 }
-                manifest = page.optJSONObject("manifest")
-                val pageSeq = manifest?.getLong("manifest_seq")
-                if (!seenFirstPage) {
-                    expectedSeq = pageSeq
-                    seenFirstPage = true
-                } else if (pageSeq != expectedSeq) {
-                    if (moved >= MAX_SYNC_RESTARTS) {
-                        // Not a ManifestException: a write between two pages is a race,
-                        // and reporting it as tampering is both wrong and unactionable.
-                        throw IllegalStateException(
-                            "The vault kept changing while it was being read. Another device may be " +
-                                "writing to it; try again."
-                        )
-                    }
-                    moved += 1
-                    restart = true
-                    break
+                is WalkStep.Restart -> {
+                    // The rows read so far and the manifest that would check them
+                    // describe different states, so they go.
+                    rows = mutableListOf()
+                    cursor = step.cursor
                 }
-                val objects = page.optJSONArray("objects") ?: JSONArray()
-                var highest = cursor
-                for (index in 0 until objects.length()) {
-                    val obj = objects.getJSONObject(index)
-                    val revision = obj.optLong("revision", 0L)
-                    highest = maxOf(highest, revision)
-                    rows.add(
-                        SealedRow(
-                            id = obj.getString("id"),
-                            revision = revision.toULong(),
-                            tombstone = obj.optBoolean("tombstone", false),
-                            nonce = obj.optString("nonce", ""),
-                            ciphertext = obj.optString("ciphertext", ""),
-                            paddedSize = obj.optLong("padded_size", 0L).toULong(),
-                            contentType = obj.optString("content_type", ""),
-                        )
+                is WalkStep.Done -> {
+                    rows.addAll(served)
+                    return FeedWalk(
+                        rows = rows,
+                        manifestJson = step.walk.manifestJson,
+                        keyEpoch = step.walk.keyEpoch,
+                        full = step.walk.full,
                     )
                 }
-                if (!page.optBoolean("has_more", false) || highest <= cursor) break
-                cursor = highest
             }
-            if (restart) continue
-            return FeedWalk(rows, manifest, keyEpoch, resync = false)
+        }
+    }
+
+    /** The rows one page served, in the shape the rest of this client holds them. */
+    private fun rowsOf(page: JSONObject): List<SealedRow> {
+        val objects = page.optJSONArray("objects") ?: JSONArray()
+        return (0 until objects.length()).map { index ->
+            val obj = objects.getJSONObject(index)
+            SealedRow(
+                id = obj.getString("id"),
+                revision = obj.optLong("revision", 0L).toULong(),
+                tombstone = obj.optBoolean("tombstone", false),
+                nonce = obj.optString("nonce", ""),
+                ciphertext = obj.optString("ciphertext", ""),
+                paddedSize = obj.optLong("padded_size", 0L).toULong(),
+                contentType = obj.optString("content_type", ""),
+            )
         }
     }
 
     /**
+     * What core refused a walk for, as the exception the app catches.
+     *
+     * Deliberately not a [ManifestException] for a busy collection: a write
+     * between two pages is a race, and reporting it as tampering is both wrong
+     * and unactionable.
+     */
+    private fun walkFailure(error: CoreException): Exception = when (error) {
+        is CoreException.CollectionBusy -> IllegalStateException(
+            "The vault kept changing while it was being read. Another device may be " +
+                "writing to it; try again."
+        )
+        else -> coreFailure(error)
+    }
+
+    /**
      * Collapses the walked rows to the latest of each object, verifies the set
-     * against the manifest, and records it as the cache for the next read.
+     * against the manifest it was served with, and records it as the cache for
+     * the next read.
      *
      * The content digest of a row whose ciphertext is unchanged is reused rather
      * than recomputed. The cache is replaced only once `verify` has passed, so a
@@ -460,15 +487,13 @@ class VaultClient(
      */
     private suspend fun finalize(
         rawRows: List<SealedRow>,
-        manifest: JSONObject?,
+        manifestJson: String?,
         keyEpoch: ULong,
     ): List<SealedRow> {
-        // A later revision of the same object supersedes an earlier one.
-        val latest = linkedMapOf<String, SealedRow>()
-        for (row in rawRows.sortedBy { it.revision }) {
-            latest[row.id] = row
-        }
-        val current = latest.values.toList()
+        val keep = latestRevisions(
+            rawRows.map { RowRef(id = it.id, revision = it.revision) }
+        )
+        val current = keep.map { rawRows[it.toInt()] }
 
         val nextDigests = HashMap<String, String>(current.size)
         fun digestOf(row: SealedRow): String {
@@ -478,8 +503,8 @@ class VaultClient(
             return digest
         }
 
-        if (manifest != null) {
-            verify(manifest, current.map {
+        if (manifestJson != null) {
+            verify(manifestJson, current.map {
                 CoreManifestEntry(
                     id = it.id,
                     revision = it.revision,
@@ -525,13 +550,13 @@ class VaultClient(
         // Reuse the cached payload for every row whose ciphertext is unchanged;
         // the rest are opened. Resolved without a coroutine per row, so a refresh
         // that changed nothing does only lookups.
-        val opened = arrayOfNulls<OpenedObject>(live.size)
+        val opened = arrayOfNulls<RowOutcome>(live.size)
         val misses = mutableListOf<Int>()
         for (index in live.indices) {
             val hit = openedCache[keys[index]]
             if (hit != null) opened[index] = hit else misses.add(index)
         }
-        // openObject is stateless and CPU-bound, so the cache-miss rows open in
+        // openRow is stateless and CPU-bound, so the cache-miss rows open in
         // parallel on Dispatchers.Default, which runs at most one per core: a cold
         // load of a large vault then scales with the cores rather than serially.
         // Each coroutine writes its own index, so the array needs no guarding.
@@ -539,50 +564,50 @@ class VaultClient(
             misses.map { index ->
                 val row = live[index]
                 async(Dispatchers.Default) {
-                    opened[index] = try {
-                        openObject(
-                            ckB64 = session.collectionKey,
-                            objectId = row.id,
-                            collectionId = collectionId,
-                            nonceB64 = row.nonce,
-                            ciphertextB64 = row.ciphertext,
+                    opened[index] = openRow(
+                        ckB64 = session.collectionKey,
+                        collectionId = collectionId,
+                        row = CoreSealedRow(
+                            id = row.id,
+                            revision = row.revision,
+                            tombstone = row.tombstone,
+                            nonce = row.nonce,
+                            ciphertext = row.ciphertext,
                             paddedSize = row.paddedSize,
-                        )
-                    } catch (_: Throwable) {
-                        // The manifest already verified, so this row is one a
-                        // device signed for and the server served faithfully: the
-                        // failure is local, and dropping it silently is what would
-                        // make an unreadable vault look like an emptied one.
-                        null
-                    }
+                        ),
+                    )
                 }
             }.awaitAll()
         }
 
         // Assembled in the rows' own order, so the result does not depend on which
-        // coroutine finished first. A still-null entry is a row that could not be
-        // opened.
+        // coroutine finished first.
         val objects = mutableListOf<VaultObject>()
-        val nextCache = HashMap<String, OpenedObject>(live.size)
+        val nextCache = HashMap<String, RowOutcome>(live.size)
         var unreadable = 0
         for (index in live.indices) {
-            val result = opened[index]
-            if (result == null) {
-                unreadable += 1
-                continue
-            }
+            val result = opened[index] ?: continue
             nextCache[keys[index]] = result
-            if (result.tombstone) continue
-            val row = live[index]
-            objects.add(
-                VaultObject(
-                    id = row.id,
-                    contentType = result.contentType,
-                    payload = result.payload,
-                    ciphertext = row.ciphertext,
-                    paddedSize = row.paddedSize.toLong(),
-                )
-            )
+            when (result) {
+                // The manifest already verified, so this row is one a device
+                // signed for and the server served faithfully: the failure is
+                // local, and dropping it silently is what would make an
+                // unreadable vault look like an emptied one.
+                is RowOutcome.Unreadable -> unreadable += 1
+                is RowOutcome.Deleted -> {}
+                is RowOutcome.Object -> {
+                    val row = live[index]
+                    objects.add(
+                        VaultObject(
+                            id = row.id,
+                            contentType = result.contentType,
+                            payload = result.payload,
+                            ciphertext = row.ciphertext,
+                            paddedSize = row.paddedSize.toLong(),
+                        )
+                    )
+                }
+            }
         }
         // Only the ciphertexts just served are kept, so a superseded revision's
         // entry falls out rather than accumulating. Rows that could not be opened
