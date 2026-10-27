@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.settings
 
+import uniffi.sealbook_core.formatConfirmation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -206,7 +207,10 @@ fun SettingsDialog(
                                         Text("CONFIRMATION CODE", color = TextMuted, fontSize = 11.sp, letterSpacing = 1.sp)
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = pairPreview.confirm,
+                                            // Grouped through core, so the user
+                                            // compares the same thing on both
+                                            // screens.
+                                            text = formatConfirmation(pairPreview.confirm),
                                             color = Accent,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,

@@ -709,8 +709,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_pair_confirmation_code(
     ): Int
-    external fun uniffi_sealbook_android_checksum_func_pair_grant_sign(
-    ): Int
     external fun uniffi_sealbook_android_checksum_func_phrase_lookup_id_b64(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_phrase_recovery_material(
@@ -800,8 +798,6 @@ internal object UniffiLib {
     external fun uniffi_sealbook_android_fn_func_open_object(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,`paddedSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_pair_confirmation_code(`pairId`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,`rosterSeq`: Long,`rosterTranscriptB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_pair_grant_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`approverDeviceId`: RustBuffer.ByValue,`newDeviceId`: RustBuffer.ByValue,`mldsaPkB64`: RustBuffer.ByValue,`ed25519PkB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,`confirm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_phrase_lookup_id_b64(`phrase`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -994,10 +990,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_func_open_object() and 0xFFFF) != 27352) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_func_pair_confirmation_code() and 0xFFFF) != 60816) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sealbook_android_checksum_func_pair_grant_sign() and 0xFFFF) != 39694) {
+    if ((lib.uniffi_sealbook_android_checksum_func_pair_confirmation_code() and 0xFFFF) != 56929) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_phrase_lookup_id_b64() and 0xFFFF) != 4755) {
@@ -3171,9 +3164,8 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
         /**
          * The pairing code both screens show.
          *
-         * Derived here rather than in the client, because it commits to the roster the
-         * two devices are agreeing on and a second implementation of that transcript is
-         * how the clients drifted apart in the first place.
+         * Kept for the tests that stand in for the server, which computes the same
+         * code; the app takes its own from core's pairing decisions.
          */
     @Throws(CryptoException::class) fun `pairConfirmationCode`(`pairId`: kotlin.String, `deviceId`: kotlin.String, `mldsaPkB64`: kotlin.String, `ed25519PkB64`: kotlin.String, `hpkePkB64`: kotlin.String, `rosterSeq`: kotlin.ULong, `rosterTranscriptB64`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
@@ -3188,26 +3180,6 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
         FfiConverterString.lower(`hpkePkB64`),
         FfiConverterULong.lower(`rosterSeq`),
         FfiConverterString.lower(`rosterTranscriptB64`),_status)
-}
-    )
-    }
-    
-
-    @Throws(CryptoException::class) fun `pairGrantSign`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `pairId`: kotlin.String, `approverDeviceId`: kotlin.String, `newDeviceId`: kotlin.String, `mldsaPkB64`: kotlin.String, `ed25519PkB64`: kotlin.String, `hpkePkB64`: kotlin.String, `confirm`: kotlin.String): DualSigResult {
-            return FfiConverterTypeDualSigResult.lift(
-    uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.uniffi_sealbook_android_fn_func_pair_grant_sign(
-    
-        
-        FfiConverterString.lower(`mldsaSeedB64`),
-        FfiConverterString.lower(`ed25519SkB64`),
-        FfiConverterString.lower(`pairId`),
-        FfiConverterString.lower(`approverDeviceId`),
-        FfiConverterString.lower(`newDeviceId`),
-        FfiConverterString.lower(`mldsaPkB64`),
-        FfiConverterString.lower(`ed25519PkB64`),
-        FfiConverterString.lower(`hpkePkB64`),
-        FfiConverterString.lower(`confirm`),_status)
 }
     )
     }

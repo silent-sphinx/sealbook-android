@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.settings
 
+import uniffi.sealbook_core.formatConfirmation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -227,7 +228,13 @@ fun SettingsScreen(
                     }
                 } else {
                     Text("Confirmation code", color = TextMuted, style = MaterialTheme.typography.labelSmall)
-                    Text(uiState.pairPreview?.confirm ?: "", color = Accent, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        // Grouped through core, so the user compares the same
+                        // thing on both screens.
+                        uiState.pairPreview?.confirm?.let(::formatConfirmation) ?: "",
+                        color = Accent,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { viewModel.cancelPair() }, modifier = Modifier.weight(1f)) {

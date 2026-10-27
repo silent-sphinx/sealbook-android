@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.auth
 
+import uniffi.sealbook_core.formatConfirmation
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -125,7 +126,7 @@ fun PairScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = pairState.confirm,
+                        text = formatConfirmation(pairState.confirm),
                         style = MaterialTheme.typography.headlineLarge.copy(
                             fontSize = 32.sp,
                             letterSpacing = 6.sp,

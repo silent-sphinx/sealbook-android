@@ -71,6 +71,23 @@ class SealbookApi(
     private suspend fun getRaw(url: String, token: String? = null): String =
         send("GET", url, token = token)
 
+    /** For a request whose body core serialized, so it is not rebuilt here. */
+    private suspend fun sendRaw(
+        method: String,
+        url: String,
+        body: String,
+        token: String? = null,
+    ): String = withContext(Dispatchers.IO) {
+        val response = try {
+            client.request(method, url, body, token)
+        } catch (t: Throwable) {
+            throw ApiError(t.message ?: "Request failed", 0)
+        }
+        val status = response.status.toInt()
+        if (status !in 200..299) fail(response.body, status)
+        response.body
+    }
+
     private suspend fun delete(url: String, token: String, body: JSONObject): JSONObject =
         JSONObject(send("DELETE", url, body, token))
 
@@ -109,14 +126,33 @@ class SealbookApi(
 
     // -- Pairing --
 
-    suspend fun pairJoin(server: String, body: JSONObject): JSONObject =
-        post("$server/v1/pair/join", body)
+    /** The body is core's: it carries the enrollment signature over the keys. */
+    suspend fun pairJoin(server: String, body: String): String =
+        sendRaw("POST", "$server/v1/pair/join", body)
 
-    suspend fun pairStatus(server: String, pairCode: String, token: String? = null): JSONObject =
-        get("$server/v1/pair/${pairCode.trim().split(Regex("\\s+")).joinToString("%20")}", token)
+    /**
+     * The pairing as the server will show it to this caller, by the path core
+     * resolved the typed code to.
+     */
+    suspend fun pairStatus(server: String, path: String, token: String? = null): String =
+        getRaw("$server$path", token)
 
-    suspend fun pairApprove(server: String, pairCode: String, token: String, body: JSONObject): JSONObject =
-        post("$server/v1/pair/${pairCode.trim().split(Regex("\\s+")).joinToString("%20")}/approve", body, token)
+    /**
+     * As [pairStatus], handing back the status code rather than raising on it: a
+     * code that has timed out is a 404, which core reads as expiry.
+     */
+    suspend fun pairStatusCode(server: String, path: String): Pair<Int, String> =
+        withContext(Dispatchers.IO) {
+            val response = try {
+                client.request("GET", "$server$path", null, null)
+            } catch (t: Throwable) {
+                throw ApiError(t.message ?: "Request failed", 0)
+            }
+            response.status.toInt() to response.body
+        }
+
+    suspend fun pairApprove(server: String, path: String, token: String, body: String): String =
+        sendRaw("POST", "$server$path", body, token)
 
     // -- Recovery --
 

@@ -8,7 +8,8 @@ import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
-import uniffi.sealbook_android.pairConfirmationCode
+import com.sealbook.app.data.api.pairJoin
+import com.sealbook.app.data.api.pairStatus
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.settings.AccountSettingsStore
@@ -25,9 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import uniffi.sealbook_android.*
+import uniffi.sealbook_core.PairStatus
 import javax.crypto.Cipher
 
 data class PairState(
@@ -279,66 +279,31 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) {
                     val server = _uiState.value.serverUrl
                     val newDevice = createDevice()
-
-                    val joinBody = JSONObject().apply {
-                        put("username", cleanUsername)
-                        put("device", JSONObject().apply {
-                            put("device_id", newDevice.deviceId)
-                            put("mldsa_pk", newDevice.mldsaPk)
-                            put("ed25519_pk", newDevice.ed25519Pk)
-                            put("xwing_hpke_pk", newDevice.hpkePk)
-                        })
-                        put("enrollment_signature", JSONObject().apply {
-                            put("mldsa", newDevice.enrollmentMldsa)
-                            put("ed25519", newDevice.enrollmentEd25519)
-                        })
-                    }
-
-                    val joined = api.pairJoin(server, joinBody)
-                    val pairId = joined.getString("pair_id")
-                    val pairCode = joined.getString("pair_code")
-                    val rosterSeq = joined.optLong("roster_seq", 0L).toULong()
-                    val rosterTranscript = joined.optString("roster_transcript", "")
-                    if (rosterSeq == 0uL || rosterTranscript.isBlank()) {
-                        throw IllegalStateException(
-                            "The server sent no device roster for this account to anchor on."
-                        )
-                    }
-                    // The code covers the roster this device is told the account is
-                    // on, so comparing the two codes also confirms the approver's view
-                    // of the device list. That anchor becomes this device's pin, so its
-                    // first roster fetch is checked against something the user vouched
-                    // for rather than against a MAC keyed from a collection key the
-                    // same server supplies.
-                    val confirm = pairConfirmationCode(
-                        pairId = pairId,
-                        deviceId = newDevice.deviceId,
-                        mldsaPkB64 = newDevice.mldsaPk,
-                        ed25519PkB64 = newDevice.ed25519Pk,
-                        hpkePkB64 = newDevice.hpkePk,
-                        rosterSeq = rosterSeq,
-                        rosterTranscriptB64 = rosterTranscript,
-                    )
-                    if (joined.getString("confirm") != confirm) {
-                        throw IllegalStateException("Pairing confirmation mismatch")
-                    }
+                    // Core signs the enrollment, checks the anchor the account is
+                    // on, and computes the code to show. The code commits to that
+                    // anchor, so comparing the two codes also confirms the
+                    // approver's view of the device list; the anchor then becomes
+                    // this device's pin, so its first roster fetch is checked
+                    // against something the user vouched for rather than against a
+                    // MAC keyed from a collection key the same server supplies.
+                    val joined = pairJoin(api, server, cleanUsername, newDevice)
 
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             pairState = PairState(
-                                pairId = pairCode,
-                                confirm = confirm,
+                                pairId = joined.pairCode,
+                                confirm = joined.confirm,
                                 username = username,
                                 isReady = false,
                                 pendingDevice = newDevice,
-                                rosterSeq = rosterSeq,
-                                rosterTranscript = rosterTranscript,
+                                rosterSeq = joined.pin.rosterSeq,
+                                rosterTranscript = joined.pin.transcript,
                             )
                         )
                     }
 
-                    pollPairStatus(server, pairCode)
+                    pollPairStatus(server, joined.pairCode)
                 }
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Pairing request failed") }
@@ -346,28 +311,31 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun pollPairStatus(server: String, pairId: String) {
+    private fun pollPairStatus(server: String, pairCode: String) {
         viewModelScope.launch {
             while (true) {
                 delay(2000)
                 try {
-                    val status = withContext(Dispatchers.IO) {
-                        api.pairStatus(server, pairId)
-                    }
-                    val st = status.optString("status", "")
-                    if (st == "ready") {
-                        _uiState.update {
-                            it.copy(pairState = it.pairState?.copy(isReady = true))
+                    // Expiry is a 404 rather than a status in the body, so it
+                    // reaches here as a state: polling on the body alone waited on
+                    // a pairing that was already gone.
+                    when (withContext(Dispatchers.IO) { pairStatus(api, server, pairCode) }) {
+                        PairStatus.READY -> {
+                            _uiState.update {
+                                it.copy(pairState = it.pairState?.copy(isReady = true))
+                            }
+                            break
                         }
-                        break
-                    } else if (st == "expired") {
-                        _uiState.update {
-                            it.copy(errorMessage = "Pairing code expired", pairState = null)
+                        PairStatus.EXPIRED -> {
+                            _uiState.update {
+                                it.copy(errorMessage = "Pairing code expired", pairState = null)
+                            }
+                            break
                         }
-                        break
+                        PairStatus.PENDING -> Unit
                     }
                 } catch (_: Exception) {
-                    // Continue polling
+                    // A request that did not reach the server is transient.
                 }
             }
         }

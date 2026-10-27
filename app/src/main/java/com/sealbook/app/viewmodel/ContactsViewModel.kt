@@ -10,15 +10,9 @@ import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
-import com.sealbook.app.data.api.devicesJson
-import com.sealbook.app.data.api.pinSealedRoster
-import com.sealbook.app.data.api.rosterDevices
-import com.sealbook.app.data.api.rosterKeyEpoch
-import com.sealbook.app.data.api.rosterPhraseKeys
-import com.sealbook.app.data.api.rosterSeq
-import com.sealbook.app.data.api.verifiedRosterChain
-import uniffi.sealbook_android.pairConfirmationCode
-import uniffi.sealbook_android.rosterSealDevice
+import com.sealbook.app.data.api.pairApprove
+import com.sealbook.app.data.api.pairPreview
+import uniffi.sealbook_core.CorePairPreview
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.importer.ExportResult
 import com.sealbook.app.data.settings.AccountSettingsCollector
@@ -31,17 +25,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.sealbook_android.*
 
-data class PairPreview(
-    val pairId: String,
-    val confirm: String,
-    val device: DevicePublic,
-    /** The roster the joining device anchored on, when the server reports it. */
-    val rosterSeq: ULong? = null,
-)
+/**
+ * A pairing request as core checked it.
+ *
+ * `confirm` is the code this device computed over a verified device list, not
+ * the one the server sent, which is what makes the user's comparison mean
+ * something. See `data/api/Pairing.kt`.
+ */
+typealias PairPreview = CorePairPreview
 
 data class ImportProgress(val current: Int, val total: Int)
 
@@ -567,37 +561,13 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isPairingBusy = true, pairError = null, pairSuccess = null, pairPreview = null) }
             try {
-                val resp = withContext(Dispatchers.IO) {
-                    api.pairStatus(session.state.server, code, session.token)
-                }
-                val confirm = resp.getString("confirm")
-                val pairId = resp.getString("pair_id")
-                val devObj = resp.optJSONObject("device")
-                if (devObj == null) {
-                    _uiState.update { it.copy(isPairingBusy = false, pairError = "Pairing request expired or invalid") }
-                    return@launch
-                }
-                val devicePublic = DevicePublic(
-                    deviceId = devObj.getString("device_id"),
-                    mldsaPk = devObj.getString("mldsa_pk"),
-                    ed25519Pk = devObj.getString("ed25519_pk"),
-                    xwingHpkePk = devObj.getString("xwing_hpke_pk")
-                )
-                _uiState.update {
-                    it.copy(
-                        isPairingBusy = false,
-                        pairPreview = PairPreview(
-                            pairId = pairId,
-                            confirm = confirm,
-                            device = devicePublic,
-                            rosterSeq = if (resp.isNull("roster_seq")) {
-                                null
-                            } else {
-                                resp.optLong("roster_seq", 0L).toULong()
-                            },
-                        )
-                    )
-                }
+                // Core checks the request against a device list this device
+                // verified from its own pin, and the code it hands back is the one
+                // it computed over that list rather than the server's copy: showing
+                // the server's would let one that had substituted the joining
+                // device's keys display the real code anyway.
+                val preview = withContext(Dispatchers.IO) { pairPreview(api, session, code) }
+                _uiState.update { it.copy(isPairingBusy = false, pairPreview = preview) }
             } catch (t: Throwable) {
                 _uiState.update {
                     it.copy(
@@ -615,93 +585,22 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isPairingBusy = true, pairError = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    // The anchor is a roster this device verified, not the one the
-                    // server asserts: the code is recomputed from it and the typed code
-                    // compared against that.
-                    val anchor = verifiedRosterChain(api, session)
-                    val roster = anchor.rosterJson
-                    if (rosterKeyEpoch(roster) != session.keyEpoch) {
-                        throw IllegalStateException(
-                            "The vault key has been rotated since this device fetched it. Sign in " +
-                                "again and approve the new device after that."
-                        )
-                    }
-                    val enrolled = rosterDevices(roster)
-                    if (enrolled.any { it.deviceId == preview.device.deviceId }) {
-                        throw IllegalStateException("That device is already enrolled.")
-                    }
-                    if (preview.rosterSeq != null && preview.rosterSeq != anchor.pin.rosterSeq) {
-                        // A rotation or another pairing landed while this one waited, so
-                        // the two sides would fold different anchors into the code.
-                        throw IllegalStateException(
-                            "The new device started pairing against roster ${preview.rosterSeq} " +
-                                "but this account is now on roster ${anchor.pin.rosterSeq}. Start the " +
-                                "pairing again."
-                        )
-                    }
-                    session.roster = roster
-                    val confirm = pairConfirmationCode(
-                        pairId = preview.pairId,
-                        deviceId = preview.device.deviceId,
-                        mldsaPkB64 = preview.device.mldsaPk,
-                        ed25519PkB64 = preview.device.ed25519Pk,
-                        hpkePkB64 = preview.device.xwingHpkePk,
-                        rosterSeq = anchor.pin.rosterSeq,
-                        rosterTranscriptB64 = anchor.pin.transcript,
+                    // Core verifies the device list again, recomputes the code from
+                    // it, wraps the vault key for the joining device, signs the
+                    // grant and signs the list step that adds it. The pairing is
+                    // addressed by its id, which the server resolves as it does a
+                    // typed code.
+                    //
+                    // The code passed back is the one this screen displayed: the
+                    // user confirms by comparing it with the other device and
+                    // tapping, rather than by retyping it as on the web.
+                    pairApprove(
+                        api,
+                        session,
+                        preview.pairId,
+                        preview,
+                        preview.confirm,
                     )
-                    if (confirm != preview.confirm) {
-                        throw IllegalStateException("Pairing confirmation mismatch")
-                    }
-                    val wrap = wrapCkForDevice(session.collectionKey, preview.device.xwingHpkePk)
-                    val grant = pairGrantSign(
-                        mldsaSeedB64 = session.state.mldsaSeed,
-                        ed25519SkB64 = session.state.ed25519Sk,
-                        pairId = preview.pairId,
-                        approverDeviceId = session.state.deviceId,
-                        newDeviceId = preview.device.deviceId,
-                        mldsaPkB64 = preview.device.mldsaPk,
-                        ed25519PkB64 = preview.device.ed25519Pk,
-                        hpkePkB64 = preview.device.xwingHpkePk,
-                        confirm = confirm
-                    )
-
-                    val (phraseMldsaPk, phraseEd25519Pk) = rosterPhraseKeys(roster)
-                    val nextRoster = rosterSealDevice(
-                        collectionId = session.state.collectionId,
-                        rosterSeq = rosterSeq(roster) + 1uL,
-                        keyEpoch = rosterKeyEpoch(roster),
-                        devicesJson = devicesJson(enrolled + preview.device),
-                        phraseMldsaPkB64 = phraseMldsaPk,
-                        phraseEd25519PkB64 = phraseEd25519Pk,
-                        signerDeviceId = session.state.deviceId,
-                        mldsaSeedB64 = session.state.mldsaSeed,
-                        ed25519SkB64 = session.state.ed25519Sk,
-                        ckB64 = session.collectionKey,
-                    )
-
-                    val approveBody = JSONObject().apply {
-                        put("wrap", JSONObject().apply {
-                            put("recipient_kind", "device")
-                            put("recipient_id", preview.device.deviceId)
-                            put("hpke_enc", wrap.enc)
-                            put("wrapped_ck", wrap.wrappedCk)
-                            put("ciphersuite", wrap.ciphersuite)
-                        })
-                        put("grant", JSONObject().apply {
-                            put("mldsa", grant.mldsa)
-                            put("ed25519", grant.ed25519)
-                        })
-                        put("confirmation", confirm)
-                        // The roster step that adds the device, signed by this one. It
-                        // is what lets the joining device, and every other device,
-                        // accept the new one without trusting the server's word.
-                        put("roster", JSONObject(nextRoster))
-                    }
-
-                    api.pairApprove(session.state.server, preview.pairId, session.token, approveBody)
-                    // The account is on the roster this device just signed, so move the
-                    // pin onto it rather than waiting to be served it back.
-                    pinSealedRoster(session, nextRoster)
                 }
 
                 _uiState.update {
