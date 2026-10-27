@@ -676,6 +676,56 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_checksum_func_core_build(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_account_challenge_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_change_password_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_change_username_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_delete_account_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_login_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_login_challenge_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_login_finish_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_login_start_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_new_device(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_new_registration(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_normalize_phrase(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_normalize_username(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_opaque_login_start(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_opaque_register_start(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_opaque_register_upload(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_password_change_start_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_password_change_start_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_recover_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_recover_finish_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_recover_start_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_recover_start_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_register_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_register_finish_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_register_start_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_register_start_request(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_accept_manifest_seq(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_manifest_absence_ok(
@@ -770,6 +820,56 @@ internal object UniffiLib {
 
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_fn_func_core_build(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_account_challenge_request(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_change_password_request(`state`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`newPassword`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_change_username_request(`state`: RustBuffer.ByValue,`newUsername`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_delete_account_request(`state`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_login_accept(`state`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_login_challenge_request(`username`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_login_finish_request(`state`: RustBuffer.ByValue,`opaqueStateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_login_start_request(`state`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_new_device(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_new_registration(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_normalize_phrase(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_normalize_username(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_opaque_login_start(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_opaque_register_start(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_opaque_register_upload(`stateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`responseB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_password_change_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_password_change_start_request(`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_recover_accept(`server`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`recovering`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_recover_finish_request(`username`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_recover_start_accept(`phrase`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_recover_start_request(`username`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_register_accept(`server`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`identity`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_register_finish_request(`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`identity`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_register_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_register_start_request(`username`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_accept_manifest_seq(`current`: Long,`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -969,6 +1069,81 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_core_build() and 0xFFFF) != 45042) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_account_challenge_request() and 0xFFFF) != 49636) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_change_password_request() and 0xFFFF) != 30156) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_change_username_request() and 0xFFFF) != 20046) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_delete_account_request() and 0xFFFF) != 9873) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_login_accept() and 0xFFFF) != 13643) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_login_challenge_request() and 0xFFFF) != 37935) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_login_finish_request() and 0xFFFF) != 6939) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_login_start_request() and 0xFFFF) != 47853) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_new_device() and 0xFFFF) != 23038) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_new_registration() and 0xFFFF) != 10989) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_phrase() and 0xFFFF) != 22891) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_username() and 0xFFFF) != 11542) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_opaque_login_start() and 0xFFFF) != 8480) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_opaque_register_start() and 0xFFFF) != 27900) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_opaque_register_upload() and 0xFFFF) != 5953) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_password_change_start_accept() and 0xFFFF) != 14011) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_password_change_start_request() and 0xFFFF) != 51857) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_recover_accept() and 0xFFFF) != 60415) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_recover_finish_request() and 0xFFFF) != 38066) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_recover_start_accept() and 0xFFFF) != 64588) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_recover_start_request() and 0xFFFF) != 5869) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_register_accept() and 0xFFFF) != 58498) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_register_finish_request() and 0xFFFF) != 7857) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_register_start_accept() and 0xFFFF) != 64866) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_register_start_request() and 0xFFFF) != 43181) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_accept_manifest_seq() and 0xFFFF) != 46577) {
@@ -1397,6 +1572,54 @@ public object FfiConverterTypeAppliedManifest: FfiConverterRustBuffer<AppliedMan
 
 
 /**
+ * A request core has decided on, for the host to post.
+ *
+ * A JSON body rather than [`HttpRequest`](crate::HttpRequest)'s bytes, because
+ * all three hosts post text here and two of them would otherwise copy a byte
+ * array across the binding for every round.
+ */
+data class AuthRequest (
+    /**
+     * Server-relative, leading slash.
+     */
+    var `path`: kotlin.String
+    , 
+    var `body`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAuthRequest: FfiConverterRustBuffer<AuthRequest> {
+    override fun read(buf: ByteBuffer): AuthRequest {
+        return AuthRequest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AuthRequest) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterString.allocationSize(value.`body`)
+    )
+
+    override fun write(value: AuthRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterString.write(value.`body`, buf)
+    }
+}
+
+
+
+/**
  * The collection as one write needs to see it.
  *
  * A write changes one bucket per object, so it needs those buckets' entries
@@ -1631,6 +1854,59 @@ public object FfiConverterTypeCoreDevice: FfiConverterRustBuffer<CoreDevice> {
             FfiConverterString.write(value.`mldsaPk`, buf)
             FfiConverterString.write(value.`ed25519Pk`, buf)
             FfiConverterString.write(value.`xwingHpkePk`, buf)
+    }
+}
+
+
+
+/**
+ * A device's keys, with the secrets base64 as every host stores them.
+ *
+ * No `Debug`: it carries the signing and HPKE secrets.
+ */
+data class CoreDeviceSecrets (
+    var `device`: CoreDevice
+    , 
+    var `hpkeSk`: kotlin.String
+    , 
+    var `mldsaSeed`: kotlin.String
+    , 
+    var `ed25519Sk`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDeviceSecrets: FfiConverterRustBuffer<CoreDeviceSecrets> {
+    override fun read(buf: ByteBuffer): CoreDeviceSecrets {
+        return CoreDeviceSecrets(
+            FfiConverterTypeCoreDevice.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDeviceSecrets) = (
+            FfiConverterTypeCoreDevice.allocationSize(value.`device`) +
+            FfiConverterString.allocationSize(value.`hpkeSk`) +
+            FfiConverterString.allocationSize(value.`mldsaSeed`) +
+            FfiConverterString.allocationSize(value.`ed25519Sk`)
+    )
+
+    override fun write(value: CoreDeviceSecrets, buf: ByteBuffer) {
+            FfiConverterTypeCoreDevice.write(value.`device`, buf)
+            FfiConverterString.write(value.`hpkeSk`, buf)
+            FfiConverterString.write(value.`mldsaSeed`, buf)
+            FfiConverterString.write(value.`ed25519Sk`, buf)
     }
 }
 
@@ -2159,6 +2435,113 @@ public object FfiConverterTypeHttpResponse: FfiConverterRustBuffer<HttpResponse>
 
 
 /**
+ * What a completed login hands the host.
+ *
+ * No `Debug`: it carries the collection key and the session token.
+ */
+data class LoggedIn (
+    /**
+     * The persisted state with the account, collection, salt and token the
+     * server just confirmed, for the host to store in place of its own.
+     */
+    var `state`: CoreDeviceState
+    , 
+    var `collectionKey`: kotlin.String
+    , 
+    var `keyEpoch`: kotlin.ULong
+    , 
+    /**
+     * True when a recovery enrolled a device and the key has still not been
+     * rotated, so the phrase used then, and any copy of it, still opens this
+     * vault. The server refuses writes until the rotation lands.
+     */
+    var `recoveryPending`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLoggedIn: FfiConverterRustBuffer<LoggedIn> {
+    override fun read(buf: ByteBuffer): LoggedIn {
+        return LoggedIn(
+            FfiConverterTypeCoreDeviceState.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LoggedIn) = (
+            FfiConverterTypeCoreDeviceState.allocationSize(value.`state`) +
+            FfiConverterString.allocationSize(value.`collectionKey`) +
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterBoolean.allocationSize(value.`recoveryPending`)
+    )
+
+    override fun write(value: LoggedIn, buf: ByteBuffer) {
+            FfiConverterTypeCoreDeviceState.write(value.`state`, buf)
+            FfiConverterString.write(value.`collectionKey`, buf)
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterBoolean.write(value.`recoveryPending`, buf)
+    }
+}
+
+
+
+/**
+ * Login step 2, with the challenge this device opened.
+ */
+data class LoginStarting (
+    var `request`: AuthRequest
+    , 
+    /**
+     * base64 of the opened challenge, which step 3 signs over as well. Carried
+     * so the sealed challenge is opened exactly once.
+     */
+    var `challenge`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLoginStarting: FfiConverterRustBuffer<LoginStarting> {
+    override fun read(buf: ByteBuffer): LoginStarting {
+        return LoginStarting(
+            FfiConverterTypeAuthRequest.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LoginStarting) = (
+            FfiConverterTypeAuthRequest.allocationSize(value.`request`) +
+            FfiConverterString.allocationSize(value.`challenge`)
+    )
+
+    override fun write(value: LoginStarting, buf: ByteBuffer) {
+            FfiConverterTypeAuthRequest.write(value.`request`, buf)
+            FfiConverterString.write(value.`challenge`, buf)
+    }
+}
+
+
+
+/**
  * Just what a manifest decision reads out of the persisted state.
  */
 data class ManifestContext (
@@ -2298,6 +2681,48 @@ public object FfiConverterTypeManifestSigner: FfiConverterRustBuffer<ManifestSig
 
 
 /**
+ * An OPAQUE round in flight: the message to send, and the client state to hand
+ * back to core along with the server's answer.
+ */
+data class OpaqueStart (
+    var `request`: kotlin.String
+    , 
+    var `state`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOpaqueStart: FfiConverterRustBuffer<OpaqueStart> {
+    override fun read(buf: ByteBuffer): OpaqueStart {
+        return OpaqueStart(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OpaqueStart) = (
+            FfiConverterString.allocationSize(value.`request`) +
+            FfiConverterString.allocationSize(value.`state`)
+    )
+
+    override fun write(value: OpaqueStart, buf: ByteBuffer) {
+            FfiConverterString.write(value.`request`, buf)
+            FfiConverterString.write(value.`state`, buf)
+    }
+}
+
+
+
+/**
  * What an approval sends, and what it leaves this device pinned on.
  */
 data class PairApproval (
@@ -2412,6 +2837,331 @@ public object FfiConverterTypePairJoined: FfiConverterRustBuffer<PairJoined> {
             FfiConverterTypeUuid.write(value.`pairId`, buf)
             FfiConverterString.write(value.`pairCode`, buf)
             FfiConverterString.write(value.`confirm`, buf)
+            FfiConverterTypeCoreRosterPin.write(value.`pin`, buf)
+    }
+}
+
+
+
+/**
+ * The password change request, and the salt it leaves the account on.
+ */
+data class PasswordChange (
+    var `request`: AuthRequest
+    , 
+    var `kdfSalt`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePasswordChange: FfiConverterRustBuffer<PasswordChange> {
+    override fun read(buf: ByteBuffer): PasswordChange {
+        return PasswordChange(
+            FfiConverterTypeAuthRequest.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PasswordChange) = (
+            FfiConverterTypeAuthRequest.allocationSize(value.`request`) +
+            FfiConverterString.allocationSize(value.`kdfSalt`)
+    )
+
+    override fun write(value: PasswordChange, buf: ByteBuffer) {
+            FfiConverterTypeAuthRequest.write(value.`request`, buf)
+            FfiConverterString.write(value.`kdfSalt`, buf)
+    }
+}
+
+
+
+/**
+ * What a password change start established.
+ */
+data class PasswordChangeStarted (
+    var `passwordChangeId`: Uuid
+    , 
+    /**
+     * Doubles as the account-operation challenge, so a password change stays
+     * two round trips rather than three.
+     */
+    var `challenge`: kotlin.String
+    , 
+    var `opaqueResponse`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePasswordChangeStarted: FfiConverterRustBuffer<PasswordChangeStarted> {
+    override fun read(buf: ByteBuffer): PasswordChangeStarted {
+        return PasswordChangeStarted(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PasswordChangeStarted) = (
+            FfiConverterTypeUuid.allocationSize(value.`passwordChangeId`) +
+            FfiConverterString.allocationSize(value.`challenge`) +
+            FfiConverterString.allocationSize(value.`opaqueResponse`)
+    )
+
+    override fun write(value: PasswordChangeStarted, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`passwordChangeId`, buf)
+            FfiConverterString.write(value.`challenge`, buf)
+            FfiConverterString.write(value.`opaqueResponse`, buf)
+    }
+}
+
+
+
+/**
+ * What the first round of a recovery established, checked against the phrase.
+ *
+ * No `Debug`: it carries the collection key the phrase opened.
+ */
+data class RecoverStarted (
+    var `recoveryId`: Uuid
+    , 
+    var `challenge`: kotlin.String
+    , 
+    var `collectionId`: Uuid
+    , 
+    var `collectionKey`: kotlin.String
+    , 
+    /**
+     * The roster the account is on, verified under the key the phrase opened.
+     */
+    var `roster`: CoreRoster
+    , 
+    var `opaqueResponse`: kotlin.String
+    , 
+    /**
+     * That roster in wire form, for the step that signs the next one.
+     */
+    var `rosterJson`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecoverStarted: FfiConverterRustBuffer<RecoverStarted> {
+    override fun read(buf: ByteBuffer): RecoverStarted {
+        return RecoverStarted(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCoreRoster.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecoverStarted) = (
+            FfiConverterTypeUuid.allocationSize(value.`recoveryId`) +
+            FfiConverterString.allocationSize(value.`challenge`) +
+            FfiConverterTypeUuid.allocationSize(value.`collectionId`) +
+            FfiConverterString.allocationSize(value.`collectionKey`) +
+            FfiConverterTypeCoreRoster.allocationSize(value.`roster`) +
+            FfiConverterString.allocationSize(value.`opaqueResponse`) +
+            FfiConverterString.allocationSize(value.`rosterJson`)
+    )
+
+    override fun write(value: RecoverStarted, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`recoveryId`, buf)
+            FfiConverterString.write(value.`challenge`, buf)
+            FfiConverterTypeUuid.write(value.`collectionId`, buf)
+            FfiConverterString.write(value.`collectionKey`, buf)
+            FfiConverterTypeCoreRoster.write(value.`roster`, buf)
+            FfiConverterString.write(value.`opaqueResponse`, buf)
+            FfiConverterString.write(value.`rosterJson`, buf)
+    }
+}
+
+
+
+/**
+ * The recover finish request, and what it leaves this device holding.
+ */
+data class Recovering (
+    var `request`: AuthRequest
+    , 
+    /**
+     * The roster step this device signed with the phrase, to pin: its first
+     * fetch then has to be a step from a roster it has already checked.
+     */
+    var `pin`: CoreRosterPin
+    , 
+    var `kdfSalt`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecovering: FfiConverterRustBuffer<Recovering> {
+    override fun read(buf: ByteBuffer): Recovering {
+        return Recovering(
+            FfiConverterTypeAuthRequest.read(buf),
+            FfiConverterTypeCoreRosterPin.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Recovering) = (
+            FfiConverterTypeAuthRequest.allocationSize(value.`request`) +
+            FfiConverterTypeCoreRosterPin.allocationSize(value.`pin`) +
+            FfiConverterString.allocationSize(value.`kdfSalt`)
+    )
+
+    override fun write(value: Recovering, buf: ByteBuffer) {
+            FfiConverterTypeAuthRequest.write(value.`request`, buf)
+            FfiConverterTypeCoreRosterPin.write(value.`pin`, buf)
+            FfiConverterString.write(value.`kdfSalt`, buf)
+    }
+}
+
+
+
+/**
+ * Everything a registration mints before it says anything to the server.
+ *
+ * The collection id is chosen here, like the device id, so the genesis roster
+ * and the first manifest can be signed over it before the account exists.
+ *
+ * No `Debug`: it carries the collection key and the recovery phrase.
+ */
+data class RegisterIdentity (
+    var `device`: CoreDeviceSecrets
+    , 
+    var `collectionId`: Uuid
+    , 
+    var `collectionKey`: kotlin.String
+    , 
+    var `kdfSalt`: kotlin.String
+    , 
+    /**
+     * The 24 words to show the user once. Nothing can re-derive them.
+     */
+    var `phrase`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRegisterIdentity: FfiConverterRustBuffer<RegisterIdentity> {
+    override fun read(buf: ByteBuffer): RegisterIdentity {
+        return RegisterIdentity(
+            FfiConverterTypeCoreDeviceSecrets.read(buf),
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RegisterIdentity) = (
+            FfiConverterTypeCoreDeviceSecrets.allocationSize(value.`device`) +
+            FfiConverterTypeUuid.allocationSize(value.`collectionId`) +
+            FfiConverterString.allocationSize(value.`collectionKey`) +
+            FfiConverterString.allocationSize(value.`kdfSalt`) +
+            FfiConverterString.allocationSize(value.`phrase`)
+    )
+
+    override fun write(value: RegisterIdentity, buf: ByteBuffer) {
+            FfiConverterTypeCoreDeviceSecrets.write(value.`device`, buf)
+            FfiConverterTypeUuid.write(value.`collectionId`, buf)
+            FfiConverterString.write(value.`collectionKey`, buf)
+            FfiConverterString.write(value.`kdfSalt`, buf)
+            FfiConverterString.write(value.`phrase`, buf)
+    }
+}
+
+
+
+/**
+ * The register finish request, and the anchor it leaves this device on.
+ */
+data class Registering (
+    var `request`: AuthRequest
+    , 
+    /**
+     * The genesis roster, to pin before the first roster fetch. A device that
+     * registered and then trusted whatever roster it was served next would have
+     * no device history at all.
+     */
+    var `pin`: CoreRosterPin
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRegistering: FfiConverterRustBuffer<Registering> {
+    override fun read(buf: ByteBuffer): Registering {
+        return Registering(
+            FfiConverterTypeAuthRequest.read(buf),
+            FfiConverterTypeCoreRosterPin.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Registering) = (
+            FfiConverterTypeAuthRequest.allocationSize(value.`request`) +
+            FfiConverterTypeCoreRosterPin.allocationSize(value.`pin`)
+    )
+
+    override fun write(value: Registering, buf: ByteBuffer) {
+            FfiConverterTypeAuthRequest.write(value.`request`, buf)
             FfiConverterTypeCoreRosterPin.write(value.`pin`, buf)
     }
 }
@@ -2998,6 +3748,174 @@ public object FfiConverterTypeWalkOutcome: FfiConverterRustBuffer<WalkOutcome> {
 
 
 
+/**
+ * Why an authentication flow cannot go on.
+ *
+ * Typed rather than free text for the same reason pairing's refusals are: each
+ * is something to tell the user, and each host words it its own way.
+ */
+sealed class AuthRefusal {
+    
+    object Username : AuthRefusal()
+    
+    
+    object Phrase : AuthRefusal()
+    
+    
+    /**
+     * The phrase did not open the account's wrap. A lookup that matched nothing
+     * is answered with a decoy, so this is the only thing a recovery can say
+     * about either a mistyped phrase or an account that does not exist, and it
+     * has to be the same answer for both.
+     */
+    object PhraseMismatch : AuthRefusal()
+    
+    
+    object NoRoster : AuthRefusal()
+    
+    
+    object Challenge : AuthRefusal()
+    
+    
+    /**
+     * The server answered with a different collection than the one the genesis
+     * roster and the first manifest were signed over, so neither verifies
+     * against what it says it stored.
+     */
+    data class CollectionMoved(
+        val `chose`: uniffi.sealbook_core.Uuid, 
+        val `served`: uniffi.sealbook_core.Uuid) : AuthRefusal()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Login returned no wrap this device can open. Its own wrap being gone is
+     * what a revocation looks like from here.
+     */
+    object NoKeyWrap : AuthRefusal()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAuthRefusal : FfiConverterRustBuffer<AuthRefusal>{
+    override fun read(buf: ByteBuffer): AuthRefusal {
+        return when(buf.getInt()) {
+            1 -> AuthRefusal.Username
+            2 -> AuthRefusal.Phrase
+            3 -> AuthRefusal.PhraseMismatch
+            4 -> AuthRefusal.NoRoster
+            5 -> AuthRefusal.Challenge
+            6 -> AuthRefusal.CollectionMoved(
+                FfiConverterTypeUuid.read(buf),
+                FfiConverterTypeUuid.read(buf),
+                )
+            7 -> AuthRefusal.NoKeyWrap
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: AuthRefusal): ULong = when(value) {
+        is AuthRefusal.Username -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AuthRefusal.Phrase -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AuthRefusal.PhraseMismatch -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AuthRefusal.NoRoster -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AuthRefusal.Challenge -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AuthRefusal.CollectionMoved -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeUuid.allocationSize(value.`chose`)
+                + FfiConverterTypeUuid.allocationSize(value.`served`)
+            )
+        }
+        is AuthRefusal.NoKeyWrap -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: AuthRefusal, buf: ByteBuffer) {
+        when(value) {
+            is AuthRefusal.Username -> {
+                buf.putInt(1)
+                Unit
+            }
+            is AuthRefusal.Phrase -> {
+                buf.putInt(2)
+                Unit
+            }
+            is AuthRefusal.PhraseMismatch -> {
+                buf.putInt(3)
+                Unit
+            }
+            is AuthRefusal.NoRoster -> {
+                buf.putInt(4)
+                Unit
+            }
+            is AuthRefusal.Challenge -> {
+                buf.putInt(5)
+                Unit
+            }
+            is AuthRefusal.CollectionMoved -> {
+                buf.putInt(6)
+                FfiConverterTypeUuid.write(value.`chose`, buf)
+                FfiConverterTypeUuid.write(value.`served`, buf)
+                Unit
+            }
+            is AuthRefusal.NoKeyWrap -> {
+                buf.putInt(7)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 sealed class BucketsOutcome {
     
     data class Signed(
@@ -3224,6 +4142,14 @@ sealed class CoreException: kotlin.Exception() {
             get() = "refusal=${ `refusal` }"
     }
     
+    class Auth(
+        
+        val `refusal`: AuthRefusal
+        ) : CoreException() {
+        override val message
+            get() = "refusal=${ `refusal` }"
+    }
+    
     class Pair(
         
         val `refusal`: PairRefusal
@@ -3304,10 +4230,13 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             19 -> CoreException.Rotation(
                 FfiConverterTypeRotationRefusal.read(buf),
                 )
-            20 -> CoreException.Pair(
+            20 -> CoreException.Auth(
+                FfiConverterTypeAuthRefusal.read(buf),
+                )
+            21 -> CoreException.Pair(
                 FfiConverterTypePairRefusal.read(buf),
                 )
-            21 -> CoreException.Misuse(
+            22 -> CoreException.Misuse(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -3403,6 +4332,11 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterTypeRotationRefusal.allocationSize(value.`refusal`)
+            )
+            is CoreException.Auth -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterTypeAuthRefusal.allocationSize(value.`refusal`)
             )
             is CoreException.Pair -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -3507,13 +4441,18 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 FfiConverterTypeRotationRefusal.write(value.`refusal`, buf)
                 Unit
             }
-            is CoreException.Pair -> {
+            is CoreException.Auth -> {
                 buf.putInt(20)
+                FfiConverterTypeAuthRefusal.write(value.`refusal`, buf)
+                Unit
+            }
+            is CoreException.Pair -> {
+                buf.putInt(21)
                 FfiConverterTypePairRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.Misuse -> {
-                buf.putInt(21)
+                buf.putInt(22)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -4768,6 +5707,340 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     UniffiLib.uniffi_sealbook_core_fn_func_core_build(
     
         _status)
+}
+    )
+    }
+    
+ fun `accountChallengeRequest`(): AuthRequest {
+            return FfiConverterTypeAuthRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_account_challenge_request(
+    
+        _status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `changePasswordRequest`(`state`: CoreDeviceState, `ckB64`: kotlin.String?, `newPassword`: kotlin.String, `uploadB64`: kotlin.String, `started`: PasswordChangeStarted): PasswordChange {
+            return FfiConverterTypePasswordChange.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_change_password_request(
+    
+        
+        FfiConverterTypeCoreDeviceState.lower(`state`),
+        FfiConverterOptionalString.lower(`ckB64`),
+        FfiConverterString.lower(`newPassword`),
+        FfiConverterString.lower(`uploadB64`),
+        FfiConverterTypePasswordChangeStarted.lower(`started`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `changeUsernameRequest`(`state`: CoreDeviceState, `newUsername`: kotlin.String, `uploadB64`: kotlin.String, `challengeBody`: kotlin.String): AuthRequest {
+            return FfiConverterTypeAuthRequest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_change_username_request(
+    
+        
+        FfiConverterTypeCoreDeviceState.lower(`state`),
+        FfiConverterString.lower(`newUsername`),
+        FfiConverterString.lower(`uploadB64`),
+        FfiConverterString.lower(`challengeBody`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `deleteAccountRequest`(`state`: CoreDeviceState, `challengeBody`: kotlin.String): AuthRequest {
+            return FfiConverterTypeAuthRequest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_delete_account_request(
+    
+        
+        FfiConverterTypeCoreDeviceState.lower(`state`),
+        FfiConverterString.lower(`challengeBody`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `loginAccept`(`state`: CoreDeviceState, `password`: kotlin.String, `body`: kotlin.String): LoggedIn {
+            return FfiConverterTypeLoggedIn.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_login_accept(
+    
+        
+        FfiConverterTypeCoreDeviceState.lower(`state`),
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `loginChallengeRequest`(`username`: kotlin.String, `deviceId`: Uuid): AuthRequest {
+            return FfiConverterTypeAuthRequest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_login_challenge_request(
+    
+        
+        FfiConverterString.lower(`username`),
+        FfiConverterTypeUuid.lower(`deviceId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `loginFinishRequest`(`state`: CoreDeviceState, `opaqueStateB64`: kotlin.String, `password`: kotlin.String, `challengeB64`: kotlin.String, `body`: kotlin.String): AuthRequest {
+            return FfiConverterTypeAuthRequest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_login_finish_request(
+    
+        
+        FfiConverterTypeCoreDeviceState.lower(`state`),
+        FfiConverterString.lower(`opaqueStateB64`),
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`challengeB64`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `loginStartRequest`(`state`: CoreDeviceState, `opaqueRequestB64`: kotlin.String, `body`: kotlin.String): LoginStarting {
+            return FfiConverterTypeLoginStarting.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_login_start_request(
+    
+        
+        FfiConverterTypeCoreDeviceState.lower(`state`),
+        FfiConverterString.lower(`opaqueRequestB64`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `newDevice`(): CoreDeviceSecrets {
+            return FfiConverterTypeCoreDeviceSecrets.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_new_device(
+    
+        _status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `newRegistration`(): RegisterIdentity {
+            return FfiConverterTypeRegisterIdentity.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_new_registration(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `normalizePhrase`(`raw`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_normalize_phrase(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `normalizeUsername`(`raw`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_normalize_username(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `opaqueLoginStart`(`password`: kotlin.String): OpaqueStart {
+            return FfiConverterTypeOpaqueStart.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_opaque_login_start(
+    
+        
+        FfiConverterString.lower(`password`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `opaqueRegisterStart`(`password`: kotlin.String): OpaqueStart {
+            return FfiConverterTypeOpaqueStart.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_opaque_register_start(
+    
+        
+        FfiConverterString.lower(`password`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `opaqueRegisterUpload`(`stateB64`: kotlin.String, `password`: kotlin.String, `responseB64`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_opaque_register_upload(
+    
+        
+        FfiConverterString.lower(`stateB64`),
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`responseB64`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `passwordChangeStartAccept`(`body`: kotlin.String): PasswordChangeStarted {
+            return FfiConverterTypePasswordChangeStarted.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_password_change_start_accept(
+    
+        
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `passwordChangeStartRequest`(`opaqueRequestB64`: kotlin.String): AuthRequest {
+            return FfiConverterTypeAuthRequest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_password_change_start_request(
+    
+        
+        FfiConverterString.lower(`opaqueRequestB64`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `recoverAccept`(`server`: kotlin.String, `username`: kotlin.String, `started`: RecoverStarted, `device`: CoreDeviceSecrets, `recovering`: Recovering, `body`: kotlin.String): CoreDeviceState {
+            return FfiConverterTypeCoreDeviceState.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_recover_accept(
+    
+        
+        FfiConverterString.lower(`server`),
+        FfiConverterString.lower(`username`),
+        FfiConverterTypeRecoverStarted.lower(`started`),
+        FfiConverterTypeCoreDeviceSecrets.lower(`device`),
+        FfiConverterTypeRecovering.lower(`recovering`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `recoverFinishRequest`(`username`: kotlin.String, `phrase`: kotlin.String, `password`: kotlin.String, `started`: RecoverStarted, `device`: CoreDeviceSecrets, `uploadB64`: kotlin.String): Recovering {
+            return FfiConverterTypeRecovering.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_recover_finish_request(
+    
+        
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`phrase`),
+        FfiConverterString.lower(`password`),
+        FfiConverterTypeRecoverStarted.lower(`started`),
+        FfiConverterTypeCoreDeviceSecrets.lower(`device`),
+        FfiConverterString.lower(`uploadB64`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `recoverStartAccept`(`phrase`: kotlin.String, `body`: kotlin.String): RecoverStarted {
+            return FfiConverterTypeRecoverStarted.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_recover_start_accept(
+    
+        
+        FfiConverterString.lower(`phrase`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `recoverStartRequest`(`username`: kotlin.String, `phrase`: kotlin.String, `opaqueRequestB64`: kotlin.String): AuthRequest {
+            return FfiConverterTypeAuthRequest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_recover_start_request(
+    
+        
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`phrase`),
+        FfiConverterString.lower(`opaqueRequestB64`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `registerAccept`(`server`: kotlin.String, `username`: kotlin.String, `identity`: RegisterIdentity, `pin`: CoreRosterPin, `body`: kotlin.String): CoreDeviceState {
+            return FfiConverterTypeCoreDeviceState.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_register_accept(
+    
+        
+        FfiConverterString.lower(`server`),
+        FfiConverterString.lower(`username`),
+        FfiConverterTypeRegisterIdentity.lower(`identity`),
+        FfiConverterTypeCoreRosterPin.lower(`pin`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `registerFinishRequest`(`username`: kotlin.String, `password`: kotlin.String, `uploadB64`: kotlin.String, `identity`: RegisterIdentity): Registering {
+            return FfiConverterTypeRegistering.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_register_finish_request(
+    
+        
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`uploadB64`),
+        FfiConverterTypeRegisterIdentity.lower(`identity`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `registerStartAccept`(`body`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_register_start_accept(
+    
+        
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `registerStartRequest`(`username`: kotlin.String, `opaqueRequestB64`: kotlin.String): AuthRequest {
+            return FfiConverterTypeAuthRequest.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_register_start_request(
+    
+        
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`opaqueRequestB64`),_status)
 }
     )
     }

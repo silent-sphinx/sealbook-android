@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.HttpClient
+import uniffi.sealbook_core.AuthRequest
 
 class ApiError(message: String, val status: Int = 0) : Exception(message) {
     /** True when another device wrote first and the request should be rebuilt. */
@@ -97,32 +98,19 @@ class SealbookApi(
         return true
     }
 
-    // -- Registration --
+    // -- Registration, login, recovery and account operations --
 
-    suspend fun registerStart(server: String, username: String, request: String): JSONObject =
-        post("$server/v1/opaque/register/start", JSONObject().apply {
-            put("username", username)
-            put("request", request)
-        })
+    /**
+     * Sends a request core decided on and hands the answer back for core to
+     * read, for every round of every auth flow. The path and the body are both
+     * core's, so nothing here spells an endpoint or assembles a body.
+     */
+    suspend fun authPost(server: String, request: AuthRequest, token: String? = null): String =
+        sendRaw("POST", "$server${request.path}", request.body, token)
 
-    suspend fun registerFinish(server: String, body: JSONObject): JSONObject =
-        post("$server/v1/opaque/register/finish", body)
-
-    // -- Login (three messages) --
-
-    /** Step 1: a challenge sealed to this device's X-Wing key. */
-    suspend fun loginChallenge(server: String, username: String, deviceId: String): JSONObject =
-        post("$server/v1/opaque/login/challenge", JSONObject().apply {
-            put("username", username)
-            put("device_id", deviceId)
-        })
-
-    /** Step 2: prove device possession; only then is the OPAQUE response released. */
-    suspend fun loginStart(server: String, body: JSONObject): JSONObject =
-        post("$server/v1/opaque/login/start", body)
-
-    suspend fun loginFinish(server: String, body: JSONObject): JSONObject =
-        post("$server/v1/opaque/login/finish", body)
+    /** As [authPost], for the one auth request the server takes as a DELETE. */
+    suspend fun authDelete(server: String, request: AuthRequest, token: String): String =
+        sendRaw("DELETE", "$server${request.path}", request.body, token)
 
     // -- Pairing --
 
@@ -153,50 +141,6 @@ class SealbookApi(
 
     suspend fun pairApprove(server: String, path: String, token: String, body: String): String =
         sendRaw("POST", "$server$path", body, token)
-
-    // -- Recovery --
-
-    /**
-     * `lookup_id` is derived from the phrase and reveals nothing on its own, which
-     * is why the server can answer before any proof is supplied. The verification
-     * keys are never handed out.
-     */
-    suspend fun recoverStart(
-        server: String,
-        username: String,
-        lookupId: String,
-        opaqueRequest: String,
-    ): JSONObject =
-        post("$server/v1/recover/start", JSONObject().apply {
-            put("username", username)
-            put("lookup_id", lookupId)
-            // The replacement password's OPAQUE registration starts here, so the
-            // response comes back with the material the phrase proof has to cover.
-            put("opaque_request", opaqueRequest)
-        })
-
-    suspend fun recoverFinish(server: String, body: JSONObject): JSONObject =
-        post("$server/v1/recover/finish", body)
-
-    // -- Account --
-
-    /** A single-use nonce to sign an account mutation over. */
-    suspend fun accountChallenge(server: String, token: String): JSONObject =
-        post("$server/v1/account/challenge", JSONObject(), token)
-
-    suspend fun passwordChangeStart(server: String, token: String, request: String): JSONObject =
-        post("$server/v1/account/password/start", JSONObject().apply {
-            put("request", request)
-        }, token)
-
-    suspend fun passwordChange(server: String, token: String, body: JSONObject): JSONObject =
-        post("$server/v1/account/password", body, token)
-
-    suspend fun changeUsername(server: String, token: String, body: JSONObject): JSONObject =
-        post("$server/v1/account/username", body, token)
-
-    suspend fun deleteAccount(server: String, token: String, body: JSONObject): JSONObject =
-        delete("$server/v1/account", token, body)
 
     /**
      * Ends this device's session on the server.

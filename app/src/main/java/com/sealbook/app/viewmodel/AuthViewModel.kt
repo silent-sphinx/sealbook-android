@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.*
+import uniffi.sealbook_core.CoreDeviceSecrets
+import uniffi.sealbook_core.newDevice
 import uniffi.sealbook_core.PairStatus
 import javax.crypto.Cipher
 
@@ -35,7 +37,7 @@ data class PairState(
     val confirm: String,
     val username: String = "",
     val isReady: Boolean = false,
-    val pendingDevice: DeviceResult? = null,
+    val pendingDevice: CoreDeviceSecrets? = null,
     /**
      * The roster the account was on when this pairing started, which the
      * confirmation code commits to and this device anchors on.
@@ -278,7 +280,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 withContext(Dispatchers.IO) {
                     val server = _uiState.value.serverUrl
-                    val newDevice = createDevice()
+                    // One generator for every new device, whether it arrives by
+                    // registering, recovering or pairing, so the three cannot
+                    // drift apart again.
+                    val newDevice = newDevice()
                     // Core signs the enrollment, checks the anchor the account is
                     // on, and computes the code to show. The code commits to that
                     // anchor, so comparing the two codes also confirms the
@@ -356,7 +361,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         username = username,
                         accountId = "",
                         collectionId = "",
-                        deviceId = pendingDevice.deviceId,
+                        deviceId = pendingDevice.device.deviceId,
                         kdfSalt = "",
                         hpkeSk = pendingDevice.hpkeSk,
                         mldsaSeed = pendingDevice.mldsaSeed,

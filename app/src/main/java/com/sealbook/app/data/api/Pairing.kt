@@ -1,8 +1,7 @@
 package com.sealbook.app.data.api
 
 import com.sealbook.app.data.model.Session
-import uniffi.sealbook_android.DeviceResult
-import uniffi.sealbook_core.CoreDevice
+import uniffi.sealbook_core.CoreDeviceSecrets
 import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CorePairPreview
 import uniffi.sealbook_core.PairJoined
@@ -66,14 +65,6 @@ private inline fun <T> pairing(call: () -> T): T = try {
     throw pairingFailure(error)
 }
 
-/** A freshly generated device in the shape core's pairing decisions take. */
-fun DeviceResult.coreDevice(): CoreDevice = CoreDevice(
-    deviceId = deviceId,
-    mldsaPk = mldsaPk,
-    ed25519Pk = ed25519Pk,
-    xwingHpkePk = hpkePk,
-)
-
 /**
  * Joins an account from this device: sends the enrollment and checks what comes
  * back.
@@ -87,9 +78,9 @@ suspend fun pairJoin(
     api: SealbookApi,
     server: String,
     username: String,
-    device: DeviceResult,
+    device: CoreDeviceSecrets,
 ): PairJoined {
-    val keys = device.coreDevice()
+    val keys = device.device
     val body = pairing {
         pairJoinBody(username, keys, device.mldsaSeed, device.ed25519Sk)
     }

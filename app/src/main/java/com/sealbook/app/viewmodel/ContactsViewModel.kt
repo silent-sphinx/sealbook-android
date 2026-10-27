@@ -635,7 +635,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             var changedKdfSalt: String? = null
             try {
                 withContext(Dispatchers.IO) {
-                    changedKdfSalt = auth.changePassword(session, newPassword).kdfSalt
+                    changedKdfSalt = auth.changePassword(session, currentPassword, newPassword).kdfSalt
                 }
                 _uiState.update {
                     it.copy(
