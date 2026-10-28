@@ -28,11 +28,16 @@ data class Bookmark(
     val collectionId: String = DEFAULT_BOOKMARK_COLLECTION_ID,
     val createdAt: String? = null,
     val updatedAt: String? = null,
+    /** True when [title] is the address, listed in place of one that is not stored. */
+    val derivedTitle: Boolean = false,
+    /** False for a payload from a newer schema major, which is not written over. */
+    val readable: Boolean = true,
     val raw: String = "",
 ) {
+    /** A draft starts from the stored title, never the listed fallback. */
     fun toDraft(): BookmarkDraft = BookmarkDraft(
         url = url,
-        title = title,
+        title = if (derivedTitle) "" else title,
         notes = notes,
         tags = tags,
         collectionId = collectionId,
@@ -52,6 +57,9 @@ data class BookmarkCollection(
     val id: String,
     val name: String,
     val parentId: String? = null,
+    /** Set on a top-level collection by the web client. This app only carries it. */
+    val color: String? = null,
+    val readable: Boolean = true,
     val raw: String = "",
 )
 

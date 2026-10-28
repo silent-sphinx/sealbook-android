@@ -1,10 +1,20 @@
 package com.sealbook.app.data.bookmark
 
 import com.sealbook.app.data.model.*
-import com.sealbook.app.data.payload.PAYLOAD_SCHEMA_VERSION
-import com.sealbook.app.data.payload.mergePayload
-import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.sealbook_core.CoreBookmark
+import uniffi.sealbook_core.CoreBookmarkCollection
+import uniffi.sealbook_core.CoreBookmarkCollectionDraft
+import uniffi.sealbook_core.CoreBookmarkDraft
+import uniffi.sealbook_core.bookmarkCollectionNameById as coreCollectionNameById
+import uniffi.sealbook_core.bookmarkCollectionParse
+import uniffi.sealbook_core.bookmarkCollectionTone
+import uniffi.sealbook_core.bookmarkCollectionWrite
+import uniffi.sealbook_core.bookmarkParse
+import uniffi.sealbook_core.bookmarkWrite
+import uniffi.sealbook_core.normalizeTags as coreNormalizeTags
+import uniffi.sealbook_core.normalizeUrl as coreNormalizeUrl
+import uniffi.sealbook_core.resolveCollectionId as coreResolveCollectionId
 import java.net.URI
 import java.time.Instant
 
@@ -12,154 +22,97 @@ import java.time.Instant
  * The wire form of a bookmark and a collection.
  *
  * This is the plaintext inside the sealed envelope, shared with every other
- * client, so a key this writes that the others do not read shows up as a
- * bookmark losing a field on a round trip. Absent optional values are omitted
- * rather than written as null, so a reader predating a field sees the shape it
- * expects. Mirrors `sealbook-web/src/lib/bookmark.ts`.
+ * client, and the one layer with no server check behind it. Both the writer and
+ * the reader are `sealbook-core`'s as of the client unification's phase 8, so the
+ * key list, the trimming, the address normalisation and the omit-rather-than-null
+ * rule are one implementation rather than four. What stays here is this app's
+ * view model and everything above the payload: sorting, search and validation.
  */
 object BookmarkSerialization {
 
-    /** Every key this build writes for a bookmark. See [mergePayload]. */
-    private val BOOKMARK_KEYS = listOf(
-        "@type",
-        "version",
-        "url",
-        "title",
-        "notes",
-        "tags",
-        "collectionId",
-        "createdAt",
-        "updatedAt",
+    fun serializeBookmark(draft: BookmarkDraft, now: String = Instant.now().toString()): String =
+        bookmarkWrite(
+            CoreBookmarkDraft(
+                url = draft.url,
+                title = draft.title,
+                notes = draft.notes,
+                tags = draft.tags,
+                collectionId = draft.collectionId,
+                createdAt = draft.createdAt,
+                raw = draft.raw,
+            ),
+            now,
+        )
+
+    fun parseBookmark(id: String, raw: String): Bookmark = bookmarkParse(id, raw).toBookmark()
+
+    private fun CoreBookmark.toBookmark(): Bookmark = Bookmark(
+        id = id,
+        url = url,
+        title = title,
+        derivedTitle = derivedTitle,
+        notes = notes,
+        tags = tags,
+        collectionId = collectionId,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        readable = readable,
+        raw = raw,
     )
 
-    private val COLLECTION_KEYS = listOf("@type", "version", "name", "parentId")
-
-    fun serializeBookmark(draft: BookmarkDraft, now: String = Instant.now().toString()): String {
-        val notes = draft.notes.trim()
-        val tags = normalizeTags(draft.tags)
-        val root = JSONObject().apply {
-            put("@type", "Bookmark")
-            put("version", PAYLOAD_SCHEMA_VERSION)
-            put("url", normalizeUrl(draft.url))
-            put("title", draft.title.trim())
-            if (notes.isNotEmpty()) put("notes", notes)
-            if (tags.isNotEmpty()) put("tags", JSONArray(tags))
-            put("collectionId", resolveCollectionId(draft.collectionId))
-            put("createdAt", draft.createdAt ?: now)
-            put("updatedAt", now)
-        }
-        return mergePayload(draft.raw, root, BOOKMARK_KEYS)
-    }
-
-    fun parseBookmark(id: String, raw: String): Bookmark {
-        val root = try {
-            JSONObject(raw)
-        } catch (_: Exception) {
-            // A payload that will not parse still has to render as something the
-            // user can find and delete, rather than taking the list down.
-            return Bookmark(id = id, url = "", title = "Unreadable bookmark", raw = raw)
-        }
-        val url = root.optString("url").trim()
-        return Bookmark(
-            id = id,
-            url = url,
-            // A bookmark saved without a title is listed by its address: it is
-            // what the user would recognise, and an empty row is not findable.
-            title = root.optString("title").trim()
-                .ifEmpty { url.ifEmpty { UNTITLED_BOOKMARK_TITLE } },
-            notes = if (root.isNull("notes")) "" else root.optString("notes", "").trim(),
-            tags = normalizeTags(jsonStrings(root.optJSONArray("tags"))),
-            collectionId = resolveCollectionId(root.optString("collectionId")),
-            createdAt = root.optString("createdAt").trim().ifEmpty { null },
-            updatedAt = root.optString("updatedAt").trim().ifEmpty { null },
-            raw = raw,
-        )
-    }
-
+    /**
+     * Carries the stored colour from [previousRaw]: this app has no colour
+     * picker, so a rename or a move must not clear one the web set.
+     */
     fun serializeCollection(
         name: String,
         parentId: String? = null,
         previousRaw: String? = null,
-    ): String {
-        val root = JSONObject().apply {
-            put("@type", "BookmarkCollection")
-            put("version", PAYLOAD_SCHEMA_VERSION)
-            put("name", name.trim())
-            parentId?.takeIf { it.isNotBlank() }?.let { put("parentId", it) }
-        }
-        return mergePayload(previousRaw, root, COLLECTION_KEYS)
-    }
+    ): String = bookmarkCollectionWrite(
+        CoreBookmarkCollectionDraft(
+            name = name,
+            parentId = parentId,
+            color = previousRaw?.let { bookmarkCollectionParse("", it).color },
+            raw = previousRaw,
+        ),
+    )
 
-    fun parseCollection(id: String, raw: String): BookmarkCollection {
-        val root = try {
-            JSONObject(raw)
-        } catch (_: Exception) {
-            return BookmarkCollection(id = id, name = fallbackCollectionName(id), raw = raw)
-        }
-        val stored = root.optString("name").trim()
-        return BookmarkCollection(
-            id = id,
-            name = stored.ifEmpty { fallbackCollectionName(id) },
-            parentId = root.optString("parentId").trim().ifEmpty { null },
-            raw = raw,
-        )
-    }
+    fun parseCollection(id: String, raw: String): BookmarkCollection =
+        bookmarkCollectionParse(id, raw).toCollection()
 
-    private fun fallbackCollectionName(id: String): String =
-        if (id == DEFAULT_BOOKMARK_COLLECTION_ID) DEFAULT_BOOKMARK_COLLECTION_NAME
-        else UNTITLED_COLLECTION_NAME
+    private fun CoreBookmarkCollection.toCollection(): BookmarkCollection = BookmarkCollection(
+        id = id,
+        name = name,
+        parentId = parentId,
+        color = color,
+        readable = readable,
+        raw = raw,
+    )
 
-    fun resolveCollectionId(collectionId: String?): String =
-        collectionId?.trim()?.ifEmpty { null } ?: DEFAULT_BOOKMARK_COLLECTION_ID
+    private fun BookmarkCollection.toCore(): CoreBookmarkCollection = CoreBookmarkCollection(
+        id = id,
+        name = name,
+        parentId = parentId,
+        color = color,
+        readable = readable,
+        raw = raw,
+    )
 
-    private fun jsonStrings(array: JSONArray?): List<String> {
-        if (array == null) return emptyList()
-        val out = mutableListOf<String>()
-        for (index in 0 until array.length()) {
-            // Only genuine strings: a nested object reaching the renderer as a
-            // tag is the one thing this field can carry that the UI cannot draw.
-            (array.opt(index) as? String)?.let { out.add(it) }
-        }
-        return out
-    }
+    fun resolveCollectionId(collectionId: String?): String = coreResolveCollectionId(collectionId)
 
     /** Trimmed, de-duplicated case-insensitively, and capped. */
-    private const val MAX_TAGS = 32
-
-    fun normalizeTags(tags: List<String>): List<String> {
-        val out = mutableListOf<String>()
-        val seen = mutableSetOf<String>()
-        for (entry in tags) {
-            val tag = entry.trim()
-            if (tag.isEmpty()) continue
-            if (!seen.add(tag.lowercase())) continue
-            out.add(tag)
-            if (out.size == MAX_TAGS) break
-        }
-        return out
-    }
+    fun normalizeTags(tags: List<String>): List<String> = coreNormalizeTags(tags)
 
     /** The comma separated form the tag field is typed and shown in. */
     fun parseTagInput(input: String): List<String> = normalizeTags(input.split(','))
 
     fun formatTagInput(tags: List<String>): String = tags.joinToString(", ")
 
-    private val SCHEME = Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE)
-
     /**
      * The URL as it should be stored: trimmed, and given an `https://` scheme
-     * when the user typed a bare host.
-     *
-     * Deliberately not a fetch or a DNS lookup. Nothing in Sealbook resolves a
-     * saved URL, because doing so would tell the site in it that this account
-     * holds it.
+     * when the user typed a bare host. Core decides.
      */
-    fun normalizeUrl(url: String): String {
-        val trimmed = url.trim()
-        if (trimmed.isEmpty()) return ""
-        if (SCHEME.containsMatchIn(trimmed)) return trimmed
-        return "https://$trimmed"
-    }
+    fun normalizeUrl(url: String): String = coreNormalizeUrl(url)
 
     /** Whether a URL is one a browser could open, which is all that can be checked here. */
     fun isValidUrl(url: String): Boolean {
@@ -206,10 +159,8 @@ object BookmarkSerialization {
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
         )
 
-    fun collectionNameById(collections: List<BookmarkCollection>, collectionId: String?): String {
-        val id = resolveCollectionId(collectionId)
-        return collections.firstOrNull { it.id == id }?.name ?: DEFAULT_BOOKMARK_COLLECTION_NAME
-    }
+    fun collectionNameById(collections: List<BookmarkCollection>, collectionId: String?): String =
+        coreCollectionNameById(collections.map { it.toCore() }, collectionId)
 
     fun bookmarkMatches(bookmark: Bookmark, query: String): Boolean {
         val needle = query.trim().lowercase()
@@ -239,22 +190,14 @@ object BookmarkSerialization {
         bookmarkByteSize(draft) + 4 <= MAX_PADDED_OBJECT_SIZE
 
     /**
-     * A collection stores no colour, so its dot derives one from the id: stable
-     * across devices without adding a field the other clients would have to
-     * write. Mirrors `COLLECTION_TONES` in `sealbook-web/src/lib/bookmark.ts`.
+     * A collection's colour as ARGB: its root's explicit colour, or one hashed
+     * from the root's id. Core decides, so a nested collection lands on the same
+     * tone here as on every other client.
      */
-    private val COLLECTION_TONES = listOf(
-        0xFF7AA2F7, 0xFF9ECE6A, 0xFFBB9AF7, 0xFFE0AF68,
-        0xFF7DCFFF, 0xFFF7768E, 0xFFFF9E64, 0xFF73DACA,
-    )
-
-    fun collectionTone(id: String): Long {
-        var hash = 0
-        for (char in id) {
-            hash = (hash * 31 + char.code)
-        }
-        val index = (hash.toLong() and 0xFFFFFFFFL) % COLLECTION_TONES.size
-        return COLLECTION_TONES[index.toInt()]
+    fun collectionTone(collections: List<BookmarkCollection>, id: String): Long {
+        val hex = bookmarkCollectionTone(collections.map { it.toCore() }, id).removePrefix("#")
+        val rgb = hex.toLongOrNull(16)?.takeIf { hex.length == 6 } ?: return 0xFF7AA2F7
+        return 0xFF000000 or rgb
     }
 
     fun emptyBookmarkDraft(collectionId: String): BookmarkDraft =

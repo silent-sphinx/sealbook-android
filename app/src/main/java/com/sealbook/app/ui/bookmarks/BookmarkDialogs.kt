@@ -123,7 +123,7 @@ fun BookmarkFormSheet(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(Color(BookmarkSerialization.collectionTone(id))),
+                            .background(Color(BookmarkSerialization.collectionTone(collections, id))),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
@@ -277,7 +277,7 @@ fun CollectionSheet(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(Color(BookmarkSerialization.collectionTone(collection.id))),
+                            .background(Color(BookmarkSerialization.collectionTone(collections, collection.id))),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {

@@ -346,7 +346,7 @@ private fun CollectionFilterRow(
                 label = collection.name,
                 count = counts[collection.id] ?: 0,
                 selected = selectedId == collection.id,
-                tone = Color(BookmarkSerialization.collectionTone(collection.id)),
+                tone = Color(BookmarkSerialization.collectionTone(collections, collection.id)),
                 onClick = { onSelect(collection.id) },
             )
         }
@@ -436,7 +436,7 @@ private fun BookmarkRow(
             modifier = Modifier
                 .size(9.dp)
                 .clip(CircleShape)
-                .background(Color(BookmarkSerialization.collectionTone(collectionId))),
+                .background(Color(BookmarkSerialization.collectionTone(collections, collectionId))),
         )
         Spacer(modifier = Modifier.width(10.dp))
 
@@ -468,7 +468,7 @@ private fun BookmarkRow(
             if (showCollection) {
                 Text(
                     text = BookmarkSerialization.collectionNameById(collections, collectionId),
-                    color = Color(BookmarkSerialization.collectionTone(collectionId)),
+                    color = Color(BookmarkSerialization.collectionTone(collections, collectionId)),
                     fontSize = 10.sp,
                 )
             }

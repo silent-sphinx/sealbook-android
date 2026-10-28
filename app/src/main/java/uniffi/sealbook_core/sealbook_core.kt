@@ -768,6 +768,30 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_register_start_request(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_collection_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_collection_name_by_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_collection_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_collection_tone(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_collection_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_default_bookmark_collection_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_normalize_tags(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_normalize_url(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_resolve_collection_id(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_calendar_event_keys(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_calendar_keys(
@@ -1012,6 +1036,30 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_register_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_register_start_request(`username`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_name_by_id(`collections`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_tone(`collections`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_default_bookmark_collection_id(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_normalize_tags(`tags`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_normalize_url(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_resolve_collection_id(`collectionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_calendar_event_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1407,6 +1455,42 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_register_start_request() and 0xFFFF) != 43181) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_keys() and 0xFFFF) != 34797) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_name_by_id() and 0xFFFF) != 11271) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_parse() and 0xFFFF) != 7174) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_tone() and 0xFFFF) != 4870) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_write() and 0xFFFF) != 43296) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_keys() and 0xFFFF) != 9489) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_parse() and 0xFFFF) != 49414) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_write() and 0xFFFF) != 58982) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_default_bookmark_collection_id() and 0xFFFF) != 5917) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_tags() and 0xFFFF) != 35625) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_url() and 0xFFFF) != 1147) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_collection_id() and 0xFFFF) != 20110) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_calendar_event_keys() and 0xFFFF) != 62724) {
@@ -2489,6 +2573,301 @@ public object FfiConverterTypeCoreAddressBookDraft: FfiConverterRustBuffer<CoreA
 
     override fun write(value: CoreAddressBookDraft, buf: ByteBuffer) {
             FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * One bookmark as it was read back.
+ */
+data class CoreBookmark (
+    var `id`: kotlin.String
+    , 
+    var `url`: kotlin.String
+    , 
+    /**
+     * The title to list: the stored one, else the address, else
+     * [`UNTITLED_BOOKMARK_TITLE`].
+     */
+    var `title`: kotlin.String
+    , 
+    /**
+     * True when [`CoreBookmark::title`] is a fallback and the payload stores no
+     * title, so a save must not write it back.
+     */
+    var `derivedTitle`: kotlin.Boolean
+    , 
+    var `notes`: kotlin.String
+    , 
+    var `tags`: List<kotlin.String>
+    , 
+    var `collectionId`: kotlin.String
+    , 
+    var `createdAt`: kotlin.String?
+    , 
+    var `updatedAt`: kotlin.String?
+    , 
+    /**
+     * Whether this build reads the schema major the payload declares. False
+     * means the fields above were still read, but [`bookmark_write`] refuses.
+     */
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreBookmark: FfiConverterRustBuffer<CoreBookmark> {
+    override fun read(buf: ByteBuffer): CoreBookmark {
+        return CoreBookmark(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreBookmark) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`url`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterBoolean.allocationSize(value.`derivedTitle`) +
+            FfiConverterString.allocationSize(value.`notes`) +
+            FfiConverterSequenceString.allocationSize(value.`tags`) +
+            FfiConverterString.allocationSize(value.`collectionId`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreBookmark, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`url`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterBoolean.write(value.`derivedTitle`, buf)
+            FfiConverterString.write(value.`notes`, buf)
+            FfiConverterSequenceString.write(value.`tags`, buf)
+            FfiConverterString.write(value.`collectionId`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+data class CoreBookmarkCollection (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `parentId`: kotlin.String?
+    , 
+    var `color`: kotlin.String?
+    , 
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<CoreBookmarkCollection> {
+    override fun read(buf: ByteBuffer): CoreBookmarkCollection {
+        return CoreBookmarkCollection(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreBookmarkCollection) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreBookmarkCollection, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * A collection as it is drafted.
+ */
+data class CoreBookmarkCollectionDraft (
+    var `name`: kotlin.String
+    , 
+    /**
+     * `None` is a collection at the top level.
+     */
+    var `parentId`: kotlin.String?
+    , 
+    /**
+     * Only a top-level collection carries one; see [`collection_tone`].
+     */
+    var `color`: kotlin.String?
+    , 
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreBookmarkCollectionDraft: FfiConverterRustBuffer<CoreBookmarkCollectionDraft> {
+    override fun read(buf: ByteBuffer): CoreBookmarkCollectionDraft {
+        return CoreBookmarkCollectionDraft(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreBookmarkCollectionDraft) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreBookmarkCollectionDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * One bookmark as it is drafted, before it is written.
+ */
+data class CoreBookmarkDraft (
+    var `url`: kotlin.String
+    , 
+    /**
+     * May be empty: the reader lists such a bookmark by its address.
+     */
+    var `title`: kotlin.String
+    , 
+    /**
+     * Empty writes no `notes` key.
+     */
+    var `notes`: kotlin.String
+    , 
+    /**
+     * Empty writes no `tags` key.
+     */
+    var `tags`: List<kotlin.String>
+    , 
+    var `collectionId`: kotlin.String
+    , 
+    /**
+     * Client-generated: the server keeps no user timestamps. `None` on a new
+     * bookmark, which takes the `now` passed to [`bookmark_write`].
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * The payload this draft came from, when it came from one.
+     */
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreBookmarkDraft: FfiConverterRustBuffer<CoreBookmarkDraft> {
+    override fun read(buf: ByteBuffer): CoreBookmarkDraft {
+        return CoreBookmarkDraft(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreBookmarkDraft) = (
+            FfiConverterString.allocationSize(value.`url`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`notes`) +
+            FfiConverterSequenceString.allocationSize(value.`tags`) +
+            FfiConverterString.allocationSize(value.`collectionId`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreBookmarkDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`url`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`notes`, buf)
+            FfiConverterSequenceString.write(value.`tags`, buf)
+            FfiConverterString.write(value.`collectionId`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
@@ -8813,6 +9192,34 @@ public object FfiConverterSequenceTypeCoreAddressBook: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreBookmarkCollection: FfiConverterRustBuffer<List<CoreBookmarkCollection>> {
+    override fun read(buf: ByteBuffer): List<CoreBookmarkCollection> {
+        val len = buf.getInt()
+        return List<CoreBookmarkCollection>(len) {
+            FfiConverterTypeCoreBookmarkCollection.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreBookmarkCollection>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreBookmarkCollection.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreBookmarkCollection>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreBookmarkCollection.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreCalendar: FfiConverterRustBuffer<List<CoreCalendar>> {
     override fun read(buf: ByteBuffer): List<CoreCalendar> {
         val len = buf.getInt()
@@ -10004,6 +10411,142 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterString.lower(`username`),
         FfiConverterString.lower(`opaqueRequestB64`),_status)
+}
+    )
+    }
+    
+ fun `bookmarkCollectionKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_collection_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `bookmarkCollectionNameById`(`collections`: List<CoreBookmarkCollection>, `collectionId`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_collection_name_by_id(
+    
+        
+        FfiConverterSequenceTypeCoreBookmarkCollection.lower(`collections`),
+        FfiConverterOptionalString.lower(`collectionId`),_status)
+}
+    )
+    }
+    
+ fun `bookmarkCollectionParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreBookmarkCollection {
+            return FfiConverterTypeCoreBookmarkCollection.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_collection_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `bookmarkCollectionTone`(`collections`: List<CoreBookmarkCollection>, `id`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_collection_tone(
+    
+        
+        FfiConverterSequenceTypeCoreBookmarkCollection.lower(`collections`),
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `bookmarkCollectionWrite`(`draft`: CoreBookmarkCollectionDraft): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_collection_write(
+    
+        
+        FfiConverterTypeCoreBookmarkCollectionDraft.lower(`draft`),_status)
+}
+    )
+    }
+    
+ fun `bookmarkKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `bookmarkParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreBookmark {
+            return FfiConverterTypeCoreBookmark.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `bookmarkWrite`(`draft`: CoreBookmarkDraft, `now`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_write(
+    
+        
+        FfiConverterTypeCoreBookmarkDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
+}
+    )
+    }
+    
+ fun `defaultBookmarkCollectionId`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_default_bookmark_collection_id(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `normalizeTags`(`tags`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_normalize_tags(
+    
+        
+        FfiConverterSequenceString.lower(`tags`),_status)
+}
+    )
+    }
+    
+ fun `normalizeUrl`(`url`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_normalize_url(
+    
+        
+        FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+ fun `resolveCollectionId`(`collectionId`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_resolve_collection_id(
+    
+        
+        FfiConverterOptionalString.lower(`collectionId`),_status)
 }
     )
     }

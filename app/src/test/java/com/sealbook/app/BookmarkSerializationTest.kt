@@ -179,8 +179,8 @@ class BookmarkSerializationTest {
     @Test
     fun aToneIsStableForAnId() {
         assertEquals(
-            BookmarkSerialization.collectionTone(DEFAULT_BOOKMARK_COLLECTION_ID),
-            BookmarkSerialization.collectionTone(DEFAULT_BOOKMARK_COLLECTION_ID),
+            BookmarkSerialization.collectionTone(emptyList(), DEFAULT_BOOKMARK_COLLECTION_ID),
+            BookmarkSerialization.collectionTone(emptyList(), DEFAULT_BOOKMARK_COLLECTION_ID),
         )
     }
 }
