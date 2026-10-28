@@ -928,6 +928,28 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_walk_start(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_default_task_list_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_normalize_due_date(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_resolve_task_list_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_task_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_task_list_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_task_list_name_by_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_task_list_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_task_list_tone(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_task_list_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_task_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_task_write(
+    ): Int
     external fun ffi_sealbook_core_uniffi_contract_version(
     ): Int
 
@@ -1196,6 +1218,28 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_walk_page(`cursor`: RustBuffer.ByValue,`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_walk_start(`after`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_default_task_list_id(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_normalize_due_date(`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_resolve_task_list_id(`taskListId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_task_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_task_list_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_task_list_name_by_id(`lists`: RustBuffer.ByValue,`taskListId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_task_list_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_task_list_tone(`lists`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_task_list_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_task_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_task_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_sealbook_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1695,6 +1739,39 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_walk_start() and 0xFFFF) != 22263) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_default_task_list_id() and 0xFFFF) != 24730) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_due_date() and 0xFFFF) != 46556) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_task_list_id() and 0xFFFF) != 61962) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_task_keys() and 0xFFFF) != 54512) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_keys() and 0xFFFF) != 24370) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_name_by_id() and 0xFFFF) != 32143) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_parse() and 0xFFFF) != 58473) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_tone() and 0xFFFF) != 4789) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_write() and 0xFFFF) != 36860) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_task_parse() and 0xFFFF) != 64157) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_task_write() and 0xFFFF) != 44499) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -5216,6 +5293,401 @@ public object FfiConverterTypeCoreSealedRow: FfiConverterRustBuffer<CoreSealedRo
             FfiConverterString.write(value.`nonce`, buf)
             FfiConverterString.write(value.`ciphertext`, buf)
             FfiConverterULong.write(value.`paddedSize`, buf)
+    }
+}
+
+
+
+/**
+ * One task as it was read back.
+ */
+data class CoreTask (
+    var `id`: kotlin.String
+    , 
+    /**
+     * The title to list: the stored one, else [`UNTITLED_TASK_TITLE`].
+     */
+    var `title`: kotlin.String
+    , 
+    /**
+     * True when [`CoreTask::title`] is a fallback and the payload stores no
+     * title, so a save must not write it back.
+     */
+    var `derivedTitle`: kotlin.Boolean
+    , 
+    var `notes`: kotlin.String
+    , 
+    var `done`: kotlin.Boolean
+    , 
+    var `completedAt`: kotlin.String?
+    , 
+    var `completions`: List<kotlin.String>
+    , 
+    var `dueDate`: kotlin.String?
+    , 
+    var `priority`: kotlin.UInt?
+    , 
+    var `tags`: List<kotlin.String>
+    , 
+    var `taskListId`: kotlin.String
+    , 
+    var `parentId`: kotlin.String?
+    , 
+    var `recurrence`: CoreRecurrence?
+    , 
+    var `unreadableRecurrence`: kotlin.String?
+    , 
+    var `recurrenceAnchor`: kotlin.String?
+    , 
+    var `createdAt`: kotlin.String?
+    , 
+    var `updatedAt`: kotlin.String?
+    , 
+    /**
+     * Whether this build reads the schema major the payload declares. False
+     * means the fields above were still read, but [`task_write`] refuses.
+     */
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreTask: FfiConverterRustBuffer<CoreTask> {
+    override fun read(buf: ByteBuffer): CoreTask {
+        return CoreTask(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeCoreRecurrence.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreTask) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterBoolean.allocationSize(value.`derivedTitle`) +
+            FfiConverterString.allocationSize(value.`notes`) +
+            FfiConverterBoolean.allocationSize(value.`done`) +
+            FfiConverterOptionalString.allocationSize(value.`completedAt`) +
+            FfiConverterSequenceString.allocationSize(value.`completions`) +
+            FfiConverterOptionalString.allocationSize(value.`dueDate`) +
+            FfiConverterOptionalUInt.allocationSize(value.`priority`) +
+            FfiConverterSequenceString.allocationSize(value.`tags`) +
+            FfiConverterString.allocationSize(value.`taskListId`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterOptionalTypeCoreRecurrence.allocationSize(value.`recurrence`) +
+            FfiConverterOptionalString.allocationSize(value.`unreadableRecurrence`) +
+            FfiConverterOptionalString.allocationSize(value.`recurrenceAnchor`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreTask, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterBoolean.write(value.`derivedTitle`, buf)
+            FfiConverterString.write(value.`notes`, buf)
+            FfiConverterBoolean.write(value.`done`, buf)
+            FfiConverterOptionalString.write(value.`completedAt`, buf)
+            FfiConverterSequenceString.write(value.`completions`, buf)
+            FfiConverterOptionalString.write(value.`dueDate`, buf)
+            FfiConverterOptionalUInt.write(value.`priority`, buf)
+            FfiConverterSequenceString.write(value.`tags`, buf)
+            FfiConverterString.write(value.`taskListId`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterOptionalTypeCoreRecurrence.write(value.`recurrence`, buf)
+            FfiConverterOptionalString.write(value.`unreadableRecurrence`, buf)
+            FfiConverterOptionalString.write(value.`recurrenceAnchor`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * One task as it is drafted, before it is written.
+ */
+data class CoreTaskDraft (
+    /**
+     * May be empty: the reader lists such a task as [`UNTITLED_TASK_TITLE`].
+     */
+    var `title`: kotlin.String
+    , 
+    /**
+     * Empty writes no `notes` key.
+     */
+    var `notes`: kotlin.String
+    , 
+    /**
+     * False writes no `done` key.
+     */
+    var `done`: kotlin.Boolean
+    , 
+    /**
+     * Written only on a done task.
+     */
+    var `completedAt`: kotlin.String?
+    , 
+    /**
+     * Newest first. Empty writes no `completions` key.
+     */
+    var `completions`: List<kotlin.String>
+    , 
+    /**
+     * `YYYY-MM-DD` or a timed value; see [`normalize_due_date`]. One that names
+     * no real moment writes no key.
+     */
+    var `dueDate`: kotlin.String?
+    , 
+    var `priority`: kotlin.UInt?
+    , 
+    /**
+     * Empty writes no `tags` key.
+     */
+    var `tags`: List<kotlin.String>
+    , 
+    var `taskListId`: kotlin.String
+    , 
+    var `parentId`: kotlin.String?
+    , 
+    var `recurrence`: CoreRecurrence?
+    , 
+    /**
+     * The stored rule this build could not name, as JSON, carried from
+     * [`CoreTask::unreadable_recurrence`]. `recurrence` wins where both are set.
+     */
+    var `unreadableRecurrence`: kotlin.String?
+    , 
+    /**
+     * The date the rule counts from, written once and kept through every
+     * roll-forward. Written only on a task that repeats.
+     */
+    var `recurrenceAnchor`: kotlin.String?
+    , 
+    /**
+     * Client-generated: the server keeps no user timestamps. `None` on a new
+     * task, which takes the `now` passed to [`task_write`].
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * The payload this draft came from, when it came from one.
+     */
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreTaskDraft: FfiConverterRustBuffer<CoreTaskDraft> {
+    override fun read(buf: ByteBuffer): CoreTaskDraft {
+        return CoreTaskDraft(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeCoreRecurrence.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreTaskDraft) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`notes`) +
+            FfiConverterBoolean.allocationSize(value.`done`) +
+            FfiConverterOptionalString.allocationSize(value.`completedAt`) +
+            FfiConverterSequenceString.allocationSize(value.`completions`) +
+            FfiConverterOptionalString.allocationSize(value.`dueDate`) +
+            FfiConverterOptionalUInt.allocationSize(value.`priority`) +
+            FfiConverterSequenceString.allocationSize(value.`tags`) +
+            FfiConverterString.allocationSize(value.`taskListId`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterOptionalTypeCoreRecurrence.allocationSize(value.`recurrence`) +
+            FfiConverterOptionalString.allocationSize(value.`unreadableRecurrence`) +
+            FfiConverterOptionalString.allocationSize(value.`recurrenceAnchor`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreTaskDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`notes`, buf)
+            FfiConverterBoolean.write(value.`done`, buf)
+            FfiConverterOptionalString.write(value.`completedAt`, buf)
+            FfiConverterSequenceString.write(value.`completions`, buf)
+            FfiConverterOptionalString.write(value.`dueDate`, buf)
+            FfiConverterOptionalUInt.write(value.`priority`, buf)
+            FfiConverterSequenceString.write(value.`tags`, buf)
+            FfiConverterString.write(value.`taskListId`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterOptionalTypeCoreRecurrence.write(value.`recurrence`, buf)
+            FfiConverterOptionalString.write(value.`unreadableRecurrence`, buf)
+            FfiConverterOptionalString.write(value.`recurrenceAnchor`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+data class CoreTaskList (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `parentId`: kotlin.String?
+    , 
+    var `color`: kotlin.String?
+    , 
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList> {
+    override fun read(buf: ByteBuffer): CoreTaskList {
+        return CoreTaskList(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreTaskList) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreTaskList, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * A task list as it is drafted.
+ */
+data class CoreTaskListDraft (
+    var `name`: kotlin.String
+    , 
+    /**
+     * `None` is a list at the top level.
+     */
+    var `parentId`: kotlin.String?
+    , 
+    /**
+     * Only a top-level list carries one; see [`task_list_tone`].
+     */
+    var `color`: kotlin.String?
+    , 
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreTaskListDraft: FfiConverterRustBuffer<CoreTaskListDraft> {
+    override fun read(buf: ByteBuffer): CoreTaskListDraft {
+        return CoreTaskListDraft(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreTaskListDraft) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreTaskListDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
 
@@ -9696,6 +10168,34 @@ public object FfiConverterSequenceTypeCoreSealedRow: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreTaskList: FfiConverterRustBuffer<List<CoreTaskList>> {
+    override fun read(buf: ByteBuffer): List<CoreTaskList> {
+        val len = buf.getInt()
+        return List<CoreTaskList>(len) {
+            FfiConverterTypeCoreTaskList.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreTaskList>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreTaskList.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreTaskList>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreTaskList.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header>> {
     override fun read(buf: ByteBuffer): List<Header> {
         val len = buf.getInt()
@@ -11392,6 +11892,131 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterULong.lower(`after`),_status)
+}
+    )
+    }
+    
+ fun `defaultTaskListId`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_default_task_list_id(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `normalizeDueDate`(`value`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_normalize_due_date(
+    
+        
+        FfiConverterString.lower(`value`),_status)
+}
+    )
+    }
+    
+ fun `resolveTaskListId`(`taskListId`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_resolve_task_list_id(
+    
+        
+        FfiConverterOptionalString.lower(`taskListId`),_status)
+}
+    )
+    }
+    
+ fun `taskKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_task_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `taskListKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_task_list_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `taskListNameById`(`lists`: List<CoreTaskList>, `taskListId`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_task_list_name_by_id(
+    
+        
+        FfiConverterSequenceTypeCoreTaskList.lower(`lists`),
+        FfiConverterOptionalString.lower(`taskListId`),_status)
+}
+    )
+    }
+    
+ fun `taskListParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreTaskList {
+            return FfiConverterTypeCoreTaskList.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_task_list_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `taskListTone`(`lists`: List<CoreTaskList>, `id`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_task_list_tone(
+    
+        
+        FfiConverterSequenceTypeCoreTaskList.lower(`lists`),
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `taskListWrite`(`draft`: CoreTaskListDraft): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_task_list_write(
+    
+        
+        FfiConverterTypeCoreTaskListDraft.lower(`draft`),_status)
+}
+    )
+    }
+    
+ fun `taskParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreTask {
+            return FfiConverterTypeCoreTask.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_task_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `taskWrite`(`draft`: CoreTaskDraft, `now`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_task_write(
+    
+        
+        FfiConverterTypeCoreTaskDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }
