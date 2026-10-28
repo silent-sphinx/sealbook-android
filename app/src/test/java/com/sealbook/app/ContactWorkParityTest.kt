@@ -50,9 +50,10 @@ class ContactWorkParityTest {
         )
 
         val json = ContactSerialization.serializeCard(draft)
-        // One organization entry, two titles pointing at it.
+        // One organization entry per row, as core writes them. Sharing an entry
+        // between rows lost an organization row that had no title of its own.
         val root = JSONObject(json)
-        assertEquals(1, root.getJSONObject("organizations").length())
+        assertEquals(2, root.getJSONObject("organizations").length())
         assertEquals(2, root.getJSONObject("titles").length())
 
         val parsed = ContactSerialization.parseCard("obj-2", json)

@@ -1,8 +1,18 @@
 package com.sealbook.app.data.contact
 
 import com.sealbook.app.data.model.*
-import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.sealbook_core.CoreContactProfile
+import uniffi.sealbook_core.CoreFoodPolarity
+import uniffi.sealbook_core.CoreProfileCareer
+import uniffi.sealbook_core.CoreProfileCustom
+import uniffi.sealbook_core.CoreProfileFood
+import uniffi.sealbook_core.CoreProfileLifeEvent
+import uniffi.sealbook_core.CoreProfilePerson
+import uniffi.sealbook_core.CoreProfilePet
+import uniffi.sealbook_core.CoreProfileRelationship
+import uniffi.sealbook_core.contactProfileParse
+import uniffi.sealbook_core.contactProfileWrite
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -22,8 +32,6 @@ object ContactProfileSerialization {
 
     private fun String?.clean(): String =
         this?.trim()?.take(MAX_PROFILE_TEXT_CHARS) ?: ""
-
-    private fun String?.cleanOrNull(): String? = clean().ifEmpty { null }
 
     fun sectionIsEmpty(profile: ContactProfile, section: ProfileSection): Boolean = when (section) {
         ProfileSection.HOW_WE_MET -> profile.howWeMet.clean().isEmpty()
@@ -50,143 +58,13 @@ object ContactProfileSerialization {
     fun filledSections(profile: ContactProfile): List<ProfileSection> =
         ProfileSection.entries.filter { !sectionIsEmpty(profile, it) }
 
-    private fun tagList(rows: List<ContactTag>): JSONArray? {
-        val values = rows.mapNotNull { it.value.cleanOrNull() }.take(MAX_PROFILE_ENTRIES)
-        return if (values.isEmpty()) null else JSONArray(values)
-    }
-
-    private fun <T> entryList(rows: List<T>, build: (T) -> JSONObject?): JSONArray? {
-        val out = JSONArray()
-        for (row in rows) {
-            val body = build(row) ?: continue
-            out.put(body)
-            if (out.length() >= MAX_PROFILE_ENTRIES) break
-        }
-        return if (out.length() == 0) null else out
-    }
-
-    private fun JSONObject.putIfPresent(key: String, value: String?) {
-        val cleaned = value.cleanOrNull()
-        if (cleaned != null) put(key, cleaned)
-    }
-
     /**
-     * The profile as it sits in the card, or null when nothing is filled in so
-     * an empty profile adds no bytes and no key.
-     *
-     * Every optional field is omitted rather than written null, so a reader that
-     * predates it sees the shape it expects.
+     * The profile as it sits in the card, or null when nothing is filled in so an
+     * empty profile adds no bytes and no key. Core writes it.
      */
     fun serialize(profile: ContactProfile?): JSONObject? {
-        if (isEmpty(profile) || profile == null) return null
-        val body = JSONObject()
-        body.put("@type", "SealbookProfile")
-        body.put("version", "1.0")
-
-        body.putIfPresent("howWeMet", profile.howWeMet)
-        tagList(profile.interests)?.let { body.put("interests", it) }
-        tagList(profile.music)?.let { body.put("music", it) }
-
-        entryList(profile.food) { row ->
-            val value = row.value.cleanOrNull() ?: return@entryList null
-            JSONObject().apply {
-                put("polarity", row.polarity.key)
-                put("value", value)
-                putIfPresent("note", row.note)
-            }
-        }?.let { body.put("food", it) }
-
-        entryList(profile.pets) { row ->
-            val name = row.name.cleanOrNull() ?: return@entryList null
-            JSONObject().apply {
-                put("name", name)
-                putIfPresent("species", row.species)
-                putIfPresent("note", row.note)
-            }
-        }?.let { body.put("pets", it) }
-
-        entryList(profile.career) { row ->
-            val organization = row.organization.cleanOrNull()
-            val title = row.title.cleanOrNull()
-            if (organization == null && title == null) return@entryList null
-            JSONObject().apply {
-                if (organization != null) put("organization", organization)
-                if (title != null) put("title", title)
-                putIfPresent("start", row.start)
-                putIfPresent("end", row.end)
-                putIfPresent("note", row.note)
-            }
-        }?.let { body.put("career", it) }
-
-        entryList(profile.relationships) { row ->
-            val name = row.name.cleanOrNull() ?: return@entryList null
-            JSONObject().apply {
-                put("name", name)
-                putIfPresent("kind", row.kind)
-                putIfPresent("start", row.start)
-                if (row.current == true) {
-                    put("current", true)
-                } else {
-                    putIfPresent("end", row.end)
-                }
-                putIfPresent("note", row.note)
-            }
-        }?.let { body.put("relationships", it) }
-
-        entryList(profile.timeline) { row ->
-            val title = row.title.cleanOrNull() ?: return@entryList null
-            JSONObject().apply {
-                put("title", title)
-                putIfPresent("date", row.date)
-                putIfPresent("description", row.description)
-            }
-        }?.let { body.put("timeline", it) }
-
-        entryList(profile.family) { peopleEntry(it) }?.let { body.put("family", it) }
-        entryList(profile.friends) { peopleEntry(it) }?.let { body.put("friends", it) }
-
-        entryList(profile.custom) { row ->
-            val title = row.title.cleanOrNull()
-            val text = row.text.cleanOrNull()
-            if (title == null && text == null) return@entryList null
-            JSONObject().apply {
-                if (title != null) put("title", title)
-                if (text != null) put("text", text)
-            }
-        }?.let { body.put("custom", it) }
-
-        return body
-    }
-
-    private fun peopleEntry(row: ContactPerson): JSONObject? {
-        val name = row.name.cleanOrNull() ?: return null
-        return JSONObject().apply {
-            put("name", name)
-            putIfPresent("relation", row.relation)
-            putIfPresent("note", row.note)
-            val cid = row.contactId.cleanOrNull()
-            if (cid != null) put("contactId", cid)
-        }
-    }
-
-    private fun JSONObject.str(key: String): String =
-        if (isNull(key)) "" else optString(key, "").clean()
-
-    private fun JSONObject.strOrNull(key: String): String? = str(key).ifEmpty { null }
-
-    private fun objects(raw: JSONObject, key: String): List<JSONObject> {
-        val array = raw.optJSONArray(key) ?: return emptyList()
-        return (0 until minOf(array.length(), MAX_PROFILE_ENTRIES)).mapNotNull {
-            array.optJSONObject(it)
-        }
-    }
-
-    private fun tags(raw: JSONObject, key: String): List<ContactTag> {
-        val array = raw.optJSONArray(key) ?: return emptyList()
-        return (0 until minOf(array.length(), MAX_PROFILE_ENTRIES))
-            .map { array.optString(it, "").clean() }
-            .filter { it.isNotEmpty() }
-            .map { ContactTag(value = it) }
+        if (profile == null) return null
+        return contactProfileWrite(toCore(profile))?.let { JSONObject(it) }
     }
 
     /**
@@ -195,79 +73,104 @@ object ContactProfileSerialization {
      */
     fun parse(value: Any?): ContactProfile? {
         val raw = value as? JSONObject ?: return null
-        val profile = ContactProfile(
-            howWeMet = raw.strOrNull("howWeMet"),
-            interests = tags(raw, "interests"),
-            music = tags(raw, "music"),
-            food = objects(raw, "food").mapNotNull { entry ->
-                val text = entry.strOrNull("value") ?: return@mapNotNull null
-                ContactFood(
-                    polarity = FoodPolarity.from(entry.optString("polarity", "")),
-                    value = text,
-                    note = entry.strOrNull("note"),
-                )
-            },
-            pets = objects(raw, "pets").mapNotNull { entry ->
-                val name = entry.strOrNull("name") ?: return@mapNotNull null
-                ContactPet(
-                    name = name,
-                    species = entry.strOrNull("species"),
-                    note = entry.strOrNull("note"),
-                )
-            },
-            career = objects(raw, "career").mapNotNull { entry ->
-                val organization = entry.str("organization")
-                val title = entry.strOrNull("title")
-                if (organization.isEmpty() && title == null) return@mapNotNull null
-                ContactCareer(
-                    organization = organization,
-                    title = title,
-                    start = entry.strOrNull("start"),
-                    end = entry.strOrNull("end"),
-                    note = entry.strOrNull("note"),
-                )
-            },
-            relationships = objects(raw, "relationships").mapNotNull { entry ->
-                val name = entry.strOrNull("name") ?: return@mapNotNull null
-                val current = if (entry.optBoolean("current", false)) true else null
-                ContactRelationship(
-                    name = name,
-                    kind = entry.strOrNull("kind") ?: RELATIONSHIP_KINDS.first(),
-                    start = entry.strOrNull("start"),
-                    end = if (current == true) null else entry.strOrNull("end"),
-                    current = current,
-                    note = entry.strOrNull("note"),
-                )
-            },
-            timeline = objects(raw, "timeline").mapNotNull { entry ->
-                val title = entry.strOrNull("title") ?: return@mapNotNull null
-                ContactLifeEvent(
-                    title = title,
-                    date = entry.strOrNull("date"),
-                    description = entry.strOrNull("description"),
-                )
-            },
-            family = objects(raw, "family").mapNotNull { person(it) },
-            friends = objects(raw, "friends").mapNotNull { person(it) },
-            custom = objects(raw, "custom").mapNotNull { entry ->
-                val title = entry.str("title")
-                val text = entry.str("text")
-                if (title.isEmpty() && text.isEmpty()) return@mapNotNull null
-                ContactCustomSection(title = title, text = text)
-            },
-        )
-        return if (isEmpty(profile)) null else profile
+        return contactProfileParse(raw.toString())?.let(::fromCore)
     }
 
-    private fun person(entry: JSONObject): ContactPerson? {
-        val name = entry.strOrNull("name") ?: return null
-        return ContactPerson(
-            name = name,
-            relation = entry.strOrNull("relation"),
-            note = entry.strOrNull("note"),
-            contactId = entry.strOrNull("contactId"),
-        )
-    }
+    fun toCore(profile: ContactProfile): CoreContactProfile = CoreContactProfile(
+        howWeMet = profile.howWeMet,
+        interests = profile.interests.map { it.value },
+        music = profile.music.map { it.value },
+        food = profile.food.map {
+            CoreProfileFood(
+                polarity = if (it.polarity == FoodPolarity.DISLIKE) CoreFoodPolarity.DISLIKE else CoreFoodPolarity.LIKE,
+                value = it.value,
+                note = it.note,
+            )
+        },
+        pets = profile.pets.map { CoreProfilePet(name = it.name, species = it.species, note = it.note) },
+        career = profile.career.map {
+            CoreProfileCareer(
+                organization = it.organization,
+                title = it.title,
+                start = it.start,
+                end = it.end,
+                note = it.note,
+            )
+        },
+        relationships = profile.relationships.map {
+            CoreProfileRelationship(
+                name = it.name,
+                kind = it.kind,
+                start = it.start,
+                end = it.end,
+                current = it.current == true,
+                note = it.note,
+            )
+        },
+        timeline = profile.timeline.map {
+            CoreProfileLifeEvent(title = it.title, date = it.date, description = it.description)
+        },
+        family = profile.family.map(::personTo),
+        friends = profile.friends.map(::personTo),
+        colleagues = profile.colleagues.map(::personTo),
+        custom = profile.custom.map { CoreProfileCustom(title = it.title, text = it.text) },
+        extra = profile.extra,
+    )
+
+    private fun personTo(row: ContactPerson) = CoreProfilePerson(
+        name = row.name,
+        relation = row.relation,
+        note = row.note,
+        contactId = row.contactId,
+    )
+
+    private fun personFrom(row: CoreProfilePerson) = ContactPerson(
+        name = row.name,
+        relation = row.relation,
+        note = row.note,
+        contactId = row.contactId,
+    )
+
+    fun fromCore(profile: CoreContactProfile): ContactProfile = ContactProfile(
+        howWeMet = profile.howWeMet,
+        interests = profile.interests.map { ContactTag(value = it) },
+        music = profile.music.map { ContactTag(value = it) },
+        food = profile.food.map {
+            ContactFood(
+                polarity = if (it.polarity == CoreFoodPolarity.DISLIKE) FoodPolarity.DISLIKE else FoodPolarity.LIKE,
+                value = it.value,
+                note = it.note,
+            )
+        },
+        pets = profile.pets.map { ContactPet(name = it.name, species = it.species, note = it.note) },
+        career = profile.career.map {
+            ContactCareer(
+                organization = it.organization,
+                title = it.title,
+                start = it.start,
+                end = it.end,
+                note = it.note,
+            )
+        },
+        relationships = profile.relationships.map {
+            ContactRelationship(
+                name = it.name,
+                kind = it.kind,
+                start = it.start,
+                end = it.end,
+                current = if (it.current) true else null,
+                note = it.note,
+            )
+        },
+        timeline = profile.timeline.map {
+            ContactLifeEvent(title = it.title, date = it.date, description = it.description)
+        },
+        family = profile.family.map(::personFrom),
+        friends = profile.friends.map(::personFrom),
+        colleagues = profile.colleagues.map(::personFrom),
+        custom = profile.custom.map { ContactCustomSection(title = it.title, text = it.text) },
+        extra = profile.extra,
+    )
 
     /** Profile text folded into the contact search haystack. */
     fun searchText(profile: ContactProfile?): String {

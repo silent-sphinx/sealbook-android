@@ -67,6 +67,14 @@ data class EventDraft(
     val repeat: RepeatChoice = RepeatChoice.NONE,
     val customFrequency: RecurrenceFrequency = RecurrenceFrequency.WEEKLY,
     val customInterval: Int = 1,
+    /**
+     * The payload the composer opened, and the repeat rule core could not name
+     * in it. Neither is shown or edited: the composer rebuilds the event from
+     * its fields, so without carrying these a save dropped every key this build
+     * does not own and any rule it could not expand.
+     */
+    val raw: String? = null,
+    val unreadableRecurrence: String? = null,
 )
 
 /**
@@ -111,6 +119,8 @@ fun CalendarEvent.toDraft(fallbackZone: ZoneId, calendars: List<Calendar>): Even
         repeat = repeat,
         customFrequency = rule?.frequency ?: RecurrenceFrequency.WEEKLY,
         customInterval = rule?.interval ?: 1,
+        raw = raw,
+        unreadableRecurrence = unreadableRecurrence,
     )
 }
 
@@ -162,6 +172,8 @@ fun EventDraft.toEvent(id: String, zone: ZoneId): CalendarEvent {
         timezone = zone.id,
         calendarId = calendarId.ifBlank { null },
         recurrence = recurrence,
+        unreadableRecurrence = if (repeat == RepeatChoice.NONE) unreadableRecurrence else null,
+        raw = raw,
     )
 }
 

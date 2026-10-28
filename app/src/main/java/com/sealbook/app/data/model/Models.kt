@@ -136,6 +136,11 @@ data class ContactAttachment(
     val chunkCount: Int,
     val displayWidth: Int? = null,
     val thumbnail: String? = null,
+    /**
+     * Whatever else the stored entry carried, as a JSON object. Nothing here
+     * reads it; it rides along so a save puts back a key a newer build added.
+     */
+    val extra: String = "{}",
 )
 
 data class ContactDraft(
@@ -161,6 +166,14 @@ data class ContactDraft(
     val archived: Boolean = false,
     val createdAt: String? = null,
     val updatedAt: String? = null,
+    /**
+     * Set on a card that stores no name, to the name the list showed for it. A
+     * save that finds `name` unchanged writes no name rather than the derived
+     * one, which is how a nameless card used to be named by being saved.
+     */
+    val derivedName: String? = null,
+    /** False for a payload from a schema major this build may read but not write. */
+    val readable: Boolean = true,
     /** The payload this draft came from, which a save merges onto. */
     val raw: String? = null,
 )
@@ -188,6 +201,8 @@ data class Contact(
     val paddedSize: Long = 0L,
     val createdAt: String? = null,
     val updatedAt: String? = null,
+    val derivedName: String? = null,
+    val readable: Boolean = true,
 ) {
     fun toDraft(): ContactDraft = ContactDraft(
         name = name,
@@ -207,6 +222,8 @@ data class Contact(
         archived = archived,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        derivedName = derivedName,
+        readable = readable,
         raw = raw.ifEmpty { null },
     )
 }
@@ -268,6 +285,15 @@ data class CalendarEvent(
     val timezone: String? = null,
     val calendarId: String? = null,
     val recurrence: RecurrenceRule? = null,
+    /**
+     * The stored repeat rule core could not name, as JSON. Nothing in the app
+     * reads it; it rides through a save so the writer puts it back, which is
+     * what this client used to drop: a series written by a newer build became a
+     * single event on every device after one edit from the phone.
+     */
+    val unreadableRecurrence: String? = null,
+    /** False for a payload from a schema major this build may read but not write. */
+    val readable: Boolean = true,
     /** The payload this event came from, which a save merges onto. */
     val raw: String? = null,
 )
@@ -284,6 +310,8 @@ data class Calendar(
      * worth keeping but not worth seeing every day.
      */
     val archived: Boolean = false,
+    /** False for a payload from a schema major this build may read but not write. */
+    val readable: Boolean = true,
     val raw: String = "",
 )
 

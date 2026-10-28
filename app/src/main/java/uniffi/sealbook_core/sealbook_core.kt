@@ -768,6 +768,46 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_register_start_request(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_calendar_event_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_calendar_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_calendar_name_by_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_calendar_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_calendar_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_default_calendar_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_event_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_event_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_address_book_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_address_book_name_by_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_address_book_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_address_book_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_profile_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_profile_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_profile_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_default_address_book_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_resolve_address_book_id(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_accept_manifest_seq(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_manifest_absence_ok(
@@ -972,6 +1012,46 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_register_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_register_start_request(`username`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_calendar_event_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_calendar_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_calendar_name_by_id(`calendars`: RustBuffer.ByValue,`calendarId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_calendar_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_calendar_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_default_calendar_id(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_event_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_event_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_address_book_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_address_book_name_by_id(`books`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_address_book_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_address_book_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_profile_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_profile_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_profile_write(`profile`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_default_address_book_id(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_resolve_address_book_id(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_accept_manifest_seq(`current`: Long,`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1327,6 +1407,66 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_register_start_request() and 0xFFFF) != 43181) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_event_keys() and 0xFFFF) != 62724) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_keys() and 0xFFFF) != 9203) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_name_by_id() and 0xFFFF) != 61971) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_parse() and 0xFFFF) != 59490) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_write() and 0xFFFF) != 61173) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_default_calendar_id() and 0xFFFF) != 44901) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_event_parse() and 0xFFFF) != 50988) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_event_write() and 0xFFFF) != 8376) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_keys() and 0xFFFF) != 3670) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_name_by_id() and 0xFFFF) != 64379) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_parse() and 0xFFFF) != 53649) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_write() and 0xFFFF) != 43665) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_keys() and 0xFFFF) != 19731) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_parse() and 0xFFFF) != 49062) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_profile_keys() and 0xFFFF) != 11327) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_profile_parse() and 0xFFFF) != 2867) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_profile_write() and 0xFFFF) != 52483) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_write() and 0xFFFF) != 63250) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_default_address_book_id() and 0xFFFF) != 35068) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_address_book_id() and 0xFFFF) != 15254) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_accept_manifest_seq() and 0xFFFF) != 46577) {
@@ -2269,6 +2409,92 @@ public object FfiConverterTypeChunkRange: FfiConverterRustBuffer<ChunkRange> {
 
 
 
+data class CoreAddressBook (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddressBook> {
+    override fun read(buf: ByteBuffer): CoreAddressBook {
+        return CoreAddressBook(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreAddressBook) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreAddressBook, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+data class CoreAddressBookDraft (
+    var `name`: kotlin.String
+    , 
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreAddressBookDraft: FfiConverterRustBuffer<CoreAddressBookDraft> {
+    override fun read(buf: ByteBuffer): CoreAddressBookDraft {
+        return CoreAddressBookDraft(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreAddressBookDraft) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreAddressBookDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
 /**
  * This core build, for the pinning check each client's build runs.
  *
@@ -2315,6 +2541,979 @@ public object FfiConverterTypeCoreBuild: FfiConverterRustBuffer<CoreBuild> {
             FfiConverterString.write(value.`coreVersion`, buf)
             FfiConverterString.write(value.`protocolVersion`, buf)
             FfiConverterString.write(value.`payloadSchemaVersion`, buf)
+    }
+}
+
+
+
+/**
+ * One calendar as it was read back.
+ */
+data class CoreCalendar (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `color`: kotlin.String
+    , 
+    var `favorite`: kotlin.Boolean
+    , 
+    var `archived`: kotlin.Boolean
+    , 
+    /**
+     * Whether this build reads the schema major the payload declares. False
+     * means the fields above were still read, because a lenient parse beats a
+     * blank row, but [`calendar_write`] will refuse to write over it.
+     */
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar> {
+    override fun read(buf: ByteBuffer): CoreCalendar {
+        return CoreCalendar(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreCalendar) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`color`) +
+            FfiConverterBoolean.allocationSize(value.`favorite`) +
+            FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreCalendar, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`color`, buf)
+            FfiConverterBoolean.write(value.`favorite`, buf)
+            FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * One calendar as it is drafted, before it is written.
+ *
+ * A host editing an existing calendar builds this from [`calendar_parse`] and
+ * changes the fields its UI owns, which is what carries a field it cannot show.
+ */
+data class CoreCalendarDraft (
+    var `name`: kotlin.String
+    , 
+    /**
+     * Hex, as the pickers hand it over. A blank one takes
+     * [`DEFAULT_CALENDAR_COLOR`] rather than being written empty, since a
+     * calendar with no colour has no dot on any client.
+     */
+    var `color`: kotlin.String
+    , 
+    var `favorite`: kotlin.Boolean
+    , 
+    /**
+     * Put away: out of the lists and the pickers, with its events left in the
+     * vault untouched. Written only when set, so a calendar that has never been
+     * archived is byte-identical to one from a build predating the field.
+     */
+    var `archived`: kotlin.Boolean
+    , 
+    /**
+     * The payload this draft came from, when it came from one. The write merges
+     * onto it. `None` for a calendar written from scratch.
+     */
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreCalendarDraft: FfiConverterRustBuffer<CoreCalendarDraft> {
+    override fun read(buf: ByteBuffer): CoreCalendarDraft {
+        return CoreCalendarDraft(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreCalendarDraft) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`color`) +
+            FfiConverterBoolean.allocationSize(value.`favorite`) +
+            FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreCalendarDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`color`, buf)
+            FfiConverterBoolean.write(value.`favorite`, buf)
+            FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * One event as it was read back.
+ */
+data class CoreCalendarEvent (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `start`: kotlin.String
+    , 
+    var `end`: kotlin.String?
+    , 
+    var `notes`: kotlin.String?
+    , 
+    var `location`: kotlin.String?
+    , 
+    var `participants`: List<kotlin.String>
+    , 
+    var `timezone`: kotlin.String?
+    , 
+    var `calendarId`: kotlin.String?
+    , 
+    /**
+     * `None` both for an event that does not repeat and for one whose rule
+     * names a frequency this build does not know; the second case comes back in
+     * `unreadable_recurrence` instead.
+     */
+    var `recurrence`: CoreRecurrence?
+    , 
+    /**
+     * The stored rule this build could not name, as JSON. No host reads it; it
+     * exists so a write can put back what it could not understand, which is the
+     * degrade-invisibly rule one level in from the payload, as
+     * `CoreNoteAttachment::extra` is for a photo.
+     */
+    var `unreadableRecurrence`: kotlin.String?
+    , 
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCalendarEvent> {
+    override fun read(buf: ByteBuffer): CoreCalendarEvent {
+        return CoreCalendarEvent(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeCoreRecurrence.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreCalendarEvent) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`start`) +
+            FfiConverterOptionalString.allocationSize(value.`end`) +
+            FfiConverterOptionalString.allocationSize(value.`notes`) +
+            FfiConverterOptionalString.allocationSize(value.`location`) +
+            FfiConverterSequenceString.allocationSize(value.`participants`) +
+            FfiConverterOptionalString.allocationSize(value.`timezone`) +
+            FfiConverterOptionalString.allocationSize(value.`calendarId`) +
+            FfiConverterOptionalTypeCoreRecurrence.allocationSize(value.`recurrence`) +
+            FfiConverterOptionalString.allocationSize(value.`unreadableRecurrence`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreCalendarEvent, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`start`, buf)
+            FfiConverterOptionalString.write(value.`end`, buf)
+            FfiConverterOptionalString.write(value.`notes`, buf)
+            FfiConverterOptionalString.write(value.`location`, buf)
+            FfiConverterSequenceString.write(value.`participants`, buf)
+            FfiConverterOptionalString.write(value.`timezone`, buf)
+            FfiConverterOptionalString.write(value.`calendarId`, buf)
+            FfiConverterOptionalTypeCoreRecurrence.write(value.`recurrence`, buf)
+            FfiConverterOptionalString.write(value.`unreadableRecurrence`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * One event as it is drafted, before it is written.
+ */
+data class CoreCalendarEventDraft (
+    var `title`: kotlin.String
+    , 
+    /**
+     * A timed event is a UTC instant (`2026-10-01T09:00:00.000Z`) and an all-day
+     * event is a plain local date (`2026-10-01`) whose `end` is **inclusive**.
+     * The shape carries the distinction, so there is no all-day flag to drift.
+     */
+    var `start`: kotlin.String
+    , 
+    var `end`: kotlin.String?
+    , 
+    var `notes`: kotlin.String?
+    , 
+    var `location`: kotlin.String?
+    , 
+    /**
+     * Empty writes no `participants` key at all.
+     */
+    var `participants`: List<kotlin.String>
+    , 
+    /**
+     * The zone a timed instant was composed in, so an event keeps its
+     * wall-clock time when the device moves.
+     */
+    var `timezone`: kotlin.String?
+    , 
+    var `calendarId`: kotlin.String?
+    , 
+    var `recurrence`: CoreRecurrence?
+    , 
+    /**
+     * The stored rule this build could not name, as JSON, carried from
+     * [`CoreCalendarEvent::unreadable_recurrence`] so the write puts it back.
+     * `recurrence` wins where both are set, so a host replacing the rule need
+     * only set its own; a host clearing the repeat clears both.
+     */
+    var `unreadableRecurrence`: kotlin.String?
+    , 
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreCalendarEventDraft: FfiConverterRustBuffer<CoreCalendarEventDraft> {
+    override fun read(buf: ByteBuffer): CoreCalendarEventDraft {
+        return CoreCalendarEventDraft(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeCoreRecurrence.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreCalendarEventDraft) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`start`) +
+            FfiConverterOptionalString.allocationSize(value.`end`) +
+            FfiConverterOptionalString.allocationSize(value.`notes`) +
+            FfiConverterOptionalString.allocationSize(value.`location`) +
+            FfiConverterSequenceString.allocationSize(value.`participants`) +
+            FfiConverterOptionalString.allocationSize(value.`timezone`) +
+            FfiConverterOptionalString.allocationSize(value.`calendarId`) +
+            FfiConverterOptionalTypeCoreRecurrence.allocationSize(value.`recurrence`) +
+            FfiConverterOptionalString.allocationSize(value.`unreadableRecurrence`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreCalendarEventDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`start`, buf)
+            FfiConverterOptionalString.write(value.`end`, buf)
+            FfiConverterOptionalString.write(value.`notes`, buf)
+            FfiConverterOptionalString.write(value.`location`, buf)
+            FfiConverterSequenceString.write(value.`participants`, buf)
+            FfiConverterOptionalString.write(value.`timezone`, buf)
+            FfiConverterOptionalString.write(value.`calendarId`, buf)
+            FfiConverterOptionalTypeCoreRecurrence.write(value.`recurrence`, buf)
+            FfiConverterOptionalString.write(value.`unreadableRecurrence`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * One card as it was read back.
+ */
+data class CoreContact (
+    var `id`: kotlin.String
+    , 
+    /**
+     * What is stored, empty when the card carries no name. This is what an
+     * editor seeds from.
+     */
+    var `name`: kotlin.String
+    , 
+    /**
+     * What a list shows: the name, else the nickname, else the email's local
+     * part, else the first number, else [`UNNAMED_CONTACT_NAME`].
+     */
+    var `displayName`: kotlin.String
+    , 
+    var `nickname`: kotlin.String?
+    , 
+    var `pronouns`: kotlin.String?
+    , 
+    var `emails`: List<CoreContactChannel>
+    , 
+    var `phones`: List<CoreContactChannel>
+    , 
+    var `address`: CoreContactAddress?
+    , 
+    var `work`: List<CoreContactWork>
+    , 
+    var `dates`: List<CoreContactDate>
+    , 
+    var `socials`: List<CoreContactSocial>
+    , 
+    var `notes`: kotlin.String?
+    , 
+    var `avatar`: kotlin.String?
+    , 
+    var `profile`: CoreContactProfile?
+    , 
+    var `attachments`: List<CoreNoteAttachment>
+    , 
+    var `addressBookId`: kotlin.String
+    , 
+    var `archived`: kotlin.Boolean
+    , 
+    var `createdAt`: kotlin.String?
+    , 
+    var `updatedAt`: kotlin.String?
+    , 
+    /**
+     * Whether this build reads the schema major the payload declares. False
+     * means the fields above were still read, because a lenient parse beats a
+     * blank row, but [`contact_write`] will refuse to write over it.
+     */
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContact: FfiConverterRustBuffer<CoreContact> {
+    override fun read(buf: ByteBuffer): CoreContact {
+        return CoreContact(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCoreContactChannel.read(buf),
+            FfiConverterSequenceTypeCoreContactChannel.read(buf),
+            FfiConverterOptionalTypeCoreContactAddress.read(buf),
+            FfiConverterSequenceTypeCoreContactWork.read(buf),
+            FfiConverterSequenceTypeCoreContactDate.read(buf),
+            FfiConverterSequenceTypeCoreContactSocial.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeCoreContactProfile.read(buf),
+            FfiConverterSequenceTypeCoreNoteAttachment.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContact) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`displayName`) +
+            FfiConverterOptionalString.allocationSize(value.`nickname`) +
+            FfiConverterOptionalString.allocationSize(value.`pronouns`) +
+            FfiConverterSequenceTypeCoreContactChannel.allocationSize(value.`emails`) +
+            FfiConverterSequenceTypeCoreContactChannel.allocationSize(value.`phones`) +
+            FfiConverterOptionalTypeCoreContactAddress.allocationSize(value.`address`) +
+            FfiConverterSequenceTypeCoreContactWork.allocationSize(value.`work`) +
+            FfiConverterSequenceTypeCoreContactDate.allocationSize(value.`dates`) +
+            FfiConverterSequenceTypeCoreContactSocial.allocationSize(value.`socials`) +
+            FfiConverterOptionalString.allocationSize(value.`notes`) +
+            FfiConverterOptionalString.allocationSize(value.`avatar`) +
+            FfiConverterOptionalTypeCoreContactProfile.allocationSize(value.`profile`) +
+            FfiConverterSequenceTypeCoreNoteAttachment.allocationSize(value.`attachments`) +
+            FfiConverterString.allocationSize(value.`addressBookId`) +
+            FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreContact, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`displayName`, buf)
+            FfiConverterOptionalString.write(value.`nickname`, buf)
+            FfiConverterOptionalString.write(value.`pronouns`, buf)
+            FfiConverterSequenceTypeCoreContactChannel.write(value.`emails`, buf)
+            FfiConverterSequenceTypeCoreContactChannel.write(value.`phones`, buf)
+            FfiConverterOptionalTypeCoreContactAddress.write(value.`address`, buf)
+            FfiConverterSequenceTypeCoreContactWork.write(value.`work`, buf)
+            FfiConverterSequenceTypeCoreContactDate.write(value.`dates`, buf)
+            FfiConverterSequenceTypeCoreContactSocial.write(value.`socials`, buf)
+            FfiConverterOptionalString.write(value.`notes`, buf)
+            FfiConverterOptionalString.write(value.`avatar`, buf)
+            FfiConverterOptionalTypeCoreContactProfile.write(value.`profile`, buf)
+            FfiConverterSequenceTypeCoreNoteAttachment.write(value.`attachments`, buf)
+            FfiConverterString.write(value.`addressBookId`, buf)
+            FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+data class CoreContactAddress (
+    var `street1`: kotlin.String?
+    , 
+    var `street2`: kotlin.String?
+    , 
+    var `locality`: kotlin.String?
+    , 
+    var `region`: kotlin.String?
+    , 
+    var `postcode`: kotlin.String?
+    , 
+    var `country`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactAddress: FfiConverterRustBuffer<CoreContactAddress> {
+    override fun read(buf: ByteBuffer): CoreContactAddress {
+        return CoreContactAddress(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactAddress) = (
+            FfiConverterOptionalString.allocationSize(value.`street1`) +
+            FfiConverterOptionalString.allocationSize(value.`street2`) +
+            FfiConverterOptionalString.allocationSize(value.`locality`) +
+            FfiConverterOptionalString.allocationSize(value.`region`) +
+            FfiConverterOptionalString.allocationSize(value.`postcode`) +
+            FfiConverterOptionalString.allocationSize(value.`country`)
+    )
+
+    override fun write(value: CoreContactAddress, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`street1`, buf)
+            FfiConverterOptionalString.write(value.`street2`, buf)
+            FfiConverterOptionalString.write(value.`locality`, buf)
+            FfiConverterOptionalString.write(value.`region`, buf)
+            FfiConverterOptionalString.write(value.`postcode`, buf)
+            FfiConverterOptionalString.write(value.`country`, buf)
+    }
+}
+
+
+
+/**
+ * An email or a phone number. `label` is only meaningful for `Custom`.
+ */
+data class CoreContactChannel (
+    var `kind`: CoreChannelKind
+    , 
+    var `label`: kotlin.String?
+    , 
+    var `value`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactChannel: FfiConverterRustBuffer<CoreContactChannel> {
+    override fun read(buf: ByteBuffer): CoreContactChannel {
+        return CoreContactChannel(
+            FfiConverterTypeCoreChannelKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactChannel) = (
+            FfiConverterTypeCoreChannelKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`value`)
+    )
+
+    override fun write(value: CoreContactChannel, buf: ByteBuffer) {
+            FfiConverterTypeCoreChannelKind.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`label`, buf)
+            FfiConverterString.write(value.`value`, buf)
+    }
+}
+
+
+
+data class CoreContactDate (
+    var `kind`: CoreContactDateKind
+    , 
+    /**
+     * Written only for `Custom`.
+     */
+    var `label`: kotlin.String?
+    , 
+    var `date`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactDate: FfiConverterRustBuffer<CoreContactDate> {
+    override fun read(buf: ByteBuffer): CoreContactDate {
+        return CoreContactDate(
+            FfiConverterTypeCoreContactDateKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactDate) = (
+            FfiConverterTypeCoreContactDateKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`date`)
+    )
+
+    override fun write(value: CoreContactDate, buf: ByteBuffer) {
+            FfiConverterTypeCoreContactDateKind.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`label`, buf)
+            FfiConverterString.write(value.`date`, buf)
+    }
+}
+
+
+
+/**
+ * One card as it is drafted, before it is written.
+ *
+ * A host editing an existing card builds this from [`contact_parse`] and changes
+ * the fields its UI owns, which is what carries a field it cannot show.
+ */
+data class CoreContactDraft (
+    var `name`: kotlin.String
+    , 
+    var `nickname`: kotlin.String?
+    , 
+    var `pronouns`: kotlin.String?
+    , 
+    var `emails`: List<CoreContactChannel>
+    , 
+    var `phones`: List<CoreContactChannel>
+    , 
+    var `address`: CoreContactAddress?
+    , 
+    var `work`: List<CoreContactWork>
+    , 
+    var `dates`: List<CoreContactDate>
+    , 
+    var `socials`: List<CoreContactSocial>
+    , 
+    var `notes`: kotlin.String?
+    , 
+    /**
+     * A data URI, as the photo picker hands it over.
+     */
+    var `avatar`: kotlin.String?
+    , 
+    var `profile`: CoreContactProfile?
+    , 
+    var `attachments`: List<CoreNoteAttachment>
+    , 
+    /**
+     * Resolved on write: blank, or the sidebar's `all`, is the default book.
+     */
+    var `addressBookId`: kotlin.String
+    , 
+    /**
+     * Out of its address book and the list, with the card left in the vault.
+     * `address_book_id` is kept so restoring puts it back. Written only when set.
+     */
+    var `archived`: kotlin.Boolean
+    , 
+    /**
+     * Kept from the stored card; a card with none takes the `now` of its write.
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * The payload this draft came from, when it came from one. The write merges
+     * onto it. `None` for a card written from scratch.
+     */
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactDraft: FfiConverterRustBuffer<CoreContactDraft> {
+    override fun read(buf: ByteBuffer): CoreContactDraft {
+        return CoreContactDraft(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCoreContactChannel.read(buf),
+            FfiConverterSequenceTypeCoreContactChannel.read(buf),
+            FfiConverterOptionalTypeCoreContactAddress.read(buf),
+            FfiConverterSequenceTypeCoreContactWork.read(buf),
+            FfiConverterSequenceTypeCoreContactDate.read(buf),
+            FfiConverterSequenceTypeCoreContactSocial.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeCoreContactProfile.read(buf),
+            FfiConverterSequenceTypeCoreNoteAttachment.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactDraft) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`nickname`) +
+            FfiConverterOptionalString.allocationSize(value.`pronouns`) +
+            FfiConverterSequenceTypeCoreContactChannel.allocationSize(value.`emails`) +
+            FfiConverterSequenceTypeCoreContactChannel.allocationSize(value.`phones`) +
+            FfiConverterOptionalTypeCoreContactAddress.allocationSize(value.`address`) +
+            FfiConverterSequenceTypeCoreContactWork.allocationSize(value.`work`) +
+            FfiConverterSequenceTypeCoreContactDate.allocationSize(value.`dates`) +
+            FfiConverterSequenceTypeCoreContactSocial.allocationSize(value.`socials`) +
+            FfiConverterOptionalString.allocationSize(value.`notes`) +
+            FfiConverterOptionalString.allocationSize(value.`avatar`) +
+            FfiConverterOptionalTypeCoreContactProfile.allocationSize(value.`profile`) +
+            FfiConverterSequenceTypeCoreNoteAttachment.allocationSize(value.`attachments`) +
+            FfiConverterString.allocationSize(value.`addressBookId`) +
+            FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreContactDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`nickname`, buf)
+            FfiConverterOptionalString.write(value.`pronouns`, buf)
+            FfiConverterSequenceTypeCoreContactChannel.write(value.`emails`, buf)
+            FfiConverterSequenceTypeCoreContactChannel.write(value.`phones`, buf)
+            FfiConverterOptionalTypeCoreContactAddress.write(value.`address`, buf)
+            FfiConverterSequenceTypeCoreContactWork.write(value.`work`, buf)
+            FfiConverterSequenceTypeCoreContactDate.write(value.`dates`, buf)
+            FfiConverterSequenceTypeCoreContactSocial.write(value.`socials`, buf)
+            FfiConverterOptionalString.write(value.`notes`, buf)
+            FfiConverterOptionalString.write(value.`avatar`, buf)
+            FfiConverterOptionalTypeCoreContactProfile.write(value.`profile`, buf)
+            FfiConverterSequenceTypeCoreNoteAttachment.write(value.`attachments`, buf)
+            FfiConverterString.write(value.`addressBookId`, buf)
+            FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * A profile as it is read or drafted.
+ *
+ * Every list is always present. An empty profile is not written at all, so a
+ * card nobody has filled the sections of carries no key and no bytes.
+ */
+data class CoreContactProfile (
+    var `howWeMet`: kotlin.String?
+    , 
+    var `interests`: List<kotlin.String>
+    , 
+    var `music`: List<kotlin.String>
+    , 
+    var `food`: List<CoreProfileFood>
+    , 
+    var `pets`: List<CoreProfilePet>
+    , 
+    var `career`: List<CoreProfileCareer>
+    , 
+    var `relationships`: List<CoreProfileRelationship>
+    , 
+    var `timeline`: List<CoreProfileLifeEvent>
+    , 
+    var `family`: List<CoreProfilePerson>
+    , 
+    var `friends`: List<CoreProfilePerson>
+    , 
+    var `colleagues`: List<CoreProfilePerson>
+    , 
+    var `custom`: List<CoreProfileCustom>
+    , 
+    /**
+     * Whatever else the stored profile carried, as a JSON object, `{}` when it
+     * carried nothing else. No host reads it; it is what stops an edit from
+     * deleting a section a later build added.
+     */
+    var `extra`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactProfile: FfiConverterRustBuffer<CoreContactProfile> {
+    override fun read(buf: ByteBuffer): CoreContactProfile {
+        return CoreContactProfile(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeCoreProfileFood.read(buf),
+            FfiConverterSequenceTypeCoreProfilePet.read(buf),
+            FfiConverterSequenceTypeCoreProfileCareer.read(buf),
+            FfiConverterSequenceTypeCoreProfileRelationship.read(buf),
+            FfiConverterSequenceTypeCoreProfileLifeEvent.read(buf),
+            FfiConverterSequenceTypeCoreProfilePerson.read(buf),
+            FfiConverterSequenceTypeCoreProfilePerson.read(buf),
+            FfiConverterSequenceTypeCoreProfilePerson.read(buf),
+            FfiConverterSequenceTypeCoreProfileCustom.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactProfile) = (
+            FfiConverterOptionalString.allocationSize(value.`howWeMet`) +
+            FfiConverterSequenceString.allocationSize(value.`interests`) +
+            FfiConverterSequenceString.allocationSize(value.`music`) +
+            FfiConverterSequenceTypeCoreProfileFood.allocationSize(value.`food`) +
+            FfiConverterSequenceTypeCoreProfilePet.allocationSize(value.`pets`) +
+            FfiConverterSequenceTypeCoreProfileCareer.allocationSize(value.`career`) +
+            FfiConverterSequenceTypeCoreProfileRelationship.allocationSize(value.`relationships`) +
+            FfiConverterSequenceTypeCoreProfileLifeEvent.allocationSize(value.`timeline`) +
+            FfiConverterSequenceTypeCoreProfilePerson.allocationSize(value.`family`) +
+            FfiConverterSequenceTypeCoreProfilePerson.allocationSize(value.`friends`) +
+            FfiConverterSequenceTypeCoreProfilePerson.allocationSize(value.`colleagues`) +
+            FfiConverterSequenceTypeCoreProfileCustom.allocationSize(value.`custom`) +
+            FfiConverterString.allocationSize(value.`extra`)
+    )
+
+    override fun write(value: CoreContactProfile, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`howWeMet`, buf)
+            FfiConverterSequenceString.write(value.`interests`, buf)
+            FfiConverterSequenceString.write(value.`music`, buf)
+            FfiConverterSequenceTypeCoreProfileFood.write(value.`food`, buf)
+            FfiConverterSequenceTypeCoreProfilePet.write(value.`pets`, buf)
+            FfiConverterSequenceTypeCoreProfileCareer.write(value.`career`, buf)
+            FfiConverterSequenceTypeCoreProfileRelationship.write(value.`relationships`, buf)
+            FfiConverterSequenceTypeCoreProfileLifeEvent.write(value.`timeline`, buf)
+            FfiConverterSequenceTypeCoreProfilePerson.write(value.`family`, buf)
+            FfiConverterSequenceTypeCoreProfilePerson.write(value.`friends`, buf)
+            FfiConverterSequenceTypeCoreProfilePerson.write(value.`colleagues`, buf)
+            FfiConverterSequenceTypeCoreProfileCustom.write(value.`custom`, buf)
+            FfiConverterString.write(value.`extra`, buf)
+    }
+}
+
+
+
+data class CoreContactSocial (
+    var `platform`: kotlin.String
+    , 
+    var `handle`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactSocial: FfiConverterRustBuffer<CoreContactSocial> {
+    override fun read(buf: ByteBuffer): CoreContactSocial {
+        return CoreContactSocial(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactSocial) = (
+            FfiConverterString.allocationSize(value.`platform`) +
+            FfiConverterString.allocationSize(value.`handle`)
+    )
+
+    override fun write(value: CoreContactSocial, buf: ByteBuffer) {
+            FfiConverterString.write(value.`platform`, buf)
+            FfiConverterString.write(value.`handle`, buf)
+    }
+}
+
+
+
+/**
+ * One workplace and, when there is one, the title held there.
+ */
+data class CoreContactWork (
+    var `organization`: kotlin.String
+    , 
+    var `title`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactWork: FfiConverterRustBuffer<CoreContactWork> {
+    override fun read(buf: ByteBuffer): CoreContactWork {
+        return CoreContactWork(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactWork) = (
+            FfiConverterString.allocationSize(value.`organization`) +
+            FfiConverterOptionalString.allocationSize(value.`title`)
+    )
+
+    override fun write(value: CoreContactWork, buf: ByteBuffer) {
+            FfiConverterString.write(value.`organization`, buf)
+            FfiConverterOptionalString.write(value.`title`, buf)
     }
 }
 
@@ -2962,6 +4161,48 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
 
 
 /**
+ * Which occurrence of a weekday within a month a monthly rule lands on, as in
+ * "the third Tuesday". `ordinal` is 1 to 5 and `weekday` is 0 (Sunday) to 6.
+ */
+data class CoreNthWeekday (
+    var `ordinal`: kotlin.UInt
+    , 
+    var `weekday`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreNthWeekday: FfiConverterRustBuffer<CoreNthWeekday> {
+    override fun read(buf: ByteBuffer): CoreNthWeekday {
+        return CoreNthWeekday(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreNthWeekday) = (
+            FfiConverterUInt.allocationSize(value.`ordinal`) +
+            FfiConverterUInt.allocationSize(value.`weekday`)
+    )
+
+    override fun write(value: CoreNthWeekday, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`ordinal`, buf)
+            FfiConverterUInt.write(value.`weekday`, buf)
+    }
+}
+
+
+
+/**
  * A pairing request as the approving device sees it, checked against a roster
  * this device verified.
  */
@@ -3014,6 +4255,423 @@ public object FfiConverterTypeCorePairPreview: FfiConverterRustBuffer<CorePairPr
             FfiConverterString.write(value.`confirm`, buf)
             FfiConverterTypeCoreDevice.write(value.`device`, buf)
             FfiConverterULong.write(value.`rosterSeq`, buf)
+    }
+}
+
+
+
+/**
+ * Dates on the sections that carry them are partial ISO strings (`YYYY`,
+ * `YYYY-MM`, `YYYY-MM-DD`), since a job or a life event often has only a year.
+ */
+data class CoreProfileCareer (
+    var `organization`: kotlin.String
+    , 
+    var `title`: kotlin.String?
+    , 
+    var `start`: kotlin.String?
+    , 
+    var `end`: kotlin.String?
+    , 
+    var `note`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreProfileCareer: FfiConverterRustBuffer<CoreProfileCareer> {
+    override fun read(buf: ByteBuffer): CoreProfileCareer {
+        return CoreProfileCareer(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreProfileCareer) = (
+            FfiConverterString.allocationSize(value.`organization`) +
+            FfiConverterOptionalString.allocationSize(value.`title`) +
+            FfiConverterOptionalString.allocationSize(value.`start`) +
+            FfiConverterOptionalString.allocationSize(value.`end`) +
+            FfiConverterOptionalString.allocationSize(value.`note`)
+    )
+
+    override fun write(value: CoreProfileCareer, buf: ByteBuffer) {
+            FfiConverterString.write(value.`organization`, buf)
+            FfiConverterOptionalString.write(value.`title`, buf)
+            FfiConverterOptionalString.write(value.`start`, buf)
+            FfiConverterOptionalString.write(value.`end`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+    }
+}
+
+
+
+data class CoreProfileCustom (
+    var `title`: kotlin.String
+    , 
+    var `text`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreProfileCustom: FfiConverterRustBuffer<CoreProfileCustom> {
+    override fun read(buf: ByteBuffer): CoreProfileCustom {
+        return CoreProfileCustom(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreProfileCustom) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`text`)
+    )
+
+    override fun write(value: CoreProfileCustom, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`text`, buf)
+    }
+}
+
+
+
+data class CoreProfileFood (
+    var `polarity`: CoreFoodPolarity
+    , 
+    var `value`: kotlin.String
+    , 
+    var `note`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreProfileFood: FfiConverterRustBuffer<CoreProfileFood> {
+    override fun read(buf: ByteBuffer): CoreProfileFood {
+        return CoreProfileFood(
+            FfiConverterTypeCoreFoodPolarity.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreProfileFood) = (
+            FfiConverterTypeCoreFoodPolarity.allocationSize(value.`polarity`) +
+            FfiConverterString.allocationSize(value.`value`) +
+            FfiConverterOptionalString.allocationSize(value.`note`)
+    )
+
+    override fun write(value: CoreProfileFood, buf: ByteBuffer) {
+            FfiConverterTypeCoreFoodPolarity.write(value.`polarity`, buf)
+            FfiConverterString.write(value.`value`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+    }
+}
+
+
+
+data class CoreProfileLifeEvent (
+    var `title`: kotlin.String
+    , 
+    var `date`: kotlin.String?
+    , 
+    var `description`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreProfileLifeEvent: FfiConverterRustBuffer<CoreProfileLifeEvent> {
+    override fun read(buf: ByteBuffer): CoreProfileLifeEvent {
+        return CoreProfileLifeEvent(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreProfileLifeEvent) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterOptionalString.allocationSize(value.`date`) +
+            FfiConverterOptionalString.allocationSize(value.`description`)
+    )
+
+    override fun write(value: CoreProfileLifeEvent, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterOptionalString.write(value.`date`, buf)
+            FfiConverterOptionalString.write(value.`description`, buf)
+    }
+}
+
+
+
+/**
+ * Family, friends and colleagues share a shape; only family shows `relation`.
+ */
+data class CoreProfilePerson (
+    var `name`: kotlin.String
+    , 
+    var `relation`: kotlin.String?
+    , 
+    var `note`: kotlin.String?
+    , 
+    /**
+     * Links the entry to another contact in the vault.
+     */
+    var `contactId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreProfilePerson: FfiConverterRustBuffer<CoreProfilePerson> {
+    override fun read(buf: ByteBuffer): CoreProfilePerson {
+        return CoreProfilePerson(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreProfilePerson) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`relation`) +
+            FfiConverterOptionalString.allocationSize(value.`note`) +
+            FfiConverterOptionalString.allocationSize(value.`contactId`)
+    )
+
+    override fun write(value: CoreProfilePerson, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`relation`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+            FfiConverterOptionalString.write(value.`contactId`, buf)
+    }
+}
+
+
+
+data class CoreProfilePet (
+    var `name`: kotlin.String
+    , 
+    var `species`: kotlin.String?
+    , 
+    var `note`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreProfilePet: FfiConverterRustBuffer<CoreProfilePet> {
+    override fun read(buf: ByteBuffer): CoreProfilePet {
+        return CoreProfilePet(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreProfilePet) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`species`) +
+            FfiConverterOptionalString.allocationSize(value.`note`)
+    )
+
+    override fun write(value: CoreProfilePet, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`species`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+    }
+}
+
+
+
+data class CoreProfileRelationship (
+    var `name`: kotlin.String
+    , 
+    var `kind`: kotlin.String
+    , 
+    var `start`: kotlin.String?
+    , 
+    /**
+     * Never set together with `current`: an ongoing relationship has no end.
+     */
+    var `end`: kotlin.String?
+    , 
+    var `current`: kotlin.Boolean
+    , 
+    var `note`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreProfileRelationship: FfiConverterRustBuffer<CoreProfileRelationship> {
+    override fun read(buf: ByteBuffer): CoreProfileRelationship {
+        return CoreProfileRelationship(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreProfileRelationship) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`start`) +
+            FfiConverterOptionalString.allocationSize(value.`end`) +
+            FfiConverterBoolean.allocationSize(value.`current`) +
+            FfiConverterOptionalString.allocationSize(value.`note`)
+    )
+
+    override fun write(value: CoreProfileRelationship, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`start`, buf)
+            FfiConverterOptionalString.write(value.`end`, buf)
+            FfiConverterBoolean.write(value.`current`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
+    }
+}
+
+
+
+/**
+ * A repeat rule, in the shape the payload stores it.
+ */
+data class CoreRecurrence (
+    var `frequency`: CoreRecurrenceFrequency
+    , 
+    /**
+     * Omitted below 2, since every rule repeats at least once per period.
+     */
+    var `interval`: kotlin.UInt?
+    , 
+    /**
+     * Inclusive last day, as `YYYY-MM-DD`.
+     */
+    var `until`: kotlin.String?
+    , 
+    var `count`: kotlin.UInt?
+    , 
+    /**
+     * 0 (Sunday) to 6, for weekly rules. Empty is written as no key at all,
+     * but it is always present on the record, as `participants` is: an absent
+     * list and an empty one mean the same thing to a host and a required field
+     * is one less shape for a binding to get wrong.
+     */
+    var `weekdays`: List<kotlin.UInt>
+    , 
+    var `dayOfMonth`: kotlin.UInt?
+    , 
+    var `nthWeekday`: CoreNthWeekday?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreRecurrence: FfiConverterRustBuffer<CoreRecurrence> {
+    override fun read(buf: ByteBuffer): CoreRecurrence {
+        return CoreRecurrence(
+            FfiConverterTypeCoreRecurrenceFrequency.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterSequenceUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalTypeCoreNthWeekday.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreRecurrence) = (
+            FfiConverterTypeCoreRecurrenceFrequency.allocationSize(value.`frequency`) +
+            FfiConverterOptionalUInt.allocationSize(value.`interval`) +
+            FfiConverterOptionalString.allocationSize(value.`until`) +
+            FfiConverterOptionalUInt.allocationSize(value.`count`) +
+            FfiConverterSequenceUInt.allocationSize(value.`weekdays`) +
+            FfiConverterOptionalUInt.allocationSize(value.`dayOfMonth`) +
+            FfiConverterOptionalTypeCoreNthWeekday.allocationSize(value.`nthWeekday`)
+    )
+
+    override fun write(value: CoreRecurrence, buf: ByteBuffer) {
+            FfiConverterTypeCoreRecurrenceFrequency.write(value.`frequency`, buf)
+            FfiConverterOptionalUInt.write(value.`interval`, buf)
+            FfiConverterOptionalString.write(value.`until`, buf)
+            FfiConverterOptionalUInt.write(value.`count`, buf)
+            FfiConverterSequenceUInt.write(value.`weekdays`, buf)
+            FfiConverterOptionalUInt.write(value.`dayOfMonth`, buf)
+            FfiConverterOptionalTypeCoreNthWeekday.write(value.`nthWeekday`, buf)
     }
 }
 
@@ -5140,6 +6798,77 @@ public object FfiConverterTypeBucketsOutcome : FfiConverterRustBuffer<BucketsOut
 
 
 
+enum class CoreChannelKind {
+    
+    WORK,
+    HOME,
+    MOBILE,
+    CUSTOM;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreChannelKind: FfiConverterRustBuffer<CoreChannelKind> {
+    override fun read(buf: ByteBuffer) = try {
+        CoreChannelKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CoreChannelKind) = 4UL
+
+    override fun write(value: CoreChannelKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class CoreContactDateKind {
+    
+    BIRTHDAY,
+    ANNIVERSARY,
+    CUSTOM;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactDateKind: FfiConverterRustBuffer<CoreContactDateKind> {
+    override fun read(buf: ByteBuffer) = try {
+        CoreContactDateKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CoreContactDateKind) = 4UL
+
+    override fun write(value: CoreContactDateKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 
 sealed class CoreException: kotlin.Exception() {
     
@@ -5650,6 +7379,84 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
     }
 
 }
+
+
+
+
+enum class CoreFoodPolarity {
+    
+    LIKE,
+    DISLIKE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreFoodPolarity: FfiConverterRustBuffer<CoreFoodPolarity> {
+    override fun read(buf: ByteBuffer) = try {
+        CoreFoodPolarity.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CoreFoodPolarity) = 4UL
+
+    override fun write(value: CoreFoodPolarity, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * How often a rule repeats.
+ *
+ * Deliberately narrower than an RFC 5545 `FREQ`: it carries what every client
+ * can render identically. An imported rule beyond this is reduced to the
+ * closest thing here or dropped, rather than stored as text no other client
+ * would honour.
+ */
+
+enum class CoreRecurrenceFrequency {
+    
+    DAILY,
+    WEEKLY,
+    MONTHLY,
+    YEARLY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreRecurrenceFrequency: FfiConverterRustBuffer<CoreRecurrenceFrequency> {
+    override fun read(buf: ByteBuffer) = try {
+        CoreRecurrenceFrequency.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CoreRecurrenceFrequency) = 4UL
+
+    override fun write(value: CoreRecurrenceFrequency, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -6642,6 +8449,134 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCoreContactAddress: FfiConverterRustBuffer<CoreContactAddress?> {
+    override fun read(buf: ByteBuffer): CoreContactAddress? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCoreContactAddress.read(buf)
+    }
+
+    override fun allocationSize(value: CoreContactAddress?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCoreContactAddress.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CoreContactAddress?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCoreContactAddress.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCoreContactProfile: FfiConverterRustBuffer<CoreContactProfile?> {
+    override fun read(buf: ByteBuffer): CoreContactProfile? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCoreContactProfile.read(buf)
+    }
+
+    override fun allocationSize(value: CoreContactProfile?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCoreContactProfile.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CoreContactProfile?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCoreContactProfile.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCoreNthWeekday: FfiConverterRustBuffer<CoreNthWeekday?> {
+    override fun read(buf: ByteBuffer): CoreNthWeekday? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCoreNthWeekday.read(buf)
+    }
+
+    override fun allocationSize(value: CoreNthWeekday?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCoreNthWeekday.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CoreNthWeekday?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCoreNthWeekday.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCoreRecurrence: FfiConverterRustBuffer<CoreRecurrence?> {
+    override fun read(buf: ByteBuffer): CoreRecurrence? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCoreRecurrence.read(buf)
+    }
+
+    override fun allocationSize(value: CoreRecurrence?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCoreRecurrence.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CoreRecurrence?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCoreRecurrence.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeManifestSigner: FfiConverterRustBuffer<ManifestSigner?> {
     override fun read(buf: ByteBuffer): ManifestSigner? {
         if (buf.get().toInt() == 0) {
@@ -6850,6 +8785,174 @@ public object FfiConverterSequenceTypeChunkRange: FfiConverterRustBuffer<List<Ch
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreAddressBook: FfiConverterRustBuffer<List<CoreAddressBook>> {
+    override fun read(buf: ByteBuffer): List<CoreAddressBook> {
+        val len = buf.getInt()
+        return List<CoreAddressBook>(len) {
+            FfiConverterTypeCoreAddressBook.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreAddressBook>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreAddressBook.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreAddressBook>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreAddressBook.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreCalendar: FfiConverterRustBuffer<List<CoreCalendar>> {
+    override fun read(buf: ByteBuffer): List<CoreCalendar> {
+        val len = buf.getInt()
+        return List<CoreCalendar>(len) {
+            FfiConverterTypeCoreCalendar.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreCalendar>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreCalendar.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreCalendar>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreCalendar.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreContactChannel: FfiConverterRustBuffer<List<CoreContactChannel>> {
+    override fun read(buf: ByteBuffer): List<CoreContactChannel> {
+        val len = buf.getInt()
+        return List<CoreContactChannel>(len) {
+            FfiConverterTypeCoreContactChannel.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreContactChannel>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreContactChannel.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreContactChannel>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreContactChannel.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreContactDate: FfiConverterRustBuffer<List<CoreContactDate>> {
+    override fun read(buf: ByteBuffer): List<CoreContactDate> {
+        val len = buf.getInt()
+        return List<CoreContactDate>(len) {
+            FfiConverterTypeCoreContactDate.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreContactDate>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreContactDate.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreContactDate>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreContactDate.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreContactSocial: FfiConverterRustBuffer<List<CoreContactSocial>> {
+    override fun read(buf: ByteBuffer): List<CoreContactSocial> {
+        val len = buf.getInt()
+        return List<CoreContactSocial>(len) {
+            FfiConverterTypeCoreContactSocial.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreContactSocial>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreContactSocial.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreContactSocial>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreContactSocial.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreContactWork: FfiConverterRustBuffer<List<CoreContactWork>> {
+    override fun read(buf: ByteBuffer): List<CoreContactWork> {
+        val len = buf.getInt()
+        return List<CoreContactWork>(len) {
+            FfiConverterTypeCoreContactWork.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreContactWork>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreContactWork.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreContactWork>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreContactWork.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreDevice: FfiConverterRustBuffer<List<CoreDevice>> {
     override fun read(buf: ByteBuffer): List<CoreDevice> {
         val len = buf.getInt()
@@ -6952,6 +9055,202 @@ public object FfiConverterSequenceTypeCoreNotebook: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreNotebook.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreProfileCareer: FfiConverterRustBuffer<List<CoreProfileCareer>> {
+    override fun read(buf: ByteBuffer): List<CoreProfileCareer> {
+        val len = buf.getInt()
+        return List<CoreProfileCareer>(len) {
+            FfiConverterTypeCoreProfileCareer.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreProfileCareer>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreProfileCareer.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreProfileCareer>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreProfileCareer.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreProfileCustom: FfiConverterRustBuffer<List<CoreProfileCustom>> {
+    override fun read(buf: ByteBuffer): List<CoreProfileCustom> {
+        val len = buf.getInt()
+        return List<CoreProfileCustom>(len) {
+            FfiConverterTypeCoreProfileCustom.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreProfileCustom>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreProfileCustom.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreProfileCustom>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreProfileCustom.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreProfileFood: FfiConverterRustBuffer<List<CoreProfileFood>> {
+    override fun read(buf: ByteBuffer): List<CoreProfileFood> {
+        val len = buf.getInt()
+        return List<CoreProfileFood>(len) {
+            FfiConverterTypeCoreProfileFood.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreProfileFood>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreProfileFood.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreProfileFood>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreProfileFood.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreProfileLifeEvent: FfiConverterRustBuffer<List<CoreProfileLifeEvent>> {
+    override fun read(buf: ByteBuffer): List<CoreProfileLifeEvent> {
+        val len = buf.getInt()
+        return List<CoreProfileLifeEvent>(len) {
+            FfiConverterTypeCoreProfileLifeEvent.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreProfileLifeEvent>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreProfileLifeEvent.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreProfileLifeEvent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreProfileLifeEvent.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreProfilePerson: FfiConverterRustBuffer<List<CoreProfilePerson>> {
+    override fun read(buf: ByteBuffer): List<CoreProfilePerson> {
+        val len = buf.getInt()
+        return List<CoreProfilePerson>(len) {
+            FfiConverterTypeCoreProfilePerson.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreProfilePerson>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreProfilePerson.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreProfilePerson>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreProfilePerson.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreProfilePet: FfiConverterRustBuffer<List<CoreProfilePet>> {
+    override fun read(buf: ByteBuffer): List<CoreProfilePet> {
+        val len = buf.getInt()
+        return List<CoreProfilePet>(len) {
+            FfiConverterTypeCoreProfilePet.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreProfilePet>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreProfilePet.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreProfilePet>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreProfilePet.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreProfileRelationship: FfiConverterRustBuffer<List<CoreProfileRelationship>> {
+    override fun read(buf: ByteBuffer): List<CoreProfileRelationship> {
+        val len = buf.getInt()
+        return List<CoreProfileRelationship>(len) {
+            FfiConverterTypeCoreProfileRelationship.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreProfileRelationship>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreProfileRelationship.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreProfileRelationship>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreProfileRelationship.write(it, buf)
         }
     }
 }
@@ -7705,6 +10004,230 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterString.lower(`username`),
         FfiConverterString.lower(`opaqueRequestB64`),_status)
+}
+    )
+    }
+    
+ fun `calendarEventKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_calendar_event_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `calendarKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_calendar_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `calendarNameById`(`calendars`: List<CoreCalendar>, `calendarId`: kotlin.String?): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_calendar_name_by_id(
+    
+        
+        FfiConverterSequenceTypeCoreCalendar.lower(`calendars`),
+        FfiConverterOptionalString.lower(`calendarId`),_status)
+}
+    )
+    }
+    
+ fun `calendarParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreCalendar {
+            return FfiConverterTypeCoreCalendar.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_calendar_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `calendarWrite`(`draft`: CoreCalendarDraft): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_calendar_write(
+    
+        
+        FfiConverterTypeCoreCalendarDraft.lower(`draft`),_status)
+}
+    )
+    }
+    
+ fun `defaultCalendarId`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_default_calendar_id(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `eventParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreCalendarEvent {
+            return FfiConverterTypeCoreCalendarEvent.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_event_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `eventWrite`(`draft`: CoreCalendarEventDraft): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_event_write(
+    
+        
+        FfiConverterTypeCoreCalendarEventDraft.lower(`draft`),_status)
+}
+    )
+    }
+    
+ fun `addressBookKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_address_book_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `addressBookNameById`(`books`: List<CoreAddressBook>, `addressBookId`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_address_book_name_by_id(
+    
+        
+        FfiConverterSequenceTypeCoreAddressBook.lower(`books`),
+        FfiConverterOptionalString.lower(`addressBookId`),_status)
+}
+    )
+    }
+    
+ fun `addressBookParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreAddressBook {
+            return FfiConverterTypeCoreAddressBook.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_address_book_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `addressBookWrite`(`draft`: CoreAddressBookDraft): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_address_book_write(
+    
+        
+        FfiConverterTypeCoreAddressBookDraft.lower(`draft`),_status)
+}
+    )
+    }
+    
+ fun `contactKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `contactParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreContact {
+            return FfiConverterTypeCoreContact.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `contactProfileKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_profile_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `contactProfileParse`(`raw`: kotlin.String): CoreContactProfile? {
+            return FfiConverterOptionalTypeCoreContactProfile.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_profile_parse(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `contactProfileWrite`(`profile`: CoreContactProfile): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_profile_write(
+    
+        
+        FfiConverterTypeCoreContactProfile.lower(`profile`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `contactWrite`(`draft`: CoreContactDraft, `now`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_write(
+    
+        
+        FfiConverterTypeCoreContactDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
+}
+    )
+    }
+    
+ fun `defaultAddressBookId`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_default_address_book_id(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `resolveAddressBookId`(`id`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_resolve_address_book_id(
+    
+        
+        FfiConverterOptionalString.lower(`id`),_status)
 }
     )
     }

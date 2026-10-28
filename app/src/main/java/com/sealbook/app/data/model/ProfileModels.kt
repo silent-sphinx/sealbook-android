@@ -104,7 +104,14 @@ data class ContactProfile(
     val timeline: List<ContactLifeEvent> = emptyList(),
     val family: List<ContactPerson> = emptyList(),
     val friends: List<ContactPerson> = emptyList(),
+    /** Nothing here shows this section; it is carried so a save does not delete it. */
+    val colleagues: List<ContactPerson> = emptyList(),
     val custom: List<ContactCustomSection> = emptyList(),
+    /**
+     * Sections a later build added, as a JSON object. Nothing here reads it; it
+     * rides through a save so the writer puts it back.
+     */
+    val extra: String = "{}",
 )
 
 enum class ProfileSection(val key: String, val label: String) {

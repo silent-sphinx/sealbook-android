@@ -80,6 +80,11 @@ class CalendarSerializationTest {
         assertEquals("Untitled event", parsed.title)
     }
 
+    /**
+     * The rule's own spelling is core's as of phase 8 of the client
+     * unification, so these go through an event payload rather than through the
+     * `JSONObject` helpers this object used to expose.
+     */
     @Test
     fun `nth weekday rule round trips`() {
         val rule = RecurrenceRule(
@@ -87,40 +92,53 @@ class CalendarSerializationTest {
             nthWeekday = NthWeekday(ordinal = 3, weekday = 2),
         )
 
-        val parsed = CalendarSerialization.parseRecurrence(CalendarSerialization.serializeRecurrence(rule))
-
-        assertEquals(rule, parsed)
+        assertEquals(rule, ruleThrough(rule))
     }
 
     @Test
     fun `an interval of one is left out, since it is the default`() {
-        val raw = CalendarSerialization.serializeRecurrence(
-            RecurrenceRule(frequency = RecurrenceFrequency.DAILY, interval = 1)
+        val raw = CalendarSerialization.serializeEvent(
+            event(RecurrenceRule(frequency = RecurrenceFrequency.DAILY, interval = 1))
         )
 
-        assertFalse(raw.has("interval"))
+        assertFalse(JSONObject(raw).getJSONObject("recurrence").has("interval"))
         assertEquals(
             RecurrenceRule(frequency = RecurrenceFrequency.DAILY),
-            CalendarSerialization.parseRecurrence(raw),
+            CalendarSerialization.parseEvent("obj-1", raw).recurrence,
         )
     }
 
     @Test
     fun `an unknown frequency drops the rule instead of inventing a series`() {
-        val parsed = CalendarSerialization.parseRecurrence(JSONObject("""{"frequency":"fortnightly"}"""))
+        val parsed = CalendarSerialization.parseEvent(
+            "obj-1",
+            """{"@type":"CalendarEvent","start":"2026-10-01","recurrence":{"frequency":"fortnightly"}}""",
+        )
 
-        assertNull(parsed)
+        assertNull(parsed.recurrence)
+        // Dropped for display, kept for the next write: see CalendarPayloadTest.
+        assertNotNull(parsed.unreadableRecurrence)
     }
 
     @Test
     fun `out of range weekdays and ordinals are discarded`() {
-        val parsed = CalendarSerialization.parseRecurrence(
-            JSONObject("""{"frequency":"weekly","weekdays":[1,9,-2],"nthWeekday":{"ordinal":7,"weekday":1}}""")
+        val parsed = CalendarSerialization.parseEvent(
+            "obj-1",
+            """{"@type":"CalendarEvent","start":"2026-10-01","recurrence":{"frequency":"weekly","weekdays":[1,9,-2],"nthWeekday":{"ordinal":7,"weekday":1}}}""",
         )
 
-        assertEquals(listOf(1), parsed?.weekdays)
-        assertNull(parsed?.nthWeekday)
+        assertEquals(listOf(1), parsed.recurrence?.weekdays)
+        assertNull(parsed.recurrence?.nthWeekday)
     }
+
+    private fun event(rule: RecurrenceRule) =
+        CalendarEvent(id = "x", title = "Repeat", start = "2026-10-01", recurrence = rule)
+
+    private fun ruleThrough(rule: RecurrenceRule): RecurrenceRule? =
+        CalendarSerialization.parseEvent(
+            "obj-1",
+            CalendarSerialization.serializeEvent(event(rule)),
+        ).recurrence
 
     @Test
     fun `calendar round trips`() {
