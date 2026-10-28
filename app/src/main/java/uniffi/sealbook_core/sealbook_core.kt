@@ -676,6 +676,48 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_checksum_func_core_build(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_limits(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_chunk_digest(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_chunk_nonce(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_chunk_path(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_commit_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_commit_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_content_hash(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_create_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_create_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_delete_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_meta_accept(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_meta_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_plan(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_ranges(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_sweep_orphans(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_sweep_page(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_sweep_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_sweep_start(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_verify(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_open_attachment_chunk(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_seal_attachment_chunk(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_account_challenge_request(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_change_password_request(
@@ -820,6 +862,48 @@ internal object UniffiLib {
 
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_fn_func_core_build(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_limits(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_chunk_digest(`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_chunk_nonce(`header`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_chunk_path(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_commit_accept(`attachmentId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_sealbook_core_fn_func_attachment_commit_request(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_content_hash(`digests`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_create_accept(`plan`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_sealbook_core_fn_func_attachment_create_request(`collectionId`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_delete_request(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_meta_accept(`attachmentId`: RustBuffer.ByValue,`chunkCount`: Int,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_meta_request(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_plan(`totalPlaintextSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_ranges(`plan`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_sweep_orphans(`rows`: RustBuffer.ByValue,`referenced`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_sweep_page(`cursor`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_sweep_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_sweep_start(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_verify(`attachmentId`: RustBuffer.ByValue,`expectedHashB64`: RustBuffer.ByValue,`digests`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_sealbook_core_fn_func_open_attachment_chunk(`keyB64`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`index`: Int,`chunkCount`: Int,`nonceB64`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_seal_attachment_chunk(`keyB64`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`index`: Int,`chunkCount`: Int,`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_account_challenge_request(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1069,6 +1153,69 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_core_build() and 0xFFFF) != 45042) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_limits() and 0xFFFF) != 21168) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_digest() and 0xFFFF) != 21420) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_nonce() and 0xFFFF) != 32592) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_path() and 0xFFFF) != 41773) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_commit_accept() and 0xFFFF) != 40111) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_commit_request() and 0xFFFF) != 32911) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_content_hash() and 0xFFFF) != 29264) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_create_accept() and 0xFFFF) != 21882) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_create_request() and 0xFFFF) != 40204) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_delete_request() and 0xFFFF) != 60034) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_meta_accept() and 0xFFFF) != 55544) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_meta_request() and 0xFFFF) != 55404) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_plan() and 0xFFFF) != 50063) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_ranges() and 0xFFFF) != 64373) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_orphans() and 0xFFFF) != 22456) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_page() and 0xFFFF) != 43519) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_request() and 0xFFFF) != 6469) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_start() and 0xFFFF) != 8537) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_verify() and 0xFFFF) != 17615) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_open_attachment_chunk() and 0xFFFF) != 527) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_seal_attachment_chunk() and 0xFFFF) != 53258) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_account_challenge_request() and 0xFFFF) != 49636) {
@@ -1432,6 +1579,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 /**
  * @suppress
  */
+public object FfiConverterLong: FfiConverter<Long, Long> {
+    override fun lift(value: Long): Long {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Long {
+        return buf.getLong()
+    }
+
+    override fun lower(value: Long): Long {
+        return value
+    }
+
+    override fun allocationSize(value: Long) = 8UL
+
+    override fun write(value: Long, buf: ByteBuffer) {
+        buf.putLong(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
     override fun lift(value: Byte): Boolean {
         return value.toInt() != 0
@@ -1566,6 +1736,236 @@ public object FfiConverterTypeAppliedManifest: FfiConverterRustBuffer<AppliedMan
     override fun write(value: AppliedManifest, buf: ByteBuffer) {
             FfiConverterULong.write(value.`objectCount`, buf)
             FfiConverterString.write(value.`root`, buf)
+    }
+}
+
+
+
+/**
+ * The ceilings and shapes a host needs to police its own input.
+ *
+ * `max_size` is the protocol's. A host that wants a lower one of its own, as
+ * the web does because it assembles a download in memory, applies it before
+ * calling [`attachment_plan`].
+ */
+data class AttachmentLimits (
+    var `maxSize`: kotlin.ULong
+    , 
+    var `chunkSize`: kotlin.UInt
+    , 
+    var `nonceHeader`: kotlin.String
+    , 
+    var `nonceLen`: kotlin.UInt
+    , 
+    var `orphanGraceSecs`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAttachmentLimits: FfiConverterRustBuffer<AttachmentLimits> {
+    override fun read(buf: ByteBuffer): AttachmentLimits {
+        return AttachmentLimits(
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AttachmentLimits) = (
+            FfiConverterULong.allocationSize(value.`maxSize`) +
+            FfiConverterUInt.allocationSize(value.`chunkSize`) +
+            FfiConverterString.allocationSize(value.`nonceHeader`) +
+            FfiConverterUInt.allocationSize(value.`nonceLen`) +
+            FfiConverterLong.allocationSize(value.`orphanGraceSecs`)
+    )
+
+    override fun write(value: AttachmentLimits, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`maxSize`, buf)
+            FfiConverterUInt.write(value.`chunkSize`, buf)
+            FfiConverterString.write(value.`nonceHeader`, buf)
+            FfiConverterUInt.write(value.`nonceLen`, buf)
+            FfiConverterLong.write(value.`orphanGraceSecs`, buf)
+    }
+}
+
+
+
+/**
+ * `AttachmentMetaResponse` in a shape uniffi can carry.
+ */
+data class AttachmentMeta (
+    var `attachmentId`: Uuid
+    , 
+    var `state`: kotlin.String
+    , 
+    var `chunkSize`: kotlin.UInt
+    , 
+    var `chunkCount`: kotlin.UInt
+    , 
+    var `totalCiphertextSize`: kotlin.ULong
+    , 
+    var `createdAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAttachmentMeta: FfiConverterRustBuffer<AttachmentMeta> {
+    override fun read(buf: ByteBuffer): AttachmentMeta {
+        return AttachmentMeta(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AttachmentMeta) = (
+            FfiConverterTypeUuid.allocationSize(value.`attachmentId`) +
+            FfiConverterString.allocationSize(value.`state`) +
+            FfiConverterUInt.allocationSize(value.`chunkSize`) +
+            FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterULong.allocationSize(value.`totalCiphertextSize`) +
+            FfiConverterLong.allocationSize(value.`createdAt`)
+    )
+
+    override fun write(value: AttachmentMeta, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`attachmentId`, buf)
+            FfiConverterString.write(value.`state`, buf)
+            FfiConverterUInt.write(value.`chunkSize`, buf)
+            FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterULong.write(value.`totalCiphertextSize`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+    }
+}
+
+
+
+/**
+ * What an upload is going to do, decided before any of it is sent.
+ *
+ * The id and the key are drawn here so that one generator serves every host,
+ * and both are returned for the owning record to keep: the key is the only way
+ * back to the bytes and nothing re-derives it.
+ */
+data class AttachmentPlan (
+    var `attachmentId`: Uuid
+    , 
+    /**
+     * Base64url of the 32-byte attachment key, as the owning record stores it.
+     */
+    var `key`: kotlin.String
+    , 
+    var `chunkSize`: kotlin.UInt
+    , 
+    var `chunkCount`: kotlin.UInt
+    , 
+    var `totalPlaintextSize`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAttachmentPlan: FfiConverterRustBuffer<AttachmentPlan> {
+    override fun read(buf: ByteBuffer): AttachmentPlan {
+        return AttachmentPlan(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AttachmentPlan) = (
+            FfiConverterTypeUuid.allocationSize(value.`attachmentId`) +
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterUInt.allocationSize(value.`chunkSize`) +
+            FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterULong.allocationSize(value.`totalPlaintextSize`)
+    )
+
+    override fun write(value: AttachmentPlan, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`attachmentId`, buf)
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterUInt.write(value.`chunkSize`, buf)
+            FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterULong.write(value.`totalPlaintextSize`, buf)
+    }
+}
+
+
+
+/**
+ * An attachment as the listing serves it.
+ */
+data class AttachmentRow (
+    var `attachmentId`: Uuid
+    , 
+    var `state`: kotlin.String
+    , 
+    var `createdAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAttachmentRow: FfiConverterRustBuffer<AttachmentRow> {
+    override fun read(buf: ByteBuffer): AttachmentRow {
+        return AttachmentRow(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AttachmentRow) = (
+            FfiConverterTypeUuid.allocationSize(value.`attachmentId`) +
+            FfiConverterString.allocationSize(value.`state`) +
+            FfiConverterLong.allocationSize(value.`createdAt`)
+    )
+
+    override fun write(value: AttachmentRow, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`attachmentId`, buf)
+            FfiConverterString.write(value.`state`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
     }
 }
 
@@ -1755,6 +2155,52 @@ public object FfiConverterTypeChangesPage: FfiConverterRustBuffer<ChangesPage> {
             FfiConverterBoolean.write(value.`hasMore`, buf)
             FfiConverterBoolean.write(value.`resync`, buf)
             FfiConverterULong.write(value.`highestRevision`, buf)
+    }
+}
+
+
+
+/**
+ * One chunk's slice of the plaintext the host is holding.
+ */
+data class ChunkRange (
+    var `index`: kotlin.UInt
+    , 
+    var `start`: kotlin.ULong
+    , 
+    var `end`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChunkRange: FfiConverterRustBuffer<ChunkRange> {
+    override fun read(buf: ByteBuffer): ChunkRange {
+        return ChunkRange(
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChunkRange) = (
+            FfiConverterUInt.allocationSize(value.`index`) +
+            FfiConverterULong.allocationSize(value.`start`) +
+            FfiConverterULong.allocationSize(value.`end`)
+    )
+
+    override fun write(value: ChunkRange, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`index`, buf)
+            FfiConverterULong.write(value.`start`, buf)
+            FfiConverterULong.write(value.`end`, buf)
     }
 }
 
@@ -3520,6 +3966,91 @@ public object FfiConverterTypeSignedManifest: FfiConverterRustBuffer<SignedManif
 
 
 
+/**
+ * Where a sweep has reached, and which cursors it has already been given.
+ *
+ * `seen` is what stops a server whose cursor does not advance from being paged
+ * forever. The CLI had no such guard.
+ */
+data class SweepCursor (
+    var `after`: Uuid?
+    , 
+    var `seen`: List<Uuid>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSweepCursor: FfiConverterRustBuffer<SweepCursor> {
+    override fun read(buf: ByteBuffer): SweepCursor {
+        return SweepCursor(
+            FfiConverterOptionalTypeUuid.read(buf),
+            FfiConverterSequenceTypeUuid.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SweepCursor) = (
+            FfiConverterOptionalTypeUuid.allocationSize(value.`after`) +
+            FfiConverterSequenceTypeUuid.allocationSize(value.`seen`)
+    )
+
+    override fun write(value: SweepCursor, buf: ByteBuffer) {
+            FfiConverterOptionalTypeUuid.write(value.`after`, buf)
+            FfiConverterSequenceTypeUuid.write(value.`seen`, buf)
+    }
+}
+
+
+
+/**
+ * One page of a sweep. `next` is `None` when the listing is exhausted.
+ */
+data class SweepPage (
+    var `rows`: List<AttachmentRow>
+    , 
+    var `next`: SweepCursor?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSweepPage: FfiConverterRustBuffer<SweepPage> {
+    override fun read(buf: ByteBuffer): SweepPage {
+        return SweepPage(
+            FfiConverterSequenceTypeAttachmentRow.read(buf),
+            FfiConverterOptionalTypeSweepCursor.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SweepPage) = (
+            FfiConverterSequenceTypeAttachmentRow.allocationSize(value.`rows`) +
+            FfiConverterOptionalTypeSweepCursor.allocationSize(value.`next`)
+    )
+
+    override fun write(value: SweepPage, buf: ByteBuffer) {
+            FfiConverterSequenceTypeAttachmentRow.write(value.`rows`, buf)
+            FfiConverterOptionalTypeSweepCursor.write(value.`next`, buf)
+    }
+}
+
+
+
 data class VerifiedRoster (
     var `roster`: CoreRoster
     , 
@@ -3745,6 +4276,182 @@ public object FfiConverterTypeWalkOutcome: FfiConverterRustBuffer<WalkOutcome> {
             FfiConverterBoolean.write(value.`full`, buf)
     }
 }
+
+
+
+/**
+ * Why an attachment cannot be uploaded or trusted.
+ *
+ * Typed rather than free text because each of these is something to tell the
+ * user about, and each host has its own wording for it.
+ */
+sealed class AttachmentRefusal {
+    
+    /**
+     * Refused here rather than sent: the server rejects a zero-length
+     * attachment, and both clients used to send one chunk for no bytes and
+     * surface the resulting mismatch as a protocol error.
+     */
+    object Empty : AttachmentRefusal()
+    
+    
+    data class TooLarge(
+        val `size`: kotlin.ULong, 
+        val `max`: kotlin.ULong) : AttachmentRefusal()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The record's own chunk count is the one the AAD of every chunk was sealed
+     * over, so a server naming a different one is serving another attachment.
+     */
+    data class ChunkCount(
+        val `expected`: kotlin.UInt, 
+        val `served`: kotlin.UInt) : AttachmentRefusal()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class State(
+        val `expected`: kotlin.String, 
+        val `served`: kotlin.String) : AttachmentRefusal()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object MissingNonce : AttachmentRefusal()
+    
+    
+    object Key : AttachmentRefusal()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAttachmentRefusal : FfiConverterRustBuffer<AttachmentRefusal>{
+    override fun read(buf: ByteBuffer): AttachmentRefusal {
+        return when(buf.getInt()) {
+            1 -> AttachmentRefusal.Empty
+            2 -> AttachmentRefusal.TooLarge(
+                FfiConverterULong.read(buf),
+                FfiConverterULong.read(buf),
+                )
+            3 -> AttachmentRefusal.ChunkCount(
+                FfiConverterUInt.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            4 -> AttachmentRefusal.State(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            5 -> AttachmentRefusal.MissingNonce
+            6 -> AttachmentRefusal.Key
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: AttachmentRefusal): ULong = when(value) {
+        is AttachmentRefusal.Empty -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AttachmentRefusal.TooLarge -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`size`)
+                + FfiConverterULong.allocationSize(value.`max`)
+            )
+        }
+        is AttachmentRefusal.ChunkCount -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`expected`)
+                + FfiConverterUInt.allocationSize(value.`served`)
+            )
+        }
+        is AttachmentRefusal.State -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`expected`)
+                + FfiConverterString.allocationSize(value.`served`)
+            )
+        }
+        is AttachmentRefusal.MissingNonce -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AttachmentRefusal.Key -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: AttachmentRefusal, buf: ByteBuffer) {
+        when(value) {
+            is AttachmentRefusal.Empty -> {
+                buf.putInt(1)
+                Unit
+            }
+            is AttachmentRefusal.TooLarge -> {
+                buf.putInt(2)
+                FfiConverterULong.write(value.`size`, buf)
+                FfiConverterULong.write(value.`max`, buf)
+                Unit
+            }
+            is AttachmentRefusal.ChunkCount -> {
+                buf.putInt(3)
+                FfiConverterUInt.write(value.`expected`, buf)
+                FfiConverterUInt.write(value.`served`, buf)
+                Unit
+            }
+            is AttachmentRefusal.State -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`expected`, buf)
+                FfiConverterString.write(value.`served`, buf)
+                Unit
+            }
+            is AttachmentRefusal.MissingNonce -> {
+                buf.putInt(5)
+                Unit
+            }
+            is AttachmentRefusal.Key -> {
+                buf.putInt(6)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
 
 
 
@@ -4150,6 +4857,14 @@ sealed class CoreException: kotlin.Exception() {
             get() = "refusal=${ `refusal` }"
     }
     
+    class Attachment(
+        
+        val `refusal`: AttachmentRefusal
+        ) : CoreException() {
+        override val message
+            get() = "refusal=${ `refusal` }"
+    }
+    
     class Pair(
         
         val `refusal`: PairRefusal
@@ -4233,10 +4948,13 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             20 -> CoreException.Auth(
                 FfiConverterTypeAuthRefusal.read(buf),
                 )
-            21 -> CoreException.Pair(
+            21 -> CoreException.Attachment(
+                FfiConverterTypeAttachmentRefusal.read(buf),
+                )
+            22 -> CoreException.Pair(
                 FfiConverterTypePairRefusal.read(buf),
                 )
-            22 -> CoreException.Misuse(
+            23 -> CoreException.Misuse(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -4337,6 +5055,11 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterTypeAuthRefusal.allocationSize(value.`refusal`)
+            )
+            is CoreException.Attachment -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterTypeAttachmentRefusal.allocationSize(value.`refusal`)
             )
             is CoreException.Pair -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -4446,13 +5169,18 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 FfiConverterTypeAuthRefusal.write(value.`refusal`, buf)
                 Unit
             }
-            is CoreException.Pair -> {
+            is CoreException.Attachment -> {
                 buf.putInt(21)
+                FfiConverterTypeAttachmentRefusal.write(value.`refusal`, buf)
+                Unit
+            }
+            is CoreException.Pair -> {
+                buf.putInt(22)
                 FfiConverterTypePairRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.Misuse -> {
-                buf.putInt(22)
+                buf.putInt(23)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -5420,6 +6148,38 @@ public object FfiConverterOptionalTypeManifestSigner: FfiConverterRustBuffer<Man
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeSweepCursor: FfiConverterRustBuffer<SweepCursor?> {
+    override fun read(buf: ByteBuffer): SweepCursor? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSweepCursor.read(buf)
+    }
+
+    override fun allocationSize(value: SweepCursor?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSweepCursor.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SweepCursor?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSweepCursor.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeUuid: FfiConverterRustBuffer<Uuid?> {
     override fun read(buf: ByteBuffer): Uuid? {
         if (buf.get().toInt() == 0) {
@@ -5498,6 +6258,62 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAttachmentRow: FfiConverterRustBuffer<List<AttachmentRow>> {
+    override fun read(buf: ByteBuffer): List<AttachmentRow> {
+        val len = buf.getInt()
+        return List<AttachmentRow>(len) {
+            FfiConverterTypeAttachmentRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AttachmentRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAttachmentRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AttachmentRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAttachmentRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeChunkRange: FfiConverterRustBuffer<List<ChunkRange>> {
+    override fun read(buf: ByteBuffer): List<ChunkRange> {
+        val len = buf.getInt()
+        return List<ChunkRange>(len) {
+            FfiConverterTypeChunkRange.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ChunkRange>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeChunkRange.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ChunkRange>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeChunkRange.write(it, buf)
         }
     }
 }
@@ -5707,6 +6523,272 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     UniffiLib.uniffi_sealbook_core_fn_func_core_build(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * The protocol's limits and the nonce header contract.
+         */ fun `attachmentLimits`(): AttachmentLimits {
+            return FfiConverterTypeAttachmentLimits.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_limits(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `attachmentChunkDigest`(`plaintext`: kotlin.ByteArray): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_chunk_digest(
+    
+        
+        FfiConverterByteArray.lower(`plaintext`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentChunkNonce`(`header`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_chunk_nonce(
+    
+        
+        FfiConverterOptionalString.lower(`header`),_status)
+}
+    )
+    }
+    
+ fun `attachmentChunkPath`(`collectionId`: Uuid, `attachmentId`: Uuid, `index`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_chunk_path(
+    
+        
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterUInt.lower(`index`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentCommitAccept`(`attachmentId`: Uuid, `body`: kotlin.String)
+        = 
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_commit_accept(
+    
+        
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterString.lower(`body`),_status)
+}
+    
+    
+ fun `attachmentCommitRequest`(`collectionId`: Uuid, `attachmentId`: Uuid): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_commit_request(
+    
+        
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeUuid.lower(`attachmentId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentContentHash`(`digests`: List<kotlin.String>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_content_hash(
+    
+        
+        FfiConverterSequenceString.lower(`digests`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentCreateAccept`(`plan`: AttachmentPlan, `body`: kotlin.String)
+        = 
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_create_accept(
+    
+        
+        FfiConverterTypeAttachmentPlan.lower(`plan`),
+        FfiConverterString.lower(`body`),_status)
+}
+    
+    
+ fun `attachmentCreateRequest`(`collectionId`: Uuid, `plan`: AttachmentPlan): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_create_request(
+    
+        
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeAttachmentPlan.lower(`plan`),_status)
+}
+    )
+    }
+    
+ fun `attachmentDeleteRequest`(`collectionId`: Uuid, `attachmentId`: Uuid): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_delete_request(
+    
+        
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeUuid.lower(`attachmentId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentMetaAccept`(`attachmentId`: Uuid, `chunkCount`: kotlin.UInt, `body`: kotlin.String): AttachmentMeta {
+            return FfiConverterTypeAttachmentMeta.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_meta_accept(
+    
+        
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterUInt.lower(`chunkCount`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+ fun `attachmentMetaRequest`(`collectionId`: Uuid, `attachmentId`: Uuid): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_meta_request(
+    
+        
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeUuid.lower(`attachmentId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentPlan`(`totalPlaintextSize`: kotlin.ULong): AttachmentPlan {
+            return FfiConverterTypeAttachmentPlan.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_plan(
+    
+        
+        FfiConverterULong.lower(`totalPlaintextSize`),_status)
+}
+    )
+    }
+    
+ fun `attachmentRanges`(`plan`: AttachmentPlan): List<ChunkRange> {
+            return FfiConverterSequenceTypeChunkRange.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_ranges(
+    
+        
+        FfiConverterTypeAttachmentPlan.lower(`plan`),_status)
+}
+    )
+    }
+    
+ fun `attachmentSweepOrphans`(`rows`: List<AttachmentRow>, `referenced`: List<Uuid>, `nowSecs`: kotlin.Long): List<Uuid> {
+            return FfiConverterSequenceTypeUuid.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_sweep_orphans(
+    
+        
+        FfiConverterSequenceTypeAttachmentRow.lower(`rows`),
+        FfiConverterSequenceTypeUuid.lower(`referenced`),
+        FfiConverterLong.lower(`nowSecs`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentSweepPage`(`cursor`: SweepCursor, `body`: kotlin.String): SweepPage {
+            return FfiConverterTypeSweepPage.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_sweep_page(
+    
+        
+        FfiConverterTypeSweepCursor.lower(`cursor`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+ fun `attachmentSweepRequest`(`collectionId`: Uuid, `cursor`: SweepCursor): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_sweep_request(
+    
+        
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeSweepCursor.lower(`cursor`),_status)
+}
+    )
+    }
+    
+ fun `attachmentSweepStart`(): SweepCursor {
+            return FfiConverterTypeSweepCursor.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_sweep_start(
+    
+        _status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentVerify`(`attachmentId`: Uuid, `expectedHashB64`: kotlin.String, `digests`: List<kotlin.String>)
+        = 
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_verify(
+    
+        
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterString.lower(`expectedHashB64`),
+        FfiConverterSequenceString.lower(`digests`),_status)
+}
+    
+    
+
+    @Throws(CoreException::class) fun `openAttachmentChunk`(`keyB64`: kotlin.String, `attachmentId`: Uuid, `collectionId`: Uuid, `index`: kotlin.UInt, `chunkCount`: kotlin.UInt, `nonceB64`: kotlin.String, `ciphertext`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_open_attachment_chunk(
+    
+        
+        FfiConverterString.lower(`keyB64`),
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterUInt.lower(`index`),
+        FfiConverterUInt.lower(`chunkCount`),
+        FfiConverterString.lower(`nonceB64`),
+        FfiConverterByteArray.lower(`ciphertext`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `sealAttachmentChunk`(`keyB64`: kotlin.String, `attachmentId`: Uuid, `collectionId`: Uuid, `index`: kotlin.UInt, `chunkCount`: kotlin.UInt, `plaintext`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_seal_attachment_chunk(
+    
+        
+        FfiConverterString.lower(`keyB64`),
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterUInt.lower(`index`),
+        FfiConverterUInt.lower(`chunkCount`),
+        FfiConverterByteArray.lower(`plaintext`),_status)
 }
     )
     }
