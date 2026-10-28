@@ -676,6 +676,12 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_checksum_func_core_build(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_account_export_filename(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_account_export_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_account_export_write(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_limits(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_chunk_digest(
@@ -984,6 +990,12 @@ internal object UniffiLib {
 
     internal fun ensureInitialized() = Unit
     external fun uniffi_sealbook_core_fn_func_core_build(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_account_export_filename(`username`: RustBuffer.ByValue,`day`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_account_export_parse(`document`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_account_export_write(`account`: RustBuffer.ByValue,`objects`: RustBuffer.ByValue,`unreadable`: Int,`exportedAt`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_limits(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1397,6 +1409,15 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_core_build() and 0xFFFF) != 45042) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_account_export_filename() and 0xFFFF) != 24070) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_account_export_parse() and 0xFFFF) != 4364) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_account_export_write() and 0xFFFF) != 5778) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_limits() and 0xFFFF) != 21168) {
@@ -2628,6 +2649,58 @@ public object FfiConverterTypeChunkRange: FfiConverterRustBuffer<ChunkRange> {
             FfiConverterUInt.write(value.`index`, buf)
             FfiConverterULong.write(value.`start`, buf)
             FfiConverterULong.write(value.`end`, buf)
+    }
+}
+
+
+
+data class CoreAccountImport (
+    /**
+     * In file order, ids lowercased, each payload the text that goes back.
+     */
+    var `objects`: List<CoreExportObject>
+    , 
+    /**
+     * The account the file was written from, for the line an import reports.
+     */
+    var `source`: kotlin.String
+    , 
+    /**
+     * Objects the exporting device could not open.
+     */
+    var `unreadable`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreAccountImport: FfiConverterRustBuffer<CoreAccountImport> {
+    override fun read(buf: ByteBuffer): CoreAccountImport {
+        return CoreAccountImport(
+            FfiConverterSequenceTypeCoreExportObject.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreAccountImport) = (
+            FfiConverterSequenceTypeCoreExportObject.allocationSize(value.`objects`) +
+            FfiConverterString.allocationSize(value.`source`) +
+            FfiConverterUInt.allocationSize(value.`unreadable`)
+    )
+
+    override fun write(value: CoreAccountImport, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreExportObject.write(value.`objects`, buf)
+            FfiConverterString.write(value.`source`, buf)
+            FfiConverterUInt.write(value.`unreadable`, buf)
     }
 }
 
@@ -4380,6 +4453,105 @@ public object FfiConverterTypeCoreDeviceState: FfiConverterRustBuffer<CoreDevice
             FfiConverterULong.write(value.`manifestSeq`, buf)
             FfiConverterULong.write(value.`rosterSeq`, buf)
             FfiConverterByteArray.write(value.`rosterTranscript`, buf)
+    }
+}
+
+
+
+data class CoreExportAccount (
+    var `server`: kotlin.String
+    , 
+    var `username`: kotlin.String
+    , 
+    var `accountId`: kotlin.String
+    , 
+    var `collectionId`: kotlin.String
+    , 
+    var `deviceId`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreExportAccount: FfiConverterRustBuffer<CoreExportAccount> {
+    override fun read(buf: ByteBuffer): CoreExportAccount {
+        return CoreExportAccount(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreExportAccount) = (
+            FfiConverterString.allocationSize(value.`server`) +
+            FfiConverterString.allocationSize(value.`username`) +
+            FfiConverterString.allocationSize(value.`accountId`) +
+            FfiConverterString.allocationSize(value.`collectionId`) +
+            FfiConverterString.allocationSize(value.`deviceId`)
+    )
+
+    override fun write(value: CoreExportAccount, buf: ByteBuffer) {
+            FfiConverterString.write(value.`server`, buf)
+            FfiConverterString.write(value.`username`, buf)
+            FfiConverterString.write(value.`accountId`, buf)
+            FfiConverterString.write(value.`collectionId`, buf)
+            FfiConverterString.write(value.`deviceId`, buf)
+    }
+}
+
+
+
+/**
+ * One object as a vault holds it: `payload` is the plaintext as stored.
+ */
+data class CoreExportObject (
+    var `id`: kotlin.String
+    , 
+    var `contentType`: kotlin.String
+    , 
+    var `payload`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreExportObject: FfiConverterRustBuffer<CoreExportObject> {
+    override fun read(buf: ByteBuffer): CoreExportObject {
+        return CoreExportObject(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreExportObject) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`contentType`) +
+            FfiConverterString.allocationSize(value.`payload`)
+    )
+
+    override fun write(value: CoreExportObject, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`contentType`, buf)
+            FfiConverterString.write(value.`payload`, buf)
     }
 }
 
@@ -10095,6 +10267,34 @@ public object FfiConverterSequenceTypeCoreDevice: FfiConverterRustBuffer<List<Co
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreExportObject: FfiConverterRustBuffer<List<CoreExportObject>> {
+    override fun read(buf: ByteBuffer): List<CoreExportObject> {
+        val len = buf.getInt()
+        return List<CoreExportObject>(len) {
+            FfiConverterTypeCoreExportObject.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreExportObject>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreExportObject.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreExportObject>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreExportObject.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreFeatureFlag: FfiConverterRustBuffer<List<CoreFeatureFlag>> {
     override fun read(buf: ByteBuffer): List<CoreFeatureFlag> {
         val len = buf.getInt()
@@ -10574,6 +10774,44 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     UniffiLib.uniffi_sealbook_core_fn_func_core_build(
     
         _status)
+}
+    )
+    }
+    
+ fun `accountExportFilename`(`username`: kotlin.String, `day`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_account_export_filename(
+    
+        
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`day`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `accountExportParse`(`document`: kotlin.String): CoreAccountImport {
+            return FfiConverterTypeCoreAccountImport.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_account_export_parse(
+    
+        
+        FfiConverterString.lower(`document`),_status)
+}
+    )
+    }
+    
+ fun `accountExportWrite`(`account`: CoreExportAccount, `objects`: List<CoreExportObject>, `unreadable`: kotlin.UInt, `exportedAt`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_account_export_write(
+    
+        
+        FfiConverterTypeCoreExportAccount.lower(`account`),
+        FfiConverterSequenceTypeCoreExportObject.lower(`objects`),
+        FfiConverterUInt.lower(`unreadable`),
+        FfiConverterString.lower(`exportedAt`),_status)
 }
     )
     }
