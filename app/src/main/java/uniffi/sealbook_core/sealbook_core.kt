@@ -5523,6 +5523,11 @@ data class CoreRecurrence (
     var `dayOfMonth`: kotlin.UInt?
     , 
     var `nthWeekday`: CoreNthWeekday?
+    , 
+    /**
+     * Keys of the stored rule this build does not write, as a JSON object.
+     */
+    var `extra`: kotlin.String? = null 
     
 ){
     
@@ -5546,6 +5551,7 @@ public object FfiConverterTypeCoreRecurrence: FfiConverterRustBuffer<CoreRecurre
             FfiConverterSequenceUInt.read(buf),
             FfiConverterOptionalUInt.read(buf),
             FfiConverterOptionalTypeCoreNthWeekday.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -5556,7 +5562,8 @@ public object FfiConverterTypeCoreRecurrence: FfiConverterRustBuffer<CoreRecurre
             FfiConverterOptionalUInt.allocationSize(value.`count`) +
             FfiConverterSequenceUInt.allocationSize(value.`weekdays`) +
             FfiConverterOptionalUInt.allocationSize(value.`dayOfMonth`) +
-            FfiConverterOptionalTypeCoreNthWeekday.allocationSize(value.`nthWeekday`)
+            FfiConverterOptionalTypeCoreNthWeekday.allocationSize(value.`nthWeekday`) +
+            FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
     override fun write(value: CoreRecurrence, buf: ByteBuffer) {
@@ -5567,6 +5574,7 @@ public object FfiConverterTypeCoreRecurrence: FfiConverterRustBuffer<CoreRecurre
             FfiConverterSequenceUInt.write(value.`weekdays`, buf)
             FfiConverterOptionalUInt.write(value.`dayOfMonth`, buf)
             FfiConverterOptionalTypeCoreNthWeekday.write(value.`nthWeekday`, buf)
+            FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
 
