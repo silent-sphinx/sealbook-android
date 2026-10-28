@@ -90,7 +90,7 @@ data class ContactChannel(
     val id: String = java.util.UUID.randomUUID().toString(),
     val kind: ChannelKind = ChannelKind.HOME,
     val label: String? = null,
-    val value: String = "",
+    val value: String = "",    val extra: String? = null,
 )
 
 data class ContactAddress(
@@ -105,7 +105,7 @@ data class ContactAddress(
 data class ContactWork(
     val id: String = java.util.UUID.randomUUID().toString(),
     val organization: String = "",
-    val title: String? = null,
+    val title: String? = null,    val extra: String? = null,
 )
 
 enum class ContactDateKind { BIRTHDAY, ANNIVERSARY, CUSTOM }
@@ -114,13 +114,13 @@ data class ContactDate(
     val id: String = java.util.UUID.randomUUID().toString(),
     val kind: ContactDateKind = ContactDateKind.BIRTHDAY,
     val label: String? = null,
-    val date: String = "",
+    val date: String = "",    val extra: String? = null,
 )
 
 data class ContactSocial(
     val id: String = java.util.UUID.randomUUID().toString(),
     val platform: String = "x",
-    val handle: String = "",
+    val handle: String = "",    val extra: String? = null,
 )
 
 data class ContactAttachment(

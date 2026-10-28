@@ -361,4 +361,19 @@ class ContactPayloadTest {
         assertNotNull(card.raw)
         assertNull(card.derivedName)
     }
+
+    @Test
+    fun `keys the editor does not show survive an edit`() {
+        val raw = """{"name":{"full":"Ada"},"emails":{"e1":{"address":"a@b.c","pref":1}},""" +
+            """"organizations":{"o1":{"name":"Acme","sortName":"ACME"}}}"""
+        val card = ContactSerialization.parseCard("c1", raw)
+        val edited = card.toDraft().copy(
+            emails = card.emails.map { it.copy(value = "b@b.c") },
+        )
+        val written = JSONObject(ContactSerialization.serializeCard(edited))
+        val email = written.getJSONObject("emails").getJSONObject("e1")
+        assertEquals("b@b.c", email.getString("address"))
+        assertEquals(1, email.getInt("pref"))
+        assertEquals("ACME", written.getJSONObject("organizations").getJSONObject("o1").getString("sortName"))
+    }
 }

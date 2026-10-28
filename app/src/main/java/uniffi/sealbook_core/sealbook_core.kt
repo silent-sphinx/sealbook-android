@@ -3843,6 +3843,11 @@ data class CoreContactChannel (
     var `label`: kotlin.String?
     , 
     var `value`: kotlin.String
+    , 
+    /**
+     * Keys of the stored entry this build does not write, as a JSON object.
+     */
+    var `extra`: kotlin.String? = null 
     
 ){
     
@@ -3862,19 +3867,22 @@ public object FfiConverterTypeCoreContactChannel: FfiConverterRustBuffer<CoreCon
             FfiConverterTypeCoreChannelKind.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreContactChannel) = (
             FfiConverterTypeCoreChannelKind.allocationSize(value.`kind`) +
             FfiConverterOptionalString.allocationSize(value.`label`) +
-            FfiConverterString.allocationSize(value.`value`)
+            FfiConverterString.allocationSize(value.`value`) +
+            FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
     override fun write(value: CoreContactChannel, buf: ByteBuffer) {
             FfiConverterTypeCoreChannelKind.write(value.`kind`, buf)
             FfiConverterOptionalString.write(value.`label`, buf)
             FfiConverterString.write(value.`value`, buf)
+            FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
 
@@ -3889,6 +3897,11 @@ data class CoreContactDate (
     var `label`: kotlin.String?
     , 
     var `date`: kotlin.String
+    , 
+    /**
+     * Keys of the stored entry this build does not write, as a JSON object.
+     */
+    var `extra`: kotlin.String? = null 
     
 ){
     
@@ -3908,19 +3921,22 @@ public object FfiConverterTypeCoreContactDate: FfiConverterRustBuffer<CoreContac
             FfiConverterTypeCoreContactDateKind.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreContactDate) = (
             FfiConverterTypeCoreContactDateKind.allocationSize(value.`kind`) +
             FfiConverterOptionalString.allocationSize(value.`label`) +
-            FfiConverterString.allocationSize(value.`date`)
+            FfiConverterString.allocationSize(value.`date`) +
+            FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
     override fun write(value: CoreContactDate, buf: ByteBuffer) {
             FfiConverterTypeCoreContactDateKind.write(value.`kind`, buf)
             FfiConverterOptionalString.write(value.`label`, buf)
             FfiConverterString.write(value.`date`, buf)
+            FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
 
@@ -4170,6 +4186,11 @@ data class CoreContactSocial (
     var `platform`: kotlin.String
     , 
     var `handle`: kotlin.String
+    , 
+    /**
+     * Keys of the stored entry this build does not write, as a JSON object.
+     */
+    var `extra`: kotlin.String? = null 
     
 ){
     
@@ -4188,17 +4209,20 @@ public object FfiConverterTypeCoreContactSocial: FfiConverterRustBuffer<CoreCont
         return CoreContactSocial(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreContactSocial) = (
             FfiConverterString.allocationSize(value.`platform`) +
-            FfiConverterString.allocationSize(value.`handle`)
+            FfiConverterString.allocationSize(value.`handle`) +
+            FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
     override fun write(value: CoreContactSocial, buf: ByteBuffer) {
             FfiConverterString.write(value.`platform`, buf)
             FfiConverterString.write(value.`handle`, buf)
+            FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
 
@@ -4211,6 +4235,11 @@ data class CoreContactWork (
     var `organization`: kotlin.String
     , 
     var `title`: kotlin.String?
+    , 
+    /**
+     * Keys of the stored entry this build does not write, as a JSON object.
+     */
+    var `extra`: kotlin.String? = null 
     
 ){
     
@@ -4229,17 +4258,20 @@ public object FfiConverterTypeCoreContactWork: FfiConverterRustBuffer<CoreContac
         return CoreContactWork(
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreContactWork) = (
             FfiConverterString.allocationSize(value.`organization`) +
-            FfiConverterOptionalString.allocationSize(value.`title`)
+            FfiConverterOptionalString.allocationSize(value.`title`) +
+            FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
     override fun write(value: CoreContactWork, buf: ByteBuffer) {
             FfiConverterString.write(value.`organization`, buf)
             FfiConverterOptionalString.write(value.`title`, buf)
+            FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
 

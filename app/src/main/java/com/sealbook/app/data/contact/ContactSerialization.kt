@@ -59,7 +59,7 @@ object ContactSerialization {
                     country = it.country,
                 )
             },
-            work = draft.work.map { CoreContactWork(organization = it.organization, title = it.title) },
+            work = draft.work.map { CoreContactWork(organization = it.organization, title = it.title, extra = it.extra) },
             dates = draft.dates.map {
                 CoreContactDate(
                     kind = when (it.kind) {
@@ -69,9 +69,10 @@ object ContactSerialization {
                     },
                     label = it.label,
                     date = it.date,
+                    extra = it.extra,
                 )
             },
-            socials = draft.socials.map { CoreContactSocial(platform = it.platform, handle = it.handle) },
+            socials = draft.socials.map { CoreContactSocial(platform = it.platform, handle = it.handle, extra = it.extra) },
             notes = draft.notes,
             avatar = draft.avatar,
             profile = draft.profile?.let(ContactProfileSerialization::toCore),
@@ -109,7 +110,7 @@ object ContactSerialization {
                     country = it.country,
                 )
             },
-            work = card.work.map { ContactWork(organization = it.organization, title = it.title) },
+            work = card.work.map { ContactWork(organization = it.organization, title = it.title, extra = it.extra) },
             dates = card.dates.map {
                 ContactDate(
                     kind = when (it.kind) {
@@ -119,9 +120,10 @@ object ContactSerialization {
                     },
                     label = it.label,
                     date = it.date,
+                    extra = it.extra,
                 )
             },
-            socials = card.socials.map { ContactSocial(platform = it.platform, handle = it.handle) },
+            socials = card.socials.map { ContactSocial(platform = it.platform, handle = it.handle, extra = it.extra) },
             notes = card.notes,
             avatar = card.avatar,
             profile = card.profile?.let(ContactProfileSerialization::fromCore),
@@ -147,6 +149,7 @@ object ContactSerialization {
         },
         label = channel.label,
         value = channel.value,
+        extra = channel.extra,
     )
 
     private fun channelFrom(channel: CoreContactChannel) = ContactChannel(
@@ -158,6 +161,7 @@ object ContactSerialization {
         },
         label = channel.label,
         value = channel.value,
+        extra = channel.extra,
     )
 
     private fun attachmentTo(attachment: ContactAttachment) = CoreNoteAttachment(
