@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# The native library and the uniffi Kotlin are checked in and built from the
+# sealbook repository at the commit in sealbook.pin. This job rebuilds them from
+# that commit and fails if they differ, then runs the unit tests.
+#
+# SEALBOOK_REPO_TOKEN must be a token with read access to the contents of the
+# sealbook repository: both repositories are private and the default
+# GITHUB_TOKEN is scoped to this one. scripts/build-native.sh resolves the crate
+# at ../sealbook, which is why both checkouts are given an explicit path.
+
+env:
+  NDK_VERSION: 30.0.16248370
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sealbook-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: sealbook-app
+
+      - name: Read the sealbook pin
+        id: pin
+        run: echo "sha=$(grep -v '^[[:space:]]*#' sealbook.pin | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: silent-sphinx/sealbook
+          path: sealbook
+          ref: ${{ steps.pin.outputs.sha }}
+          token: ${{ secrets.SEALBOOK_REPO_TOKEN }}
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          target: aarch64-linux-android,x86_64-linux-android
+          workspaces: sealbook
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install the NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Native files match the pinned sealbook commit
+        run: bash scripts/verify-native.sh
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --console=plain

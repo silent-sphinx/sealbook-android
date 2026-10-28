@@ -5,6 +5,9 @@
 # The .so files and the generated Kotlin are checked in, so this is the only
 # step that ties them to a sealbook commit: run it whenever that checkout moves
 # and commit the result together with sealbook.pin.
+#
+# SKIP_PIN_UPDATE=1 rebuilds without moving the pin, which is how
+# scripts/verify-native.sh checks the committed files.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,4 +42,4 @@ cargo run -p sealbook-android --bin uniffi-bindgen -- \
 
 cargo ndk -t arm64-v8a -t x86_64 -o "$JNI" build --release -p sealbook-android
 
-bash "$ROOT/scripts/update-sealbook-pin.sh"
+[[ "${SKIP_PIN_UPDATE:-0}" == "1" ]] || bash "$ROOT/scripts/update-sealbook-pin.sh"
