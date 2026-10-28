@@ -12,17 +12,9 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
-import uniffi.sealbook_core.CoreBookmarkCollection
-import uniffi.sealbook_core.CoreBookmarkCollectionDraft
-import uniffi.sealbook_core.CoreBookmarkDraft
 import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.bookmarkCollectionKeys
-import uniffi.sealbook_core.bookmarkCollectionParse
-import uniffi.sealbook_core.bookmarkCollectionTone
-import uniffi.sealbook_core.bookmarkCollectionWrite
 import uniffi.sealbook_core.bookmarkKeys
-import uniffi.sealbook_core.bookmarkParse
-import uniffi.sealbook_core.bookmarkWrite
 import uniffi.sealbook_core.defaultBookmarkCollectionId
 
 /**
@@ -43,35 +35,6 @@ class BookmarkPayloadTest {
 
     private fun strings(array: JSONArray): List<String> =
         (0 until array.length()).map { array.getString(it) }
-
-    private fun JSONObject.optStringOrNull(key: String): String? =
-        if (has(key) && !isNull(key)) getString(key) else null
-
-    private fun draftOf(json: JSONObject) = CoreBookmarkDraft(
-        url = json.getString("url"),
-        title = json.getString("title"),
-        notes = json.getString("notes"),
-        tags = strings(json.getJSONArray("tags")),
-        collectionId = json.getString("collection_id"),
-        createdAt = json.optStringOrNull("created_at"),
-        raw = json.optStringOrNull("raw"),
-    )
-
-    private fun collectionDraftOf(json: JSONObject) = CoreBookmarkCollectionDraft(
-        name = json.getString("name"),
-        parentId = json.optStringOrNull("parent_id"),
-        color = json.optStringOrNull("color"),
-        raw = json.optStringOrNull("raw"),
-    )
-
-    private fun collectionOf(json: JSONObject) = CoreBookmarkCollection(
-        id = json.getString("id"),
-        name = json.getString("name"),
-        parentId = json.optStringOrNull("parent_id"),
-        color = json.optStringOrNull("color"),
-        readable = json.getBoolean("readable"),
-        raw = json.getString("raw"),
-    )
 
     @Test
     fun `the constants this app mirrors are core's`() {
@@ -94,88 +57,6 @@ class BookmarkPayloadTest {
     fun `the owned key sets are the union across every client`() {
         assertEquals(strings(constants.getJSONArray("bookmark_keys")), bookmarkKeys())
         assertEquals(strings(constants.getJSONArray("collection_keys")), bookmarkCollectionKeys())
-    }
-
-    @Test
-    fun `every bookmark payload has the one spelling the fixture holds`() {
-        val writes = fixture.getJSONArray("writes")
-        for (index in 0 until writes.length()) {
-            val write = writes.getJSONObject(index)
-            assertEquals(
-                write.getString("case"),
-                write.getString("payload"),
-                bookmarkWrite(draftOf(write.getJSONObject("draft")), now),
-            )
-        }
-    }
-
-    @Test
-    fun `every bookmark reads back as the record the fixture holds`() {
-        val parses = fixture.getJSONArray("parses")
-        for (index in 0 until parses.length()) {
-            val parse = parses.getJSONObject(index)
-            val case = parse.getString("case")
-            val expected = parse.getJSONObject("bookmark")
-            val bookmark = bookmarkParse(parse.getString("id"), parse.getString("raw"))
-
-            assertEquals(case, expected.getString("url"), bookmark.url)
-            assertEquals(case, expected.getString("title"), bookmark.title)
-            assertEquals(case, expected.getBoolean("derived_title"), bookmark.derivedTitle)
-            assertEquals(case, expected.getString("notes"), bookmark.notes)
-            assertEquals(case, strings(expected.getJSONArray("tags")), bookmark.tags)
-            assertEquals(case, expected.getString("collection_id"), bookmark.collectionId)
-            assertEquals(case, expected.optStringOrNull("created_at"), bookmark.createdAt)
-            assertEquals(case, expected.optStringOrNull("updated_at"), bookmark.updatedAt)
-            assertEquals(case, expected.getBoolean("readable"), bookmark.readable)
-        }
-    }
-
-    @Test
-    fun `every collection payload has the one spelling the fixture holds`() {
-        val writes = fixture.getJSONArray("collection_writes")
-        for (index in 0 until writes.length()) {
-            val write = writes.getJSONObject(index)
-            assertEquals(
-                write.getString("case"),
-                write.getString("payload"),
-                bookmarkCollectionWrite(collectionDraftOf(write.getJSONObject("draft"))),
-            )
-        }
-    }
-
-    @Test
-    fun `every collection reads back as the record the fixture holds`() {
-        val parses = fixture.getJSONArray("collection_parses")
-        for (index in 0 until parses.length()) {
-            val parse = parses.getJSONObject(index)
-            assertEquals(
-                parse.getString("case"),
-                collectionOf(parse.getJSONObject("collection")),
-                bookmarkCollectionParse(parse.getString("id"), parse.getString("raw")),
-            )
-        }
-    }
-
-    @Test
-    fun `every collection resolves to the colour the fixture holds`() {
-        val tones = fixture.getJSONArray("tones")
-        for (index in 0 until tones.length()) {
-            val tone = tones.getJSONObject(index)
-            val collections = (0 until tone.getJSONArray("collections").length()).map {
-                collectionOf(tone.getJSONArray("collections").getJSONObject(it))
-            }
-            val id = tone.getString("id")
-            val hex = tone.getString("tone")
-            assertEquals(tone.getString("case"), hex, bookmarkCollectionTone(collections, id))
-            assertEquals(
-                tone.getString("case"),
-                0xFF000000 or hex.removePrefix("#").toLong(16),
-                BookmarkSerialization.collectionTone(
-                    collections.map { BookmarkSerialization.parseCollection(it.id, it.raw) },
-                    id,
-                ),
-            )
-        }
     }
 
     @Test

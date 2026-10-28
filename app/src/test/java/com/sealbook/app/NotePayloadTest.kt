@@ -13,7 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uniffi.sealbook_core.CoreNoteAttachment
 import uniffi.sealbook_core.CoreNoteDraft
 import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.defaultNotebookId
@@ -49,43 +48,6 @@ class NotePayloadTest {
      * than through a JSON mapper, because the point is that this app's idea of a
      * draft and the fixture's are the same one.
      */
-    private fun draftOf(json: JSONObject): CoreNoteDraft = CoreNoteDraft(
-        title = json.getString("title"),
-        body = json.getString("body"),
-        notebookId = json.getString("notebook_id"),
-        parentId = json.optStringOrNull("parent_id"),
-        attachments = attachmentsOf(json.optJSONArray("attachments")),
-        createdAt = json.optStringOrNull("created_at"),
-        pinned = if (json.has("pinned")) json.getBoolean("pinned") else null,
-        raw = json.optStringOrNull("raw"),
-    )
-
-    private fun attachmentsOf(array: JSONArray?): List<CoreNoteAttachment> =
-        (0 until (array?.length() ?: 0)).map { index ->
-            val entry = array!!.getJSONObject(index)
-            CoreNoteAttachment(
-                id = entry.getString("id"),
-                filename = entry.getString("filename"),
-                mimeType = entry.getString("mime_type"),
-                byteSize = entry.getLong("byte_size").toULong(),
-                width = entry.optUIntOrNull("width"),
-                height = entry.optUIntOrNull("height"),
-                adk = entry.getString("adk"),
-                contentHash = entry.getString("content_hash"),
-                chunkSize = entry.getInt("chunk_size").toUInt(),
-                chunkCount = entry.getInt("chunk_count").toUInt(),
-                displayWidth = entry.optUIntOrNull("display_width"),
-                thumbnail = entry.optStringOrNull("thumbnail"),
-                extra = entry.getString("extra"),
-            )
-        }
-
-    private fun JSONObject.optStringOrNull(key: String): String? =
-        if (has(key) && !isNull(key)) getString(key) else null
-
-    private fun JSONObject.optUIntOrNull(key: String): UInt? =
-        if (has(key) && !isNull(key)) getInt(key).toUInt() else null
-
     @Test
     fun `the constants this app mirrors are core's`() {
         assertEquals(constants.getString("note_content_type"), NOTE_CONTENT_TYPE)
@@ -101,70 +63,6 @@ class NotePayloadTest {
     fun `the owned key sets are the union across every client`() {
         assertEquals(strings(constants.getJSONArray("note_keys")), noteKeys())
         assertEquals(strings(constants.getJSONArray("notebook_keys")), notebookKeys())
-    }
-
-    @Test
-    fun `every note payload has the one spelling the fixture holds`() {
-        val writes = fixture.getJSONArray("writes")
-        for (index in 0 until writes.length()) {
-            val write = writes.getJSONObject(index)
-            val case = write.getString("case")
-            assertEquals(
-                case,
-                write.getString("payload"),
-                noteWrite(draftOf(write.getJSONObject("draft")), now),
-            )
-        }
-    }
-
-    @Test
-    fun `every note payload reads back as the record the fixture holds`() {
-        val parses = fixture.getJSONArray("parses")
-        for (index in 0 until parses.length()) {
-            val parse = parses.getJSONObject(index)
-            val case = parse.getString("case")
-            val expected = parse.getJSONObject("note")
-            val note = noteParse(parse.getString("id"), parse.getString("raw"))
-
-            assertEquals(case, expected.getString("title"), note.title)
-            assertEquals(case, expected.getString("body"), note.body)
-            assertEquals(case, expected.getString("notebook_id"), note.notebookId)
-            assertEquals(case, expected.optStringOrNull("parent_id"), note.parentId)
-            assertEquals(case, expected.optStringOrNull("created_at"), note.createdAt)
-            assertEquals(case, expected.optStringOrNull("updated_at"), note.updatedAt)
-            assertEquals(case, expected.getBoolean("readable"), note.readable)
-            assertEquals(
-                case,
-                attachmentsOf(expected.optJSONArray("attachments")),
-                note.attachments,
-            )
-        }
-    }
-
-    @Test
-    fun `every notebook payload has the one spelling the fixture holds`() {
-        val writes = fixture.getJSONArray("notebook_writes")
-        for (index in 0 until writes.length()) {
-            val write = writes.getJSONObject(index)
-            assertEquals(
-                write.getString("case"),
-                write.getString("payload"),
-                notebookWrite(write.getString("name"), write.optStringOrNull("previous")),
-            )
-        }
-    }
-
-    @Test
-    fun `every notebook reads back as the record the fixture holds`() {
-        val parses = fixture.getJSONArray("notebook_parses")
-        for (index in 0 until parses.length()) {
-            val parse = parses.getJSONObject(index)
-            val case = parse.getString("case")
-            val expected = parse.getJSONObject("notebook")
-            val notebook = notebookParse(parse.getString("id"), parse.getString("raw"))
-            assertEquals(case, expected.getString("name"), notebook.name)
-            assertEquals(case, expected.getBoolean("readable"), notebook.readable)
-        }
     }
 
     /**

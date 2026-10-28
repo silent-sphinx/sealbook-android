@@ -18,19 +18,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
-import uniffi.sealbook_core.CoreCalendarDraft
-import uniffi.sealbook_core.CoreCalendarEventDraft
 import uniffi.sealbook_core.CoreException
-import uniffi.sealbook_core.CoreNthWeekday
-import uniffi.sealbook_core.CoreRecurrence
-import uniffi.sealbook_core.CoreRecurrenceFrequency
 import uniffi.sealbook_core.calendarEventKeys
 import uniffi.sealbook_core.calendarKeys
 import uniffi.sealbook_core.calendarParse
-import uniffi.sealbook_core.calendarWrite
 import uniffi.sealbook_core.defaultCalendarId
-import uniffi.sealbook_core.eventParse
-import uniffi.sealbook_core.eventWrite
 
 /**
  * The shared calendar fixture, through the same core the CLI and the web client
@@ -51,59 +43,11 @@ class CalendarPayloadTest {
     private fun strings(array: JSONArray): List<String> =
         (0 until array.length()).map { array.getString(it) }
 
-    private fun JSONObject.optStringOrNull(key: String): String? =
-        if (has(key) && !isNull(key)) getString(key) else null
-
-    private fun JSONObject.optUIntOrNull(key: String): UInt? =
-        if (has(key) && !isNull(key)) getInt(key).toUInt() else null
-
     /**
      * The fixture's draft, as the record core takes. Read field by field rather
      * than through a JSON mapper, because the point is that this app's idea of a
      * draft and the fixture's are the same one.
      */
-    private fun calendarDraftOf(json: JSONObject): CoreCalendarDraft = CoreCalendarDraft(
-        name = json.getString("name"),
-        color = json.getString("color"),
-        favorite = json.getBoolean("favorite"),
-        archived = json.optBoolean("archived", false),
-        raw = json.optStringOrNull("raw"),
-    )
-
-    private fun eventDraftOf(json: JSONObject): CoreCalendarEventDraft = CoreCalendarEventDraft(
-        title = json.getString("title"),
-        start = json.getString("start"),
-        end = json.optStringOrNull("end"),
-        notes = json.optStringOrNull("notes"),
-        location = json.optStringOrNull("location"),
-        participants = strings(json.optJSONArray("participants") ?: JSONArray()),
-        timezone = json.optStringOrNull("timezone"),
-        calendarId = json.optStringOrNull("calendar_id"),
-        recurrence = json.optJSONObject("recurrence")?.let { ruleOf(it) },
-        unreadableRecurrence = json.optStringOrNull("unreadable_recurrence"),
-        raw = json.optStringOrNull("raw"),
-    )
-
-    private fun ruleOf(json: JSONObject): CoreRecurrence = CoreRecurrence(
-        frequency = when (json.getString("frequency")) {
-            "daily" -> CoreRecurrenceFrequency.DAILY
-            "weekly" -> CoreRecurrenceFrequency.WEEKLY
-            "monthly" -> CoreRecurrenceFrequency.MONTHLY
-            "yearly" -> CoreRecurrenceFrequency.YEARLY
-            else -> error("the fixture names a frequency core does not: ${json.getString("frequency")}")
-        },
-        interval = json.optUIntOrNull("interval"),
-        until = json.optStringOrNull("until"),
-        count = json.optUIntOrNull("count"),
-        weekdays = (json.optJSONArray("weekdays") ?: JSONArray()).let { array ->
-            (0 until array.length()).map { array.getInt(it).toUInt() }
-        },
-        dayOfMonth = json.optUIntOrNull("day_of_month"),
-        nthWeekday = json.optJSONObject("nth_weekday")?.let {
-            CoreNthWeekday(it.getInt("ordinal").toUInt(), it.getInt("weekday").toUInt())
-        },
-    )
-
     @Test
     fun `the constants this app mirrors are core's`() {
         assertEquals(constants.getString("calendar_content_type"), CALENDAR_CONTENT_TYPE)
@@ -120,84 +64,6 @@ class CalendarPayloadTest {
     fun `the owned key sets are the union across every client`() {
         assertEquals(strings(constants.getJSONArray("calendar_keys")), calendarKeys())
         assertEquals(strings(constants.getJSONArray("calendar_event_keys")), calendarEventKeys())
-    }
-
-    @Test
-    fun `every calendar payload has the one spelling the fixture holds`() {
-        val writes = fixture.getJSONArray("calendar_writes")
-        for (index in 0 until writes.length()) {
-            val write = writes.getJSONObject(index)
-            assertEquals(
-                write.getString("case"),
-                write.getString("payload"),
-                calendarWrite(calendarDraftOf(write.getJSONObject("draft"))),
-            )
-        }
-    }
-
-    @Test
-    fun `every calendar reads back as the record the fixture holds`() {
-        val parses = fixture.getJSONArray("calendar_parses")
-        for (index in 0 until parses.length()) {
-            val parse = parses.getJSONObject(index)
-            val case = parse.getString("case")
-            val expected = parse.getJSONObject("calendar")
-            val calendar = calendarParse(parse.getString("id"), parse.getString("raw"))
-
-            assertEquals(case, expected.getString("name"), calendar.name)
-            assertEquals(case, expected.getString("color"), calendar.color)
-            assertEquals(case, expected.getBoolean("favorite"), calendar.favorite)
-            assertEquals(case, expected.getBoolean("archived"), calendar.archived)
-            assertEquals(case, expected.getBoolean("readable"), calendar.readable)
-        }
-    }
-
-    @Test
-    fun `every event payload has the one spelling the fixture holds`() {
-        val writes = fixture.getJSONArray("event_writes")
-        for (index in 0 until writes.length()) {
-            val write = writes.getJSONObject(index)
-            assertEquals(
-                write.getString("case"),
-                write.getString("payload"),
-                eventWrite(eventDraftOf(write.getJSONObject("draft"))),
-            )
-        }
-    }
-
-    @Test
-    fun `every event reads back as the record the fixture holds`() {
-        val parses = fixture.getJSONArray("event_parses")
-        for (index in 0 until parses.length()) {
-            val parse = parses.getJSONObject(index)
-            val case = parse.getString("case")
-            val expected = parse.getJSONObject("event")
-            val event = eventParse(parse.getString("id"), parse.getString("raw"))
-
-            assertEquals(case, expected.getString("title"), event.title)
-            assertEquals(case, expected.getString("start"), event.start)
-            assertEquals(case, expected.optStringOrNull("end"), event.end)
-            assertEquals(case, expected.optStringOrNull("notes"), event.notes)
-            assertEquals(case, expected.optStringOrNull("location"), event.location)
-            assertEquals(
-                case,
-                strings(expected.optJSONArray("participants") ?: JSONArray()),
-                event.participants,
-            )
-            assertEquals(case, expected.optStringOrNull("timezone"), event.timezone)
-            assertEquals(case, expected.optStringOrNull("calendar_id"), event.calendarId)
-            assertEquals(
-                case,
-                expected.optJSONObject("recurrence")?.let { ruleOf(it) },
-                event.recurrence,
-            )
-            assertEquals(
-                case,
-                expected.optStringOrNull("unreadable_recurrence"),
-                event.unreadableRecurrence,
-            )
-            assertEquals(case, expected.getBoolean("readable"), event.readable)
-        }
     }
 
     /**

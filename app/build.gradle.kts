@@ -48,6 +48,10 @@ android {
             // build scripts/build-native.sh leaves behind. A test that reaches the
             // native library fails with UnsatisfiedLinkError without it.
             it.systemProperty("jna.library.path", hostNativeLibDir)
+            // The shared fixtures live outside this project; without them as an
+            // input an edited fixture leaves the test task up to date.
+            it.inputs.dir(rootProject.file("../sealbook/crates/sealbook-protocol/fixtures"))
+                .optional()
         }
     }
 }

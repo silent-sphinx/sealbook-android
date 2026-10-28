@@ -7,14 +7,12 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import uniffi.sealbook_core.CoreAccountSettings
-import uniffi.sealbook_core.CoreAccountSettingsDraft
 import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CoreFeatureFlag
 import uniffi.sealbook_core.accountSettingsKeys
 import uniffi.sealbook_core.canDisableFeature
 import uniffi.sealbook_core.settingsParse
 import uniffi.sealbook_core.settingsWithFeature
-import uniffi.sealbook_core.settingsWrite
 
 /**
  * The shared settings fixture, through the same core the CLI and the web client
@@ -44,14 +42,6 @@ class SettingsPayloadTest {
         raw = json.getString("raw"),
     )
 
-    private fun draftOf(json: JSONObject) = CoreAccountSettingsDraft(
-        features = flagsOf(json.getJSONArray("features")),
-        unknownFeatures = flagsOf(json.optJSONArray("unknown_features")),
-        contactMode = json.getString("contact_mode"),
-        accent = json.getString("accent"),
-        raw = if (json.has("raw") && !json.isNull("raw")) json.getString("raw") else null,
-    )
-
     @Test
     fun theConstantsThisClientMirrorsAreCores() {
         assertEquals(constants.getString("content_type"), ACCOUNT_SETTINGS_CONTENT_TYPE)
@@ -64,15 +54,6 @@ class SettingsPayloadTest {
         assertEquals(strings(constants.getJSONArray("contact_modes")), ContactMode.entries.map { it.key })
         assertEquals(strings(constants.getJSONArray("accents")), AccentKey.entries.map { it.key })
         assertEquals(constants.getString("default_accent"), DEFAULT_ACCENT.key)
-    }
-
-    @Test
-    fun everyWriteIsByteForByte() {
-        val writes = fixture.getJSONArray("writes")
-        for (i in 0 until writes.length()) {
-            val case = writes.getJSONObject(i)
-            assertEquals(case.getString("case"), case.getString("payload"), settingsWrite(draftOf(case.getJSONObject("draft"))))
-        }
     }
 
     @Test

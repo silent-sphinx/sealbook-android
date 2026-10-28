@@ -1,0 +1,131 @@
+package com.sealbook.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import uniffi.sealbook_core.CoreAccountSettingsDraft
+import uniffi.sealbook_core.CoreAddressBookDraft
+import uniffi.sealbook_core.CoreBookmarkCollection
+import uniffi.sealbook_core.CoreBookmarkCollectionDraft
+import uniffi.sealbook_core.CoreBookmarkDraft
+import uniffi.sealbook_core.CoreCalendarDraft
+import uniffi.sealbook_core.CoreCalendarEventDraft
+import uniffi.sealbook_core.CoreContactDraft
+import uniffi.sealbook_core.CoreNoteDraft
+import uniffi.sealbook_core.CoreTaskDraft
+import uniffi.sealbook_core.CoreTaskList
+import uniffi.sealbook_core.CoreTaskListDraft
+import uniffi.sealbook_core.addressBookParse
+import uniffi.sealbook_core.addressBookWrite
+import uniffi.sealbook_core.bookmarkCollectionParse
+import uniffi.sealbook_core.bookmarkCollectionTone
+import uniffi.sealbook_core.bookmarkCollectionWrite
+import uniffi.sealbook_core.bookmarkParse
+import uniffi.sealbook_core.bookmarkWrite
+import uniffi.sealbook_core.calendarParse
+import uniffi.sealbook_core.calendarWrite
+import uniffi.sealbook_core.contactParse
+import uniffi.sealbook_core.contactWrite
+import uniffi.sealbook_core.eventParse
+import uniffi.sealbook_core.eventWrite
+import uniffi.sealbook_core.normalizeDueDate
+import uniffi.sealbook_core.noteParse
+import uniffi.sealbook_core.noteWrite
+import uniffi.sealbook_core.notebookParse
+import uniffi.sealbook_core.notebookWrite
+import uniffi.sealbook_core.settingsParse
+import uniffi.sealbook_core.settingsWrite
+import uniffi.sealbook_core.taskListParse
+import uniffi.sealbook_core.taskListTone
+import uniffi.sealbook_core.taskListWrite
+import uniffi.sealbook_core.taskParse
+import uniffi.sealbook_core.taskWrite
+
+/**
+ * Runs every case table named by the corpus manifest through core.
+ *
+ * A new case in a listed table needs no code here; a new operation needs one
+ * entry in [operations].
+ */
+class CorpusTest {
+
+    private inline fun <reified T> record(json: Any?): T = CoreJson.build(T::class.java, json)
+
+    private inline fun <reified T> records(json: Any?): List<T> {
+        val array = json as JSONArray
+        return (0 until array.length()).map { record<T>(array.get(it)) }
+    }
+
+    private fun text(value: Any?): String? = if (value == null || value == JSONObject.NULL) null else value as String
+
+    private val operations: Map<String, (List<Any?>) -> Any?> = mapOf(
+        "task.write" to { a -> taskWrite(record<CoreTaskDraft>(a[0]), a[1] as String) },
+        "task.parse" to { a -> taskParse(a[0] as String, a[1] as String) },
+        "task.normalize_due" to { a -> normalizeDueDate(a[0] as String) },
+        "task_list.write" to { a -> taskListWrite(record<CoreTaskListDraft>(a[0])) },
+        "task_list.parse" to { a -> taskListParse(a[0] as String, a[1] as String) },
+        "task_list.tone" to { a -> taskListTone(records<CoreTaskList>(a[0]), a[1] as String) },
+        "bookmark.write" to { a -> bookmarkWrite(record<CoreBookmarkDraft>(a[0]), a[1] as String) },
+        "bookmark.parse" to { a -> bookmarkParse(a[0] as String, a[1] as String) },
+        "bookmark_collection.write" to { a -> bookmarkCollectionWrite(record<CoreBookmarkCollectionDraft>(a[0])) },
+        "bookmark_collection.parse" to { a -> bookmarkCollectionParse(a[0] as String, a[1] as String) },
+        "bookmark_collection.tone" to { a ->
+            bookmarkCollectionTone(records<CoreBookmarkCollection>(a[0]), a[1] as String)
+        },
+        "note.write" to { a -> noteWrite(record<CoreNoteDraft>(a[0]), a[1] as String) },
+        "note.parse" to { a -> noteParse(a[0] as String, a[1] as String) },
+        "notebook.write" to { a -> notebookWrite(a[0] as String, text(a[1])) },
+        "notebook.parse" to { a -> notebookParse(a[0] as String, a[1] as String) },
+        "calendar.write" to { a -> calendarWrite(record<CoreCalendarDraft>(a[0])) },
+        "calendar.parse" to { a -> calendarParse(a[0] as String, a[1] as String) },
+        "event.write" to { a -> eventWrite(record<CoreCalendarEventDraft>(a[0])) },
+        "event.parse" to { a -> eventParse(a[0] as String, a[1] as String) },
+        "contact.write" to { a -> contactWrite(record<CoreContactDraft>(a[0]), a[1] as String) },
+        "contact.parse" to { a -> contactParse(a[0] as String, a[1] as String) },
+        "address_book.write" to { a -> addressBookWrite(record<CoreAddressBookDraft>(a[0])) },
+        "address_book.parse" to { a -> addressBookParse(a[0] as String, a[1] as String) },
+        "settings.write" to { a -> settingsWrite(record<CoreAccountSettingsDraft>(a[0])) },
+        "settings.parse" to { a -> settingsParse(a[0] as String) },
+    )
+
+    @Test
+    fun `every listed case table matches core`() {
+        val corpus = JSONObject(SharedFixtures.read("corpus.json"))
+        val files = corpus.getJSONArray("fixtures")
+        var ran = 0
+        for (f in 0 until files.length()) {
+            val entry = files.getJSONObject(f)
+            val file = entry.getString("file")
+            val fixture = JSONObject(SharedFixtures.read(file))
+            val tables = entry.getJSONArray("tables")
+            for (t in 0 until tables.length()) {
+                val table = tables.getJSONObject(t)
+                val name = table.getString("table")
+                val operation = operations[table.getString("op")]
+                assertNotNull("no operation ${table.getString("op")}", operation)
+                val args = table.getJSONArray("args")
+                val rows = fixture.getJSONArray(name)
+                for (r in 0 until rows.length()) {
+                    val row = rows.getJSONObject(r)
+                    val given = (0 until args.length()).map {
+                        when (val arg = args.get(it)) {
+                            is JSONObject -> arg.get("value")
+                            "\$now" -> fixture.getString("now")
+                            else -> row.opt(arg as String)
+                        }
+                    }
+                    assertEquals(
+                        "$file $name: ${row.getString("case")}",
+                        CoreJson.canon(row.opt(table.getString("expect"))),
+                        CoreJson.canon(CoreJson.tree(operation!!(given))),
+                    )
+                    ran++
+                }
+            }
+        }
+        assertTrue(ran > 0)
+    }
+}
