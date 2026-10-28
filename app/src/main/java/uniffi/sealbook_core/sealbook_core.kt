@@ -794,6 +794,24 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_manifest_verify(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_default_notebook_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_note_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_note_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_note_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_notebook_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_notebook_name_by_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_notebook_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_notebook_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_resolve_notebook_id(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_confirmation_groups(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_format_confirmation(
@@ -980,6 +998,24 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_manifest_signer(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_manifest_verify(`context`: RustBuffer.ByValue,`manifestJson`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_default_notebook_id(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_note_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_note_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_note_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_notebook_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_notebook_name_by_id(`notebooks`: RustBuffer.ByValue,`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_notebook_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`previousRaw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_resolve_notebook_id(`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_confirmation_groups(`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1330,6 +1366,33 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_manifest_verify() and 0xFFFF) != 17219) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_default_notebook_id() and 0xFFFF) != 26779) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_note_keys() and 0xFFFF) != 32430) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_note_parse() and 0xFFFF) != 5622) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_note_write() and 0xFFFF) != 1078) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_keys() and 0xFFFF) != 218) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_name_by_id() and 0xFFFF) != 16521) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_parse() and 0xFFFF) != 62504) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 8714) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_notebook_id() and 0xFFFF) != 60073) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_confirmation_groups() and 0xFFFF) != 2836) {
@@ -2520,6 +2583,379 @@ public object FfiConverterTypeCoreManifestEntry: FfiConverterRustBuffer<CoreMani
             FfiConverterULong.write(value.`revision`, buf)
             FfiConverterBoolean.write(value.`tombstone`, buf)
             FfiConverterString.write(value.`contentDigest`, buf)
+    }
+}
+
+
+
+/**
+ * One note as it was read back.
+ */
+data class CoreNote (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `body`: kotlin.String
+    , 
+    var `notebookId`: kotlin.String
+    , 
+    var `parentId`: kotlin.String?
+    , 
+    var `attachments`: List<CoreNoteAttachment>
+    , 
+    var `createdAt`: kotlin.String?
+    , 
+    var `updatedAt`: kotlin.String?
+    , 
+    var `pinned`: kotlin.Boolean?
+    , 
+    /**
+     * Whether this build reads the schema major the payload declares.
+     *
+     * False means the fields above were still read, because every one of them
+     * is optional and a lenient parse is better than a blank row, but a field
+     * this build understands may have changed meaning. [`note_write`] refuses
+     * such a payload, so a host that offers an editor should show it read-only.
+     */
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreNote: FfiConverterRustBuffer<CoreNote> {
+    override fun read(buf: ByteBuffer): CoreNote {
+        return CoreNote(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCoreNoteAttachment.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreNote) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`body`) +
+            FfiConverterString.allocationSize(value.`notebookId`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterSequenceTypeCoreNoteAttachment.allocationSize(value.`attachments`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`pinned`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreNote, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`body`, buf)
+            FfiConverterString.write(value.`notebookId`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterSequenceTypeCoreNoteAttachment.write(value.`attachments`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterOptionalBoolean.write(value.`pinned`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * A photo or other binary attached to a note.
+ *
+ * The bytes live outside the sealed-object set, chunked and sealed under `adk`,
+ * so this reference is all the note payload carries. See
+ * `sealbook_core::attachments`.
+ */
+data class CoreNoteAttachment (
+    var `id`: kotlin.String
+    , 
+    var `filename`: kotlin.String
+    , 
+    var `mimeType`: kotlin.String
+    , 
+    /**
+     * Original plaintext size, for display.
+     */
+    var `byteSize`: kotlin.ULong
+    , 
+    var `width`: kotlin.UInt?
+    , 
+    var `height`: kotlin.UInt?
+    , 
+    /**
+     * Base64url attachment data key, sealed with the rest of the note.
+     */
+    var `adk`: kotlin.String
+    , 
+    /**
+     * Base64url rolled-up content hash, checked on download.
+     */
+    var `contentHash`: kotlin.String
+    , 
+    var `chunkSize`: kotlin.UInt
+    , 
+    var `chunkCount`: kotlin.UInt
+    , 
+    /**
+     * Displayed width in CSS pixels, as the user dragged it.
+     */
+    var `displayWidth`: kotlin.UInt?
+    , 
+    /**
+     * Small inline preview that rides inside the sealed note.
+     */
+    var `thumbnail`: kotlin.String?
+    , 
+    /**
+     * Whatever else the stored entry carried, as a JSON object, `{}` when it
+     * carried nothing else.
+     *
+     * The degrade-invisibly rule holds inside an entry as well as inside the
+     * note: `displayWidth` was added after `thumbnail`, and a client that
+     * rewrote the array from its own view of each entry dropped it. No host
+     * reads this field; it exists so a writer can put back what it could not
+     * understand.
+     */
+    var `extra`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreNoteAttachment: FfiConverterRustBuffer<CoreNoteAttachment> {
+    override fun read(buf: ByteBuffer): CoreNoteAttachment {
+        return CoreNoteAttachment(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreNoteAttachment) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`filename`) +
+            FfiConverterString.allocationSize(value.`mimeType`) +
+            FfiConverterULong.allocationSize(value.`byteSize`) +
+            FfiConverterOptionalUInt.allocationSize(value.`width`) +
+            FfiConverterOptionalUInt.allocationSize(value.`height`) +
+            FfiConverterString.allocationSize(value.`adk`) +
+            FfiConverterString.allocationSize(value.`contentHash`) +
+            FfiConverterUInt.allocationSize(value.`chunkSize`) +
+            FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterOptionalUInt.allocationSize(value.`displayWidth`) +
+            FfiConverterOptionalString.allocationSize(value.`thumbnail`) +
+            FfiConverterString.allocationSize(value.`extra`)
+    )
+
+    override fun write(value: CoreNoteAttachment, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`filename`, buf)
+            FfiConverterString.write(value.`mimeType`, buf)
+            FfiConverterULong.write(value.`byteSize`, buf)
+            FfiConverterOptionalUInt.write(value.`width`, buf)
+            FfiConverterOptionalUInt.write(value.`height`, buf)
+            FfiConverterString.write(value.`adk`, buf)
+            FfiConverterString.write(value.`contentHash`, buf)
+            FfiConverterUInt.write(value.`chunkSize`, buf)
+            FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterOptionalUInt.write(value.`displayWidth`, buf)
+            FfiConverterOptionalString.write(value.`thumbnail`, buf)
+            FfiConverterString.write(value.`extra`, buf)
+    }
+}
+
+
+
+/**
+ * One note as it is drafted, before it is written.
+ *
+ * A host that edits an existing note builds this from [`note_parse`] and
+ * changes the fields its UI owns, rather than assembling it from its own view
+ * model. That is what carries a field the host cannot show.
+ */
+data class CoreNoteDraft (
+    var `title`: kotlin.String
+    , 
+    /**
+     * Markdown source, as typed. Whitespace is the user's, so it is written
+     * through untouched.
+     */
+    var `body`: kotlin.String
+    , 
+    var `notebookId`: kotlin.String
+    , 
+    /**
+     * The note this one sits under. `None` is a note at the notebook's top
+     * level, which is every note written before the field existed.
+     */
+    var `parentId`: kotlin.String?
+    , 
+    /**
+     * Empty writes no `attachments` key at all, which is the shape a reader
+     * predating photos expects.
+     */
+    var `attachments`: List<CoreNoteAttachment>
+    , 
+    /**
+     * Client-generated: the server keeps no user timestamps, so an edit that
+     * does not carry `created_at` forward loses it. `None` on a new note, which
+     * takes the `now` passed to [`note_write`].
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * The one note key with three states, because one client manages it and
+     * another has deliberately dropped it.
+     *
+     * `Some` writes the value and owns the key. `None` leaves whatever is
+     * stored alone, which is what the web client needs: it removed favouriting
+     * in 2026-10 and must neither write `pinned` nor strip the values Android
+     * wrote. Every other key is owned unconditionally, because every client
+     * either manages it or round-trips it through [`CoreNote`].
+     */
+    var `pinned`: kotlin.Boolean?
+    , 
+    /**
+     * The payload this draft came from, when it came from one. The write merges
+     * onto it. `None` for a note written from scratch.
+     */
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreNoteDraft: FfiConverterRustBuffer<CoreNoteDraft> {
+    override fun read(buf: ByteBuffer): CoreNoteDraft {
+        return CoreNoteDraft(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCoreNoteAttachment.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreNoteDraft) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`body`) +
+            FfiConverterString.allocationSize(value.`notebookId`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterSequenceTypeCoreNoteAttachment.allocationSize(value.`attachments`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`pinned`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreNoteDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`body`, buf)
+            FfiConverterString.write(value.`notebookId`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterSequenceTypeCoreNoteAttachment.write(value.`attachments`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalBoolean.write(value.`pinned`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+data class CoreNotebook (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook> {
+    override fun read(buf: ByteBuffer): CoreNotebook {
+        return CoreNotebook(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreNotebook) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreNotebook, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
     }
 }
 
@@ -4874,6 +5310,19 @@ sealed class CoreException: kotlin.Exception() {
     }
     
     /**
+     * A payload declaring a schema major this build does not read. Carrying
+     * unknown keys through is enough for a field that was added; it is not
+     * enough for one whose meaning changed, which is the case this refuses.
+     */
+    class PayloadSchema(
+        
+        val `declared`: kotlin.String
+        ) : CoreException() {
+        override val message
+            get() = "declared=${ `declared` }"
+    }
+    
+    /**
      * A core function called out of order by its host, not a server fault.
      */
     class Misuse(
@@ -4954,7 +5403,10 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             22 -> CoreException.Pair(
                 FfiConverterTypePairRefusal.read(buf),
                 )
-            23 -> CoreException.Misuse(
+            23 -> CoreException.PayloadSchema(
+                FfiConverterString.read(buf),
+                )
+            24 -> CoreException.Misuse(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -5065,6 +5517,11 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterTypePairRefusal.allocationSize(value.`refusal`)
+            )
+            is CoreException.PayloadSchema -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`declared`)
             )
             is CoreException.Misuse -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -5179,8 +5636,13 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 FfiConverterTypePairRefusal.write(value.`refusal`, buf)
                 Unit
             }
-            is CoreException.Misuse -> {
+            is CoreException.PayloadSchema -> {
                 buf.putInt(23)
+                FfiConverterString.write(value.`declared`, buf)
+                Unit
+            }
+            is CoreException.Misuse -> {
+                buf.putInt(24)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -6052,6 +6514,38 @@ public object FfiConverterTypeWalkStep : FfiConverterRustBuffer<WalkStep>{
 /**
  * @suppress
  */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
     override fun read(buf: ByteBuffer): kotlin.ULong? {
         if (buf.get().toInt() == 0) {
@@ -6074,6 +6568,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
         } else {
             buf.put(1)
             FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
         }
     }
 }
@@ -6370,6 +6896,62 @@ public object FfiConverterSequenceTypeCoreManifestEntry: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreManifestEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreNoteAttachment: FfiConverterRustBuffer<List<CoreNoteAttachment>> {
+    override fun read(buf: ByteBuffer): List<CoreNoteAttachment> {
+        val len = buf.getInt()
+        return List<CoreNoteAttachment>(len) {
+            FfiConverterTypeCoreNoteAttachment.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreNoteAttachment>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreNoteAttachment.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreNoteAttachment>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreNoteAttachment.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreNotebook: FfiConverterRustBuffer<List<CoreNotebook>> {
+    override fun read(buf: ByteBuffer): List<CoreNotebook> {
+        val len = buf.getInt()
+        return List<CoreNotebook>(len) {
+            FfiConverterTypeCoreNotebook.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreNotebook>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreNotebook.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreNotebook>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreNotebook.write(it, buf)
         }
     }
 }
@@ -7299,6 +7881,109 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterString.lower(`manifestJson`),
         FfiConverterSequenceTypeCoreManifestEntry.lower(`entries`),
         FfiConverterSequenceTypeCoreDevice.lower(`devices`),_status)
+}
+    )
+    }
+    
+ fun `defaultNotebookId`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_default_notebook_id(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `noteKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_note_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `noteParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreNote {
+            return FfiConverterTypeCoreNote.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_note_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `noteWrite`(`draft`: CoreNoteDraft, `now`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_note_write(
+    
+        
+        FfiConverterTypeCoreNoteDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
+}
+    )
+    }
+    
+ fun `notebookKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_notebook_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `notebookNameById`(`notebooks`: List<CoreNotebook>, `notebookId`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_notebook_name_by_id(
+    
+        
+        FfiConverterSequenceTypeCoreNotebook.lower(`notebooks`),
+        FfiConverterOptionalString.lower(`notebookId`),_status)
+}
+    )
+    }
+    
+ fun `notebookParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreNotebook {
+            return FfiConverterTypeCoreNotebook.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_notebook_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `notebookWrite`(`name`: kotlin.String, `previousRaw`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_notebook_write(
+    
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterOptionalString.lower(`previousRaw`),_status)
+}
+    )
+    }
+    
+ fun `resolveNotebookId`(`notebookId`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_resolve_notebook_id(
+    
+        
+        FfiConverterOptionalString.lower(`notebookId`),_status)
 }
     )
     }

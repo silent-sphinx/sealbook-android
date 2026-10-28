@@ -1,106 +1,75 @@
 package com.sealbook.app.data.note
 
 import com.sealbook.app.data.model.*
-import com.sealbook.app.data.payload.PAYLOAD_SCHEMA_VERSION
-import com.sealbook.app.data.payload.mergePayload
 import org.json.JSONObject
+import uniffi.sealbook_core.CoreNote
+import uniffi.sealbook_core.CoreNoteDraft
+import uniffi.sealbook_core.CoreNotebook
+import uniffi.sealbook_core.noteParse
+import uniffi.sealbook_core.noteWrite
+import uniffi.sealbook_core.notebookNameById as coreNotebookNameById
+import uniffi.sealbook_core.notebookParse
+import uniffi.sealbook_core.notebookWrite
+import uniffi.sealbook_core.resolveNotebookId as coreResolveNotebookId
 import java.time.Instant
 
 /**
  * The wire form of a note and a notebook.
  *
  * This is the plaintext inside the sealed envelope, shared with every other
- * client, so a key this writes that the others do not read shows up as a note
- * losing a field on a round trip. Absent optional values are omitted rather
- * than written as null, so a reader predating a field sees the shape it expects.
+ * client, and the one layer with no server check behind it: objects are sealed
+ * before they leave, so a key this writes that the others do not read is caught
+ * by the shared fixture or by nothing. Both the writer and the reader are
+ * `sealbook-core`'s as of the client unification's phase 8, so the key list, the
+ * trimming, the fallback titles and the omit-rather-than-null rule are one
+ * implementation rather than three. What stays here is this app's view model and
+ * everything above the payload: sorting, previews, word counts and the notebook
+ * tone.
  */
 object NoteSerialization {
 
-    /** Every key this build writes for a note. See [mergePayload]. */
-    private val NOTE_KEYS = listOf(
-        "@type",
-        "version",
-        "title",
-        "body",
-        "notebookId",
-        "parentId",
-        "createdAt",
-        "updatedAt",
-        "pinned",
+    fun serializeNote(draft: NoteDraft, now: String = Instant.now().toString()): String =
+        noteWrite(
+            CoreNoteDraft(
+                title = draft.title,
+                body = draft.body,
+                notebookId = draft.notebookId,
+                parentId = draft.parentId,
+                attachments = draft.attachments,
+                createdAt = draft.createdAt,
+                // This app does manage pinning, so it writes the key. A host
+                // that does not passes null and core leaves it as stored.
+                pinned = draft.pinned,
+                raw = draft.raw,
+            ),
+            now,
+        )
+
+    fun parseNote(id: String, raw: String): Note = noteParse(id, raw).toNote()
+
+    private fun CoreNote.toNote(): Note = Note(
+        id = id,
+        title = title,
+        body = body,
+        notebookId = notebookId,
+        parentId = parentId,
+        pinned = pinned ?: false,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        attachments = attachments,
+        readable = readable,
+        raw = raw,
     )
 
-    private val NOTEBOOK_KEYS = listOf("@type", "version", "name")
+    fun serializeNotebook(name: String, previousRaw: String? = null): String =
+        notebookWrite(name, previousRaw)
 
-    fun serializeNote(draft: NoteDraft, now: String = Instant.now().toString()): String {
-        val root = JSONObject().apply {
-            put("@type", "Note")
-            put("version", PAYLOAD_SCHEMA_VERSION)
-            put("title", draft.title.trim())
-            put("body", draft.body)
-            put("notebookId", resolveNotebookId(draft.notebookId))
-            draft.parentId?.takeIf { it.isNotBlank() }?.let { put("parentId", it) }
-            put("createdAt", draft.createdAt ?: now)
-            put("updatedAt", now)
-            put("pinned", draft.pinned)
+    fun parseNotebook(id: String, raw: String): Notebook =
+        notebookParse(id, raw).let {
+            Notebook(id = it.id, name = it.name, readable = it.readable, raw = it.raw)
         }
-        return mergePayload(draft.raw, root, NOTE_KEYS)
-    }
 
-    fun parseNote(id: String, raw: String): Note {
-        val root = try {
-            JSONObject(raw)
-        } catch (_: Exception) {
-            // A payload that will not parse still has to render as something the
-            // user can find and delete, rather than taking the list down.
-            return Note(
-                id = id,
-                title = "Unreadable note",
-                body = raw,
-                notebookId = DEFAULT_NOTEBOOK_ID,
-                raw = raw,
-            )
-        }
-        return Note(
-            id = id,
-            title = root.optString("title").trim().ifEmpty { UNTITLED_NOTE_TITLE },
-            body = if (root.isNull("body")) "" else root.optString("body", ""),
-            notebookId = resolveNotebookId(root.optString("notebookId")),
-            parentId = root.optString("parentId").trim().ifEmpty { null },
-            pinned = root.optBoolean("pinned", false),
-            createdAt = root.optString("createdAt").trim().ifEmpty { null },
-            updatedAt = root.optString("updatedAt").trim().ifEmpty { null },
-            raw = raw,
-        )
-    }
-
-    fun serializeNotebook(name: String, previousRaw: String? = null): String {
-        val root = JSONObject().apply {
-            put("@type", "Notebook")
-            put("version", PAYLOAD_SCHEMA_VERSION)
-            put("name", name.trim())
-        }
-        return mergePayload(previousRaw, root, NOTEBOOK_KEYS)
-    }
-
-    fun parseNotebook(id: String, raw: String): Notebook {
-        if (id == DEFAULT_NOTEBOOK_ID) {
-            val stored = try {
-                JSONObject(raw).optString("name").trim()
-            } catch (_: Exception) {
-                ""
-            }
-            return Notebook(id = id, name = stored.ifEmpty { DEFAULT_NOTEBOOK_NAME }, raw = raw)
-        }
-        val name = try {
-            JSONObject(raw).optString("name").trim().ifEmpty { UNTITLED_NOTEBOOK_NAME }
-        } catch (_: Exception) {
-            UNTITLED_NOTEBOOK_NAME
-        }
-        return Notebook(id = id, name = name, raw = raw)
-    }
-
-    fun resolveNotebookId(notebookId: String?): String =
-        notebookId?.trim()?.ifEmpty { null } ?: DEFAULT_NOTEBOOK_ID
+    fun resolveNotebookId(notebookId: String?): String = coreResolveNotebookId(notebookId)
 
     fun sortNotebooks(notebooks: List<Notebook>): List<Notebook> =
         notebooks.sortedWith(
@@ -108,10 +77,11 @@ object NoteSerialization {
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
         )
 
-    fun notebookNameById(notebooks: List<Notebook>, notebookId: String?): String {
-        val id = resolveNotebookId(notebookId)
-        return notebooks.firstOrNull { it.id == id }?.name ?: DEFAULT_NOTEBOOK_NAME
-    }
+    fun notebookNameById(notebooks: List<Notebook>, notebookId: String?): String =
+        coreNotebookNameById(
+            notebooks.map { CoreNotebook(it.id, it.name, it.readable, it.raw) },
+            notebookId,
+        )
 
     /** Pinned first, then most recently edited, then by title so the order is total. */
     fun sortNotes(notes: List<Note>): List<Note> =

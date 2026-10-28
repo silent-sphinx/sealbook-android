@@ -1,5 +1,7 @@
 package com.sealbook.app.data.model
 
+import uniffi.sealbook_core.CoreNoteAttachment
+
 /**
  * One note as it is drafted, before it has an object id.
  *
@@ -20,6 +22,13 @@ data class NoteDraft(
      */
     val parentId: String? = null,
     val pinned: Boolean = false,
+    /**
+     * Photo references, as core read them. Nothing in this app can open an
+     * attachment yet — its transport carries text bodies only — so they ride
+     * through a save unread rather than being rebuilt from a view of them, which
+     * is what stops an edit here dropping every photo in the note.
+     */
+    val attachments: List<CoreNoteAttachment> = emptyList(),
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val raw: String? = null,
@@ -32,8 +41,17 @@ data class Note(
     val notebookId: String = DEFAULT_NOTEBOOK_ID,
     val parentId: String? = null,
     val pinned: Boolean = false,
+    /** As [NoteDraft.attachments]: carried, not read. */
+    val attachments: List<CoreNoteAttachment> = emptyList(),
     val createdAt: String? = null,
     val updatedAt: String? = null,
+    /**
+     * Whether this build reads the payload schema major the note declares. False
+     * means it was still parsed, because a lenient read beats a blank row, but a
+     * field this build understands may have changed meaning and a save will be
+     * refused.
+     */
+    val readable: Boolean = true,
     val raw: String = "",
 ) {
     fun toDraft(): NoteDraft = NoteDraft(
@@ -42,6 +60,7 @@ data class Note(
         notebookId = notebookId,
         parentId = parentId,
         pinned = pinned,
+        attachments = attachments,
         createdAt = createdAt,
         updatedAt = updatedAt,
         raw = raw,
@@ -51,6 +70,8 @@ data class Note(
 data class Notebook(
     val id: String,
     val name: String,
+    /** As [Note.readable]. */
+    val readable: Boolean = true,
     val raw: String = "",
 )
 
