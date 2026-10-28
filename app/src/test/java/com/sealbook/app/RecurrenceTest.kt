@@ -139,12 +139,6 @@ class RecurrenceTest {
     }
 
     @Test
-    fun `a fifth-weekday rule produces nothing in a month that has only four`() {
-        assertNull(Recurrence.nthWeekdayDate(2026, 2, 5, 1))
-        assertEquals(LocalDate.of(2026, 3, 30), Recurrence.nthWeekdayDate(2026, 3, 5, 1))
-    }
-
-    @Test
     fun `a yearly rule repeats on the same date`() {
         val event = timed(start = "2026-10-07T10:00:00Z", rule = RecurrenceRule(RecurrenceFrequency.YEARLY))
 

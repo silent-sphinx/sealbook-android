@@ -126,6 +126,8 @@ object CalendarSerialization {
         nthWeekday = nthWeekday?.let { NthWeekday(it.ordinal.toInt(), it.weekday.toInt()) },
     )
 
+    internal fun coreRule(rule: RecurrenceRule): CoreRecurrence = rule.toCore()
+
     private fun RecurrenceRule.toCore(): CoreRecurrence = CoreRecurrence(
         frequency = when (frequency) {
             RecurrenceFrequency.DAILY -> CoreRecurrenceFrequency.DAILY

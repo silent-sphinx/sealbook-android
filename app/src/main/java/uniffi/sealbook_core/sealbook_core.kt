@@ -896,6 +896,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_status(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_is_calendar_day(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_recurrence_days(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_recurrence_next(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_pin_roster(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_read_roster(
@@ -1198,6 +1204,12 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_pair_preview(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pair_status(`status`: Short,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_is_calendar_day(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_sealbook_core_fn_func_recurrence_days(`anchor`: RustBuffer.ByValue,`rule`: RustBuffer.ByValue,`from`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_recurrence_next(`anchor`: RustBuffer.ByValue,`rule`: RustBuffer.ByValue,`after`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pin_roster(`context`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1715,6 +1727,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_pair_status() and 0xFFFF) != 14908) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_is_calendar_day() and 0xFFFF) != 28020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_recurrence_days() and 0xFFFF) != 36428) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_recurrence_next() and 0xFFFF) != 20901) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_pin_roster() and 0xFFFF) != 160) {
@@ -11922,6 +11943,44 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterUShort.lower(`status`),
         FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+ fun `isCalendarDay`(`text`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_is_calendar_day(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+ fun `recurrenceDays`(`anchor`: kotlin.String, `rule`: CoreRecurrence, `from`: kotlin.String, `to`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_recurrence_days(
+    
+        
+        FfiConverterString.lower(`anchor`),
+        FfiConverterTypeCoreRecurrence.lower(`rule`),
+        FfiConverterString.lower(`from`),
+        FfiConverterString.lower(`to`),_status)
+}
+    )
+    }
+    
+ fun `recurrenceNext`(`anchor`: kotlin.String, `rule`: CoreRecurrence, `after`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_recurrence_next(
+    
+        
+        FfiConverterString.lower(`anchor`),
+        FfiConverterTypeCoreRecurrence.lower(`rule`),
+        FfiConverterString.lower(`after`),_status)
 }
     )
     }
