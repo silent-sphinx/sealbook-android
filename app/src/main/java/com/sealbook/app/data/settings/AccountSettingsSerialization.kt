@@ -1,12 +1,16 @@
 package com.sealbook.app.data.settings
 
 import com.sealbook.app.data.model.*
-import com.sealbook.app.data.payload.PAYLOAD_SCHEMA_VERSION
-import com.sealbook.app.data.payload.mergePayload
-import org.json.JSONObject
+import uniffi.sealbook_core.CoreAccountSettings
+import uniffi.sealbook_core.CoreAccountSettingsDraft
+import uniffi.sealbook_core.CoreFeatureFlag
+import uniffi.sealbook_core.canDisableFeature
+import uniffi.sealbook_core.settingsParse
+import uniffi.sealbook_core.settingsWithFeature
+import uniffi.sealbook_core.settingsWrite
 
 /**
- * The wire form of the account settings object.
+ * The wire form of the account settings object, which core reads and writes.
  *
  * A client that does not know this content type ignores the object, so the
  * toggles degrade to "everything enabled" there rather than breaking that
@@ -14,63 +18,53 @@ import org.json.JSONObject
  */
 object AccountSettingsSerialization {
 
-    private val SETTINGS_KEYS = listOf("@type", "version", "features", "contactMode", "accent")
+    private fun flags(map: Map<String, Boolean>) = map.map { CoreFeatureFlag(it.key, it.value) }
 
-    fun serialize(settings: AccountSettings, previousRaw: String? = null): String {
-        val features = JSONObject()
-        for (feature in FeatureKey.entries) {
-            features.put(feature.key, settings.isEnabled(feature))
-        }
-        val root = JSONObject().apply {
-            put("@type", "AccountSettings")
-            put("version", PAYLOAD_SCHEMA_VERSION)
-            put("features", features)
-            put("contactMode", settings.contactMode.key)
-            put("accent", settings.accent.key)
-        }
-        return mergePayload(previousRaw, root, SETTINGS_KEYS)
-    }
-
-    fun parse(raw: String): AccountSettings {
-        val root = try {
-            JSONObject(raw)
-        } catch (_: Exception) {
-            // An unreadable payload must not take the vault down or hide a
-            // feature the user still has data in, so it reads as the default:
-            // everything enabled.
-            return AccountSettings()
-        }
-        return normalize(
-            root.optJSONObject("features"),
-            root.optString("contactMode"),
-            root.optString("accent"),
-        )
-    }
+    private fun toCore(settings: AccountSettings) = CoreAccountSettings(
+        features = flags(settings.features.mapKeys { it.key.key }),
+        unknownFeatures = flags(settings.unknownFeatures),
+        contactMode = settings.contactMode.key,
+        accent = settings.accent.key,
+        readable = true,
+        raw = "",
+    )
 
     /**
-     * Coerces any stored shape into the three flags, keeping the "at least one
-     * on" rule.
-     *
-     * A missing or non-boolean flag is enabled: a build that predates a feature
-     * writes no flag for it, and that must not read back as the user having
-     * turned it off. An all-off payload is a client that ignored the rule, and
-     * is repaired to the first feature rather than left as a vault with nothing
-     * in it.
+     * A feature core knows and this app has no screen for (tasks) is held in
+     * [AccountSettings.unknownFeatures], so a save writes it back as it was found
+     * rather than as enabled. If that leaves nothing this app can show, the first
+     * feature is switched on, as core does for an all-off payload.
      */
-    fun normalize(features: JSONObject?, mode: String?, accent: String?): AccountSettings {
-        val flags = mutableMapOf<FeatureKey, Boolean>()
-        for (feature in FeatureKey.entries) {
-            flags[feature] = features?.opt(feature.key) != false
-        }
-        if (flags.values.none { it }) {
-            flags[FeatureKey.entries.first()] = true
-        }
+    private fun fromCore(core: CoreAccountSettings): AccountSettings {
+        val known = core.features.mapNotNull { flag ->
+            FeatureKey.from(flag.key)?.let { it to flag.enabled }
+        }.toMap().toMutableMap()
+        if (known.values.none { it }) known[FeatureKey.entries.first()] = true
+        val others = (core.features + core.unknownFeatures)
+            .filter { FeatureKey.from(it.key) == null }
+            .associate { it.key to it.enabled }
         return AccountSettings(
-            features = flags,
-            contactMode = ContactMode.from(mode),
-            accent = AccentKey.from(accent),
+            features = known,
+            contactMode = ContactMode.from(core.contactMode),
+            accent = AccentKey.from(core.accent),
+            unknownFeatures = others,
         )
     }
+
+    /** Throws if [previousRaw] is from a newer schema major. */
+    fun serialize(settings: AccountSettings, previousRaw: String? = null): String =
+        settingsWrite(
+            CoreAccountSettingsDraft(
+                features = flags(settings.features.mapKeys { it.key.key }),
+                unknownFeatures = flags(settings.unknownFeatures),
+                contactMode = settings.contactMode.key,
+                accent = settings.accent.key,
+                raw = previousRaw,
+            )
+        )
+
+    /** An unreadable payload reads as the default: everything enabled. */
+    fun parse(raw: String): AccountSettings = fromCore(settingsParse(raw))
 
     /**
      * The settings with one feature flipped, or the settings unchanged when the
@@ -84,10 +78,8 @@ object AccountSettingsSerialization {
         feature: FeatureKey,
         enabled: Boolean,
     ): AccountSettings {
-        if (!enabled && !settings.canDisable(feature)) return settings
-        val flags = settings.features.toMutableMap()
-        flags[feature] = enabled
-        if (flags.values.none { it }) flags[FeatureKey.entries.first()] = true
-        return settings.copy(features = flags)
+        val core = toCore(settings)
+        if (!enabled && !canDisableFeature(core, feature.key)) return settings
+        return fromCore(settingsWithFeature(core, feature.key, enabled))
     }
 }

@@ -916,6 +916,18 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_rotation_recipients(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_account_settings_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_can_disable_feature(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_default_account_settings(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_settings_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_settings_with_feature(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_settings_write(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_changes_request(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_latest_revisions(
@@ -1206,6 +1218,18 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_rotation_plan(`ckB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_rotation_recipients(`selfDeviceId`: RustBuffer.ByValue,`revokeDeviceId`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_account_settings_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_can_disable_feature(`settings`: RustBuffer.ByValue,`feature`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_sealbook_core_fn_func_default_account_settings(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_settings_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_settings_with_feature(`settings`: RustBuffer.ByValue,`feature`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_settings_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_changes_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1721,6 +1745,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_rotation_recipients() and 0xFFFF) != 6296) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_account_settings_keys() and 0xFFFF) != 53679) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_can_disable_feature() and 0xFFFF) != 2926) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_default_account_settings() and 0xFFFF) != 36768) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_settings_parse() and 0xFFFF) != 1828) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_settings_with_feature() and 0xFFFF) != 13116) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_settings_write() and 0xFFFF) != 3864) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_changes_request() and 0xFFFF) != 16508) {
@@ -2565,6 +2607,140 @@ public object FfiConverterTypeChunkRange: FfiConverterRustBuffer<ChunkRange> {
             FfiConverterUInt.write(value.`index`, buf)
             FfiConverterULong.write(value.`start`, buf)
             FfiConverterULong.write(value.`end`, buf)
+    }
+}
+
+
+
+data class CoreAccountSettings (
+    /**
+     * Every known feature, in [`FEATURES`] order.
+     */
+    var `features`: List<CoreFeatureFlag>
+    , 
+    /**
+     * Boolean flags this build does not know, sorted by key.
+     */
+    var `unknownFeatures`: List<CoreFeatureFlag>
+    , 
+    var `contactMode`: kotlin.String
+    , 
+    var `accent`: kotlin.String
+    , 
+    /**
+     * Whether this build reads the schema major the payload declares. False
+     * means the fields above were still read, but [`settings_write`] refuses.
+     */
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreAccountSettings: FfiConverterRustBuffer<CoreAccountSettings> {
+    override fun read(buf: ByteBuffer): CoreAccountSettings {
+        return CoreAccountSettings(
+            FfiConverterSequenceTypeCoreFeatureFlag.read(buf),
+            FfiConverterSequenceTypeCoreFeatureFlag.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreAccountSettings) = (
+            FfiConverterSequenceTypeCoreFeatureFlag.allocationSize(value.`features`) +
+            FfiConverterSequenceTypeCoreFeatureFlag.allocationSize(value.`unknownFeatures`) +
+            FfiConverterString.allocationSize(value.`contactMode`) +
+            FfiConverterString.allocationSize(value.`accent`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreAccountSettings, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreFeatureFlag.write(value.`features`, buf)
+            FfiConverterSequenceTypeCoreFeatureFlag.write(value.`unknownFeatures`, buf)
+            FfiConverterString.write(value.`contactMode`, buf)
+            FfiConverterString.write(value.`accent`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * The settings as they are drafted.
+ */
+data class CoreAccountSettingsDraft (
+    /**
+     * A flag missing here is on.
+     */
+    var `features`: List<CoreFeatureFlag>
+    , 
+    /**
+     * Flags from a newer build, written back untouched. A feature this build
+     * knows but the host has no screen for rides here too.
+     */
+    var `unknownFeatures`: List<CoreFeatureFlag>
+    , 
+    var `contactMode`: kotlin.String
+    , 
+    var `accent`: kotlin.String
+    , 
+    /**
+     * The stored payload this edit starts from.
+     */
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreAccountSettingsDraft: FfiConverterRustBuffer<CoreAccountSettingsDraft> {
+    override fun read(buf: ByteBuffer): CoreAccountSettingsDraft {
+        return CoreAccountSettingsDraft(
+            FfiConverterSequenceTypeCoreFeatureFlag.read(buf),
+            FfiConverterSequenceTypeCoreFeatureFlag.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreAccountSettingsDraft) = (
+            FfiConverterSequenceTypeCoreFeatureFlag.allocationSize(value.`features`) +
+            FfiConverterSequenceTypeCoreFeatureFlag.allocationSize(value.`unknownFeatures`) +
+            FfiConverterString.allocationSize(value.`contactMode`) +
+            FfiConverterString.allocationSize(value.`accent`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreAccountSettingsDraft, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreFeatureFlag.write(value.`features`, buf)
+            FfiConverterSequenceTypeCoreFeatureFlag.write(value.`unknownFeatures`, buf)
+            FfiConverterString.write(value.`contactMode`, buf)
+            FfiConverterString.write(value.`accent`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
 
@@ -4183,6 +4359,44 @@ public object FfiConverterTypeCoreDeviceState: FfiConverterRustBuffer<CoreDevice
             FfiConverterULong.write(value.`manifestSeq`, buf)
             FfiConverterULong.write(value.`rosterSeq`, buf)
             FfiConverterByteArray.write(value.`rosterTranscript`, buf)
+    }
+}
+
+
+
+data class CoreFeatureFlag (
+    var `key`: kotlin.String
+    , 
+    var `enabled`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreFeatureFlag: FfiConverterRustBuffer<CoreFeatureFlag> {
+    override fun read(buf: ByteBuffer): CoreFeatureFlag {
+        return CoreFeatureFlag(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreFeatureFlag) = (
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterBoolean.allocationSize(value.`enabled`)
+    )
+
+    override fun write(value: CoreFeatureFlag, buf: ByteBuffer) {
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterBoolean.write(value.`enabled`, buf)
     }
 }
 
@@ -9860,6 +10074,34 @@ public object FfiConverterSequenceTypeCoreDevice: FfiConverterRustBuffer<List<Co
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreFeatureFlag: FfiConverterRustBuffer<List<CoreFeatureFlag>> {
+    override fun read(buf: ByteBuffer): List<CoreFeatureFlag> {
+        val len = buf.getInt()
+        return List<CoreFeatureFlag>(len) {
+            FfiConverterTypeCoreFeatureFlag.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreFeatureFlag>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreFeatureFlag.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreFeatureFlag>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreFeatureFlag.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreManifestEntry: FfiConverterRustBuffer<List<CoreManifestEntry>> {
     override fun read(buf: ByteBuffer): List<CoreManifestEntry> {
         val len = buf.getInt()
@@ -11816,6 +12058,74 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterTypeUuid.lower(`selfDeviceId`),
         FfiConverterOptionalTypeUuid.lower(`revokeDeviceId`),
         FfiConverterSequenceTypeCoreDevice.lower(`devices`),_status)
+}
+    )
+    }
+    
+ fun `accountSettingsKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_account_settings_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `canDisableFeature`(`settings`: CoreAccountSettings, `feature`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_can_disable_feature(
+    
+        
+        FfiConverterTypeCoreAccountSettings.lower(`settings`),
+        FfiConverterString.lower(`feature`),_status)
+}
+    )
+    }
+    
+ fun `defaultAccountSettings`(): CoreAccountSettings {
+            return FfiConverterTypeCoreAccountSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_default_account_settings(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `settingsParse`(`raw`: kotlin.String): CoreAccountSettings {
+            return FfiConverterTypeCoreAccountSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_settings_parse(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `settingsWithFeature`(`settings`: CoreAccountSettings, `feature`: kotlin.String, `enabled`: kotlin.Boolean): CoreAccountSettings {
+            return FfiConverterTypeCoreAccountSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_settings_with_feature(
+    
+        
+        FfiConverterTypeCoreAccountSettings.lower(`settings`),
+        FfiConverterString.lower(`feature`),
+        FfiConverterBoolean.lower(`enabled`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `settingsWrite`(`draft`: CoreAccountSettingsDraft): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_settings_write(
+    
+        
+        FfiConverterTypeCoreAccountSettingsDraft.lower(`draft`),_status)
 }
     )
     }
