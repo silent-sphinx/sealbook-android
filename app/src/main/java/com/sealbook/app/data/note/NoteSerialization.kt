@@ -9,6 +9,7 @@ import uniffi.sealbook_core.noteParse
 import uniffi.sealbook_core.noteWrite
 import uniffi.sealbook_core.notebookNameById as coreNotebookNameById
 import uniffi.sealbook_core.notebookParse
+import uniffi.sealbook_core.notebookTone as coreNotebookTone
 import uniffi.sealbook_core.notebookWrite
 import uniffi.sealbook_core.resolveNotebookId as coreResolveNotebookId
 import java.time.Instant
@@ -152,24 +153,9 @@ object NoteSerialization {
     /** Runs beginning with a letter or digit, so markdown punctuation does not count. */
     fun noteWordCount(body: String): Int = WORD.findAll(body).count()
 
-    /**
-     * A notebook stores no colour, so its dot derives one from the id: stable
-     * across devices without adding a field the other clients would have to
-     * write. Mirrors `NOTEBOOK_TONES` in `sealbook-web/src/lib/note.ts`.
-     */
-    private val NOTEBOOK_TONES = listOf(
-        0xFF7AA2F7, 0xFF9ECE6A, 0xFFBB9AF7, 0xFFE0AF68,
-        0xFF7DCFFF, 0xFFF7768E, 0xFFFF9E64, 0xFF73DACA,
-    )
-
-    fun notebookTone(id: String): Long {
-        var hash = 0
-        for (char in id) {
-            hash = (hash * 31 + char.code)
-        }
-        val index = (hash.toLong() and 0xFFFFFFFFL) % NOTEBOOK_TONES.size
-        return NOTEBOOK_TONES[index.toInt()]
-    }
+    /** The core tone as the opaque ARGB value Compose's `Color` takes. */
+    fun notebookTone(id: String): Long =
+        0xFF000000L or coreNotebookTone(id).removePrefix("#").toLong(16)
 
     fun emptyNoteDraft(notebookId: String): NoteDraft =
         NoteDraft(notebookId = resolveNotebookId(notebookId))

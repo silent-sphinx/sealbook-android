@@ -35,6 +35,7 @@ import uniffi.sealbook_core.normalizeDueDate
 import uniffi.sealbook_core.noteParse
 import uniffi.sealbook_core.noteWrite
 import uniffi.sealbook_core.notebookParse
+import uniffi.sealbook_core.notebookTone
 import uniffi.sealbook_core.notebookWrite
 import uniffi.sealbook_core.settingsParse
 import uniffi.sealbook_core.settingsWrite
@@ -77,6 +78,7 @@ class CorpusTest {
         },
         "note.write" to { a -> noteWrite(record<CoreNoteDraft>(a[0]), a[1] as String) },
         "note.parse" to { a -> noteParse(a[0] as String, a[1] as String) },
+        "notebook.tone" to { a -> notebookTone(a[0] as String) },
         "notebook.write" to { a -> notebookWrite(a[0] as String, text(a[1])) },
         "notebook.parse" to { a -> notebookParse(a[0] as String, a[1] as String) },
         "calendar.write" to { a -> calendarWrite(record<CoreCalendarDraft>(a[0])) },

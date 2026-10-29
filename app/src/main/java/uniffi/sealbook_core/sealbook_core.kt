@@ -878,6 +878,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_notebook_parse(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_notebook_tone(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_notebook_write(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_resolve_notebook_id(
@@ -1192,6 +1194,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_notebook_name_by_id(`notebooks`: RustBuffer.ByValue,`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_notebook_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_notebook_tone(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`previousRaw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1712,6 +1716,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_notebook_parse() and 0xFFFF) != 62504) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_tone() and 0xFFFF) != 35863) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 8714) {
@@ -12067,6 +12074,17 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterString.lower(`id`),
         FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `notebookTone`(`id`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_notebook_tone(
+    
+        
+        FfiConverterString.lower(`id`),_status)
 }
     )
     }
