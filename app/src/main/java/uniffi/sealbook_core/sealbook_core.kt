@@ -944,6 +944,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_settings_write(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_changes_page_read(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_changes_request(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_latest_revisions(
@@ -1262,6 +1264,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_settings_with_feature(`settings`: RustBuffer.ByValue,`feature`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_settings_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_changes_page_read(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_changes_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1819,6 +1823,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_settings_write() and 0xFFFF) != 3864) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_changes_page_read() and 0xFFFF) != 49269) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_changes_request() and 0xFFFF) != 16508) {
@@ -12654,6 +12661,18 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeCoreAccountSettingsDraft.lower(`draft`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `changesPageRead`(`body`: kotlin.String): ChangesPage {
+            return FfiConverterTypeChangesPage.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_changes_page_read(
+    
+        
+        FfiConverterString.lower(`body`),_status)
 }
     )
     }

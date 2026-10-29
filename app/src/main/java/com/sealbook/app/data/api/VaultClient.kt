@@ -21,7 +21,6 @@ import uniffi.sealbook_android.sealObject
 import uniffi.sealbook_android.sealedContentType
 import uniffi.sealbook_android.unwrapCk
 import uniffi.sealbook_core.BucketedManifest
-import uniffi.sealbook_core.ChangesPage
 import uniffi.sealbook_core.BucketsOutcome
 import uniffi.sealbook_core.CoreDevice
 import uniffi.sealbook_core.CoreException
@@ -36,6 +35,7 @@ import uniffi.sealbook_core.RotationState
 import uniffi.sealbook_core.RowOutcome
 import uniffi.sealbook_core.RowRef
 import uniffi.sealbook_core.WalkStep
+import uniffi.sealbook_core.changesPageRead
 import uniffi.sealbook_core.changesRequest
 import uniffi.sealbook_core.latestRevisions
 import uniffi.sealbook_core.manifestAbsenceOk
@@ -409,25 +409,13 @@ class VaultClient(
         var cursor = walkStart(after.toULong())
         var rows = mutableListOf<SealedRow>()
         while (true) {
-            val page = api.listChangesAt(server, changesRequest(collectionId, cursor).path, token)
-            val manifest = page.optJSONObject("manifest")
-            val served = rowsOf(page)
+            val body = api.listChangesAt(server, changesRequest(collectionId, cursor).path, token)
             val step = try {
-                walkPage(
-                    cursor,
-                    ChangesPage(
-                        manifestJson = manifest?.toString(),
-                        keyEpoch = page.optLong("key_epoch", 1L).toULong(),
-                        latestRevision = page.optLong("latest_revision", 0L).toULong(),
-                        tombstoneFloor = page.optLong("tombstone_floor", 0L).toULong(),
-                        hasMore = page.optBoolean("has_more", false),
-                        resync = page.optBoolean("resync", false),
-                        highestRevision = served.maxOfOrNull { it.revision }?.toULong() ?: 0uL,
-                    ),
-                )
+                walkPage(cursor, changesPageRead(body))
             } catch (error: CoreException) {
                 throw walkFailure(error)
             }
+            val served = rowsOf(JSONObject(body))
             when (step) {
                 is WalkStep.Next -> {
                     rows.addAll(served)

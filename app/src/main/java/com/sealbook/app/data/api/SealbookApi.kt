@@ -213,8 +213,9 @@ class SealbookApi(
      * live rows or the revision log, so there is nothing here to pass but the
      * path it produced.
      */
-    suspend fun listChangesAt(server: String, path: String, token: String): JSONObject =
-        get("$server$path", token)
+    /** The response as sent, for core to read the walk's facts out of. */
+    suspend fun listChangesAt(server: String, path: String, token: String): String =
+        getRaw("$server$path", token)
 
     suspend fun putObject(server: String, collectionId: String, token: String, body: JSONObject): JSONObject =
         put("$server/v1/collections/$collectionId/objects", body, token)
