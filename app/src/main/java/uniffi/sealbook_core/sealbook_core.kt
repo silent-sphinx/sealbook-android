@@ -930,6 +930,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_rotation_recipients(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_rotation_wraps(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_account_settings_keys(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_can_disable_feature(
@@ -1246,6 +1248,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_rotation_plan(`ckB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_rotation_recipients(`selfDeviceId`: RustBuffer.ByValue,`revokeDeviceId`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_rotation_wraps(`newCkB64`: RustBuffer.ByValue,`recipients`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_account_settings_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1794,6 +1798,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_rotation_recipients() and 0xFFFF) != 6296) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_wraps() and 0xFFFF) != 34218) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_account_settings_keys() and 0xFFFF) != 53679) {
@@ -4635,6 +4642,63 @@ public object FfiConverterTypeCoreFeatureFlag: FfiConverterRustBuffer<CoreFeatur
 
 
 /**
+ * One wrap of the new key, with the binary fields base64url as the hosts hold
+ * them.
+ */
+data class CoreKeyWrap (
+    var `recipientKind`: kotlin.String
+    , 
+    var `recipientId`: kotlin.String
+    , 
+    var `hpkeEnc`: kotlin.String
+    , 
+    var `wrappedCk`: kotlin.String
+    , 
+    var `ciphersuite`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreKeyWrap: FfiConverterRustBuffer<CoreKeyWrap> {
+    override fun read(buf: ByteBuffer): CoreKeyWrap {
+        return CoreKeyWrap(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreKeyWrap) = (
+            FfiConverterString.allocationSize(value.`recipientKind`) +
+            FfiConverterString.allocationSize(value.`recipientId`) +
+            FfiConverterString.allocationSize(value.`hpkeEnc`) +
+            FfiConverterString.allocationSize(value.`wrappedCk`) +
+            FfiConverterString.allocationSize(value.`ciphersuite`)
+    )
+
+    override fun write(value: CoreKeyWrap, buf: ByteBuffer) {
+            FfiConverterString.write(value.`recipientKind`, buf)
+            FfiConverterString.write(value.`recipientId`, buf)
+            FfiConverterString.write(value.`hpkeEnc`, buf)
+            FfiConverterString.write(value.`wrappedCk`, buf)
+            FfiConverterString.write(value.`ciphersuite`, buf)
+    }
+}
+
+
+
+/**
  * One object as the manifest commits to it, with the digest base64 as all
  * three clients already hold it.
  */
@@ -5686,6 +5750,72 @@ public object FfiConverterTypeCoreRosterPin: FfiConverterRustBuffer<CoreRosterPi
     override fun write(value: CoreRosterPin, buf: ByteBuffer) {
             FfiConverterULong.write(value.`rosterSeq`, buf)
             FfiConverterString.write(value.`transcript`, buf)
+    }
+}
+
+
+
+/**
+ * [`RotationWraps`] as a host carries it.
+ */
+data class CoreRotationWraps (
+    var `keyWraps`: List<CoreKeyWrap>
+    , 
+    var `kdfSalt`: kotlin.String
+    , 
+    var `phrase`: kotlin.String
+    , 
+    var `phraseMldsaPk`: kotlin.String
+    , 
+    var `phraseEd25519Pk`: kotlin.String
+    , 
+    var `phraseLookupId`: kotlin.String
+    , 
+    var `phraseScheme`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreRotationWraps: FfiConverterRustBuffer<CoreRotationWraps> {
+    override fun read(buf: ByteBuffer): CoreRotationWraps {
+        return CoreRotationWraps(
+            FfiConverterSequenceTypeCoreKeyWrap.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreRotationWraps) = (
+            FfiConverterSequenceTypeCoreKeyWrap.allocationSize(value.`keyWraps`) +
+            FfiConverterString.allocationSize(value.`kdfSalt`) +
+            FfiConverterString.allocationSize(value.`phrase`) +
+            FfiConverterString.allocationSize(value.`phraseMldsaPk`) +
+            FfiConverterString.allocationSize(value.`phraseEd25519Pk`) +
+            FfiConverterString.allocationSize(value.`phraseLookupId`) +
+            FfiConverterString.allocationSize(value.`phraseScheme`)
+    )
+
+    override fun write(value: CoreRotationWraps, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreKeyWrap.write(value.`keyWraps`, buf)
+            FfiConverterString.write(value.`kdfSalt`, buf)
+            FfiConverterString.write(value.`phrase`, buf)
+            FfiConverterString.write(value.`phraseMldsaPk`, buf)
+            FfiConverterString.write(value.`phraseEd25519Pk`, buf)
+            FfiConverterString.write(value.`phraseLookupId`, buf)
+            FfiConverterString.write(value.`phraseScheme`, buf)
     }
 }
 
@@ -10370,6 +10500,34 @@ public object FfiConverterSequenceTypeCoreFeatureFlag: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreKeyWrap: FfiConverterRustBuffer<List<CoreKeyWrap>> {
+    override fun read(buf: ByteBuffer): List<CoreKeyWrap> {
+        val len = buf.getInt()
+        return List<CoreKeyWrap>(len) {
+            FfiConverterTypeCoreKeyWrap.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreKeyWrap>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreKeyWrap.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreKeyWrap>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreKeyWrap.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreManifestEntry: FfiConverterRustBuffer<List<CoreManifestEntry>> {
     override fun read(buf: ByteBuffer): List<CoreManifestEntry> {
         val len = buf.getInt()
@@ -12413,6 +12571,21 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterTypeUuid.lower(`selfDeviceId`),
         FfiConverterOptionalTypeUuid.lower(`revokeDeviceId`),
         FfiConverterSequenceTypeCoreDevice.lower(`devices`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `rotationWraps`(`newCkB64`: kotlin.String, `recipients`: List<CoreDevice>, `username`: kotlin.String, `password`: kotlin.String): CoreRotationWraps {
+            return FfiConverterTypeCoreRotationWraps.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_rotation_wraps(
+    
+        
+        FfiConverterString.lower(`newCkB64`),
+        FfiConverterSequenceTypeCoreDevice.lower(`recipients`),
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`password`),_status)
 }
     )
     }

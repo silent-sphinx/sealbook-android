@@ -679,8 +679,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_encrypt_contact(
     ): Int
-    external fun uniffi_sealbook_android_checksum_func_generate_new_phrase(
-    ): Int
     external fun uniffi_sealbook_android_checksum_func_manifest_digest_of(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_new_collection_key(
@@ -704,8 +702,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_android_checksum_func_unwrap_ck(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_wrap_ck_for_device(
-    ): Int
-    external fun uniffi_sealbook_android_checksum_func_wrap_ck_for_password(
     ): Int
     external fun uniffi_sealbook_android_checksum_method_httpclient_request(
     ): Int
@@ -743,8 +739,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_encrypt_contact(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_generate_new_phrase(`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_manifest_digest_of(`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_new_collection_key(uniffi_out_err: UniffiRustCallStatus, 
@@ -768,8 +762,6 @@ internal object UniffiLib {
     external fun uniffi_sealbook_android_fn_func_unwrap_ck(`password`: RustBuffer.ByValue,`kdfSaltB64`: RustBuffer.ByValue,`hpkeSkB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`wrapsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_wrap_ck_for_device(`ckB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_wrap_ck_for_password(`collectionKeyB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_sealbook_android_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -896,9 +888,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_func_encrypt_contact() and 0xFFFF) != 17388) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_func_generate_new_phrase() and 0xFFFF) != 11369) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_sealbook_android_checksum_func_manifest_digest_of() and 0xFFFF) != 63872) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -933,9 +922,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_wrap_ck_for_device() and 0xFFFF) != 14730) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sealbook_android_checksum_func_wrap_ck_for_password() and 0xFFFF) != 5367) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_method_httpclient_request() and 0xFFFF) != 20377) {
@@ -1713,74 +1699,6 @@ public object FfiConverterTypeManifestEntryIn: FfiConverterRustBuffer<ManifestEn
 
 
 
-data class NewPhraseResult (
-    var `phrase`: kotlin.String
-    , 
-    var `phraseNonce`: kotlin.String
-    , 
-    var `phraseWrappedCk`: kotlin.String
-    , 
-    var `phraseMldsaPk`: kotlin.String
-    , 
-    var `phraseEd25519Pk`: kotlin.String
-    , 
-    var `phraseLookupId`: kotlin.String
-    , 
-    var `phraseScheme`: kotlin.String
-    , 
-    var `phraseCiphersuite`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNewPhraseResult: FfiConverterRustBuffer<NewPhraseResult> {
-    override fun read(buf: ByteBuffer): NewPhraseResult {
-        return NewPhraseResult(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: NewPhraseResult) = (
-            FfiConverterString.allocationSize(value.`phrase`) +
-            FfiConverterString.allocationSize(value.`phraseNonce`) +
-            FfiConverterString.allocationSize(value.`phraseWrappedCk`) +
-            FfiConverterString.allocationSize(value.`phraseMldsaPk`) +
-            FfiConverterString.allocationSize(value.`phraseEd25519Pk`) +
-            FfiConverterString.allocationSize(value.`phraseLookupId`) +
-            FfiConverterString.allocationSize(value.`phraseScheme`) +
-            FfiConverterString.allocationSize(value.`phraseCiphersuite`)
-    )
-
-    override fun write(value: NewPhraseResult, buf: ByteBuffer) {
-            FfiConverterString.write(value.`phrase`, buf)
-            FfiConverterString.write(value.`phraseNonce`, buf)
-            FfiConverterString.write(value.`phraseWrappedCk`, buf)
-            FfiConverterString.write(value.`phraseMldsaPk`, buf)
-            FfiConverterString.write(value.`phraseEd25519Pk`, buf)
-            FfiConverterString.write(value.`phraseLookupId`, buf)
-            FfiConverterString.write(value.`phraseScheme`, buf)
-            FfiConverterString.write(value.`phraseCiphersuite`, buf)
-    }
-}
-
-
-
 data class OpenedObject (
     /**
      * Authenticated by the AEAD along with the payload, so it is the type a
@@ -1823,54 +1741,6 @@ public object FfiConverterTypeOpenedObject: FfiConverterRustBuffer<OpenedObject>
             FfiConverterString.write(value.`contentType`, buf)
             FfiConverterBoolean.write(value.`tombstone`, buf)
             FfiConverterString.write(value.`payload`, buf)
-    }
-}
-
-
-
-data class PasswordWrapResult (
-    var `kdfSalt`: kotlin.String
-    , 
-    var `recoveryNonce`: kotlin.String
-    , 
-    var `recoveryWrappedCk`: kotlin.String
-    , 
-    var `recoveryCiphersuite`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePasswordWrapResult: FfiConverterRustBuffer<PasswordWrapResult> {
-    override fun read(buf: ByteBuffer): PasswordWrapResult {
-        return PasswordWrapResult(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PasswordWrapResult) = (
-            FfiConverterString.allocationSize(value.`kdfSalt`) +
-            FfiConverterString.allocationSize(value.`recoveryNonce`) +
-            FfiConverterString.allocationSize(value.`recoveryWrappedCk`) +
-            FfiConverterString.allocationSize(value.`recoveryCiphersuite`)
-    )
-
-    override fun write(value: PasswordWrapResult, buf: ByteBuffer) {
-            FfiConverterString.write(value.`kdfSalt`, buf)
-            FfiConverterString.write(value.`recoveryNonce`, buf)
-            FfiConverterString.write(value.`recoveryWrappedCk`, buf)
-            FfiConverterString.write(value.`recoveryCiphersuite`, buf)
     }
 }
 
@@ -2390,24 +2260,6 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
     
 
         /**
-         * A fresh recovery phrase, with the given collection key wrapped under it.
-         *
-         * Every rotation issues one: the new key cannot be re-wrapped for the old phrase,
-         * because no client holds the phrase itself.
-         */
-    @Throws(CryptoException::class) fun `generateNewPhrase`(`ckB64`: kotlin.String): NewPhraseResult {
-            return FfiConverterTypeNewPhraseResult.lift(
-    uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.uniffi_sealbook_android_fn_func_generate_new_phrase(
-    
-        
-        FfiConverterString.lower(`ckB64`),_status)
-}
-    )
-    }
-    
-
-        /**
          * Digest of a whole collection, for a manifest.
          */
     @Throws(CryptoException::class) fun `manifestDigestOf`(`entries`: List<ManifestEntryIn>): kotlin.String {
@@ -2618,19 +2470,6 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
         
         FfiConverterString.lower(`ckB64`),
         FfiConverterString.lower(`hpkePkB64`),_status)
-}
-    )
-    }
-    
-
-    @Throws(CryptoException::class) fun `wrapCkForPassword`(`collectionKeyB64`: kotlin.String, `password`: kotlin.String): PasswordWrapResult {
-            return FfiConverterTypePasswordWrapResult.lift(
-    uniffiRustCallWithError(CryptoException) { _status ->
-    UniffiLib.uniffi_sealbook_android_fn_func_wrap_ck_for_password(
-    
-        
-        FfiConverterString.lower(`collectionKeyB64`),
-        FfiConverterString.lower(`password`),_status)
 }
     )
     }

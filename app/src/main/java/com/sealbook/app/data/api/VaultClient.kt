@@ -12,7 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.sealbook_android.RotationObject
 import uniffi.sealbook_android.RotationWrap
-import uniffi.sealbook_android.generateNewPhrase
 import uniffi.sealbook_android.newCollectionKey
 import uniffi.sealbook_android.objectContentDigest
 import uniffi.sealbook_android.RotationRecovery
@@ -21,8 +20,6 @@ import uniffi.sealbook_android.rotationSign
 import uniffi.sealbook_android.sealObject
 import uniffi.sealbook_android.sealedContentType
 import uniffi.sealbook_android.unwrapCk
-import uniffi.sealbook_android.wrapCkForDevice
-import uniffi.sealbook_android.wrapCkForPassword
 import uniffi.sealbook_core.BucketedManifest
 import uniffi.sealbook_core.ChangesPage
 import uniffi.sealbook_core.BucketsOutcome
@@ -58,6 +55,7 @@ import uniffi.sealbook_core.resealRow
 import uniffi.sealbook_core.rotationEntries
 import uniffi.sealbook_core.rotationPlan
 import uniffi.sealbook_core.rotationRecipients
+import uniffi.sealbook_core.rotationWraps
 import uniffi.sealbook_core.walkPage
 import uniffi.sealbook_core.walkStart
 
@@ -801,7 +799,7 @@ class VaultClient(
         // is read, so a rotation that cannot start does not read the whole vault
         // first.
         val currentRoster = syncRoster(api, session)
-        val remaining = try {
+        val recipients = try {
             rotationRecipients(
                 selfDeviceId = session.state.deviceId,
                 revokeDeviceId = revokeDeviceId,
@@ -809,7 +807,8 @@ class VaultClient(
             )
         } catch (error: CoreException) {
             throw rotationFailure(error)
-        }.map { device ->
+        }
+        val remaining = recipients.map { device ->
             DevicePublic(
                 deviceId = device.deviceId,
                 mldsaPk = device.mldsaPk,
@@ -848,40 +847,16 @@ class VaultClient(
         }
 
         val newCk = newCollectionKey()
-        val passwordWrap = wrapCkForPassword(newCk, password)
-        val newPhrase = generateNewPhrase(newCk)
-
-        val wraps = mutableListOf<RotationWrap>()
-        for (device in remaining) {
-            val wrap = wrapCkForDevice(newCk, device.xwingHpkePk)
-            wraps.add(
-                RotationWrap(
-                    recipientKind = "device",
-                    recipientId = device.deviceId,
-                    hpkeEnc = wrap.enc,
-                    wrappedCk = wrap.wrappedCk,
-                    ciphersuite = wrap.ciphersuite,
-                )
+        val rotation = rotationWraps(newCk, recipients, session.state.username, password)
+        val wraps = rotation.keyWraps.map { wrap ->
+            RotationWrap(
+                recipientKind = wrap.recipientKind,
+                recipientId = wrap.recipientId,
+                hpkeEnc = wrap.hpkeEnc,
+                wrappedCk = wrap.wrappedCk,
+                ciphersuite = wrap.ciphersuite,
             )
         }
-        wraps.add(
-            RotationWrap(
-                recipientKind = "recovery",
-                recipientId = session.state.username,
-                hpkeEnc = passwordWrap.recoveryNonce,
-                wrappedCk = passwordWrap.recoveryWrappedCk,
-                ciphersuite = passwordWrap.recoveryCiphersuite,
-            )
-        )
-        wraps.add(
-            RotationWrap(
-                recipientKind = "phrase",
-                recipientId = session.state.username,
-                hpkeEnc = newPhrase.phraseNonce,
-                wrappedCk = newPhrase.phraseWrappedCk,
-                ciphersuite = newPhrase.phraseCiphersuite,
-            )
-        )
 
         val resealed = mutableListOf<CoreSealedRow>()
         val rotated = mutableListOf<RotationObject>()
@@ -923,11 +898,11 @@ class VaultClient(
             entries = rotationEntries(plan, resealed),
         )
         val recovery = RotationRecovery(
-            kdfSalt = passwordWrap.kdfSalt,
-            phraseMldsaPk = newPhrase.phraseMldsaPk,
-            phraseEd25519Pk = newPhrase.phraseEd25519Pk,
-            phraseLookupId = newPhrase.phraseLookupId,
-            phraseScheme = newPhrase.phraseScheme,
+            kdfSalt = rotation.kdfSalt,
+            phraseMldsaPk = rotation.phraseMldsaPk,
+            phraseEd25519Pk = rotation.phraseEd25519Pk,
+            phraseLookupId = rotation.phraseLookupId,
+            phraseScheme = rotation.phraseScheme,
         )
         val signature = rotationSign(
             mldsaSeedB64 = session.state.mldsaSeed,
@@ -949,8 +924,8 @@ class VaultClient(
             rosterSeq = rosterSeq(currentRoster) + 1uL,
             keyEpoch = keyEpoch,
             devicesJson = devicesJson(remaining),
-            phraseMldsaPkB64 = newPhrase.phraseMldsaPk,
-            phraseEd25519PkB64 = newPhrase.phraseEd25519Pk,
+            phraseMldsaPkB64 = rotation.phraseMldsaPk,
+            phraseEd25519PkB64 = rotation.phraseEd25519Pk,
             signerDeviceId = session.state.deviceId,
             mldsaSeedB64 = session.state.mldsaSeed,
             ed25519SkB64 = session.state.ed25519Sk,
@@ -960,7 +935,7 @@ class VaultClient(
         val body = JSONObject().apply {
             put("key_epoch", keyEpoch.toLong())
             if (revokeDeviceId != null) put("revoke_device_id", revokeDeviceId) else put("revoke_device_id", JSONObject.NULL)
-            put("kdf_salt", passwordWrap.kdfSalt)
+            put("kdf_salt", rotation.kdfSalt)
             put("key_wraps", JSONArray().apply {
                 wraps.forEach { wrap ->
                     put(JSONObject().apply {
@@ -973,10 +948,10 @@ class VaultClient(
                 }
             })
             put("phrase_recovery", JSONObject().apply {
-                put("mldsa_pk", newPhrase.phraseMldsaPk)
-                put("ed25519_pk", newPhrase.phraseEd25519Pk)
-                put("lookup_id", newPhrase.phraseLookupId)
-                put("scheme", newPhrase.phraseScheme)
+                put("mldsa_pk", rotation.phraseMldsaPk)
+                put("ed25519_pk", rotation.phraseEd25519Pk)
+                put("lookup_id", rotation.phraseLookupId)
+                put("scheme", rotation.phraseScheme)
             })
             put("objects", JSONArray().apply {
                 rotated.forEach { obj ->
@@ -1016,9 +991,9 @@ class VaultClient(
         // it: a new key, a new phrase, and everything re-encrypted under it.
         session.recoveryPending = false
         return RotationResult(
-            phrase = newPhrase.phrase,
+            phrase = rotation.phrase,
             collectionKey = newCk,
-            kdfSalt = passwordWrap.kdfSalt,
+            kdfSalt = rotation.kdfSalt,
             keyEpoch = response.optLong("key_epoch", keyEpoch.toLong()).toULong(),
         )
     }
