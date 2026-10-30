@@ -226,6 +226,13 @@ fun ImportExportDialog(
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text("Format: ${res.format} (${importFileName ?: ""})", color = TextMuted, fontSize = 12.sp)
+                                if (res.skipped > 0) {
+                                    Text(
+                                        "${res.skipped} had no name, email or phone number and will be skipped.",
+                                        color = TextMuted,
+                                        fontSize = 12.sp,
+                                    )
+                                }
 
                                 Spacer(modifier = Modifier.height(14.dp))
 

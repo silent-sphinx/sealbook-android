@@ -8,8 +8,12 @@ import java.time.LocalDate
 
 data class ImportResult(
     val format: String,
-    val contacts: List<ContactDraft>
+    val contacts: List<ContactDraft>,
+    /** Cards or rows the file held that had no name, email or phone number. */
+    val skipped: Int = 0,
 )
+
+data class ContactImport(val contacts: List<ContactDraft>, val skipped: Int)
 
 data class ExportResult(
     val filename: String,
@@ -169,21 +173,21 @@ object ImportExportManager {
 
         // 2. vCard check
         if (lowerName.endsWith(".vcf") || trimmed.contains("BEGIN:VCARD", ignoreCase = true)) {
-            val contacts = VCardEngine.parseVCard(trimmed, targetAddressBookId)
+            val (contacts, skipped) = VCardEngine.importVCard(trimmed, targetAddressBookId)
             if (contacts.isNotEmpty()) {
                 if (contacts.size > MAX_IMPORTED_CONTACTS) {
                     throw ImportLimitException("Import contains too many contacts (maximum 1,000).")
                 }
-                return ImportResult("vCard", contacts)
+                return ImportResult("vCard", contacts, skipped)
             }
         }
 
         // 3. Fallback CSV
-        val contacts = CsvEngine.parseCsvContacts(trimmed, targetAddressBookId)
+        val (contacts, skipped) = CsvEngine.importCsvContacts(trimmed, targetAddressBookId)
         if (contacts.size > MAX_IMPORTED_CONTACTS) {
                     throw ImportLimitException("Import contains too many contacts (maximum 1,000).")
         }
-        return ImportResult("CSV", contacts)
+        return ImportResult("CSV", contacts, skipped)
     }
 
     fun generateExportData(

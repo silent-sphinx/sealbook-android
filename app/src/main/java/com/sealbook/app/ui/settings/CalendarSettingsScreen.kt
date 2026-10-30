@@ -54,6 +54,7 @@ fun CalendarSettingsScreen(
 
     var parsed by remember { mutableStateOf<List<IcsEngine.EventDraft>>(emptyList()) }
     var importFileName by remember { mutableStateOf<String?>(null) }
+    var importNotes by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
     var targetCalendarId by remember { mutableStateOf<String?>(null) }
     var newCalendarName by remember { mutableStateOf("") }
@@ -89,7 +90,8 @@ fun CalendarSettingsScreen(
                 importError = "Calendar files must be 5 MB or smaller."
                 return@rememberLauncherForActivityResult
             }
-            val events = IcsEngine.parseImport(text, zone)
+            val read = IcsEngine.readImport(text, zone)
+            val events = read.events
             when {
                 events.isEmpty() ->
                     importError = "No calendar events could be read from “$name”. " +
@@ -101,6 +103,13 @@ fun CalendarSettingsScreen(
                 else -> {
                     importFileName = name
                     parsed = events
+                    importNotes = listOfNotNull(
+                        read.skipped.takeIf { it > 0 }?.let { "$it could not be read and will be skipped." },
+                        read.droppedRules.takeIf { it > 0 }?.let {
+                            "$it repeat${if (it == 1) "s" else ""} by a rule that is not supported, " +
+                                "so ${if (it == 1) "it" else "they"} will be imported once."
+                        },
+                    ).joinToString(" ")
                 }
             }
         } catch (t: Throwable) {
@@ -178,6 +187,9 @@ fun CalendarSettingsScreen(
                         color = TextPrimary,
                         fontSize = 12.sp,
                     )
+                    if (importNotes.isNotEmpty()) {
+                        Text(importNotes, color = TextMuted, fontSize = 12.sp)
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
 
                     if (uiState.orderedCalendars.isEmpty()) {

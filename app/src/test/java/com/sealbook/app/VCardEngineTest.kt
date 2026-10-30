@@ -64,4 +64,14 @@ class VCardEngineTest {
         assertTrue(vcf.contains("Tech Corp"))
         assertTrue(vcf.contains("END:VCARD"))
     }
+
+    @Test
+    fun cardsWithNothingToNameThemByAreCounted() {
+        val read = VCardEngine.importVCard(
+            "BEGIN:VCARD\nNOTE:x\nEND:VCARD\nBEGIN:VCARD\nFN:Ada\nEND:VCARD",
+            "book",
+        )
+        assertEquals(1, read.contacts.size)
+        assertEquals(1, read.skipped)
+    }
 }

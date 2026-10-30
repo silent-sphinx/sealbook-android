@@ -838,7 +838,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_resolve_address_book_id(
     ): Int
-    external fun uniffi_sealbook_core_checksum_func_csv_parse(
+    external fun uniffi_sealbook_core_checksum_func_csv_import(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_csv_write(
     ): Int
@@ -990,7 +990,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_task_write(
     ): Int
-    external fun uniffi_sealbook_core_checksum_func_vcard_parse(
+    external fun uniffi_sealbook_core_checksum_func_vcard_import(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_vcard_write(
     ): Int
@@ -1173,7 +1173,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_resolve_address_book_id(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_csv_parse(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_csv_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_csv_write(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1325,7 +1325,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_task_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_vcard_parse(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_vcard_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_vcard_write(`contacts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1694,7 +1694,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_resolve_address_book_id() and 0xFFFF) != 15254) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_csv_parse() and 0xFFFF) != 55351) {
+    if ((lib.uniffi_sealbook_core_checksum_func_csv_import() and 0xFFFF) != 50861) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_csv_write() and 0xFFFF) != 844) {
@@ -1922,7 +1922,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_task_write() and 0xFFFF) != 44499) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_vcard_parse() and 0xFFFF) != 23798) {
+    if ((lib.uniffi_sealbook_core_checksum_func_vcard_import() and 0xFFFF) != 25176) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_vcard_write() and 0xFFFF) != 53257) {
@@ -3600,7 +3600,7 @@ data class CoreCalendarEventDraft (
     var `title`: kotlin.String
     , 
     /**
-     * A timed event is a UTC instant (`2026-10-01T09:00:00.000Z`) and an all-day
+     * A timed event is a UTC instant (`2026-10-01T09:00:00Z`) and an all-day
      * event is a plain local date (`2026-10-01`) whose `end` is **inclusive**.
      * The shape carries the distinction, so there is no all-day flag to drift.
      */
@@ -4148,6 +4148,44 @@ public object FfiConverterTypeCoreContactDraft: FfiConverterRustBuffer<CoreConta
 
 
 
+data class CoreContactImport (
+    var `contacts`: List<CoreContactDraft>
+    , 
+    var `skipped`: List<CoreContactSkipped>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactImport: FfiConverterRustBuffer<CoreContactImport> {
+    override fun read(buf: ByteBuffer): CoreContactImport {
+        return CoreContactImport(
+            FfiConverterSequenceTypeCoreContactDraft.read(buf),
+            FfiConverterSequenceTypeCoreContactSkipped.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactImport) = (
+            FfiConverterSequenceTypeCoreContactDraft.allocationSize(value.`contacts`) +
+            FfiConverterSequenceTypeCoreContactSkipped.allocationSize(value.`skipped`)
+    )
+
+    override fun write(value: CoreContactImport, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreContactDraft.write(value.`contacts`, buf)
+            FfiConverterSequenceTypeCoreContactSkipped.write(value.`skipped`, buf)
+    }
+}
+
+
+
 /**
  * A profile as it is read or drafted.
  *
@@ -4247,6 +4285,48 @@ public object FfiConverterTypeCoreContactProfile: FfiConverterRustBuffer<CoreCon
             FfiConverterSequenceTypeCoreProfilePerson.write(value.`colleagues`, buf)
             FfiConverterSequenceTypeCoreProfileCustom.write(value.`custom`, buf)
             FfiConverterString.write(value.`extra`, buf)
+    }
+}
+
+
+
+/**
+ * A card or row the file held that had nothing to name it by, so a host can say
+ * how many were left out rather than lose them quietly.
+ */
+data class CoreContactSkipped (
+    var `label`: kotlin.String
+    , 
+    var `reason`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactSkipped: FfiConverterRustBuffer<CoreContactSkipped> {
+    override fun read(buf: ByteBuffer): CoreContactSkipped {
+        return CoreContactSkipped(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactSkipped) = (
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: CoreContactSkipped, buf: ByteBuffer) {
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`reason`, buf)
     }
 }
 
@@ -4826,6 +4906,12 @@ data class CoreIcsImport (
     var `events`: List<CoreIcsEvent>
     , 
     var `skipped`: List<CoreIcsSkipped>
+    , 
+    /**
+     * Events that repeat by a rule Sealbook cannot express; they import as
+     * single events.
+     */
+    var `droppedRules`: kotlin.UInt
     
 ){
     
@@ -4844,17 +4930,20 @@ public object FfiConverterTypeCoreIcsImport: FfiConverterRustBuffer<CoreIcsImpor
         return CoreIcsImport(
             FfiConverterSequenceTypeCoreIcsEvent.read(buf),
             FfiConverterSequenceTypeCoreIcsSkipped.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreIcsImport) = (
             FfiConverterSequenceTypeCoreIcsEvent.allocationSize(value.`events`) +
-            FfiConverterSequenceTypeCoreIcsSkipped.allocationSize(value.`skipped`)
+            FfiConverterSequenceTypeCoreIcsSkipped.allocationSize(value.`skipped`) +
+            FfiConverterUInt.allocationSize(value.`droppedRules`)
     )
 
     override fun write(value: CoreIcsImport, buf: ByteBuffer) {
             FfiConverterSequenceTypeCoreIcsEvent.write(value.`events`, buf)
             FfiConverterSequenceTypeCoreIcsSkipped.write(value.`skipped`, buf)
+            FfiConverterUInt.write(value.`droppedRules`, buf)
     }
 }
 
@@ -10781,6 +10870,34 @@ public object FfiConverterSequenceTypeCoreContactDraft: FfiConverterRustBuffer<L
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreContactSkipped: FfiConverterRustBuffer<List<CoreContactSkipped>> {
+    override fun read(buf: ByteBuffer): List<CoreContactSkipped> {
+        val len = buf.getInt()
+        return List<CoreContactSkipped>(len) {
+            FfiConverterTypeCoreContactSkipped.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreContactSkipped>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreContactSkipped.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreContactSkipped>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreContactSkipped.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreContactSocial: FfiConverterRustBuffer<List<CoreContactSocial>> {
     override fun read(buf: ByteBuffer): List<CoreContactSocial> {
         val len = buf.getInt()
@@ -12486,10 +12603,10 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
- fun `csvParse`(`text`: kotlin.String, `addressBookId`: kotlin.String): List<CoreContactDraft> {
-            return FfiConverterSequenceTypeCoreContactDraft.lift(
+ fun `csvImport`(`text`: kotlin.String, `addressBookId`: kotlin.String): CoreContactImport {
+            return FfiConverterTypeCoreContactImport.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_csv_parse(
+    UniffiLib.uniffi_sealbook_core_fn_func_csv_import(
     
         
         FfiConverterString.lower(`text`),
@@ -13436,10 +13553,10 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
- fun `vcardParse`(`text`: kotlin.String, `addressBookId`: kotlin.String): List<CoreContactDraft> {
-            return FfiConverterSequenceTypeCoreContactDraft.lift(
+ fun `vcardImport`(`text`: kotlin.String, `addressBookId`: kotlin.String): CoreContactImport {
+            return FfiConverterTypeCoreContactImport.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_vcard_parse(
+    UniffiLib.uniffi_sealbook_core_fn_func_vcard_import(
     
         
         FfiConverterString.lower(`text`),

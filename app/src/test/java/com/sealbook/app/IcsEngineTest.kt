@@ -317,4 +317,14 @@ class IcsEngineTest {
         assertEquals("cal-1", event.calendarId)
         assertEquals("2026-10-01T08:00:00Z", event.start)
     }
+
+    @Test
+    fun aRuleThatCannotBeKeptIsCounted() {
+        val read = IcsEngine.readIcs(
+            "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:x\nDTSTART:20261001T090000Z\nRRULE:FREQ=HOURLY\nEND:VEVENT\nEND:VCALENDAR",
+            utc,
+        )
+        assertEquals(1, read.events.size)
+        assertEquals(1, read.droppedRules)
+    }
 }

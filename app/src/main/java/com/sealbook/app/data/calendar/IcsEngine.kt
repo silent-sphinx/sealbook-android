@@ -51,18 +51,27 @@ object IcsEngine {
 
     // --- Import -------------------------------------------------------------
 
+    /** The events read, the ones that could not be, and the repeat rules that could not be kept. */
+    data class Import(val events: List<EventDraft>, val skipped: Int = 0, val droppedRules: Int = 0)
+
     /** Either an `.ics` calendar or a Sealbook JSON export, whichever this is. */
-    fun parseImport(content: String, fallbackZone: ZoneId): List<EventDraft> {
+    fun parseImport(content: String, fallbackZone: ZoneId): List<EventDraft> =
+        readImport(content, fallbackZone).events
+
+    fun readImport(content: String, fallbackZone: ZoneId): Import {
         val trimmed = content.trimStart()
         return if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-            parseJson(trimmed, fallbackZone)
+            Import(parseJson(trimmed, fallbackZone))
         } else {
-            parseIcs(content, fallbackZone)
+            readIcs(content, fallbackZone)
         }
     }
 
-    fun parseIcs(input: String, fallbackZone: ZoneId): List<EventDraft> =
-        icsParse(input).events.map { event ->
+    fun parseIcs(input: String, fallbackZone: ZoneId): List<EventDraft> = readIcs(input, fallbackZone).events
+
+    fun readIcs(input: String, fallbackZone: ZoneId): Import {
+        val read = icsParse(input)
+        val events = read.events.map { event ->
             val startZone = CalendarTime.zoneOf(event.startZone, fallbackZone)
             val endZone = CalendarTime.zoneOf(event.endZone, fallbackZone)
             EventDraft(
@@ -76,6 +85,8 @@ object IcsEngine {
                 recurrence = event.recurrence?.let(CalendarSerialization::ruleOf),
             )
         }
+        return Import(events, read.skipped.size, read.droppedRules.toInt())
+    }
 
     /** A time core left as local wall-clock text, as the instant it names in `zone`. */
     private fun resolved(value: String, zone: ZoneId): String =
