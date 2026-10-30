@@ -838,6 +838,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_resolve_address_book_id(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_csv_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_csv_write(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_accept_manifest_seq(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_manifest_absence_ok(
@@ -1164,6 +1168,10 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_default_address_book_id(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_resolve_address_book_id(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_csv_parse(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_csv_write(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_accept_manifest_seq(`current`: Long,`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1676,6 +1684,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_resolve_address_book_id() and 0xFFFF) != 15254) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_csv_parse() and 0xFFFF) != 55351) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_csv_write() and 0xFFFF) != 844) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_accept_manifest_seq() and 0xFFFF) != 46577) {
@@ -12164,6 +12178,30 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterOptionalString.lower(`id`),_status)
+}
+    )
+    }
+    
+ fun `csvParse`(`text`: kotlin.String, `addressBookId`: kotlin.String): List<CoreContactDraft> {
+            return FfiConverterSequenceTypeCoreContactDraft.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_csv_parse(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`addressBookId`),_status)
+}
+    )
+    }
+    
+ fun `csvWrite`(`contacts`: List<CoreContactDraft>, `books`: List<CoreAddressBook>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_csv_write(
+    
+        
+        FfiConverterSequenceTypeCoreContactDraft.lower(`contacts`),
+        FfiConverterSequenceTypeCoreAddressBook.lower(`books`),_status)
 }
     )
     }

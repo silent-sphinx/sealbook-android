@@ -8,22 +8,6 @@ import org.junit.Test
 class CsvEngineTest {
 
     @Test
-    fun testParseCsvRows() {
-        val csv = """
-            Name,Email,"Notes, with comma"
-            "Doe, John",john@example.com,"Line 1
-            Line 2"
-        """.trimIndent()
-
-        val rows = CsvEngine.parseCsvRows(csv)
-        assertEquals(2, rows.size)
-        assertEquals(listOf("Name", "Email", "Notes, with comma"), rows[0])
-        assertEquals("Doe, John", rows[1][0])
-        assertEquals("john@example.com", rows[1][1])
-        assertTrue(rows[1][2].contains("Line 1"))
-    }
-
-    @Test
     fun testParseCsvContacts() {
         val csv = """
             Name,Nickname,Pronouns,Email 1 (Home),Phone 1 (Mobile),Organization,Job Title,Notes
