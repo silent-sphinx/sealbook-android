@@ -1,5 +1,6 @@
 package com.sealbook.app.viewmodel
 
+import com.sealbook.app.data.orderedContainers
 import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.payloadKind
 import androidx.lifecycle.ViewModel
@@ -299,10 +300,7 @@ class CalendarViewModel(val session: Session) : ViewModel() {
         return LoadedCalendars(
             // The default calendar leads, as the default address book does in
             // Contacts; the rest sort by name.
-            calendars = calendars.sortedWith(
-                compareByDescending<Calendar> { it.id == DEFAULT_CALENDAR_ID }
-                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
-            ),
+            calendars = calendars.orderedContainers(DEFAULT_CALENDAR_ID, { it.id }, { it.name }),
             events = events.sortedWith(compareBy({ it.start }, { it.title })),
         )
     }

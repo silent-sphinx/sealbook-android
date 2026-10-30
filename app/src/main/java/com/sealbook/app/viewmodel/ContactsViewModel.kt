@@ -1,5 +1,7 @@
 package com.sealbook.app.viewmodel
 
+import com.sealbook.app.data.orderedByName
+import com.sealbook.app.data.orderedContainers
 import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.payloadKind
 import androidx.lifecycle.ViewModel
@@ -276,8 +278,8 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         }
 
         return LoadedContacts(
-            contacts = contacts.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
-            books = books,
+            contacts = contacts.orderedByName { it.name },
+            books = books.orderedContainers(DEFAULT_ADDRESS_BOOK_ID, { it.id }, { it.name }),
         )
     }
 

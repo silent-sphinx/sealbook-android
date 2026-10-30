@@ -1,6 +1,8 @@
 package com.sealbook.app.data.note
 
 import com.sealbook.app.data.model.*
+import com.sealbook.app.data.orderedByRecency
+import com.sealbook.app.data.orderedContainers
 import org.json.JSONObject
 import uniffi.sealbook_core.CoreNote
 import uniffi.sealbook_core.CoreNoteDraft
@@ -73,10 +75,7 @@ object NoteSerialization {
     fun resolveNotebookId(notebookId: String?): String = coreResolveNotebookId(notebookId)
 
     fun sortNotebooks(notebooks: List<Notebook>): List<Notebook> =
-        notebooks.sortedWith(
-            compareBy<Notebook> { if (it.id == DEFAULT_NOTEBOOK_ID) 0 else 1 }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
-        )
+        notebooks.orderedContainers(DEFAULT_NOTEBOOK_ID, { it.id }, { it.name })
 
     fun notebookNameById(notebooks: List<Notebook>, notebookId: String?): String =
         coreNotebookNameById(
@@ -86,20 +85,7 @@ object NoteSerialization {
 
     /** Pinned first, then most recently edited, then by title so the order is total. */
     fun sortNotes(notes: List<Note>): List<Note> =
-        notes.sortedWith(
-            compareBy<Note> { if (it.pinned) 0 else 1 }
-                .thenByDescending { editedAt(it) }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
-        )
-
-    private fun editedAt(note: Note): Long {
-        val stamp = note.updatedAt ?: note.createdAt ?: return 0L
-        return try {
-            Instant.parse(stamp).toEpochMilli()
-        } catch (_: Exception) {
-            0L
-        }
-    }
+        notes.orderedByRecency({ it.title }, { it.updatedAt ?: it.createdAt }, { it.pinned })
 
     /**
      * One line of plain text for a list row. The body is sliced before the

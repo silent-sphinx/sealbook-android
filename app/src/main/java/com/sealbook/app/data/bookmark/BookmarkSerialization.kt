@@ -1,5 +1,7 @@
 package com.sealbook.app.data.bookmark
 
+import com.sealbook.app.data.orderedByRecency
+import com.sealbook.app.data.orderedContainers
 import com.sealbook.app.data.model.*
 import org.json.JSONObject
 import uniffi.sealbook_core.CoreBookmark
@@ -139,25 +141,10 @@ object BookmarkSerialization {
 
     /** Most recently saved first, then by title so the order is total. */
     fun sortBookmarks(bookmarks: List<Bookmark>): List<Bookmark> =
-        bookmarks.sortedWith(
-            compareByDescending<Bookmark> { savedAt(it) }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
-        )
-
-    private fun savedAt(bookmark: Bookmark): Long {
-        val stamp = bookmark.updatedAt ?: bookmark.createdAt ?: return 0L
-        return try {
-            Instant.parse(stamp).toEpochMilli()
-        } catch (_: Exception) {
-            0L
-        }
-    }
+        bookmarks.orderedByRecency({ it.title }, { it.updatedAt ?: it.createdAt })
 
     fun sortCollections(collections: List<BookmarkCollection>): List<BookmarkCollection> =
-        collections.sortedWith(
-            compareBy<BookmarkCollection> { if (it.id == DEFAULT_BOOKMARK_COLLECTION_ID) 0 else 1 }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
-        )
+        collections.orderedContainers(DEFAULT_BOOKMARK_COLLECTION_ID, { it.id }, { it.name })
 
     fun collectionNameById(collections: List<BookmarkCollection>, collectionId: String?): String =
         coreCollectionNameById(collections.map { it.toCore() }, collectionId)

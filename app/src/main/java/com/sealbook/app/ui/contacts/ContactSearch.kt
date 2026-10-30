@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.contacts
 
+import com.sealbook.app.data.orderedByName
 import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Contact
@@ -170,7 +171,7 @@ fun groupContacts(
     now: Instant = Instant.now(),
 ): List<ContactGroup> = when (mode) {
     ContactSortMode.NAME -> {
-        val sorted = contacts.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName() })
+        val sorted = contacts.orderedByName { it.displayName() }
         sorted
             .groupBy { contact ->
                 val initial = foldSearchText(contact.displayName()).firstOrNull()?.uppercaseChar() ?: '#'

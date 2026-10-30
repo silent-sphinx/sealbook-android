@@ -904,6 +904,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_notes_write_markdown(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_order_by_name(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_order_by_recency(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_order_containers(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_confirmation_groups(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_format_confirmation(
@@ -1252,6 +1258,12 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_notes_write_json(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,`exportedAt`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_notes_write_markdown(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_order_by_name(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_order_by_recency(`items`: RustBuffer.ByValue,`pinnedFirst`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_order_containers(`defaultId`: RustBuffer.ByValue,`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_confirmation_groups(`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1819,6 +1831,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_notes_write_markdown() and 0xFFFF) != 53502) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_order_by_name() and 0xFFFF) != 63493) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_order_by_recency() and 0xFFFF) != 55531) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_order_containers() and 0xFFFF) != 44074) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_confirmation_groups() and 0xFFFF) != 2836) {
@@ -5763,6 +5784,61 @@ public object FfiConverterTypeCoreNthWeekday: FfiConverterRustBuffer<CoreNthWeek
     override fun write(value: CoreNthWeekday, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`ordinal`, buf)
             FfiConverterUInt.write(value.`weekday`, buf)
+    }
+}
+
+
+
+/**
+ * What a list needs to order one entry: a name to compare, and for the
+ * recency orders the pin and the latest edit.
+ */
+data class CoreOrderItem (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `pinned`: kotlin.Boolean
+    , 
+    /**
+     * An RFC 3339 stamp, empty when the entry has none.
+     */
+    var `stamp`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreOrderItem: FfiConverterRustBuffer<CoreOrderItem> {
+    override fun read(buf: ByteBuffer): CoreOrderItem {
+        return CoreOrderItem(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreOrderItem) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`pinned`) +
+            FfiConverterString.allocationSize(value.`stamp`)
+    )
+
+    override fun write(value: CoreOrderItem, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`pinned`, buf)
+            FfiConverterString.write(value.`stamp`, buf)
     }
 }
 
@@ -11583,6 +11659,34 @@ public object FfiConverterSequenceTypeCoreNotebook: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreOrderItem: FfiConverterRustBuffer<List<CoreOrderItem>> {
+    override fun read(buf: ByteBuffer): List<CoreOrderItem> {
+        val len = buf.getInt()
+        return List<CoreOrderItem>(len) {
+            FfiConverterTypeCoreOrderItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreOrderItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreOrderItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreOrderItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreOrderItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreProfileCareer: FfiConverterRustBuffer<List<CoreProfileCareer>> {
     override fun read(buf: ByteBuffer): List<CoreProfileCareer> {
         val len = buf.getInt()
@@ -13363,6 +13467,41 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterSequenceTypeCoreNoteFileEntry.lower(`notes`),
         FfiConverterSequenceTypeCoreNotebook.lower(`notebooks`),_status)
+}
+    )
+    }
+    
+ fun `orderByName`(`items`: List<CoreOrderItem>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_order_by_name(
+    
+        
+        FfiConverterSequenceTypeCoreOrderItem.lower(`items`),_status)
+}
+    )
+    }
+    
+ fun `orderByRecency`(`items`: List<CoreOrderItem>, `pinnedFirst`: kotlin.Boolean): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_order_by_recency(
+    
+        
+        FfiConverterSequenceTypeCoreOrderItem.lower(`items`),
+        FfiConverterBoolean.lower(`pinnedFirst`),_status)
+}
+    )
+    }
+    
+ fun `orderContainers`(`defaultId`: kotlin.String, `items`: List<CoreOrderItem>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_order_containers(
+    
+        
+        FfiConverterString.lower(`defaultId`),
+        FfiConverterSequenceTypeCoreOrderItem.lower(`items`),_status)
 }
     )
     }
