@@ -814,6 +814,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_event_write(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_contacts_import(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_json_import(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_address_book_keys(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_address_book_name_by_id(
@@ -1150,6 +1154,10 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_event_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_event_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contacts_import(`filename`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_json_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_address_book_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1660,6 +1668,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_event_write() and 0xFFFF) != 8376) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contacts_import() and 0xFFFF) != 12690) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_json_import() and 0xFFFF) != 32779) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_address_book_keys() and 0xFFFF) != 3670) {
@@ -4150,6 +4164,55 @@ public object FfiConverterTypeCoreContactDraft: FfiConverterRustBuffer<CoreConta
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * The cards in a contacts file, and which format the file was read as.
+ */
+data class CoreContactFile (
+    /**
+     * `JSON`, `vCard` or `CSV`.
+     */
+    var `format`: kotlin.String
+    , 
+    var `contacts`: List<CoreContactDraft>
+    , 
+    var `skipped`: List<CoreContactSkipped>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactFile: FfiConverterRustBuffer<CoreContactFile> {
+    override fun read(buf: ByteBuffer): CoreContactFile {
+        return CoreContactFile(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeCoreContactDraft.read(buf),
+            FfiConverterSequenceTypeCoreContactSkipped.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactFile) = (
+            FfiConverterString.allocationSize(value.`format`) +
+            FfiConverterSequenceTypeCoreContactDraft.allocationSize(value.`contacts`) +
+            FfiConverterSequenceTypeCoreContactSkipped.allocationSize(value.`skipped`)
+    )
+
+    override fun write(value: CoreContactFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`format`, buf)
+            FfiConverterSequenceTypeCoreContactDraft.write(value.`contacts`, buf)
+            FfiConverterSequenceTypeCoreContactSkipped.write(value.`skipped`, buf)
     }
 }
 
@@ -12516,6 +12579,33 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeCoreCalendarEventDraft.lower(`draft`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `contactsImport`(`filename`: kotlin.String, `text`: kotlin.String, `addressBookId`: kotlin.String): CoreContactFile {
+            return FfiConverterTypeCoreContactFile.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contacts_import(
+    
+        
+        FfiConverterString.lower(`filename`),
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`addressBookId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `jsonImport`(`text`: kotlin.String, `addressBookId`: kotlin.String): CoreContactImport {
+            return FfiConverterTypeCoreContactImport.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_json_import(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`addressBookId`),_status)
 }
     )
     }

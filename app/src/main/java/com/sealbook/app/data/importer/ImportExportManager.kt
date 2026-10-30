@@ -1,6 +1,9 @@
 package com.sealbook.app.data.importer
 
+import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.*
+import uniffi.sealbook_core.CoreException
+import uniffi.sealbook_core.contactsImport
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -21,173 +24,24 @@ data class ExportResult(
     val data: String
 )
 
-private class ImportLimitException(message: String) : IllegalArgumentException(message)
-
 object ImportExportManager {
     const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
-    const val MAX_IMPORTED_CONTACTS = 1_000
-
-    private fun JSONObject.optNullableString(key: String): String? {
-        if (!has(key) || isNull(key)) return null
-        val s = optString(key)
-        return s.ifBlank { null }
-    }
 
     fun parseImportContent(
         filename: String,
         content: String,
         targetAddressBookId: String
     ): ImportResult {
-        if (content.toByteArray(Charsets.UTF_8).size > MAX_IMPORT_BYTES) {
-            throw IllegalArgumentException("Import files must be 5 MB or smaller.")
+        val file = try {
+            contactsImport(filename, content, targetAddressBookId)
+        } catch (e: CoreException.Malformed) {
+            throw IllegalArgumentException(e.detail)
         }
-        val trimmed = content.trim()
-        val lowerName = filename.lowercase()
-
-        // 1. JSON check
-        if (lowerName.endsWith(".json") || trimmed.startsWith("[") || trimmed.startsWith("{")) {
-            try {
-                val drafts = mutableListOf<ContactDraft>()
-                val jsonArray = if (trimmed.startsWith("[")) {
-                    JSONArray(trimmed)
-                } else {
-                    val root = JSONObject(trimmed)
-                    root.optJSONArray("contacts") ?: JSONArray().apply { put(root) }
-                }
-
-                for (i in 0 until jsonArray.length()) {
-                    val obj = jsonArray.optJSONObject(i) ?: continue
-                    val name = obj.optString("name", "").trim()
-                    if (name.isEmpty()) continue
-
-                    val nickname = obj.optNullableString("nickname")
-                    val pronouns = obj.optNullableString("pronouns")
-                    val notes = obj.optNullableString("notes")
-                    val avatar = obj.optNullableString("avatar")
-                    val bookId = resolveAddressBookId(obj.optString("addressBookId", targetAddressBookId))
-
-                    val emails = mutableListOf<ContactChannel>()
-                    obj.optJSONArray("emails")?.let { ems ->
-                        for (e in 0 until ems.length()) {
-                            val eo = ems.optJSONObject(e) ?: continue
-                            val v = eo.optString("value", "").trim()
-                            if (v.isNotEmpty()) {
-                                val kStr = eo.optString("kind", "HOME").uppercase()
-                                val k = try { ChannelKind.valueOf(kStr) } catch (_: Exception) { ChannelKind.HOME }
-                                emails.add(ContactChannel(kind = k, label = eo.optNullableString("label"), value = v))
-                            }
-                        }
-                    }
-
-                    val phones = mutableListOf<ContactChannel>()
-                    obj.optJSONArray("phones")?.let { phs ->
-                        for (p in 0 until phs.length()) {
-                            val po = phs.optJSONObject(p) ?: continue
-                            val v = po.optString("value", "").trim()
-                            if (v.isNotEmpty()) {
-                                val kStr = po.optString("kind", "MOBILE").uppercase()
-                                val k = try { ChannelKind.valueOf(kStr) } catch (_: Exception) { ChannelKind.MOBILE }
-                                phones.add(ContactChannel(kind = k, label = po.optNullableString("label"), value = v))
-                            }
-                        }
-                    }
-
-                    var address: ContactAddress? = null
-                    obj.optJSONObject("address")?.let { ao ->
-                        address = ContactAddress(
-                            street1 = ao.optNullableString("street1"),
-                            street2 = ao.optNullableString("street2"),
-                            locality = ao.optNullableString("locality"),
-                            region = ao.optNullableString("region"),
-                            postcode = ao.optNullableString("postcode"),
-                            country = ao.optNullableString("country"),
-                        )
-                    }
-
-                    val workList = mutableListOf<ContactWork>()
-                    obj.optJSONArray("work")?.let { wArr ->
-                        for (w in 0 until wArr.length()) {
-                            val wo = wArr.optJSONObject(w) ?: continue
-                            val org = wo.optString("organization", "").trim()
-                            val title = wo.optNullableString("title")
-                            if (org.isNotEmpty() || title != null) {
-                                workList.add(ContactWork(organization = org, title = title))
-                            }
-                        }
-                    }
-
-                    val dates = mutableListOf<ContactDate>()
-                    obj.optJSONArray("dates")?.let { dArr ->
-                        for (d in 0 until dArr.length()) {
-                            val doObj = dArr.optJSONObject(d) ?: continue
-                            val dVal = doObj.optString("date", "").trim()
-                            if (dVal.isNotEmpty()) {
-                                val kStr = doObj.optString("kind", "BIRTHDAY").uppercase()
-                                val k = try { ContactDateKind.valueOf(kStr) } catch (_: Exception) { ContactDateKind.BIRTHDAY }
-                                dates.add(ContactDate(kind = k, label = doObj.optNullableString("label"), date = dVal))
-                            }
-                        }
-                    }
-
-                    val socials = mutableListOf<ContactSocial>()
-                    obj.optJSONArray("socials")?.let { sArr ->
-                        for (s in 0 until sArr.length()) {
-                            val so = sArr.optJSONObject(s) ?: continue
-                            val handle = so.optString("handle", "").trim()
-                            if (handle.isNotEmpty()) {
-                                socials.add(ContactSocial(platform = so.optString("platform", "x"), handle = handle))
-                            }
-                        }
-                    }
-
-                    drafts.add(
-                        ContactDraft(
-                            name = name,
-                            nickname = nickname,
-                            pronouns = pronouns,
-                            emails = if (emails.isNotEmpty()) emails else listOf(ContactChannel(kind = ChannelKind.HOME)),
-                            phones = if (phones.isNotEmpty()) phones else listOf(ContactChannel(kind = ChannelKind.MOBILE)),
-                            address = address,
-                            work = workList,
-                            dates = dates,
-                            socials = socials,
-                            notes = notes,
-                            avatar = avatar,
-                            addressBookId = bookId,
-                        )
-                    )
-                }
-
-                if (drafts.isNotEmpty()) {
-                    if (drafts.size > MAX_IMPORTED_CONTACTS) {
-                        throw ImportLimitException("Import contains too many contacts (maximum 1,000).")
-                    }
-                    return ImportResult("JSON", drafts)
-                }
-            } catch (e: ImportLimitException) {
-                throw e
-            } catch (_: Exception) {
-                // Not valid JSON, continue to vCard or CSV
-            }
-        }
-
-        // 2. vCard check
-        if (lowerName.endsWith(".vcf") || trimmed.contains("BEGIN:VCARD", ignoreCase = true)) {
-            val (contacts, skipped) = VCardEngine.importVCard(trimmed, targetAddressBookId)
-            if (contacts.isNotEmpty()) {
-                if (contacts.size > MAX_IMPORTED_CONTACTS) {
-                    throw ImportLimitException("Import contains too many contacts (maximum 1,000).")
-                }
-                return ImportResult("vCard", contacts, skipped)
-            }
-        }
-
-        // 3. Fallback CSV
-        val (contacts, skipped) = CsvEngine.importCsvContacts(trimmed, targetAddressBookId)
-        if (contacts.size > MAX_IMPORTED_CONTACTS) {
-                    throw ImportLimitException("Import contains too many contacts (maximum 1,000).")
-        }
-        return ImportResult("CSV", contacts, skipped)
+        return ImportResult(
+            file.format,
+            file.contacts.map(ContactSerialization::draftOfCore),
+            file.skipped.size,
+        )
     }
 
     fun generateExportData(
