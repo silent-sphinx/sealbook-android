@@ -982,6 +982,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_task_write(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_vcard_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_vcard_write(
+    ): Int
     external fun ffi_sealbook_core_uniffi_contract_version(
     ): Int
 
@@ -1304,6 +1308,10 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_task_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_task_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_vcard_parse(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_vcard_write(`contacts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_sealbook_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1884,6 +1892,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_task_write() and 0xFFFF) != 44499) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_vcard_parse() and 0xFFFF) != 23798) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_vcard_write() and 0xFFFF) != 53257) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -10505,6 +10519,34 @@ public object FfiConverterSequenceTypeCoreContactDate: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreContactDraft: FfiConverterRustBuffer<List<CoreContactDraft>> {
+    override fun read(buf: ByteBuffer): List<CoreContactDraft> {
+        val len = buf.getInt()
+        return List<CoreContactDraft>(len) {
+            FfiConverterTypeCoreContactDraft.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreContactDraft>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreContactDraft.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreContactDraft>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreContactDraft.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreContactSocial: FfiConverterRustBuffer<List<CoreContactSocial>> {
     override fun read(buf: ByteBuffer): List<CoreContactSocial> {
         val len = buf.getInt()
@@ -13024,6 +13066,29 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterTypeCoreTaskDraft.lower(`draft`),
         FfiConverterString.lower(`now`),_status)
+}
+    )
+    }
+    
+ fun `vcardParse`(`text`: kotlin.String, `addressBookId`: kotlin.String): List<CoreContactDraft> {
+            return FfiConverterSequenceTypeCoreContactDraft.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_vcard_parse(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`addressBookId`),_status)
+}
+    )
+    }
+    
+ fun `vcardWrite`(`contacts`: List<CoreContactDraft>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_vcard_write(
+    
+        
+        FfiConverterSequenceTypeCoreContactDraft.lower(`contacts`),_status)
 }
     )
     }

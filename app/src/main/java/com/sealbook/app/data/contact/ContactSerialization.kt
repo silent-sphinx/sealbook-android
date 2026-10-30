@@ -42,7 +42,11 @@ object ContactSerialization {
      */
     const val MAX_CONTACT_NOTES_CHARS = 8192
 
-    fun serializeCard(draft: ContactDraft): String = contactWrite(
+    fun serializeCard(draft: ContactDraft): String =
+        contactWrite(coreDraftOf(draft), Instant.now().toString())
+
+    /** This app's view model as core's draft: the row ids go, the rest stays. */
+    fun coreDraftOf(draft: ContactDraft): CoreContactDraft =
         CoreContactDraft(
             name = if (draft.derivedName != null && draft.name == draft.derivedName) "" else draft.name,
             nickname = draft.nickname,
@@ -81,8 +85,44 @@ object ContactSerialization {
             archived = draft.archived,
             createdAt = draft.createdAt,
             raw = draft.raw,
-        ),
-        Instant.now().toString(),
+        )
+
+    /** Core's draft as a view model; the rows take fresh ids. */
+    fun draftOfCore(draft: CoreContactDraft) = ContactDraft(
+        name = draft.name,
+        nickname = draft.nickname,
+        pronouns = draft.pronouns,
+        emails = draft.emails.map(::channelFrom),
+        phones = draft.phones.map(::channelFrom),
+        address = draft.address?.let {
+            ContactAddress(
+                street1 = it.street1,
+                street2 = it.street2,
+                locality = it.locality,
+                region = it.region,
+                postcode = it.postcode,
+                country = it.country,
+            )
+        },
+        work = draft.work.map { ContactWork(organization = it.organization, title = it.title, extra = it.extra) },
+        dates = draft.dates.map {
+            ContactDate(
+                kind = when (it.kind) {
+                    CoreContactDateKind.BIRTHDAY -> ContactDateKind.BIRTHDAY
+                    CoreContactDateKind.ANNIVERSARY -> ContactDateKind.ANNIVERSARY
+                    CoreContactDateKind.CUSTOM -> ContactDateKind.CUSTOM
+                },
+                label = it.label,
+                date = it.date,
+                extra = it.extra,
+            )
+        },
+        socials = draft.socials.map { ContactSocial(platform = it.platform, handle = it.handle, extra = it.extra) },
+        notes = draft.notes,
+        avatar = draft.avatar,
+        profile = draft.profile?.let(ContactProfileSerialization::fromCore),
+        addressBookId = draft.addressBookId,
+        createdAt = draft.createdAt,
     )
 
     fun parseCard(id: String, raw: String, ciphertext: String = "", paddedSize: Long = 0L): Contact {
