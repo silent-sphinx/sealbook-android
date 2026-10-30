@@ -1,5 +1,7 @@
 package com.sealbook.app.viewmodel
 
+import uniffi.sealbook_core.CorePayloadKind
+import uniffi.sealbook_core.payloadKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -149,15 +151,14 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
         val settings = AccountSettingsCollector()
 
         for (obj in objects) {
-            val type = payloadType(obj.payload)
+            val kind = payloadKind(obj.contentType, obj.payload)
             when {
-                settings.offer(obj.id, obj.contentType, type, obj.payload) -> Unit
+                settings.offer(obj.id, kind, obj.payload) -> Unit
 
-                obj.contentType == BOOKMARK_CONTENT_TYPE || type == "Bookmark" ->
+                kind == CorePayloadKind.BOOKMARK ->
                     bookmarks.add(BookmarkSerialization.parseBookmark(obj.id, obj.payload))
 
-                obj.contentType == BOOKMARK_COLLECTION_CONTENT_TYPE ||
-                    type == "BookmarkCollection" ->
+                kind == CorePayloadKind.BOOKMARK_COLLECTION ->
                     collections.add(BookmarkSerialization.parseCollection(obj.id, obj.payload))
 
                 // Contacts, calendars and notes share the collection and are
@@ -221,12 +222,6 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
                 },
             )
         }
-    }
-
-    private fun payloadType(raw: String): String? = try {
-        JSONObject(raw).optString("@type").takeIf { it.isNotEmpty() }
-    } catch (_: Exception) {
-        null
     }
 
     /**

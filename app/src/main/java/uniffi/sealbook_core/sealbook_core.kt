@@ -914,6 +914,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_status(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_payload_kind(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_is_calendar_day(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_recurrence_days(
@@ -1248,6 +1250,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_pair_preview(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pair_status(`status`: Short,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_payload_kind(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_is_calendar_day(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -1806,6 +1810,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_pair_status() and 0xFFFF) != 14908) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_payload_kind() and 0xFFFF) != 4706) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_is_calendar_day() and 0xFFFF) != 28020) {
@@ -9202,6 +9209,50 @@ public object FfiConverterTypeCoreFoodPolarity: FfiConverterRustBuffer<CoreFoodP
 
 
 
+
+enum class CorePayloadKind {
+    
+    CONTACT,
+    ADDRESS_BOOK,
+    CALENDAR_EVENT,
+    CALENDAR,
+    NOTE,
+    NOTEBOOK,
+    BOOKMARK,
+    BOOKMARK_COLLECTION,
+    TASK,
+    TASK_LIST,
+    ACCOUNT_SETTINGS,
+    UNKNOWN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCorePayloadKind: FfiConverterRustBuffer<CorePayloadKind> {
+    override fun read(buf: ByteBuffer) = try {
+        CorePayloadKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CorePayloadKind) = 4UL
+
+    override fun write(value: CorePayloadKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 /**
  * How often a rule repeats.
  *
@@ -13079,6 +13130,18 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterUShort.lower(`status`),
         FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+ fun `payloadKind`(`contentType`: kotlin.String, `raw`: kotlin.String): CorePayloadKind {
+            return FfiConverterTypeCorePayloadKind.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_payload_kind(
+    
+        
+        FfiConverterString.lower(`contentType`),
+        FfiConverterString.lower(`raw`),_status)
 }
     )
     }

@@ -362,16 +362,6 @@ const val CONTACT_ARCHIVED_PROP = "sealbook:archived"
 const val CALENDAR_CONTENT_TYPE = "application/sealbook.calendar+json"
 const val CALENDAR_EVENT_CONTENT_TYPE = "application/sealbook.calendar-event+json"
 
-fun isCalendarPayload(contentType: String, raw: String): Boolean {
-    if (contentType == CALENDAR_CONTENT_TYPE || contentType == CALENDAR_EVENT_CONTENT_TYPE) return true
-    return try {
-        val type = JSONObject(raw).optString("@type")
-        type == "Calendar" || type == "CalendarEvent"
-    } catch (_: Exception) {
-        false
-    }
-}
-
 fun resolveAddressBookId(id: String?): String {
     val trimmed = id?.trim()
     return if (trimmed.isNullOrBlank() || trimmed == "all") DEFAULT_ADDRESS_BOOK_ID else trimmed

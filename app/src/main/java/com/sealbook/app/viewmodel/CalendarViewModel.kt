@@ -1,5 +1,7 @@
 package com.sealbook.app.viewmodel
 
+import uniffi.sealbook_core.CorePayloadKind
+import uniffi.sealbook_core.payloadKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -277,14 +279,14 @@ class CalendarViewModel(val session: Session) : ViewModel() {
             // The envelope's type is the authenticated one, so it is what the
             // dispatch below reads. The label on the row is the server's, and
             // nothing signs it.
-            val contentType = obj.contentType
+            val kind = payloadKind(obj.contentType, plain)
             when {
-                settings.offer(obj.id, contentType, payloadType(plain), plain) -> Unit
+                settings.offer(obj.id, kind, plain) -> Unit
 
-                contentType == CALENDAR_EVENT_CONTENT_TYPE || payloadType(plain) == "CalendarEvent" ->
+                kind == CorePayloadKind.CALENDAR_EVENT ->
                     events.add(CalendarSerialization.parseEvent(obj.id, plain))
 
-                contentType == CALENDAR_CONTENT_TYPE || payloadType(plain) == "Calendar" ->
+                kind == CorePayloadKind.CALENDAR ->
                     calendars.add(CalendarSerialization.parseCalendar(obj.id, plain))
 
                 // Contacts and address books share the collection and are
@@ -303,12 +305,6 @@ class CalendarViewModel(val session: Session) : ViewModel() {
             ),
             events = events.sortedWith(compareBy({ it.start }, { it.title })),
         )
-    }
-
-    private fun payloadType(raw: String): String? = try {
-        JSONObject(raw).optString("@type").takeIf { it.isNotEmpty() }
-    } catch (_: Exception) {
-        null
     }
 
     /**

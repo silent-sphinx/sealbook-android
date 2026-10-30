@@ -1,5 +1,6 @@
 package com.sealbook.app
 
+import uniffi.sealbook_core.CorePayloadKind
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.settings.AccountSettingsCollector
 import com.sealbook.app.data.settings.AccountSettingsStore
@@ -24,15 +25,15 @@ class AccountSettingsCollectorTest {
     @Test
     fun theCanonicalIdWinsWhicheverOrderTheServerServedThem() {
         val first = AccountSettingsCollector()
-        assertTrue(first.offer(LEGACY_ACCOUNT_SETTINGS_ID, ACCOUNT_SETTINGS_CONTENT_TYPE, "AccountSettings", legacy))
-        assertTrue(first.offer(ACCOUNT_SETTINGS_ID, ACCOUNT_SETTINGS_CONTENT_TYPE, "AccountSettings", canonical))
+        assertTrue(first.offer(LEGACY_ACCOUNT_SETTINGS_ID, CorePayloadKind.ACCOUNT_SETTINGS, legacy))
+        assertTrue(first.offer(ACCOUNT_SETTINGS_ID, CorePayloadKind.ACCOUNT_SETTINGS, canonical))
         first.publish()
         assertEquals(AccentKey.GREEN, AccountSettingsStore.settings.value.accent)
         assertFalse(AccountSettingsStore.storedUnderLegacyId)
 
         val second = AccountSettingsCollector()
-        second.offer(ACCOUNT_SETTINGS_ID, ACCOUNT_SETTINGS_CONTENT_TYPE, "AccountSettings", canonical)
-        second.offer(LEGACY_ACCOUNT_SETTINGS_ID, ACCOUNT_SETTINGS_CONTENT_TYPE, "AccountSettings", legacy)
+        second.offer(ACCOUNT_SETTINGS_ID, CorePayloadKind.ACCOUNT_SETTINGS, canonical)
+        second.offer(LEGACY_ACCOUNT_SETTINGS_ID, CorePayloadKind.ACCOUNT_SETTINGS, legacy)
         second.publish()
         assertEquals(AccentKey.GREEN, AccountSettingsStore.settings.value.accent)
     }
@@ -40,7 +41,7 @@ class AccountSettingsCollectorTest {
     @Test
     fun settingsFoundOnlyUnderTheOldIdAreFlaggedForMigration() {
         val collector = AccountSettingsCollector()
-        collector.offer(LEGACY_ACCOUNT_SETTINGS_ID, ACCOUNT_SETTINGS_CONTENT_TYPE, "AccountSettings", legacy)
+        collector.offer(LEGACY_ACCOUNT_SETTINGS_ID, CorePayloadKind.ACCOUNT_SETTINGS, legacy)
         collector.publish()
 
         assertEquals(AccentKey.ROSE, AccountSettingsStore.settings.value.accent)
@@ -53,14 +54,14 @@ class AccountSettingsCollectorTest {
     @Test
     fun aPayloadIsRecognisedByItsTypeWhenTheContentTypeIsUnknown() {
         val collector = AccountSettingsCollector()
-        assertTrue(collector.offer("any-id", "application/octet-stream", "AccountSettings", canonical))
+        assertTrue(collector.offer("any-id", CorePayloadKind.ACCOUNT_SETTINGS, canonical))
     }
 
     @Test
     fun anythingElseIsLeftForTheScreenToDispatch() {
         val collector = AccountSettingsCollector()
-        assertFalse(collector.offer("obj-1", NOTE_CONTENT_TYPE, "Note", """{"@type":"Note"}"""))
-        assertFalse(collector.offer("obj-2", JSCONTACT_CONTENT_TYPE, "Card", """{"@type":"Card"}"""))
+        assertFalse(collector.offer("obj-1", CorePayloadKind.NOTE, """{"@type":"Note"}"""))
+        assertFalse(collector.offer("obj-2", CorePayloadKind.CONTACT, """{"@type":"Card"}"""))
     }
 
     @Test
@@ -75,7 +76,7 @@ class AccountSettingsCollectorTest {
     @Test
     fun theRawPayloadIsKeptSoASaveMergesOntoIt() {
         val collector = AccountSettingsCollector()
-        collector.offer(ACCOUNT_SETTINGS_ID, ACCOUNT_SETTINGS_CONTENT_TYPE, "AccountSettings", canonical)
+        collector.offer(ACCOUNT_SETTINGS_ID, CorePayloadKind.ACCOUNT_SETTINGS, canonical)
         collector.publish()
 
         assertEquals(canonical, AccountSettingsStore.raw)

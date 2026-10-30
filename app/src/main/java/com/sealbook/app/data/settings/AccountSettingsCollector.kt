@@ -1,5 +1,6 @@
 package com.sealbook.app.data.settings
 
+import uniffi.sealbook_core.CorePayloadKind
 import com.sealbook.app.data.model.ACCOUNT_SETTINGS_CONTENT_TYPE
 import com.sealbook.app.data.model.ACCOUNT_SETTINGS_ID
 import com.sealbook.app.data.model.AccountSettings
@@ -21,10 +22,8 @@ class AccountSettingsCollector {
     private var raw: String? = null
 
     /** True when the row was the settings object and needs no further dispatch. */
-    fun offer(objectId: String, contentType: String, payloadType: String?, payload: String): Boolean {
-        if (contentType != ACCOUNT_SETTINGS_CONTENT_TYPE && payloadType != "AccountSettings") {
-            return false
-        }
+    fun offer(objectId: String, kind: CorePayloadKind, payload: String): Boolean {
+        if (kind != CorePayloadKind.ACCOUNT_SETTINGS) return false
         if (objectId == ACCOUNT_SETTINGS_ID || foundId != ACCOUNT_SETTINGS_ID) {
             settings = AccountSettingsSerialization.parse(payload)
             raw = payload

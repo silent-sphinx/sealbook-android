@@ -1,5 +1,7 @@
 package com.sealbook.app.viewmodel
 
+import uniffi.sealbook_core.CorePayloadKind
+import uniffi.sealbook_core.payloadKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -251,18 +253,13 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             // The envelope's type is the authenticated one, so it is what the
             // dispatch below reads. The label the server serves back is not
             // signed by anything.
-            val effectiveContentType = obj.contentType
+            val kind = payloadKind(obj.contentType, plain)
 
-            if (settings.offer(id, effectiveContentType, payloadType(plain), plain)) {
+            if (settings.offer(id, kind, plain)) {
                 continue
-            } else if (isCalendarPayload(effectiveContentType, plain)) {
-                continue
-            } else if (effectiveContentType == ADDRESS_BOOK_CONTENT_TYPE ||
-                plain.contains("\"@type\":\"AddressBook\"") ||
-                plain.contains("\"@type\": \"AddressBook\"")
-            ) {
+            } else if (kind == CorePayloadKind.ADDRESS_BOOK) {
                 books.add(ContactSerialization.parseAddressBook(id, plain))
-            } else if (effectiveContentType == JSCONTACT_CONTENT_TYPE) {
+            } else if (kind == CorePayloadKind.CONTACT) {
                 // A card with no usable name still belongs in the list: hiding
                 // it made the contact look deleted while it stayed in the vault,
                 // and the web client shows it.
@@ -306,12 +303,6 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 selectedContact = it.selectedContact?.let { sel -> loaded.contacts.firstOrNull { c -> c.id == sel.id } },
             )
         }
-    }
-
-    private fun payloadType(raw: String): String? = try {
-        JSONObject(raw).optString("@type").takeIf { it.isNotEmpty() }
-    } catch (_: Exception) {
-        null
     }
 
     /**
