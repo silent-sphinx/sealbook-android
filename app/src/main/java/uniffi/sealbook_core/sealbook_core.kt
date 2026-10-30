@@ -879,6 +879,20 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_repair_pipe_tables(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_message(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_auth_message(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_collection_busy_message(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_message(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_recovery_pending_message(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_roster_too_old_message(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_rotation_message(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_default_notebook_id(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_note_keys(
@@ -1250,6 +1264,20 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_manifest_verify(`context`: RustBuffer.ByValue,`manifestJson`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_repair_pipe_tables(`source`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_auth_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_collection_busy_message(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_pair_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_recovery_pending_message(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_roster_too_old_message(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_rotation_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_default_notebook_id(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1810,6 +1838,27 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_repair_pipe_tables() and 0xFFFF) != 63824) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_message() and 0xFFFF) != 5356) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_auth_message() and 0xFFFF) != 536) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_collection_busy_message() and 0xFFFF) != 48240) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_message() and 0xFFFF) != 53312) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_recovery_pending_message() and 0xFFFF) != 31568) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_too_old_message() and 0xFFFF) != 42168) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_message() and 0xFFFF) != 53859) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_default_notebook_id() and 0xFFFF) != 26779) {
@@ -13806,6 +13855,80 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterString.lower(`source`),_status)
+}
+    )
+    }
+    
+ fun `attachmentMessage`(`refusal`: AttachmentRefusal): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_message(
+    
+        
+        FfiConverterTypeAttachmentRefusal.lower(`refusal`),_status)
+}
+    )
+    }
+    
+ fun `authMessage`(`refusal`: AuthRefusal): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_auth_message(
+    
+        
+        FfiConverterTypeAuthRefusal.lower(`refusal`),_status)
+}
+    )
+    }
+    
+ fun `collectionBusyMessage`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_collection_busy_message(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `pairMessage`(`refusal`: PairRefusal): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_message(
+    
+        
+        FfiConverterTypePairRefusal.lower(`refusal`),_status)
+}
+    )
+    }
+    
+ fun `recoveryPendingMessage`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_recovery_pending_message(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `rosterTooOldMessage`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_roster_too_old_message(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `rotationMessage`(`refusal`: RotationRefusal): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_rotation_message(
+    
+        
+        FfiConverterTypeRotationRefusal.lower(`refusal`),_status)
 }
     )
     }

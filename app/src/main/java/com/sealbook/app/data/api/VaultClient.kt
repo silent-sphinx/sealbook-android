@@ -37,6 +37,7 @@ import uniffi.sealbook_core.RowRef
 import uniffi.sealbook_core.WalkStep
 import uniffi.sealbook_core.changesPageRead
 import uniffi.sealbook_core.changesRequest
+import uniffi.sealbook_core.collectionBusyMessage
 import uniffi.sealbook_core.latestRevisions
 import uniffi.sealbook_core.manifestAbsenceOk
 import uniffi.sealbook_core.manifestAccept
@@ -47,12 +48,14 @@ import uniffi.sealbook_core.manifestBucketsRequest
 import uniffi.sealbook_core.manifestEntryFor
 import uniffi.sealbook_core.manifestRequest
 import uniffi.sealbook_core.manifestSign
-import uniffi.sealbook_core.manifestSignRoot
 import uniffi.sealbook_core.manifestSigner
+import uniffi.sealbook_core.manifestSignRoot
 import uniffi.sealbook_core.manifestVerify
 import uniffi.sealbook_core.openRow
+import uniffi.sealbook_core.recoveryPendingMessage
 import uniffi.sealbook_core.resealRow
 import uniffi.sealbook_core.rotationEntries
+import uniffi.sealbook_core.rotationMessage
 import uniffi.sealbook_core.rotationPlan
 import uniffi.sealbook_core.rotationRecipients
 import uniffi.sealbook_core.rotationWraps
@@ -468,34 +471,22 @@ class VaultClient(
     /**
      * A rotation core would not plan, in this client's own words.
      *
-     * The conditions are core's, so all four clients refuse the same rotations;
-     * the sentence shown to the user stays here.
+     * The conditions and the sentence are core's, so all four clients refuse the same
+     * rotations in the same words.
      */
     private fun rotationFailure(error: CoreException): Exception = when (error) {
         is CoreException.Rotation -> when (val refusal = error.refusal) {
-            is RotationRefusal.RevokingSelf ->
-                IllegalArgumentException("You cannot revoke the device you are signed in on.")
-            is RotationRefusal.NotInRoster ->
-                IllegalArgumentException("That device has already been removed.")
-            is RotationRefusal.LastDevice ->
-                IllegalStateException("You cannot revoke the last device.")
-            is RotationRefusal.NotEnrolled ->
-                IllegalStateException("This device is not enrolled.")
-            // Counting this row would leave it sealed under the key the rotation
-            // retires, which drops the object from the vault for good.
-            is RotationRefusal.Unreadable -> IllegalStateException(
-                "One object in this vault cannot be re-encrypted, so the key was not " +
-                    "rotated. Sign in again on a device that can read it."
-            )
+            is RotationRefusal.RevokingSelf, is RotationRefusal.NotInRoster ->
+                IllegalArgumentException(rotationMessage(refusal))
+            is RotationRefusal.LastDevice, is RotationRefusal.NotEnrolled,
+            is RotationRefusal.Unreadable ->
+                IllegalStateException(rotationMessage(refusal))
         }
         else -> coreFailure(error)
     }
 
     private fun walkFailure(error: CoreException): Exception = when (error) {
-        is CoreException.CollectionBusy -> IllegalStateException(
-            "The vault kept changing while it was being read. Another device may be " +
-                "writing to it; try again."
-        )
+        is CoreException.CollectionBusy -> IllegalStateException(collectionBusyMessage())
         else -> coreFailure(error)
     }
 
@@ -681,10 +672,7 @@ class VaultClient(
             // The server refuses writes until the recovery's rotation happens and
             // would answer this with a conflict. Saying so here names what the user
             // has to do instead of reporting a failed save.
-            throw IllegalStateException(
-                "This vault has an unfinished recovery: its key must be replaced before anything " +
-                    "can be saved, which issues a new recovery phrase."
-            )
+            throw IllegalStateException(recoveryPendingMessage())
         }
         return try {
             attemptPut(objectId, contentType, plaintext, tombstone)

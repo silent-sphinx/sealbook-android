@@ -5,9 +5,9 @@ import uniffi.sealbook_core.CoreDeviceSecrets
 import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CorePairPreview
 import uniffi.sealbook_core.PairJoined
-import uniffi.sealbook_core.PairRefusal
 import uniffi.sealbook_core.PairPoll
 import uniffi.sealbook_core.RosterContext
+import uniffi.sealbook_core.pairMessage
 import uniffi.sealbook_core.pairApprove as corePairApprove
 import uniffi.sealbook_core.pairApprovePath
 import uniffi.sealbook_core.pairJoinAccept
@@ -33,30 +33,10 @@ import uniffi.sealbook_core.pairPoll as corePairPoll
  */
 class PairingException(message: String) : Exception(message)
 
-/** This client's wording for each pairing core refused. */
+/** A pairing core refused, in the sentence core words for it. */
 internal fun pairingFailure(error: CoreException): Exception = when (error) {
-    is CoreException.Pair -> PairingException(wording(error.refusal))
+    is CoreException.Pair -> PairingException(pairMessage(error.refusal))
     else -> coreFailure(error)
-}
-
-private fun wording(refusal: PairRefusal): String = when (refusal) {
-    is PairRefusal.NoAnchor ->
-        "The server sent no device list for this account to anchor on, so there is nothing " +
-            "to pair against."
-    // Either the device list moved under the pairing or the keys on offer are
-    // not the ones the other device is holding; neither is safe to approve.
-    is PairRefusal.ServerCode ->
-        "This device and the new one do not agree on the account's devices. Start the " +
-            "pairing again."
-    is PairRefusal.Expired -> "That pairing code has expired. Start the pairing again."
-    is PairRefusal.KeyRotated ->
-        "The vault key has been rotated since this device fetched it. Sign in again and " +
-            "approve the new device after that."
-    is PairRefusal.AlreadyEnrolled -> "That device is already enrolled."
-    is PairRefusal.RosterMoved ->
-        "The new device started pairing against device list ${refusal.joinedAt} but this " +
-            "account is now on ${refusal.now}. Start the pairing again."
-    is PairRefusal.TypedCode -> "That code does not match the one for this pairing."
 }
 
 private inline fun <T> pairing(call: () -> T): T = try {

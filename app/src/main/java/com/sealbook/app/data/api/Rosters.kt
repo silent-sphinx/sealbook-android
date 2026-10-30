@@ -14,6 +14,7 @@ import uniffi.sealbook_core.rosterAccept
 import uniffi.sealbook_core.rosterAcceptSealed
 import uniffi.sealbook_core.rosterAnswersFor
 import uniffi.sealbook_core.rosterRequest
+import uniffi.sealbook_core.rosterTooOldMessage
 
 /**
  * Raised when this device's pin is older than the roster history the server keeps.
@@ -25,21 +26,15 @@ import uniffi.sealbook_core.rosterRequest
  */
 class RosterTooOldException(message: String) : Exception(message)
 
-private const val ROSTER_TOO_OLD =
-    "This device is further behind than the server's device-list history reaches, so " +
-        "the chain from the roster it pinned cannot be checked. Pair this device again " +
-        "to anchor it on the current list."
-
 /**
  * Core's verdict as the exception the rest of the app catches.
  *
- * Core states the condition; the sentence shown to the user is this client's, so
- * all three can word it their own way without the decision differing. Shared
- * with the manifest paths in [VaultClient], which reach the roster through core
- * and so can raise either class.
+ * The sentence shown to the user is core's, so every client says the same thing.
+ * Shared with the manifest paths in [VaultClient], which reach the roster through
+ * core and so can raise either class.
  */
 internal fun coreFailure(error: CoreException): Exception = when (error) {
-    is CoreException.RosterTooOld -> RosterTooOldException(ROSTER_TOO_OLD)
+    is CoreException.RosterTooOld -> RosterTooOldException(rosterTooOldMessage())
     is CoreException.Roster -> ManifestException(error.detail)
     is CoreException.Manifest -> ManifestException(error.detail)
     else -> ManifestException(error.message ?: "The account's device list does not verify.")
