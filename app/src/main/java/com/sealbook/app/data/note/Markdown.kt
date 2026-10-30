@@ -902,12 +902,21 @@ object Markdown {
             // to check; a bare `foo` would pass a naive prefix test.
             val url = URI(base).resolve(trimmed)
             when (url.scheme?.lowercase()) {
-                "http", "https", "mailto" -> url.toString()
+                "http", "https" -> withRootPath(url)
+                "mailto" -> url.toString()
                 else -> null
             }
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** A bare origin gets the `/` that the web's URL parser writes, so both clients agree. */
+    private fun withRootPath(url: URI): String {
+        if (!url.rawPath.isNullOrEmpty() || url.rawAuthority == null) return url.toString()
+        val query = url.rawQuery?.let { "?$it" }.orEmpty()
+        val fragment = url.rawFragment?.let { "#$it" }.orEmpty()
+        return "${url.scheme}://${url.rawAuthority}/$query$fragment"
     }
 
     /** Plain text of an inline tree, for a label that cannot carry elements. */
