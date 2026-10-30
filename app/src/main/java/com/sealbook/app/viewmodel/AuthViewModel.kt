@@ -9,7 +9,7 @@ import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.api.pairJoin
-import com.sealbook.app.data.api.pairStatus
+import com.sealbook.app.data.api.pairPoll
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.settings.AccountSettingsStore
@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.*
 import uniffi.sealbook_core.CoreDeviceSecrets
 import uniffi.sealbook_core.newDevice
-import uniffi.sealbook_core.PairStatus
+import uniffi.sealbook_core.PairPoll
 import javax.crypto.Cipher
 
 data class PairState(
@@ -319,28 +319,20 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private fun pollPairStatus(server: String, pairCode: String) {
         viewModelScope.launch {
             while (true) {
-                delay(2000)
-                try {
-                    // Expiry is a 404 rather than a status in the body, so it
-                    // reaches here as a state: polling on the body alone waited on
-                    // a pairing that was already gone.
-                    when (withContext(Dispatchers.IO) { pairStatus(api, server, pairCode) }) {
-                        PairStatus.READY -> {
-                            _uiState.update {
-                                it.copy(pairState = it.pairState?.copy(isReady = true))
-                            }
-                            break
+                when (val next = withContext(Dispatchers.IO) { pairPoll(api, server, pairCode) }) {
+                    PairPoll.Ready -> {
+                        _uiState.update {
+                            it.copy(pairState = it.pairState?.copy(isReady = true))
                         }
-                        PairStatus.EXPIRED -> {
-                            _uiState.update {
-                                it.copy(errorMessage = "Pairing code expired", pairState = null)
-                            }
-                            break
-                        }
-                        PairStatus.PENDING -> Unit
+                        break
                     }
-                } catch (_: Exception) {
-                    // A request that did not reach the server is transient.
+                    PairPoll.Expired -> {
+                        _uiState.update {
+                            it.copy(errorMessage = "Pairing code expired", pairState = null)
+                        }
+                        break
+                    }
+                    is PairPoll.Wait -> delay(next.afterMs.toLong())
                 }
             }
         }

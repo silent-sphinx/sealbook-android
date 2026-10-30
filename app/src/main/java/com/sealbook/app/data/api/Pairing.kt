@@ -6,7 +6,7 @@ import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CorePairPreview
 import uniffi.sealbook_core.PairJoined
 import uniffi.sealbook_core.PairRefusal
-import uniffi.sealbook_core.PairStatus
+import uniffi.sealbook_core.PairPoll
 import uniffi.sealbook_core.RosterContext
 import uniffi.sealbook_core.pairApprove as corePairApprove
 import uniffi.sealbook_core.pairApprovePath
@@ -14,7 +14,7 @@ import uniffi.sealbook_core.pairJoinAccept
 import uniffi.sealbook_core.pairJoinBody
 import uniffi.sealbook_core.pairPath
 import uniffi.sealbook_core.pairPreview as corePairPreview
-import uniffi.sealbook_core.pairStatus as corePairStatus
+import uniffi.sealbook_core.pairPoll as corePairPoll
 
 /**
  * Enrolling this device, or another one, through core.
@@ -88,10 +88,14 @@ suspend fun pairJoin(
     return pairing { pairJoinAccept(keys, served) }
 }
 
-/** Where the pairing has got to, for the joining device's poll. */
-suspend fun pairStatus(api: SealbookApi, server: String, pairKey: String): PairStatus {
-    val (status, body) = api.pairStatusCode(server, pairPath(pairKey))
-    return pairing { corePairStatus(status.toUShort(), body) }
+/** What the joining device does after a poll. A request that gets no answer is a wait. */
+suspend fun pairPoll(api: SealbookApi, server: String, pairKey: String): PairPoll {
+    val (status, body) = try {
+        api.pairStatusCode(server, pairPath(pairKey))
+    } catch (_: ApiError) {
+        return corePairPoll(null, "")
+    }
+    return corePairPoll(status.toUShort(), body)
 }
 
 /**

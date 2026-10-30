@@ -900,6 +900,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_path(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_poll(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_preview(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_status(
@@ -1220,6 +1222,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_pair_join_body(`username`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pair_path(`pairKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_pair_poll(`status`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pair_preview(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1757,6 +1761,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_pair_path() and 0xFFFF) != 37066) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_poll() and 0xFFFF) != 19040) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_pair_preview() and 0xFFFF) != 64595) {
@@ -9116,6 +9123,105 @@ public object FfiConverterTypeMethod: FfiConverterRustBuffer<Method> {
 
 
 /**
+ * What a joining device does after a poll.
+ */
+sealed class PairPoll {
+    
+    /**
+     * The pairing was approved: stop polling and finish signing in.
+     */
+    object Ready : PairPoll()
+    
+    
+    /**
+     * The code is gone: stop polling and tell the user to start again.
+     */
+    object Expired : PairPoll()
+    
+    
+    /**
+     * Nothing to act on yet: ask again after this long.
+     */
+    data class Wait(
+        val `afterMs`: kotlin.UInt) : PairPoll()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairPoll : FfiConverterRustBuffer<PairPoll>{
+    override fun read(buf: ByteBuffer): PairPoll {
+        return when(buf.getInt()) {
+            1 -> PairPoll.Ready
+            2 -> PairPoll.Expired
+            3 -> PairPoll.Wait(
+                FfiConverterUInt.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PairPoll): ULong = when(value) {
+        is PairPoll.Ready -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PairPoll.Expired -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PairPoll.Wait -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`afterMs`)
+            )
+        }
+    }
+
+    override fun write(value: PairPoll, buf: ByteBuffer) {
+        when(value) {
+            is PairPoll.Ready -> {
+                buf.putInt(1)
+                Unit
+            }
+            is PairPoll.Expired -> {
+                buf.putInt(2)
+                Unit
+            }
+            is PairPoll.Wait -> {
+                buf.putInt(3)
+                FfiConverterUInt.write(value.`afterMs`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * Why a pairing cannot go on.
  *
  * Typed rather than free text because each of these is something to tell the
@@ -9756,6 +9862,38 @@ public object FfiConverterTypeWalkStep : FfiConverterRustBuffer<WalkStep>{
 }
 
 
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalUShort: FfiConverterRustBuffer<kotlin.UShort?> {
+    override fun read(buf: ByteBuffer): kotlin.UShort? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUShort.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UShort?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUShort.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UShort?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUShort.write(value, buf)
+        }
+    }
+}
 
 
 
@@ -12376,6 +12514,18 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterString.lower(`pairKey`),_status)
+}
+    )
+    }
+    
+ fun `pairPoll`(`status`: kotlin.UShort?, `body`: kotlin.String): PairPoll {
+            return FfiConverterTypePairPoll.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_poll(
+    
+        
+        FfiConverterOptionalUShort.lower(`status`),
+        FfiConverterString.lower(`body`),_status)
 }
     )
     }
