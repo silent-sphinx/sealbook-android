@@ -7,6 +7,7 @@ import com.sealbook.app.data.orderedByName
 import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Contact
+import com.sealbook.app.data.model.UNNAMED_CONTACT_NAME
 import java.text.Normalizer
 import java.time.Instant
 
@@ -55,7 +56,7 @@ fun searchContacts(
 data class ContactGroup(val label: String, val contacts: List<Contact>)
 
 /** The name to show, and to sort on, for a card that never got one. */
-fun Contact.displayName(): String = name.trim().ifEmpty { "Untitled" }
+fun Contact.displayName(): String = name.trim().ifEmpty { UNNAMED_CONTACT_NAME }
 
 /** The first employer on the card, which is the one the list shows. */
 fun Contact.companyName(): String? = work.firstOrNull()?.organization?.trim()?.takeIf { it.isNotEmpty() }
