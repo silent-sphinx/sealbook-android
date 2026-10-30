@@ -876,6 +876,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_manifest_verify(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_repair_pipe_tables(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_default_notebook_id(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_note_keys(
@@ -895,6 +897,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_core_checksum_func_notebook_write(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_resolve_notebook_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_notes_import(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_notes_write_json(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_notes_write_markdown(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_confirmation_groups(
     ): Int
@@ -1217,6 +1225,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_manifest_verify(`context`: RustBuffer.ByValue,`manifestJson`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_repair_pipe_tables(`source`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_default_notebook_id(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_note_keys(uniffi_out_err: UniffiRustCallStatus, 
@@ -1236,6 +1246,12 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`previousRaw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_resolve_notebook_id(`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_notes_import(`filename`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_notes_write_json(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,`exportedAt`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_notes_write_markdown(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_confirmation_groups(`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1763,6 +1779,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_manifest_verify() and 0xFFFF) != 17219) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_repair_pipe_tables() and 0xFFFF) != 63824) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_default_notebook_id() and 0xFFFF) != 26779) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1791,6 +1810,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_resolve_notebook_id() and 0xFFFF) != 60073) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_notes_import() and 0xFFFF) != 38173) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_notes_write_json() and 0xFFFF) != 1327) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_notes_write_markdown() and 0xFFFF) != 53502) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_confirmation_groups() and 0xFFFF) != 2836) {
@@ -5494,6 +5522,157 @@ public object FfiConverterTypeCoreNoteDraft: FfiConverterRustBuffer<CoreNoteDraf
             FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalBoolean.write(value.`pinned`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+data class CoreNoteFile (
+    /**
+     * `Markdown` or `JSON`.
+     */
+    var `format`: kotlin.String
+    , 
+    var `notes`: List<CoreNoteFileEntry>
+    , 
+    var `skipped`: List<CoreNoteSkipped>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreNoteFile: FfiConverterRustBuffer<CoreNoteFile> {
+    override fun read(buf: ByteBuffer): CoreNoteFile {
+        return CoreNoteFile(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeCoreNoteFileEntry.read(buf),
+            FfiConverterSequenceTypeCoreNoteSkipped.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreNoteFile) = (
+            FfiConverterString.allocationSize(value.`format`) +
+            FfiConverterSequenceTypeCoreNoteFileEntry.allocationSize(value.`notes`) +
+            FfiConverterSequenceTypeCoreNoteSkipped.allocationSize(value.`skipped`)
+    )
+
+    override fun write(value: CoreNoteFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`format`, buf)
+            FfiConverterSequenceTypeCoreNoteFileEntry.write(value.`notes`, buf)
+            FfiConverterSequenceTypeCoreNoteSkipped.write(value.`skipped`, buf)
+    }
+}
+
+
+
+/**
+ * One note as the file carries it.
+ */
+data class CoreNoteFileEntry (
+    var `title`: kotlin.String
+    , 
+    var `body`: kotlin.String
+    , 
+    var `notebookId`: kotlin.String
+    , 
+    var `createdAt`: kotlin.String?
+    , 
+    var `updatedAt`: kotlin.String?
+    , 
+    /**
+     * Written, and read back, only when set.
+     */
+    var `pinned`: kotlin.Boolean?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreNoteFileEntry: FfiConverterRustBuffer<CoreNoteFileEntry> {
+    override fun read(buf: ByteBuffer): CoreNoteFileEntry {
+        return CoreNoteFileEntry(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreNoteFileEntry) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`body`) +
+            FfiConverterString.allocationSize(value.`notebookId`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`pinned`)
+    )
+
+    override fun write(value: CoreNoteFileEntry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`body`, buf)
+            FfiConverterString.write(value.`notebookId`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterOptionalBoolean.write(value.`pinned`, buf)
+    }
+}
+
+
+
+/**
+ * A note left out of an import.
+ */
+data class CoreNoteSkipped (
+    var `title`: kotlin.String
+    , 
+    var `reason`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreNoteSkipped: FfiConverterRustBuffer<CoreNoteSkipped> {
+    override fun read(buf: ByteBuffer): CoreNoteSkipped {
+        return CoreNoteSkipped(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreNoteSkipped) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: CoreNoteSkipped, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`reason`, buf)
     }
 }
 
@@ -11320,6 +11499,62 @@ public object FfiConverterSequenceTypeCoreNoteAttachment: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreNoteFileEntry: FfiConverterRustBuffer<List<CoreNoteFileEntry>> {
+    override fun read(buf: ByteBuffer): List<CoreNoteFileEntry> {
+        val len = buf.getInt()
+        return List<CoreNoteFileEntry>(len) {
+            FfiConverterTypeCoreNoteFileEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreNoteFileEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreNoteFileEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreNoteFileEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreNoteFileEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreNoteSkipped: FfiConverterRustBuffer<List<CoreNoteSkipped>> {
+    override fun read(buf: ByteBuffer): List<CoreNoteSkipped> {
+        val len = buf.getInt()
+        return List<CoreNoteSkipped>(len) {
+            FfiConverterTypeCoreNoteSkipped.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreNoteSkipped>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreNoteSkipped.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreNoteSkipped>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreNoteSkipped.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreNotebook: FfiConverterRustBuffer<List<CoreNotebook>> {
     override fun read(buf: ByteBuffer): List<CoreNotebook> {
         val len = buf.getInt()
@@ -12968,6 +13203,17 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
+ fun `repairPipeTables`(`source`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_repair_pipe_tables(
+    
+        
+        FfiConverterString.lower(`source`),_status)
+}
+    )
+    }
+    
  fun `defaultNotebookId`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -13078,6 +13324,45 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterOptionalString.lower(`notebookId`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `notesImport`(`filename`: kotlin.String, `text`: kotlin.String, `notebookId`: kotlin.String): CoreNoteFile {
+            return FfiConverterTypeCoreNoteFile.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_notes_import(
+    
+        
+        FfiConverterString.lower(`filename`),
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`notebookId`),_status)
+}
+    )
+    }
+    
+ fun `notesWriteJson`(`notes`: List<CoreNoteFileEntry>, `notebooks`: List<CoreNotebook>, `exportedAt`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_notes_write_json(
+    
+        
+        FfiConverterSequenceTypeCoreNoteFileEntry.lower(`notes`),
+        FfiConverterSequenceTypeCoreNotebook.lower(`notebooks`),
+        FfiConverterString.lower(`exportedAt`),_status)
+}
+    )
+    }
+    
+ fun `notesWriteMarkdown`(`notes`: List<CoreNoteFileEntry>, `notebooks`: List<CoreNotebook>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_notes_write_markdown(
+    
+        
+        FfiConverterSequenceTypeCoreNoteFileEntry.lower(`notes`),
+        FfiConverterSequenceTypeCoreNotebook.lower(`notebooks`),_status)
 }
     )
     }

@@ -199,14 +199,14 @@ class MarkdownTest {
     @Test
     fun aLooseDelimiterRowIsRepairedOnImportOnly() {
         val loose = "| a | b | c |\n| --- |  |  |\n| 1 | 2 |"
-        val repaired = Markdown.repairPipeTables(loose)
+        val repaired = uniffi.sealbook_core.repairPipeTables(loose)
         val table = Markdown.parse(repaired).single() as Markdown.Block.Table
 
         assertEquals("no cell is dropped", 3, table.header.size)
         assertEquals(1, table.rows.size)
 
         val valid = "| a | b |\n| --- | --- |\n| 1 | 2 |"
-        assertEquals("a table the parser accepts is untouched", valid, Markdown.repairPipeTables(valid))
+        assertEquals("a table the parser accepts is untouched", valid, uniffi.sealbook_core.repairPipeTables(valid))
     }
 
     @Test
