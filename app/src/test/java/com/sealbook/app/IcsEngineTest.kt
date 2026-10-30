@@ -176,59 +176,6 @@ class IcsEngineTest {
         assertEquals(listOf("One", "Two"), events.map { it.title })
     }
 
-    // --- RRULE --------------------------------------------------------------
-
-    @Test
-    fun `a weekly RRULE keeps its BYDAY list`() {
-        val rule = IcsEngine.parseRrule("FREQ=WEEKLY;BYDAY=MO,WE,FR", LocalDate.of(2026, 10, 5))
-
-        assertEquals(RecurrenceFrequency.WEEKLY, rule?.frequency)
-        assertEquals(listOf(1, 3, 5), rule?.weekdays)
-    }
-
-    @Test
-    fun `a weekly RRULE with no BYDAY uses the start's own weekday`() {
-        val rule = IcsEngine.parseRrule("FREQ=WEEKLY", LocalDate.of(2026, 10, 7))
-
-        assertEquals(listOf(3), rule?.weekdays)
-    }
-
-    @Test
-    fun `a monthly RRULE reads an ordinal BYDAY`() {
-        val rule = IcsEngine.parseRrule("FREQ=MONTHLY;BYDAY=3TU", LocalDate.of(2026, 10, 20))
-
-        assertEquals(NthWeekday(3, 2), rule?.nthWeekday)
-        assertNull(rule?.dayOfMonth)
-    }
-
-    @Test
-    fun `a monthly RRULE with neither BYDAY nor BYMONTHDAY uses the start's date`() {
-        val rule = IcsEngine.parseRrule("FREQ=MONTHLY", LocalDate.of(2026, 10, 20))
-
-        assertEquals(20, rule?.dayOfMonth)
-    }
-
-    @Test
-    fun `UNTIL and COUNT are carried across`() {
-        val until = IcsEngine.parseRrule("FREQ=DAILY;UNTIL=20261031T235959Z", LocalDate.of(2026, 10, 1))
-        val count = IcsEngine.parseRrule("FREQ=DAILY;COUNT=5", LocalDate.of(2026, 10, 1))
-
-        assertEquals("2026-10-31", until?.until)
-        assertEquals(5, count?.count)
-    }
-
-    @Test
-    fun `an interval of one is not stored, since it is the default`() {
-        assertNull(IcsEngine.parseRrule("FREQ=DAILY;INTERVAL=1", LocalDate.of(2026, 10, 1))?.interval)
-        assertEquals(2, IcsEngine.parseRrule("FREQ=DAILY;INTERVAL=2", LocalDate.of(2026, 10, 1))?.interval)
-    }
-
-    @Test
-    fun `a frequency the protocol cannot express drops the rule`() {
-        assertNull(IcsEngine.parseRrule("FREQ=HOURLY;INTERVAL=6", LocalDate.of(2026, 10, 1)))
-        assertNull(IcsEngine.parseRrule("", LocalDate.of(2026, 10, 1)))
-    }
-
     // --- Export -------------------------------------------------------------
 
     @Test
@@ -284,18 +231,6 @@ class IcsEngineTest {
 
         output.split("\r\n").forEach { line ->
             assertTrue("over-long line: ${line.length} octets", line.toByteArray(Charsets.UTF_8).size <= 75)
-        }
-    }
-
-    @Test
-    fun `folding measures bytes, not characters`() {
-        // Each of these is two octets in UTF-8, so 40 of them exceed 75 bytes
-        // while being only 40 characters long.
-        val folded = IcsEngine.foldLine("SUMMARY:" + "é".repeat(40))
-
-        assertTrue(folded.contains("\r\n "))
-        folded.split("\r\n").forEach { line ->
-            assertTrue(line.toByteArray(Charsets.UTF_8).size <= 75)
         }
     }
 

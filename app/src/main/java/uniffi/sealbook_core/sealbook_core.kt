@@ -842,6 +842,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_csv_write(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_ics_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_ics_write(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_accept_manifest_seq(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_manifest_absence_ok(
@@ -1172,6 +1176,10 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_csv_parse(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_csv_write(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_ics_parse(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_ics_write(`events`: RustBuffer.ByValue,`calendarName`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_accept_manifest_seq(`current`: Long,`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1690,6 +1698,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_csv_write() and 0xFFFF) != 844) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_ics_parse() and 0xFFFF) != 18916) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_ics_write() and 0xFFFF) != 4783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_accept_manifest_seq() and 0xFFFF) != 46577) {
@@ -4678,6 +4692,212 @@ public object FfiConverterTypeCoreFeatureFlag: FfiConverterRustBuffer<CoreFeatur
     override fun write(value: CoreFeatureFlag, buf: ByteBuffer) {
             FfiConverterString.write(value.`key`, buf)
             FfiConverterBoolean.write(value.`enabled`, buf)
+    }
+}
+
+
+
+/**
+ * One event read from a calendar file.
+ *
+ * `start` and `end` are each one of: a plain date (`2026-10-01`, an all-day
+ * event, with `end` already inclusive), a UTC instant (`2026-10-01T09:00:00Z`),
+ * or a local wall-clock time with no zone (`2026-10-01T09:00:00`), which the host
+ * resolves in `start_zone` or `end_zone`, or its own zone where that is absent.
+ */
+data class CoreIcsEvent (
+    var `title`: kotlin.String
+    , 
+    var `start`: kotlin.String
+    , 
+    var `end`: kotlin.String?
+    , 
+    /**
+     * The `TZID` of `DTSTART`, which is also the zone the event is stored in.
+     */
+    var `startZone`: kotlin.String?
+    , 
+    var `endZone`: kotlin.String?
+    , 
+    var `notes`: kotlin.String?
+    , 
+    var `location`: kotlin.String?
+    , 
+    var `participants`: List<kotlin.String>
+    , 
+    var `recurrence`: CoreRecurrence?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreIcsEvent: FfiConverterRustBuffer<CoreIcsEvent> {
+    override fun read(buf: ByteBuffer): CoreIcsEvent {
+        return CoreIcsEvent(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalTypeCoreRecurrence.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreIcsEvent) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`start`) +
+            FfiConverterOptionalString.allocationSize(value.`end`) +
+            FfiConverterOptionalString.allocationSize(value.`startZone`) +
+            FfiConverterOptionalString.allocationSize(value.`endZone`) +
+            FfiConverterOptionalString.allocationSize(value.`notes`) +
+            FfiConverterOptionalString.allocationSize(value.`location`) +
+            FfiConverterSequenceString.allocationSize(value.`participants`) +
+            FfiConverterOptionalTypeCoreRecurrence.allocationSize(value.`recurrence`)
+    )
+
+    override fun write(value: CoreIcsEvent, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`start`, buf)
+            FfiConverterOptionalString.write(value.`end`, buf)
+            FfiConverterOptionalString.write(value.`startZone`, buf)
+            FfiConverterOptionalString.write(value.`endZone`, buf)
+            FfiConverterOptionalString.write(value.`notes`, buf)
+            FfiConverterOptionalString.write(value.`location`, buf)
+            FfiConverterSequenceString.write(value.`participants`, buf)
+            FfiConverterOptionalTypeCoreRecurrence.write(value.`recurrence`, buf)
+    }
+}
+
+
+
+/**
+ * An event to write out, with the id its `UID` is made from.
+ */
+data class CoreIcsExportEvent (
+    var `id`: kotlin.String
+    , 
+    var `event`: CoreCalendarEventDraft
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreIcsExportEvent: FfiConverterRustBuffer<CoreIcsExportEvent> {
+    override fun read(buf: ByteBuffer): CoreIcsExportEvent {
+        return CoreIcsExportEvent(
+            FfiConverterString.read(buf),
+            FfiConverterTypeCoreCalendarEventDraft.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreIcsExportEvent) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeCoreCalendarEventDraft.allocationSize(value.`event`)
+    )
+
+    override fun write(value: CoreIcsExportEvent, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeCoreCalendarEventDraft.write(value.`event`, buf)
+    }
+}
+
+
+
+data class CoreIcsImport (
+    var `events`: List<CoreIcsEvent>
+    , 
+    var `skipped`: List<CoreIcsSkipped>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreIcsImport: FfiConverterRustBuffer<CoreIcsImport> {
+    override fun read(buf: ByteBuffer): CoreIcsImport {
+        return CoreIcsImport(
+            FfiConverterSequenceTypeCoreIcsEvent.read(buf),
+            FfiConverterSequenceTypeCoreIcsSkipped.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreIcsImport) = (
+            FfiConverterSequenceTypeCoreIcsEvent.allocationSize(value.`events`) +
+            FfiConverterSequenceTypeCoreIcsSkipped.allocationSize(value.`skipped`)
+    )
+
+    override fun write(value: CoreIcsImport, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreIcsEvent.write(value.`events`, buf)
+            FfiConverterSequenceTypeCoreIcsSkipped.write(value.`skipped`, buf)
+    }
+}
+
+
+
+/**
+ * An event the file held that could not be used, and why, so a host can say so
+ * rather than lose it quietly. One unreadable date in an export of hundreds must
+ * not cost the rest.
+ */
+data class CoreIcsSkipped (
+    var `title`: kotlin.String
+    , 
+    var `reason`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreIcsSkipped: FfiConverterRustBuffer<CoreIcsSkipped> {
+    override fun read(buf: ByteBuffer): CoreIcsSkipped {
+        return CoreIcsSkipped(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreIcsSkipped) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: CoreIcsSkipped, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`reason`, buf)
     }
 }
 
@@ -10701,6 +10921,90 @@ public object FfiConverterSequenceTypeCoreFeatureFlag: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreIcsEvent: FfiConverterRustBuffer<List<CoreIcsEvent>> {
+    override fun read(buf: ByteBuffer): List<CoreIcsEvent> {
+        val len = buf.getInt()
+        return List<CoreIcsEvent>(len) {
+            FfiConverterTypeCoreIcsEvent.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreIcsEvent>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreIcsEvent.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreIcsEvent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreIcsEvent.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreIcsExportEvent: FfiConverterRustBuffer<List<CoreIcsExportEvent>> {
+    override fun read(buf: ByteBuffer): List<CoreIcsExportEvent> {
+        val len = buf.getInt()
+        return List<CoreIcsExportEvent>(len) {
+            FfiConverterTypeCoreIcsExportEvent.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreIcsExportEvent>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreIcsExportEvent.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreIcsExportEvent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreIcsExportEvent.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreIcsSkipped: FfiConverterRustBuffer<List<CoreIcsSkipped>> {
+    override fun read(buf: ByteBuffer): List<CoreIcsSkipped> {
+        val len = buf.getInt()
+        return List<CoreIcsSkipped>(len) {
+            FfiConverterTypeCoreIcsSkipped.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreIcsSkipped>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreIcsSkipped.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreIcsSkipped>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreIcsSkipped.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreKeyWrap: FfiConverterRustBuffer<List<CoreKeyWrap>> {
     override fun read(buf: ByteBuffer): List<CoreKeyWrap> {
         val len = buf.getInt()
@@ -12202,6 +12506,30 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterSequenceTypeCoreContactDraft.lower(`contacts`),
         FfiConverterSequenceTypeCoreAddressBook.lower(`books`),_status)
+}
+    )
+    }
+    
+ fun `icsParse`(`input`: kotlin.String): CoreIcsImport {
+            return FfiConverterTypeCoreIcsImport.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_ics_parse(
+    
+        
+        FfiConverterString.lower(`input`),_status)
+}
+    )
+    }
+    
+ fun `icsWrite`(`events`: List<CoreIcsExportEvent>, `calendarName`: kotlin.String, `now`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_ics_write(
+    
+        
+        FfiConverterSequenceTypeCoreIcsExportEvent.lower(`events`),
+        FfiConverterString.lower(`calendarName`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }

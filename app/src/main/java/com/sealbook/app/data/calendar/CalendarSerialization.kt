@@ -68,20 +68,21 @@ object CalendarSerialization {
      * the stored rule core could not name, handed back so the write puts it
      * where it was.
      */
-    fun serializeEvent(event: CalendarEvent): String = eventWrite(
-        CoreCalendarEventDraft(
-            title = event.title,
-            start = event.start,
-            end = event.end,
-            notes = event.notes,
-            location = event.location,
-            participants = event.participants,
-            timezone = event.timezone,
-            calendarId = event.calendarId,
-            recurrence = event.recurrence?.toCore(),
-            unreadableRecurrence = event.unreadableRecurrence,
-            raw = event.raw,
-        ),
+    fun serializeEvent(event: CalendarEvent): String = eventWrite(draftOf(event))
+
+    /** The app's event as core's draft. */
+    internal fun draftOf(event: CalendarEvent): CoreCalendarEventDraft = CoreCalendarEventDraft(
+        title = event.title,
+        start = event.start,
+        end = event.end,
+        notes = event.notes,
+        location = event.location,
+        participants = event.participants,
+        timezone = event.timezone,
+        calendarId = event.calendarId,
+        recurrence = event.recurrence?.toCore(),
+        unreadableRecurrence = event.unreadableRecurrence,
+        raw = event.raw,
     )
 
     fun parseEvent(id: String, raw: String): CalendarEvent = eventParse(id, raw).toEvent()
@@ -110,6 +111,8 @@ object CalendarSerialization {
             },
             calendarId,
         )
+
+    internal fun ruleOf(rule: CoreRecurrence): RecurrenceRule = rule.toRule()
 
     private fun CoreRecurrence.toRule(): RecurrenceRule = RecurrenceRule(
         frequency = when (frequency) {
