@@ -9,14 +9,14 @@ class ContactProfileSearchTest {
 
     private val books = listOf(AddressBook(id = DEFAULT_ADDRESS_BOOK_ID, name = "Default Address Book"))
 
-    private val contact = Contact(
+    private val contact = withRaw(Contact(
         id = "obj-1",
         name = "Ada Lovelace",
         profile = ContactProfile(
             howWeMet = "Met at a conference in Brighton",
             pets = listOf(ContactPet(name = "Charles", species = "cat")),
         ),
-    )
+    ))
 
     @Test
     fun aProfileDetailFindsTheContact() {
@@ -32,7 +32,7 @@ class ContactProfileSearchTest {
 
     @Test
     fun aContactWithoutAProfileIsStillSearchable() {
-        val plain = Contact(id = "obj-2", name = "Grace Hopper")
+        val plain = withRaw(Contact(id = "obj-2", name = "Grace Hopper"))
         assertEquals(
             listOf("obj-2"),
             searchContacts(listOf(plain), "hopper", books).map { it.id },

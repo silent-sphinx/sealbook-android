@@ -1,6 +1,9 @@
 package com.sealbook.app
 
+import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.AddressBook
+import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
+import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.Contact
 import com.sealbook.app.data.model.ContactChannel
 import com.sealbook.app.data.model.ContactWork
@@ -29,7 +32,8 @@ class ContactSearchTest {
         organization: String? = null,
         notes: String? = null,
         updatedAt: String? = null,
-    ) = Contact(
+        addressBookId: String = DEFAULT_ADDRESS_BOOK_ID,
+    ) = withRaw(Contact(
         id = id,
         name = name,
         emails = emails.map { ContactChannel(value = it) },
@@ -37,7 +41,8 @@ class ContactSearchTest {
         work = organization?.let { listOf(ContactWork(organization = it)) } ?: emptyList(),
         notes = notes,
         updatedAt = updatedAt,
-    )
+        addressBookId = addressBookId,
+    ))
 
     private val ada = contact(
         id = "ada",
@@ -83,7 +88,7 @@ class ContactSearchTest {
     @Test
     fun addressBookNamesAreSearched() {
         val books = listOf(AddressBook(id = "default", name = "Work"))
-        val inWork = contact(id = "x", name = "Someone").copy(addressBookId = "default")
+        val inWork = contact(id = "x", name = "Someone", addressBookId = "default")
         assertEquals(listOf("x"), searchContacts(listOf(inWork), "work", books).map { it.id })
     }
 
@@ -127,3 +132,19 @@ class ContactSearchTest {
         assertEquals(listOf("today"), groups.first().contacts.map { it.id })
     }
 }
+
+/** The stored card behind a view, which is what core's search index reads. */
+fun withRaw(contact: Contact): Contact = contact.copy(
+    raw = ContactSerialization.serializeCard(
+        ContactDraft(
+            name = contact.name,
+            nickname = contact.nickname,
+            emails = contact.emails,
+            phones = contact.phones,
+            work = contact.work,
+            notes = contact.notes,
+            profile = contact.profile,
+            addressBookId = contact.addressBookId,
+        ),
+    ),
+)
