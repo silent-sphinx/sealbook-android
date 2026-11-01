@@ -697,6 +697,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_seal_object(
     ): Int
+    external fun uniffi_sealbook_android_checksum_func_sealbook_commit(
+    ): Int
     external fun uniffi_sealbook_android_checksum_func_sealed_content_type(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_unwrap_ck(
@@ -756,6 +758,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_android_fn_func_rotation_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`revokedDeviceId`: RustBuffer.ByValue,`keyEpoch`: Long,`wraps`: RustBuffer.ByValue,`objects`: RustBuffer.ByValue,`manifestDigestB64`: RustBuffer.ByValue,`recovery`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_seal_object(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`contentType`: RustBuffer.ByValue,`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_sealbook_commit(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_sealed_content_type(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -913,6 +917,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_seal_object() and 0xFFFF) != 34873) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_sealbook_commit() and 0xFFFF) != 103) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_sealed_content_type() and 0xFFFF) != 41252) {
@@ -2427,6 +2434,20 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
         FfiConverterString.lower(`collectionId`),
         FfiConverterString.lower(`contentType`),
         FfiConverterString.lower(`payload`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The sealbook commit this library was built from, with `-dirty` when the
+         * tree had uncommitted changes.
+         */ fun `sealbookCommit`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_sealbook_commit(
+    
+        _status)
 }
     )
     }

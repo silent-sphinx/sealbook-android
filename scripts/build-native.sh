@@ -40,6 +40,9 @@ LIB="$SEALBOOK/target/debug/libsealbook_android.dylib"
 cargo run -p sealbook-android --bin uniffi-bindgen -- \
   generate --library "$LIB" --language kotlin --out-dir "$KOTLIN" --no-format
 
+# cargo-ndk skips the copy when the destination is newer, which a git checkout
+# makes it, so the old libraries go first.
+rm -f "$JNI"/*/libsealbook_android.so
 cargo ndk -t arm64-v8a -t x86_64 -o "$JNI" build --release -p sealbook-android
 
 [[ "${SKIP_PIN_UPDATE:-0}" == "1" ]] || bash "$ROOT/scripts/update-sealbook-pin.sh"

@@ -6,7 +6,8 @@ on:
 
 # The native library and the uniffi Kotlin are checked in and built from the
 # sealbook repository at the commit in sealbook.pin. This job rebuilds them from
-# that commit and fails if they differ, then runs the unit tests.
+# that commit, after the unit tests, and fails if the Kotlin differs or the
+# libraries are not stamped with that commit.
 #
 # SEALBOOK_REPO_TOKEN must be a token with read access to the contents of the
 # sealbook repository: both repositories are private and the default
@@ -42,10 +43,10 @@ jobs:
       - name: The sealbook pin is on a published branch
         working-directory: sealbook
         run: |
-          for branch in main v2; do
+          for branch in main v2 release-1; do
             git merge-base --is-ancestor HEAD "origin/$branch" && exit 0
           done
-          echo "::error::the sealbook pin is on neither main nor v2"
+          echo "::error::the sealbook pin is on none of main, v2 or release-1"
           exit 1
 
       - name: No host logic that belongs in core
@@ -70,8 +71,12 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: Native files match the pinned sealbook commit
-        run: bash scripts/verify-native.sh
+      - name: Build the host library the unit tests load
+        working-directory: sealbook
+        run: cargo build -p sealbook-android --lib
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --console=plain
+
+      - name: Native files match the pinned sealbook commit
+        run: bash scripts/verify-native.sh
