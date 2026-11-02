@@ -268,6 +268,7 @@ fun SettingsScreen(
 
             if (section != SettingsSection.CONTACTS) {
                 AccountExportSection(session)
+                AccountRestoreSection(session)
             }
 
             if (section != SettingsSection.CONTACTS) {

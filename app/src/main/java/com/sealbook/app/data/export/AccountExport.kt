@@ -2,9 +2,11 @@ package com.sealbook.app.data.export
 
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.VaultExport
+import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CoreExportAccount
 import uniffi.sealbook_core.CoreExportObject
 import uniffi.sealbook_core.accountExportFilename
+import uniffi.sealbook_core.accountExportParse
 import uniffi.sealbook_core.accountExportWrite
 import java.time.Instant
 
@@ -41,4 +43,21 @@ object AccountExport {
         mime = "application/json",
         data = build(state, vault),
     )
+
+    /**
+     * An export file read back for a restore. [unreadable] counts objects the
+     * exporting device could not open, which the file therefore does not hold.
+     */
+    data class Restore(
+        val objects: List<CoreExportObject>,
+        val source: String,
+        val unreadable: Int,
+    )
+
+    /** Reads an export file, throwing [IllegalArgumentException] with core's reason it cannot be restored. */
+    fun parse(document: String): Restore = try {
+        accountExportParse(document).let { Restore(it.objects, it.source, it.unreadable.toInt()) }
+    } catch (error: CoreException.Malformed) {
+        throw IllegalArgumentException(error.detail)
+    }
 }

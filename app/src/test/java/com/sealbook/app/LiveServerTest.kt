@@ -4,6 +4,7 @@ import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.data.export.AccountExport
 import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import com.sealbook.app.data.model.NOTE_CONTENT_TYPE
@@ -15,10 +16,12 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import uniffi.sealbook_android.HttpClient
 import uniffi.sealbook_android.openObject
+import uniffi.sealbook_core.CoreExportObject
 
 /**
  * The live-server scenario in `fixtures/live/scenario.json`, through the native
@@ -100,6 +103,40 @@ class LiveServerTest {
             assertThrows(Exception::class.java) {
                 runBlocking { auth.login(first.state, scenario.getString("wrong_password")) }
             }
+        }
+    }
+
+    @Test
+    fun restoresAnExportIntoAnotherAccountInBatches() {
+        assumeTrue("no SEALBOOK_E2E_SERVER", server != null)
+        runBlocking {
+            val password = scenario.getString("password")
+            val auth = AuthClient(api())
+            fun name() = "droid" + UUID.randomUUID().toString().replace("-", "").take(10)
+
+            // More than one batch's worth, so the restore crosses a batch boundary.
+            val source = auth.register(server!!, name(), password).session
+            val written = (0 until 300).map {
+                CoreExportObject(
+                    UUID.randomUUID().toString(),
+                    NOTE_CONTENT_TYPE,
+                    NoteSerialization.serializeNote(NoteDraft(title = "Note $it", body = "body $it")),
+                )
+            }
+            VaultClient(api(), source).putAll(written)
+            val exported = VaultClient(api(), source).readAll()
+            assertEquals(300, exported.objects.count { it.contentType == NOTE_CONTENT_TYPE })
+            val restore = AccountExport.parse(AccountExport.build(source.state, exported))
+
+            val target = auth.register(server, name(), password).session
+            val vault = VaultClient(api(), target)
+            val before = vault.liveIds()
+            vault.putAll(restore.objects.filter { it.id !in before })
+            val restored = VaultClient(api(), target).readAll().objects
+                .filter { it.contentType == NOTE_CONTENT_TYPE }
+                .associate { it.id to it.payload }
+            assertEquals(written.associate { it.id to it.payload }, restored)
+            assertTrue(vault.liveIds().containsAll(written.map { it.id }))
         }
     }
 

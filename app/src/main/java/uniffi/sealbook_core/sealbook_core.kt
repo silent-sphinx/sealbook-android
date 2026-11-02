@@ -775,6 +775,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_register_start_request(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_write_batches(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_bookmark_collection_keys(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_bookmark_collection_name_by_id(
@@ -1160,6 +1162,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_register_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_register_start_request(`username`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_write_batches(`payloadLengths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_bookmark_collection_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1682,6 +1686,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_register_start_request() and 0xFFFF) != 43181) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_write_batches() and 0xFFFF) != 6919) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_keys() and 0xFFFF) != 34797) {
@@ -11472,6 +11479,34 @@ public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>
 /**
  * @suppress
  */
+public object FfiConverterSequenceULong: FfiConverterRustBuffer<List<kotlin.ULong>> {
+    override fun read(buf: ByteBuffer): List<kotlin.ULong> {
+        val len = buf.getInt()
+        return List<kotlin.ULong>(len) {
+            FfiConverterULong.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.ULong>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterULong.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.ULong>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterULong.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -13233,6 +13268,17 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterString.lower(`username`),
         FfiConverterString.lower(`opaqueRequestB64`),_status)
+}
+    )
+    }
+    
+ fun `writeBatches`(`payloadLengths`: List<kotlin.ULong>): List<kotlin.UInt> {
+            return FfiConverterSequenceUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_write_batches(
+    
+        
+        FfiConverterSequenceULong.lower(`payloadLengths`),_status)
 }
     )
     }

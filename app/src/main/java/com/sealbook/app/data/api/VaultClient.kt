@@ -24,6 +24,7 @@ import uniffi.sealbook_core.BucketedManifest
 import uniffi.sealbook_core.BucketsOutcome
 import uniffi.sealbook_core.CoreDevice
 import uniffi.sealbook_core.CoreException
+import uniffi.sealbook_core.CoreExportObject
 import uniffi.sealbook_core.CoreManifestEntry
 import uniffi.sealbook_core.CoreSealedRow
 import uniffi.sealbook_core.ManifestContext
@@ -58,6 +59,7 @@ import uniffi.sealbook_core.rotationEntries
 import uniffi.sealbook_core.rotationMessage
 import uniffi.sealbook_core.rotationPlan
 import uniffi.sealbook_core.rotationRecipients
+import uniffi.sealbook_core.writeBatches
 import uniffi.sealbook_core.rotationWraps
 import uniffi.sealbook_core.walkPage
 import uniffi.sealbook_core.walkStart
@@ -659,6 +661,49 @@ class VaultClient(
         plaintext: String,
         tombstone: Boolean = false,
     ): Long {
+        requireWritable()
+        return try {
+            attemptPut(objectId, contentType, plaintext, tombstone)
+        } catch (error: ApiError) {
+            if (error.isConflict) {
+                attemptPut(objectId, contentType, plaintext, tombstone)
+            } else {
+                throw error
+            }
+        }
+    }
+
+    /** Ids of the objects live in the collection, from the verified manifest alone. */
+    suspend fun liveIds(): Set<String> =
+        manifestState().entries.filter { !it.tombstone }.map { it.id }.toSet()
+
+    /**
+     * Writes objects of any content type under the ids they carry, in the batches
+     * core sizes, each one request and one manifest signature.
+     *
+     * A batch that fails leaves the batches before it written. Rerunning is
+     * harmless because the ids are fixed.
+     */
+    suspend fun putAll(
+        objects: List<CoreExportObject>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ) {
+        requireWritable()
+        val counts = writeBatches(objects.map { it.payload.toByteArray().size.toULong() })
+        var start = 0
+        for (count in counts) {
+            val batch = objects.subList(start, start + count.toInt())
+            try {
+                attemptPutBatch(batch)
+            } catch (error: ApiError) {
+                if (error.isConflict) attemptPutBatch(batch) else throw error
+            }
+            start += batch.size
+            onProgress(start, objects.size)
+        }
+    }
+
+    private fun requireWritable() {
         if (session.offline) {
             // Said here rather than letting the request fail: a write has to be
             // signed into a manifest the server hands back, so there is nothing
@@ -674,15 +719,66 @@ class VaultClient(
             // has to do instead of reporting a failed save.
             throw IllegalStateException(recoveryPendingMessage())
         }
-        return try {
-            attemptPut(objectId, contentType, plaintext, tombstone)
-        } catch (error: ApiError) {
-            if (error.isConflict) {
-                attemptPut(objectId, contentType, plaintext, tombstone)
-            } else {
-                throw error
-            }
+    }
+
+    private suspend fun attemptPutBatch(batch: List<CoreExportObject>) {
+        val context = manifestContext()
+        val held = bucketState(context, batch.map { it.id })
+        alignKeyEpoch(held.plan.keyEpoch)
+        val sealed = batch.map {
+            sealObject(
+                ckB64 = session.collectionKey,
+                objectId = it.id,
+                collectionId = collectionId,
+                contentType = it.contentType,
+                payload = it.payload,
+            )
         }
+        val writtenSeq = held.plan.manifestSeq + 1uL
+        val latest = held.plan.latestRevision + batch.size.toULong()
+        val objects = JSONArray()
+        val manifest = try {
+            val entries = batch.indices.map { index ->
+                val revision = held.plan.latestRevision + index.toULong() + 1uL
+                objects.put(
+                    JSONObject().apply {
+                        put("id", batch[index].id)
+                        put("revision", revision.toLong())
+                        put("nonce", sealed[index].nonce)
+                        put("ciphertext", sealed[index].ciphertext)
+                        put("padded_size", sealed[index].paddedSize.toLong())
+                        put("content_type", sealedContentType())
+                        put("tombstone", false)
+                    }
+                )
+                manifestEntryFor(
+                    id = batch[index].id,
+                    revision = revision,
+                    tombstone = false,
+                    nonceB64 = sealed[index].nonce,
+                    ciphertextB64 = sealed[index].ciphertext,
+                )
+            }
+            manifestSignRoot(
+                mldsaSeedB64 = session.state.mldsaSeed,
+                ed25519SkB64 = session.state.ed25519Sk,
+                context = context,
+                plan = ManifestPlan(
+                    manifestSeq = writtenSeq,
+                    keyEpoch = held.plan.keyEpoch,
+                    latestRevision = latest,
+                ),
+                applied = manifestApply(held, entries),
+            )
+        } catch (error: CoreException) {
+            throw coreFailure(error)
+        }
+        val body = JSONObject().apply {
+            put("objects", objects)
+            put("manifest", JSONObject(manifest.manifestJson))
+        }
+        api.putObjects(server, collectionId, token, body)
+        pinManifest(session, writtenSeq)
     }
 
     private suspend fun attemptPut(
