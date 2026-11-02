@@ -15,6 +15,7 @@ import uniffi.sealbook_core.CoreCalendarDraft
 import uniffi.sealbook_core.CoreCalendarEventDraft
 import uniffi.sealbook_core.CoreContactDraft
 import uniffi.sealbook_core.CoreNoteDraft
+import uniffi.sealbook_core.CoreSealedRow
 import uniffi.sealbook_core.CoreTaskDraft
 import uniffi.sealbook_core.CoreTaskList
 import uniffi.sealbook_core.CoreTaskListDraft
@@ -37,6 +38,8 @@ import uniffi.sealbook_core.noteWrite
 import uniffi.sealbook_core.notebookParse
 import uniffi.sealbook_core.notebookTone
 import uniffi.sealbook_core.notebookWrite
+import uniffi.sealbook_core.openRow
+import uniffi.sealbook_core.RowOutcome
 import uniffi.sealbook_core.settingsParse
 import uniffi.sealbook_core.settingsWrite
 import uniffi.sealbook_core.taskListParse
@@ -62,7 +65,19 @@ class CorpusTest {
 
     private fun text(value: Any?): String? = if (value == null || value == JSONObject.NULL) null else value as String
 
+    /** A row's outcome in serde's tagged form, which is how the fixture states it. */
+    private fun outcome(result: RowOutcome): Any = when (result) {
+        is RowOutcome.Object -> mapOf(
+            "Object" to mapOf("content_type" to result.contentType, "payload" to result.payload),
+        )
+        is RowOutcome.Deleted -> "Deleted"
+        is RowOutcome.Unreadable -> mapOf(
+            "Unreadable" to mapOf("reason" to result.reason.name.lowercase().replaceFirstChar { it.uppercase() }),
+        )
+    }
+
     private val operations: Map<String, (List<Any?>) -> Any?> = mapOf(
+        "sealed.open_row" to { a -> outcome(openRow(a[0] as String, a[1] as String, record<CoreSealedRow>(a[2]))) },
         "task.write" to { a -> taskWrite(record<CoreTaskDraft>(a[0]), a[1] as String) },
         "task.parse" to { a -> taskParse(a[0] as String, a[1] as String) },
         "task.normalize_due" to { a -> normalizeDueDate(a[0] as String) },

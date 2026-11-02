@@ -30,6 +30,7 @@ object CoreJson {
         value is String || value is Boolean -> value
         value is Number -> value.toLong()
         value is List<*> -> value.map { tree(it) }
+        value is Map<*, *> -> value.entries.associate { it.key as String to tree(it.value) }
         value.javaClass.isEnum -> value.toString().lowercase()
         isUnsigned(value.javaClass) -> value.toString().toLong()
         isRecord(value.javaClass) -> fieldsOf(value.javaClass).associate { field ->
