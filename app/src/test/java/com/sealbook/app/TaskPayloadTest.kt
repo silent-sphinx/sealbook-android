@@ -20,9 +20,8 @@ import uniffi.sealbook_core.taskWrite
  * The shared task fixture, through the same core the CLI and the web client run.
  *
  * Held to the same document as `sealbook-core/tests/tasks.rs` and
- * `sealbook-web/src/lib/taskParity.test.ts`. This app has no tasks screen yet, so
- * there is no app-side model to check: the test is what keeps a future one from
- * starting on different bytes.
+ * `sealbook-web/src/lib/taskParity.test.ts`. This app's tasks are core's own
+ * records, so the payload is checked here and the rules in `TaskRulesTest`.
  */
 class TaskPayloadTest {
 

@@ -80,7 +80,7 @@ fun FeaturesSettingsScreen(
 
             VaultSettingsCard(
                 title = "Sections",
-                subtitle = "Turn contacts, calendar, notes, or bookmarks off for this " +
+                subtitle = "Turn contacts, calendar, notes, bookmarks or tasks off for this " +
                     "account. A section switched off loses its tab on every device. Nothing " +
                     "in it is deleted.",
             ) {
