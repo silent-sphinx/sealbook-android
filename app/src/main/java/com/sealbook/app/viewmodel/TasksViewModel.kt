@@ -48,7 +48,11 @@ data class TasksUiState(
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val rollNotice: TaskRollNotice? = null,
+    val importProgress: ImportProgress? = null,
 )
+
+/** A finished export, waiting for the file picker to say where it goes. */
+data class TaskExportFile(val filename: String, val data: String)
 
 /**
  * The tasks screen's state, over the vault every screen shares.
@@ -430,6 +434,76 @@ class TasksViewModel(
                     scope = if (it.scope == list.id) list.parentId ?: TaskScope.ALL.key else it.scope,
                     successMessage = "List deleted",
                 )
+            }
+        }
+    }
+
+    // --- Import and export ---------------------------------------------------
+
+    /** Every task, or one list's, in core's task export file. */
+    fun exportTasks(listId: String?): TaskExportFile {
+        val state = _uiState.value
+        val tasks = state.tasks.filter { listId == null || TaskRules.resolveListId(it.taskListId) == listId }
+        val now = clock()
+        return TaskExportFile(
+            filename = "sealbook-tasks-${java.time.LocalDate.ofInstant(now, zone())}.json",
+            data = TaskRules.exportFile(TaskRules.sort(tasks, zone()), state.lists, TaskTime.stamp(now)),
+        )
+    }
+
+    /**
+     * Writes a task file's tasks into [listId] under new ids. Core hands them
+     * back parents first, so each subtask's parent already has its new id.
+     */
+    fun importTasks(content: String, listId: String) {
+        val read = try {
+            TaskRules.readImport(content)
+        } catch (t: Throwable) {
+            _uiState.update { it.copy(errorMessage = t.message ?: "That file could not be read.") }
+            return
+        }
+        if (read.tasks.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = if (read.skipped > 0u) {
+                        "Every entry in that file was missing a title."
+                    } else {
+                        "No tasks could be read from that file."
+                    },
+                )
+            }
+            return
+        }
+        val total = read.tasks.size
+        val listName = TaskRules.listName(_uiState.value.lists, listId)
+        _uiState.update { it.copy(importProgress = ImportProgress(0, total)) }
+        var written = 0
+        write(
+            fallback = "Import stopped",
+            after = {
+                val skipped = read.skipped.toInt()
+                _uiState.update {
+                    it.copy(
+                        importProgress = null,
+                        successMessage = "Imported $written task${if (written == 1) "" else "s"} into \"$listName\"." +
+                            if (skipped > 0) " $skipped entr${if (skipped == 1) "y" else "ies"} had no title and " +
+                                "${if (skipped == 1) "was" else "were"} skipped." else "",
+                    )
+                }
+            },
+        ) {
+            try {
+                val newIds = mutableMapOf<String, String>()
+                for (entry in read.tasks) {
+                    val id = newUuid()
+                    entry.sourceId?.let { newIds[it] = id }
+                    putTask(id, entry.draft.copy(taskListId = listId, parentId = entry.draft.parentId?.let { newIds[it] }))
+                    written += 1
+                    _uiState.update { it.copy(importProgress = ImportProgress(written, total)) }
+                }
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(importProgress = null) }
+                throw IllegalStateException("Import stopped after $written of $total: ${t.message}", t)
             }
         }
     }

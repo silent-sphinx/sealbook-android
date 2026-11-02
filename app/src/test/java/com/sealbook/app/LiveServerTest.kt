@@ -9,12 +9,17 @@ import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import com.sealbook.app.data.model.NOTE_CONTENT_TYPE
 import com.sealbook.app.data.model.NoteDraft
+import com.sealbook.app.data.model.TASK_CONTENT_TYPE
 import com.sealbook.app.data.note.NoteSerialization
+import com.sealbook.app.data.task.TaskRules
+import java.time.Instant
+import java.time.ZoneId
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -164,6 +169,68 @@ class LiveServerTest {
             assertThrows(Exception::class.java) {
                 runBlocking { auth.login(renamed, password) }
             }
+        }
+    }
+
+    @Test
+    fun ticksARecurringTaskAndCarriesItThroughAnExport() {
+        assumeTrue("no SEALBOOK_E2E_SERVER", server != null)
+        runBlocking {
+            val password = scenario.getString("password")
+            val auth = AuthClient(api())
+            val name = "droid" + UUID.randomUUID().toString().replace("-", "").take(10)
+            val session = auth.register(server!!, name, password).session
+            val vault = VaultClient(api(), session)
+            val parentId = UUID.randomUUID().toString()
+            val childId = UUID.randomUUID().toString()
+            val now = "2026-11-02T09:00:00Z"
+            vault.put(
+                parentId,
+                TASK_CONTENT_TYPE,
+                TaskRules.serializeTask(
+                    TaskRules.draftOf(
+                        TaskRules.parseTask(
+                            parentId,
+                            """{"title":"Water plants","dueDate":"2026-11-02","recurrence":{"frequency":"weekly"}}""",
+                        ),
+                    ),
+                    now,
+                ),
+            )
+            vault.put(
+                childId,
+                TASK_CONTENT_TYPE,
+                TaskRules.serializeTask(
+                    TaskRules.draftOf(
+                        TaskRules.parseTask(childId, """{"title":"Feed","parentId":"$parentId","done":true}"""),
+                    ),
+                    now,
+                ),
+            )
+
+            suspend fun tasks() = VaultClient(api(), session).readAll().objects
+                .filter { it.contentType == TASK_CONTENT_TYPE }
+                .map { TaskRules.parseTask(it.id, it.payload) }
+
+            val stored = tasks()
+            val tick = TaskRules.tick(
+                stored.first { it.id == parentId },
+                stored,
+                Instant.parse(now),
+                ZoneId.of("UTC"),
+            )
+            vault.put(parentId, TASK_CONTENT_TYPE, TaskRules.serializeTask(tick.draft, now))
+            for (write in tick.reopened) vault.put(write.id, TASK_CONTENT_TYPE, TaskRules.serializeTask(write.draft, now))
+
+            val after = tasks().associateBy { it.id }
+            assertEquals("2026-11-09", after.getValue(parentId).dueDate)
+            assertFalse(after.getValue(parentId).done)
+            assertEquals("2026-11-02", after.getValue(parentId).recurrenceAnchor)
+            assertFalse(after.getValue(childId).done)
+
+            val read = TaskRules.readImport(TaskRules.exportFile(after.values.toList(), emptyList(), now))
+            assertEquals(listOf(parentId, childId), read.tasks.map { it.sourceId })
+            assertEquals(parentId, read.tasks[1].draft.parentId)
         }
     }
 }

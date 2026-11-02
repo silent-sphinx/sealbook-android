@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Palette
@@ -36,6 +37,7 @@ fun SettingsMenuScreen(
     onContactsSettings: () -> Unit,
     onCalendarSettings: () -> Unit,
     onNotesSettings: () -> Unit,
+    onTasksSettings: () -> Unit,
 ) {
     val settings by AccountSettingsStore.settings.collectAsState()
     Scaffold(
@@ -73,7 +75,7 @@ fun SettingsMenuScreen(
             SettingsMenuButton(
                 icon = Icons.Default.Tune,
                 title = "Features",
-                description = "Turn contacts, calendar, or notes on or off.",
+                description = "Turn contacts, calendar, notes, bookmarks or tasks on or off.",
                 onClick = onFeaturesSettings
             )
             SettingsMenuButton(
@@ -104,6 +106,14 @@ fun SettingsMenuScreen(
                     title = "Notes",
                     description = "Import and export notes as Markdown or a JSON backup.",
                     onClick = onNotesSettings
+                )
+            }
+            if (settings.isEnabled(FeatureKey.TASKS)) {
+                SettingsMenuButton(
+                    icon = Icons.Default.Checklist,
+                    title = "Tasks",
+                    description = "Import and export tasks as a Sealbook task file.",
+                    onClick = onTasksSettings
                 )
             }
         }
