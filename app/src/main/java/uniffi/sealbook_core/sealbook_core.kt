@@ -6403,6 +6403,11 @@ data class CoreNthWeekday (
     var `ordinal`: kotlin.UInt
     , 
     var `weekday`: kotlin.UInt
+    , 
+    /**
+     * Keys of the stored entry this build does not write, as a JSON object.
+     */
+    var `extra`: kotlin.String? = null 
     
 ){
     
@@ -6421,17 +6426,20 @@ public object FfiConverterTypeCoreNthWeekday: FfiConverterRustBuffer<CoreNthWeek
         return CoreNthWeekday(
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreNthWeekday) = (
             FfiConverterUInt.allocationSize(value.`ordinal`) +
-            FfiConverterUInt.allocationSize(value.`weekday`)
+            FfiConverterUInt.allocationSize(value.`weekday`) +
+            FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
     override fun write(value: CoreNthWeekday, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`ordinal`, buf)
             FfiConverterUInt.write(value.`weekday`, buf)
+            FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
 

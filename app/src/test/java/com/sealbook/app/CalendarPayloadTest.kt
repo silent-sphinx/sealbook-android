@@ -1,6 +1,7 @@
 package com.sealbook.app
 
 import com.sealbook.app.data.calendar.CalendarSerialization
+import com.sealbook.app.ui.calendar.RepeatChoice
 import com.sealbook.app.ui.calendar.toDraft
 import com.sealbook.app.ui.calendar.toEvent
 import com.sealbook.app.data.model.CALENDAR_CONTENT_TYPE
@@ -8,6 +9,7 @@ import com.sealbook.app.data.model.CALENDAR_EVENT_CONTENT_TYPE
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_ID
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_NAME
+import com.sealbook.app.data.model.RecurrenceFrequency
 import com.sealbook.app.data.model.UNTITLED_CALENDAR_NAME
 import com.sealbook.app.data.model.UNTITLED_EVENT_TITLE
 import org.json.JSONArray
@@ -189,6 +191,37 @@ class CalendarPayloadTest {
         assertEquals("Pay day, moved", written.getString("title"))
         assertEquals("accepted", written.getJSONObject("attendeeStatus").getString("ada"))
         assertEquals("hourly", written.getJSONObject("recurrence").getString("frequency"))
+    }
+
+    /** The repeat controls cannot show every rule, so an edit that leaves them alone keeps it. */
+    @Test
+    fun `an edit that leaves the repeat controls alone keeps the stored rule`() {
+        val zone = ZoneId.of("Europe/London")
+        val weekly = CalendarSerialization.parseEvent(
+            "e1",
+            """{"@type":"CalendarEvent","title":"Swim","start":"2026-11-02","recurrence":{"frequency":"weekly","weekdays":[1,3],"count":5,"futureRule":1}}""",
+        )
+        val kept = weekly.toDraft(zone, emptyList()).copy(title = "Swim, pool").toEvent("e1", zone)
+        assertEquals(weekly.recurrence, kept.recurrence)
+        val written = JSONObject(CalendarSerialization.serializeEvent(kept)).getJSONObject("recurrence")
+        assertEquals("[1,3]", written.getJSONArray("weekdays").toString())
+        assertEquals(5, written.getInt("count"))
+        assertEquals(1, written.getInt("futureRule"))
+
+        val monthly = CalendarSerialization.parseEvent(
+            "e2",
+            """{"@type":"CalendarEvent","title":"Book club","start":"2026-11-03","recurrence":{"frequency":"monthly","nthWeekday":{"ordinal":1,"weekday":2,"futureNth":"x"}}}""",
+        )
+        val nth = JSONObject(
+            CalendarSerialization.serializeEvent(monthly.toDraft(zone, emptyList()).toEvent("e2", zone)),
+        ).getJSONObject("recurrence").getJSONObject("nthWeekday")
+        assertEquals("x", nth.getString("futureNth"))
+
+        val daily = weekly.toDraft(zone, emptyList())
+            .copy(repeat = RepeatChoice.DAILY, repeatTouched = true)
+            .toEvent("e1", zone)
+        assertEquals(RecurrenceFrequency.DAILY, daily.recurrence?.frequency)
+        assertEquals(null, daily.recurrence?.count)
     }
 
     @Test

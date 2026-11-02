@@ -24,6 +24,7 @@ import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.model.RecurrenceFrequency
+import com.sealbook.app.data.model.RecurrenceRule
 import com.sealbook.app.ui.contacts.formTextFieldColors
 import com.sealbook.app.ui.theme.*
 import java.time.LocalDate
@@ -72,6 +73,14 @@ data class EventDraft(
      */
     val raw: String? = null,
     val unreadableRecurrence: String? = null,
+    /**
+     * The rule as stored and the start day it was opened on. The repeat
+     * controls cannot show every rule (two weekdays, an end, a key from a newer
+     * build), so a save writes this back unless the controls or the day changed.
+     */
+    val storedRule: RecurrenceRule? = null,
+    val openedDate: LocalDate? = null,
+    val repeatTouched: Boolean = false,
 )
 
 /**
@@ -108,6 +117,8 @@ fun CalendarEvent.toDraft(fallbackZone: ZoneId, calendars: List<Calendar>): Even
         customInterval = rule?.interval ?: 1,
         raw = raw,
         unreadableRecurrence = unreadableRecurrence,
+        storedRule = rule,
+        openedDate = startDate,
     )
 }
 
@@ -119,7 +130,11 @@ fun CalendarEvent.toDraft(fallbackZone: ZoneId, calendars: List<Calendar>): Even
  * protocol defines, and the only two the other clients read.
  */
 fun EventDraft.toEvent(id: String, zone: ZoneId): CalendarEvent {
-    val recurrence = repeat.ruleFor(startDate, customFrequency, customInterval)
+    val recurrence = if (!repeatTouched && storedRule != null && startDate == openedDate) {
+        storedRule
+    } else {
+        repeat.ruleFor(startDate, customFrequency, customInterval)
+    }
 
     return CalendarEvent(
         id = id,
@@ -314,9 +329,13 @@ fun EventDialog(
                         choice = draft.repeat,
                         customFrequency = draft.customFrequency,
                         customInterval = draft.customInterval,
-                        onChoice = { draft = draft.copy(repeat = it) },
+                        onChoice = { draft = draft.copy(repeat = it, repeatTouched = true) },
                         onCustom = { frequency, interval ->
-                            draft = draft.copy(customFrequency = frequency, customInterval = interval)
+                            draft = draft.copy(
+                                customFrequency = frequency,
+                                customInterval = interval,
+                                repeatTouched = true,
+                            )
                         },
                     )
 

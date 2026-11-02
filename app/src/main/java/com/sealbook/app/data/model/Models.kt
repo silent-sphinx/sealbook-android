@@ -243,6 +243,8 @@ enum class RecurrenceFrequency { DAILY, WEEKLY, MONTHLY, YEARLY }
 data class NthWeekday(
     val ordinal: Int,
     val weekday: Int,
+    /** Keys of the stored entry this build does not write, as JSON. */
+    val extra: String? = null,
 )
 
 /**
@@ -263,6 +265,8 @@ data class RecurrenceRule(
     val weekdays: List<Int>? = null,
     val dayOfMonth: Int? = null,
     val nthWeekday: NthWeekday? = null,
+    /** Keys of the stored rule this build does not write, as JSON. */
+    val extra: String? = null,
 )
 
 /**

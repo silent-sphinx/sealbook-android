@@ -1,4 +1,4 @@
 # The sealbook commit app/src/main/jniLibs and the generated uniffi Kotlin in
 # app/src/main/java/uniffi were built from.
 # Regenerate both and move this pin with: scripts/build-native.sh
-9723a825eea8b6ce8037710d1255a7c22f3e8ed8
+cb14019c16c2a64348daf9477c24cb20fb7d1984

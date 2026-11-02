@@ -126,7 +126,8 @@ object CalendarSerialization {
         count = count?.toInt(),
         weekdays = weekdays.map { it.toInt() }.ifEmpty { null },
         dayOfMonth = dayOfMonth?.toInt(),
-        nthWeekday = nthWeekday?.let { NthWeekday(it.ordinal.toInt(), it.weekday.toInt()) },
+        nthWeekday = nthWeekday?.let { NthWeekday(it.ordinal.toInt(), it.weekday.toInt(), it.extra) },
+        extra = extra,
     )
 
     internal fun coreRule(rule: RecurrenceRule): CoreRecurrence = rule.toCore()
@@ -143,6 +144,7 @@ object CalendarSerialization {
         count = count?.toUInt(),
         weekdays = weekdays.orEmpty().map { it.toUInt() },
         dayOfMonth = dayOfMonth?.toUInt(),
-        nthWeekday = nthWeekday?.let { CoreNthWeekday(it.ordinal.toUInt(), it.weekday.toUInt()) },
+        nthWeekday = nthWeekday?.let { CoreNthWeekday(it.ordinal.toUInt(), it.weekday.toUInt(), it.extra) },
+        extra = extra,
     )
 }
