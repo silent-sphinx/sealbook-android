@@ -277,6 +277,15 @@ fun SealbookNavGraph(
                         navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
                     },
                     onPasswordChanged = { authViewModel.persistPasswordChange(it) },
+                    onUsernameChanged = {
+                        authViewModel.persistUsernameChange(it)
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+                    },
+                    onAccountDeleted = {
+                        authViewModel.signOut()
+                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+                    },
                     unlockSection = { FingerprintUnlockSection(authViewModel) }
                 )
             }

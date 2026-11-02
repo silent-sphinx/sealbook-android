@@ -102,4 +102,31 @@ class LiveServerTest {
             }
         }
     }
+
+    @Test
+    fun renamesSignsInUnderTheNewNameThenDeletes() {
+        assumeTrue("no SEALBOOK_E2E_SERVER", server != null)
+        runBlocking {
+            val password = scenario.getString("password")
+            val auth = AuthClient(api())
+            fun name() = "droid" + UUID.randomUUID().toString().replace("-", "").take(10)
+            val registered = auth.register(server!!, name(), password)
+            val renamedTo = name()
+
+            val renamed = auth.changeUsername(registered.session, renamedTo, password)
+            assertEquals(renamedTo, renamed.username)
+            assertThrows(Exception::class.java) {
+                runBlocking { auth.login(registered.session.state, password) }
+            }
+
+            val signedIn = auth.login(renamed, password)
+            assertThrows(Exception::class.java) {
+                runBlocking { auth.deleteAccount(signedIn, scenario.getString("wrong_password")) }
+            }
+            auth.deleteAccount(signedIn, password)
+            assertThrows(Exception::class.java) {
+                runBlocking { auth.login(renamed, password) }
+            }
+        }
+    }
 }

@@ -472,6 +472,15 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Saves the state a rename returned. The password is unchanged, so the
+     * fingerprint enrollment stays.
+     */
+    fun persistUsernameChange(state: DeviceState) {
+        storage.save(state)
+        _uiState.update { it.copy(enrolledDevice = state) }
+    }
+
     fun resetDevice() {
         storage.clear()
         snapshots.clear()

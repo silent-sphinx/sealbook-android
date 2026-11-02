@@ -46,6 +46,8 @@ fun SettingsScreen(
     onLock: () -> Unit,
     onSignOut: () -> Unit = {},
     onPasswordChanged: (DeviceState) -> Unit = {},
+    onUsernameChanged: (DeviceState) -> Unit = {},
+    onAccountDeleted: () -> Unit = {},
     onPhoneSync: () -> Unit = {},
     section: SettingsSection = SettingsSection.ALL,
     // Fingerprint unlock lives on the auth view model, which this screen does not hold.
@@ -99,6 +101,10 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text("Device ID", color = TextMuted, style = MaterialTheme.typography.labelSmall)
                 Text(session.state.deviceId, color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+            }
+
+            if (section != SettingsSection.CONTACTS) {
+                AccountNameSection(session, onRenamed = onUsernameChanged)
             }
 
             if (section != SettingsSection.CONTACTS) unlockSection()
@@ -291,6 +297,8 @@ fun SettingsScreen(
                     color = TextMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )
+
+                DeleteAccountSection(session, onDeleted = onAccountDeleted)
             }
         }
     }

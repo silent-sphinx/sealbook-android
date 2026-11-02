@@ -3,6 +3,7 @@ package com.sealbook.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.export.AccountExport
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.sealbook_core.normalizeUsername
 
 data class AccountSettingsUiState(
     val saving: Boolean = false,
@@ -24,6 +26,13 @@ data class AccountSettingsUiState(
     val successMessage: String? = null,
     /** The finished export, waiting for the file picker to say where it goes. */
     val pendingExport: AccountExport.ExportData? = null,
+    val renaming: Boolean = false,
+    val renameError: String? = null,
+    /** The renamed device state, to save before signing in again under the new name. */
+    val renamedDevice: DeviceState? = null,
+    val deleting: Boolean = false,
+    val deleteError: String? = null,
+    val accountDeleted: Boolean = false,
 )
 
 /**
@@ -36,6 +45,7 @@ data class AccountSettingsUiState(
 class AccountSettingsViewModel(val session: Session) : ViewModel() {
     private val api = SealbookApi()
     private val vault = VaultClient(api, session)
+    private val auth = AuthClient(api)
 
     private val _uiState = MutableStateFlow(AccountSettingsUiState())
     val uiState: StateFlow<AccountSettingsUiState> = _uiState.asStateFlow()
@@ -133,6 +143,43 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
 
     fun exportFailed(message: String) {
         _uiState.update { it.copy(pendingExport = null, errorMessage = message) }
+    }
+
+    fun changeUsername(newUsername: String, password: String) {
+        val target = normalizeUsername(newUsername)
+        if (target == session.state.username) {
+            _uiState.update { it.copy(renameError = "That is already the account name.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(renaming = true, renameError = null) }
+            try {
+                val state = withContext(Dispatchers.IO) { auth.changeUsername(session, target, password) }
+                _uiState.update { it.copy(renaming = false, renamedDevice = state) }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(renaming = false, renameError = t.message ?: "Failed to change the account name")
+                }
+            }
+        }
+    }
+
+    fun deleteAccount(password: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(deleting = true, deleteError = null) }
+            try {
+                withContext(Dispatchers.IO) { auth.deleteAccount(session, password) }
+                _uiState.update { it.copy(deleting = false, accountDeleted = true) }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(deleting = false, deleteError = t.message ?: "Failed to delete the account")
+                }
+            }
+        }
+    }
+
+    fun clearAccountErrors() {
+        _uiState.update { it.copy(renameError = null, deleteError = null) }
     }
 }
 
