@@ -80,3 +80,18 @@ jobs:
 
       - name: Native files match the pinned sealbook commit
         run: bash scripts/verify-native.sh
+
+      # A tag's APK is built with libraries rebuilt here from the pin rather
+      # than the checked-in ones, so the published binary comes from source.
+      - name: Build the release APK
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          SKIP_PIN_UPDATE=1 bash scripts/build-native.sh
+          ./gradlew assembleRelease --console=plain
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: app-release-unsigned
+          path: sealbook-app/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
