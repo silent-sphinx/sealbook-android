@@ -96,14 +96,24 @@ data class ContactChannel(
     val value: String = "",    val extra: String? = null,
 )
 
+/** `kind` is HOME, WORK or CUSTOM; the editor does not offer MOBILE. */
 data class ContactAddress(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val kind: ChannelKind = ChannelKind.HOME,
+    val label: String? = null,
     val street1: String? = null,
     val street2: String? = null,
     val locality: String? = null,
     val region: String? = null,
     val postcode: String? = null,
     val country: String? = null,
-)
+    val extra: String? = null,
+) {
+    /** The lines that hold text, in the order an envelope puts them. */
+    val lines: List<String>
+        get() = listOf(street1, street2, locality, region, postcode, country)
+            .mapNotNull { it?.trim()?.ifBlank { null } }
+}
 
 data class ContactWork(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -152,7 +162,7 @@ data class ContactDraft(
     val pronouns: String? = null,
     val emails: List<ContactChannel> = listOf(ContactChannel(kind = ChannelKind.HOME)),
     val phones: List<ContactChannel> = listOf(ContactChannel(kind = ChannelKind.MOBILE)),
-    val address: ContactAddress? = null,
+    val addresses: List<ContactAddress> = emptyList(),
     val work: List<ContactWork> = emptyList(),
     val dates: List<ContactDate> = emptyList(),
     val socials: List<ContactSocial> = emptyList(),
@@ -189,7 +199,7 @@ data class Contact(
     val email: String? = null,
     val emails: List<ContactChannel> = emptyList(),
     val phones: List<ContactChannel> = emptyList(),
-    val address: ContactAddress? = null,
+    val addresses: List<ContactAddress> = emptyList(),
     val work: List<ContactWork> = emptyList(),
     val dates: List<ContactDate> = emptyList(),
     val socials: List<ContactSocial> = emptyList(),
@@ -213,7 +223,7 @@ data class Contact(
         pronouns = pronouns,
         emails = if (emails.isNotEmpty()) emails else listOf(ContactChannel(kind = ChannelKind.HOME)),
         phones = if (phones.isNotEmpty()) phones else listOf(ContactChannel(kind = ChannelKind.MOBILE)),
-        address = address,
+        addresses = addresses,
         work = work,
         dates = dates,
         socials = socials,

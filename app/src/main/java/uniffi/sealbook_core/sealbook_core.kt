@@ -4449,7 +4449,7 @@ data class CoreContact (
     , 
     var `phones`: List<CoreContactChannel>
     , 
-    var `address`: CoreContactAddress?
+    var `addresses`: List<CoreContactAddress>
     , 
     var `work`: List<CoreContactWork>
     , 
@@ -4504,7 +4504,7 @@ public object FfiConverterTypeCoreContact: FfiConverterRustBuffer<CoreContact> {
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeCoreContactChannel.read(buf),
             FfiConverterSequenceTypeCoreContactChannel.read(buf),
-            FfiConverterOptionalTypeCoreContactAddress.read(buf),
+            FfiConverterSequenceTypeCoreContactAddress.read(buf),
             FfiConverterSequenceTypeCoreContactWork.read(buf),
             FfiConverterSequenceTypeCoreContactDate.read(buf),
             FfiConverterSequenceTypeCoreContactSocial.read(buf),
@@ -4529,7 +4529,7 @@ public object FfiConverterTypeCoreContact: FfiConverterRustBuffer<CoreContact> {
             FfiConverterOptionalString.allocationSize(value.`pronouns`) +
             FfiConverterSequenceTypeCoreContactChannel.allocationSize(value.`emails`) +
             FfiConverterSequenceTypeCoreContactChannel.allocationSize(value.`phones`) +
-            FfiConverterOptionalTypeCoreContactAddress.allocationSize(value.`address`) +
+            FfiConverterSequenceTypeCoreContactAddress.allocationSize(value.`addresses`) +
             FfiConverterSequenceTypeCoreContactWork.allocationSize(value.`work`) +
             FfiConverterSequenceTypeCoreContactDate.allocationSize(value.`dates`) +
             FfiConverterSequenceTypeCoreContactSocial.allocationSize(value.`socials`) +
@@ -4553,7 +4553,7 @@ public object FfiConverterTypeCoreContact: FfiConverterRustBuffer<CoreContact> {
             FfiConverterOptionalString.write(value.`pronouns`, buf)
             FfiConverterSequenceTypeCoreContactChannel.write(value.`emails`, buf)
             FfiConverterSequenceTypeCoreContactChannel.write(value.`phones`, buf)
-            FfiConverterOptionalTypeCoreContactAddress.write(value.`address`, buf)
+            FfiConverterSequenceTypeCoreContactAddress.write(value.`addresses`, buf)
             FfiConverterSequenceTypeCoreContactWork.write(value.`work`, buf)
             FfiConverterSequenceTypeCoreContactDate.write(value.`dates`, buf)
             FfiConverterSequenceTypeCoreContactSocial.write(value.`socials`, buf)
@@ -4572,7 +4572,15 @@ public object FfiConverterTypeCoreContact: FfiConverterRustBuffer<CoreContact> {
 
 
 
+/**
+ * A postal address. `kind` is `Home`, `Work` or `Custom`, as the editors offer
+ * them; an unmarked one reads as `Home`. `label` is only meaningful for `Custom`.
+ */
 data class CoreContactAddress (
+    var `kind`: CoreChannelKind
+    , 
+    var `label`: kotlin.String? = null 
+    , 
     var `street1`: kotlin.String?
     , 
     var `street2`: kotlin.String?
@@ -4584,6 +4592,11 @@ data class CoreContactAddress (
     var `postcode`: kotlin.String?
     , 
     var `country`: kotlin.String?
+    , 
+    /**
+     * Keys of the stored entry this build does not write, as a JSON object.
+     */
+    var `extra`: kotlin.String? = null 
     
 ){
     
@@ -4600,6 +4613,9 @@ data class CoreContactAddress (
 public object FfiConverterTypeCoreContactAddress: FfiConverterRustBuffer<CoreContactAddress> {
     override fun read(buf: ByteBuffer): CoreContactAddress {
         return CoreContactAddress(
+            FfiConverterTypeCoreChannelKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -4610,21 +4626,27 @@ public object FfiConverterTypeCoreContactAddress: FfiConverterRustBuffer<CoreCon
     }
 
     override fun allocationSize(value: CoreContactAddress) = (
+            FfiConverterTypeCoreChannelKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`label`) +
             FfiConverterOptionalString.allocationSize(value.`street1`) +
             FfiConverterOptionalString.allocationSize(value.`street2`) +
             FfiConverterOptionalString.allocationSize(value.`locality`) +
             FfiConverterOptionalString.allocationSize(value.`region`) +
             FfiConverterOptionalString.allocationSize(value.`postcode`) +
-            FfiConverterOptionalString.allocationSize(value.`country`)
+            FfiConverterOptionalString.allocationSize(value.`country`) +
+            FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
     override fun write(value: CoreContactAddress, buf: ByteBuffer) {
+            FfiConverterTypeCoreChannelKind.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`label`, buf)
             FfiConverterOptionalString.write(value.`street1`, buf)
             FfiConverterOptionalString.write(value.`street2`, buf)
             FfiConverterOptionalString.write(value.`locality`, buf)
             FfiConverterOptionalString.write(value.`region`, buf)
             FfiConverterOptionalString.write(value.`postcode`, buf)
             FfiConverterOptionalString.write(value.`country`, buf)
+            FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
 
@@ -4755,7 +4777,7 @@ data class CoreContactDraft (
     , 
     var `phones`: List<CoreContactChannel>
     , 
-    var `address`: CoreContactAddress?
+    var `addresses`: List<CoreContactAddress>
     , 
     var `work`: List<CoreContactWork>
     , 
@@ -4816,7 +4838,7 @@ public object FfiConverterTypeCoreContactDraft: FfiConverterRustBuffer<CoreConta
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeCoreContactChannel.read(buf),
             FfiConverterSequenceTypeCoreContactChannel.read(buf),
-            FfiConverterOptionalTypeCoreContactAddress.read(buf),
+            FfiConverterSequenceTypeCoreContactAddress.read(buf),
             FfiConverterSequenceTypeCoreContactWork.read(buf),
             FfiConverterSequenceTypeCoreContactDate.read(buf),
             FfiConverterSequenceTypeCoreContactSocial.read(buf),
@@ -4837,7 +4859,7 @@ public object FfiConverterTypeCoreContactDraft: FfiConverterRustBuffer<CoreConta
             FfiConverterOptionalString.allocationSize(value.`pronouns`) +
             FfiConverterSequenceTypeCoreContactChannel.allocationSize(value.`emails`) +
             FfiConverterSequenceTypeCoreContactChannel.allocationSize(value.`phones`) +
-            FfiConverterOptionalTypeCoreContactAddress.allocationSize(value.`address`) +
+            FfiConverterSequenceTypeCoreContactAddress.allocationSize(value.`addresses`) +
             FfiConverterSequenceTypeCoreContactWork.allocationSize(value.`work`) +
             FfiConverterSequenceTypeCoreContactDate.allocationSize(value.`dates`) +
             FfiConverterSequenceTypeCoreContactSocial.allocationSize(value.`socials`) +
@@ -4857,7 +4879,7 @@ public object FfiConverterTypeCoreContactDraft: FfiConverterRustBuffer<CoreConta
             FfiConverterOptionalString.write(value.`pronouns`, buf)
             FfiConverterSequenceTypeCoreContactChannel.write(value.`emails`, buf)
             FfiConverterSequenceTypeCoreContactChannel.write(value.`phones`, buf)
-            FfiConverterOptionalTypeCoreContactAddress.write(value.`address`, buf)
+            FfiConverterSequenceTypeCoreContactAddress.write(value.`addresses`, buf)
             FfiConverterSequenceTypeCoreContactWork.write(value.`work`, buf)
             FfiConverterSequenceTypeCoreContactDate.write(value.`dates`, buf)
             FfiConverterSequenceTypeCoreContactSocial.write(value.`socials`, buf)
@@ -12507,38 +12529,6 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeCoreContactAddress: FfiConverterRustBuffer<CoreContactAddress?> {
-    override fun read(buf: ByteBuffer): CoreContactAddress? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeCoreContactAddress.read(buf)
-    }
-
-    override fun allocationSize(value: CoreContactAddress?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeCoreContactAddress.allocationSize(value)
-        }
-    }
-
-    override fun write(value: CoreContactAddress?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeCoreContactAddress.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeCoreContactProfile: FfiConverterRustBuffer<CoreContactProfile?> {
     override fun read(buf: ByteBuffer): CoreContactProfile? {
         if (buf.get().toInt() == 0) {
@@ -13005,6 +12995,34 @@ public object FfiConverterSequenceTypeCoreCalendar: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreCalendar.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreContactAddress: FfiConverterRustBuffer<List<CoreContactAddress>> {
+    override fun read(buf: ByteBuffer): List<CoreContactAddress> {
+        val len = buf.getInt()
+        return List<CoreContactAddress>(len) {
+            FfiConverterTypeCoreContactAddress.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreContactAddress>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreContactAddress.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreContactAddress>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreContactAddress.write(it, buf)
         }
     }
 }

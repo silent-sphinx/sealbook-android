@@ -310,11 +310,18 @@ fun ContactDetailScreen(
                 }
             }
 
-            // Address
-            contact.address?.let { addr ->
-                val lines = listOfNotNull(addr.street1, addr.street2, addr.locality, addr.region, addr.postcode, addr.country)
-                if (lines.isNotEmpty()) {
-                    DetailSection("Address") {
+            // Addresses
+            val addresses = contact.addresses.filter { it.lines.isNotEmpty() }
+            if (addresses.isNotEmpty()) {
+                DetailSection(if (addresses.size > 1) "Addresses" else "Address") {
+                    addresses.forEach { addr ->
+                        val lines = addr.lines
+                        val kindLabel = addr.label?.takeIf { addr.kind == ChannelKind.CUSTOM }?.ifBlank { null }
+                            ?: when (addr.kind) {
+                                ChannelKind.WORK -> "Work"
+                                ChannelKind.CUSTOM -> "Custom"
+                                else -> "Home"
+                            }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -327,6 +334,13 @@ fun ContactDetailScreen(
                             verticalAlignment = Alignment.Top,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    kindLabel.uppercase(),
+                                    color = TextMuted.copy(alpha = 0.7f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(bottom = 2.dp),
+                                )
                                 lines.forEach { line ->
                                     Text(line, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
                                 }

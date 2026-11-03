@@ -73,12 +73,7 @@ class ContactFormState(private val initialDraft: ContactDraft) {
     var phones by mutableStateOf(initialDraft.phones.toList())
     var work by mutableStateOf(initialDraft.work.toList())
 
-    var street1 by mutableStateOf(initialDraft.address?.street1 ?: "")
-    var street2 by mutableStateOf(initialDraft.address?.street2 ?: "")
-    var locality by mutableStateOf(initialDraft.address?.locality ?: "")
-    var region by mutableStateOf(initialDraft.address?.region ?: "")
-    var postcode by mutableStateOf(initialDraft.address?.postcode ?: "")
-    var country by mutableStateOf(initialDraft.address?.country ?: "")
+    var addresses by mutableStateOf(initialDraft.addresses.toList())
 
     var dates by mutableStateOf(initialDraft.dates.toList())
     var socials by mutableStateOf(initialDraft.socials.toList())
@@ -87,45 +82,31 @@ class ContactFormState(private val initialDraft: ContactDraft) {
     // basic hides these sections rather than dropping what is in them.
     var profile by mutableStateOf(initialDraft.profile ?: ContactProfile())
 
-    var showAddress by mutableStateOf(false)
     var validationError by mutableStateOf<String?>(null)
-
-    val addressOpen: Boolean
-        get() = showAddress || listOf(street1, street2, locality, region, postcode, country).any { it.isNotBlank() }
-
-    fun clearAddress() {
-        street1 = ""
-        street2 = ""
-        locality = ""
-        region = ""
-        postcode = ""
-        country = ""
-        showAddress = false
-    }
 
     /**
      * [avatar] is passed in rather than held: the detail page edits the photo
      * from its header straight to the vault, so the form must save the live one.
      */
     fun toDraft(avatar: String? = initialDraft.avatar): ContactDraft {
-        val addressObj = if (listOf(street1, street2, locality, region, postcode, country).any { it.isNotBlank() }) {
-            ContactAddress(
-                street1 = street1.trim().ifBlank { null },
-                street2 = street2.trim().ifBlank { null },
-                locality = locality.trim().ifBlank { null },
-                region = region.trim().ifBlank { null },
-                postcode = postcode.trim().ifBlank { null },
-                country = country.trim().ifBlank { null }
-            )
-        } else null
-
         return ContactDraft(
             name = name.trim(),
             nickname = nickname.trim().ifBlank { null },
             pronouns = pronouns.trim().ifBlank { null },
             emails = emails.filter { it.value.isNotBlank() },
             phones = phones.filter { it.value.isNotBlank() },
-            address = addressObj,
+            addresses = addresses.filter { it.lines.isNotEmpty() }.map { a ->
+                fun clean(text: String?) = text?.trim()?.ifBlank { null }
+                a.copy(
+                    label = clean(a.label).takeIf { a.kind == ChannelKind.CUSTOM },
+                    street1 = clean(a.street1),
+                    street2 = clean(a.street2),
+                    locality = clean(a.locality),
+                    region = clean(a.region),
+                    postcode = clean(a.postcode),
+                    country = clean(a.country),
+                )
+            },
             work = work.filter { it.organization.isNotBlank() || !it.title.isNullOrBlank() }
                 .map { it.copy(organization = it.organization.trim(), title = it.title?.trim()?.ifBlank { null }) },
             dates = dates.filter { it.date.isNotBlank() },
@@ -354,26 +335,20 @@ fun ContactFormBody(
                 }
             }
 
-            FormSection(
-                "Address",
-                action = if (state.addressOpen) {
-                    { GhostButton("Clear", onClick = state::clearAddress) }
-                } else null,
-            ) {
-                if (state.addressOpen) {
-                    LabeledField("Street line 1") { FormField(state.street1, { state.street1 = it }) }
-                    Spacer(Modifier.height(12.dp))
-                    LabeledField("Street line 2") { FormField(state.street2, { state.street2 = it }) }
-                    Spacer(Modifier.height(12.dp))
-                    LabeledField("City / town") { FormField(state.locality, { state.locality = it }) }
-                    Spacer(Modifier.height(12.dp))
-                    LabeledField("Region / state / province") { FormField(state.region, { state.region = it }) }
-                    Spacer(Modifier.height(12.dp))
-                    LabeledField("Postal code") { FormField(state.postcode, { state.postcode = it }) }
-                    Spacer(Modifier.height(12.dp))
-                    LabeledField("Country") { FormField(state.country, { state.country = it }) }
-                } else {
-                    AddLink("Address", onClick = { state.showAddress = true })
+            FormSection("Addresses") {
+                RowList(
+                    rows = state.addresses,
+                    addLabel = "Address",
+                    onAdd = {
+                        val kind = if (state.addresses.isEmpty()) ChannelKind.HOME else ChannelKind.WORK
+                        state.addresses = state.addresses + ContactAddress(kind = kind)
+                    },
+                ) { row ->
+                    AddressRow(
+                        row = row,
+                        onChange = { updated -> state.addresses = state.addresses.map { if (it.id == row.id) updated else it } },
+                        onRemove = { state.addresses = state.addresses.filter { it.id != row.id } },
+                    )
                 }
             }
 
@@ -615,19 +590,6 @@ private fun AddLink(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun GhostButton(label: String, onClick: () -> Unit) {
-    Text(
-        label,
-        color = TextMuted,
-        fontSize = 14.sp,
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    )
-}
-
-@Composable
 private fun <T> RowList(
     rows: List<T>,
     addLabel: String,
@@ -684,6 +646,44 @@ private fun ChannelList(
             Spacer(Modifier.width(8.dp))
             RemoveButton("Remove ${placeholder.lowercase()}") { onChange(channels.filter { it.id != channel.id }) }
         }
+    }
+}
+
+private val ADDRESS_KINDS = listOf(ChannelKind.HOME, ChannelKind.WORK, ChannelKind.CUSTOM)
+
+/** One postal address: its type, a label when custom, and the six lines. */
+@Composable
+private fun AddressRow(row: ContactAddress, onChange: (ContactAddress) -> Unit, onRemove: () -> Unit) {
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+                SelectField(
+                    label = channelKindLabel(row.kind),
+                    options = ADDRESS_KINDS.map { channelKindLabel(it) to it },
+                    onSelect = { kind ->
+                        onChange(row.copy(kind = kind, label = if (kind == ChannelKind.CUSTOM) row.label else null))
+                    },
+                    modifier = Modifier.width(92.dp),
+                )
+                if (row.kind == ChannelKind.CUSTOM) {
+                    Spacer(Modifier.width(8.dp))
+                    FormField(
+                        value = row.label ?: "",
+                        onValueChange = { onChange(row.copy(label = it)) },
+                        placeholder = "Label",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            FormField(row.street1 ?: "", { onChange(row.copy(street1 = it)) }, placeholder = "Street line 1")
+            FormField(row.street2 ?: "", { onChange(row.copy(street2 = it)) }, placeholder = "Street line 2")
+            FormField(row.locality ?: "", { onChange(row.copy(locality = it)) }, placeholder = "City / town")
+            FormField(row.region ?: "", { onChange(row.copy(region = it)) }, placeholder = "Region / state / province")
+            FormField(row.postcode ?: "", { onChange(row.copy(postcode = it)) }, placeholder = "Postal code")
+            FormField(row.country ?: "", { onChange(row.copy(country = it)) }, placeholder = "Country")
+        }
+        Spacer(Modifier.width(8.dp))
+        RemoveButton("Remove address", onRemove)
     }
 }
 

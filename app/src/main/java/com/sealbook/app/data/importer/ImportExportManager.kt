@@ -103,8 +103,12 @@ object ImportExportManager {
                         }
                         if (phArr.length() > 0) put("phones", phArr)
 
-                        c.address?.let { a ->
-                            put("address", JSONObject().apply {
+                        val adArr = JSONArray()
+                        for (a in c.addresses) {
+                            if (a.lines.isEmpty()) continue
+                            adArr.put(JSONObject().apply {
+                                put("kind", a.kind.name.lowercase())
+                                if (!a.label.isNullOrBlank()) put("label", a.label)
                                 if (!a.street1.isNullOrBlank()) put("street1", a.street1)
                                 if (!a.street2.isNullOrBlank()) put("street2", a.street2)
                                 if (!a.locality.isNullOrBlank()) put("locality", a.locality)
@@ -113,6 +117,7 @@ object ImportExportManager {
                                 if (!a.country.isNullOrBlank()) put("country", a.country)
                             })
                         }
+                        if (adArr.length() > 0) put("addresses", adArr)
 
                         val wArr = JSONArray()
                         for (w in c.work) {
