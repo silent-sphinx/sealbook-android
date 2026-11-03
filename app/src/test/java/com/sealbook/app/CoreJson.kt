@@ -40,7 +40,7 @@ object CoreJson {
         else -> error("no tree for ${value.javaClass}")
     }
 
-    /** Drops what serde leaves out: null keys and empty lists. */
+    /** Drops what serde leaves out: null keys, empty lists and false flags. */
     fun canon(value: Any?): Any? = when (value) {
         null, JSONObject.NULL -> null
         is JSONObject -> value.keys().asSequence().associateWith { canon(value.get(it)) }.let(::pruned)
@@ -52,7 +52,7 @@ object CoreJson {
     }
 
     private fun pruned(map: Map<String, Any?>): Map<String, Any?> =
-        map.filterValues { it != null && !(it is List<*> && it.isEmpty()) }.toSortedMap()
+        map.filterValues { it != null && it != false && !(it is List<*> && it.isEmpty()) }.toSortedMap()
 
     fun <T> build(type: Class<T>, json: Any?): T {
         @Suppress("UNCHECKED_CAST")

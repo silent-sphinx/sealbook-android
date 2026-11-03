@@ -4594,6 +4594,18 @@ data class CoreContactAddress (
     var `country`: kotlin.String?
     , 
     /**
+     * When they moved in, as a partial ISO date.
+     */
+    var `start`: kotlin.String? = null 
+    , 
+    /**
+     * When they left. Absent while `current`.
+     */
+    var `end`: kotlin.String? = null 
+    , 
+    var `current`: kotlin.Boolean = false 
+    , 
+    /**
      * Keys of the stored entry this build does not write, as a JSON object.
      */
     var `extra`: kotlin.String? = null 
@@ -4622,6 +4634,9 @@ public object FfiConverterTypeCoreContactAddress: FfiConverterRustBuffer<CoreCon
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -4634,6 +4649,9 @@ public object FfiConverterTypeCoreContactAddress: FfiConverterRustBuffer<CoreCon
             FfiConverterOptionalString.allocationSize(value.`region`) +
             FfiConverterOptionalString.allocationSize(value.`postcode`) +
             FfiConverterOptionalString.allocationSize(value.`country`) +
+            FfiConverterOptionalString.allocationSize(value.`start`) +
+            FfiConverterOptionalString.allocationSize(value.`end`) +
+            FfiConverterBoolean.allocationSize(value.`current`) +
             FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
@@ -4646,6 +4664,9 @@ public object FfiConverterTypeCoreContactAddress: FfiConverterRustBuffer<CoreCon
             FfiConverterOptionalString.write(value.`region`, buf)
             FfiConverterOptionalString.write(value.`postcode`, buf)
             FfiConverterOptionalString.write(value.`country`, buf)
+            FfiConverterOptionalString.write(value.`start`, buf)
+            FfiConverterOptionalString.write(value.`end`, buf)
+            FfiConverterBoolean.write(value.`current`, buf)
             FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
@@ -5225,6 +5246,20 @@ data class CoreContactWork (
     var `title`: kotlin.String?
     , 
     /**
+     * Partial ISO dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`).
+     */
+    var `start`: kotlin.String? = null 
+    , 
+    /**
+     * Never set alongside `current`; the writer drops it.
+     */
+    var `end`: kotlin.String? = null 
+    , 
+    var `current`: kotlin.Boolean = false 
+    , 
+    var `note`: kotlin.String? = null 
+    , 
+    /**
      * Keys of the stored entry this build does not write, as a JSON object.
      */
     var `extra`: kotlin.String? = null 
@@ -5247,18 +5282,30 @@ public object FfiConverterTypeCoreContactWork: FfiConverterRustBuffer<CoreContac
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreContactWork) = (
             FfiConverterString.allocationSize(value.`organization`) +
             FfiConverterOptionalString.allocationSize(value.`title`) +
+            FfiConverterOptionalString.allocationSize(value.`start`) +
+            FfiConverterOptionalString.allocationSize(value.`end`) +
+            FfiConverterBoolean.allocationSize(value.`current`) +
+            FfiConverterOptionalString.allocationSize(value.`note`) +
             FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
     override fun write(value: CoreContactWork, buf: ByteBuffer) {
             FfiConverterString.write(value.`organization`, buf)
             FfiConverterOptionalString.write(value.`title`, buf)
+            FfiConverterOptionalString.write(value.`start`, buf)
+            FfiConverterOptionalString.write(value.`end`, buf)
+            FfiConverterBoolean.write(value.`current`, buf)
+            FfiConverterOptionalString.write(value.`note`, buf)
             FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
