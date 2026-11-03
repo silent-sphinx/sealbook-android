@@ -849,6 +849,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_csv_write(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_flush_failure(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_flush_plan(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_write_guard(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_ics_parse(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_ics_write(
@@ -880,6 +886,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_core_checksum_func_manifest_verify(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_repair_pipe_tables(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_merge_payload(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_message(
     ): Int
@@ -920,6 +928,24 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_core_checksum_func_notes_write_json(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_notes_write_markdown(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_local_vault_apply(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_local_vault_read(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_local_vault_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_local_view(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_outbox_fail(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_outbox_push(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_outbox_read(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_outbox_settle(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_outbox_write(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_order_by_name(
     ): Int
@@ -1263,6 +1289,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_csv_write(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_flush_failure(`status`: Short,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_flush_plan(`outbox`: RustBuffer.ByValue,`vault`: RustBuffer.ByValue,`date`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_write_guard(`writes`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`attempt`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_ics_parse(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_ics_write(`events`: RustBuffer.ByValue,`calendarName`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1294,6 +1326,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_manifest_verify(`context`: RustBuffer.ByValue,`manifestJson`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_repair_pipe_tables(`source`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_merge_payload(`contentType`: RustBuffer.ByValue,`base`: RustBuffer.ByValue,`local`: RustBuffer.ByValue,`remote`: RustBuffer.ByValue,`date`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1334,6 +1368,24 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_notes_write_json(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,`exportedAt`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_notes_write_markdown(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_local_vault_apply(`vault`: RustBuffer.ByValue,`rows`: RustBuffer.ByValue,`latestRevision`: Long,`keyEpoch`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_local_vault_read(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_local_vault_write(`vault`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_local_view(`vault`: RustBuffer.ByValue,`outbox`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_outbox_fail(`outbox`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_outbox_push(`outbox`: RustBuffer.ByValue,`write`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_outbox_read(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_outbox_settle(`outbox`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_outbox_write(`outbox`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_order_by_name(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1851,6 +1903,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_csv_write() and 0xFFFF) != 844) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_flush_failure() and 0xFFFF) != 28274) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_flush_plan() and 0xFFFF) != 44209) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_write_guard() and 0xFFFF) != 46793) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_ics_parse() and 0xFFFF) != 18916) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1897,6 +1958,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_repair_pipe_tables() and 0xFFFF) != 63824) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_merge_payload() and 0xFFFF) != 30256) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_message() and 0xFFFF) != 5356) {
@@ -1957,6 +2021,33 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_notes_write_markdown() and 0xFFFF) != 53502) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_local_vault_apply() and 0xFFFF) != 9597) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_local_vault_read() and 0xFFFF) != 18016) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_local_vault_write() and 0xFFFF) != 30345) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_local_view() and 0xFFFF) != 39553) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_fail() and 0xFFFF) != 46769) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_push() and 0xFFFF) != 55032) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_read() and 0xFFFF) != 29565) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_settle() and 0xFFFF) != 62343) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_write() and 0xFFFF) != 11087) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_order_by_name() and 0xFFFF) != 63493) {
@@ -7964,6 +8055,258 @@ public object FfiConverterTypeCoreTaskWrite: FfiConverterRustBuffer<CoreTaskWrit
 
 
 
+/**
+ * A write the server refused, kept for the person to export or discard.
+ */
+data class FailedWrite (
+    var `write`: PendingWrite
+    , 
+    var `reason`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailedWrite: FfiConverterRustBuffer<FailedWrite> {
+    override fun read(buf: ByteBuffer): FailedWrite {
+        return FailedWrite(
+            FfiConverterTypePendingWrite.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FailedWrite) = (
+            FfiConverterTypePendingWrite.allocationSize(value.`write`) +
+            FfiConverterString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: FailedWrite, buf: ByteBuffer) {
+            FfiConverterTypePendingWrite.write(value.`write`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+    }
+}
+
+
+
+/**
+ * A queued write with nothing to send, taken out of the outbox at once.
+ */
+data class FlushDrop (
+    var `id`: kotlin.String
+    , 
+    var `notice`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFlushDrop: FfiConverterRustBuffer<FlushDrop> {
+    override fun read(buf: ByteBuffer): FlushDrop {
+        return FlushDrop(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FlushDrop) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterOptionalString.allocationSize(value.`notice`)
+    )
+
+    override fun write(value: FlushDrop, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterOptionalString.write(value.`notice`, buf)
+    }
+}
+
+
+
+data class FlushGuard (
+    /**
+     * Outbox writes whose object moved since the plan: walk and plan again.
+     */
+    var `moved`: List<kotlin.String>
+    , 
+    /**
+     * Copies already on the server from an earlier attempt: leave them out.
+     */
+    var `present`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFlushGuard: FfiConverterRustBuffer<FlushGuard> {
+    override fun read(buf: ByteBuffer): FlushGuard {
+        return FlushGuard(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FlushGuard) = (
+            FfiConverterSequenceString.allocationSize(value.`moved`) +
+            FfiConverterSequenceString.allocationSize(value.`present`)
+    )
+
+    override fun write(value: FlushGuard, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`moved`, buf)
+            FfiConverterSequenceString.write(value.`present`, buf)
+    }
+}
+
+
+
+/**
+ * In queued order, so a container is written before the items in it. A
+ * conflict's two writes are adjacent.
+ */
+data class FlushPlan (
+    var `writes`: List<FlushWrite>
+    , 
+    var `dropped`: List<FlushDrop>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFlushPlan: FfiConverterRustBuffer<FlushPlan> {
+    override fun read(buf: ByteBuffer): FlushPlan {
+        return FlushPlan(
+            FfiConverterSequenceTypeFlushWrite.read(buf),
+            FfiConverterSequenceTypeFlushDrop.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FlushPlan) = (
+            FfiConverterSequenceTypeFlushWrite.allocationSize(value.`writes`) +
+            FfiConverterSequenceTypeFlushDrop.allocationSize(value.`dropped`)
+    )
+
+    override fun write(value: FlushPlan, buf: ByteBuffer) {
+            FfiConverterSequenceTypeFlushWrite.write(value.`writes`, buf)
+            FfiConverterSequenceTypeFlushDrop.write(value.`dropped`, buf)
+    }
+}
+
+
+
+/**
+ * One object to seal and send.
+ */
+data class FlushWrite (
+    var `id`: kotlin.String
+    , 
+    var `contentType`: kotlin.String
+    , 
+    var `tombstone`: kotlin.Boolean
+    , 
+    var `payload`: kotlin.String
+    , 
+    /**
+     * The revision the server must still hold for `id`. `None` is "absent or
+     * deleted".
+     */
+    var `expectRevision`: kotlin.ULong?
+    , 
+    /**
+     * The outbox write this settles once its batch is taken.
+     */
+    var `settles`: kotlin.String
+    , 
+    /**
+     * A conflicted copy, under an id derived from its content.
+     */
+    var `copy`: kotlin.Boolean
+    , 
+    /**
+     * What to tell the person once this is written.
+     */
+    var `notice`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFlushWrite: FfiConverterRustBuffer<FlushWrite> {
+    override fun read(buf: ByteBuffer): FlushWrite {
+        return FlushWrite(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FlushWrite) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`contentType`) +
+            FfiConverterBoolean.allocationSize(value.`tombstone`) +
+            FfiConverterString.allocationSize(value.`payload`) +
+            FfiConverterOptionalULong.allocationSize(value.`expectRevision`) +
+            FfiConverterString.allocationSize(value.`settles`) +
+            FfiConverterBoolean.allocationSize(value.`copy`) +
+            FfiConverterOptionalString.allocationSize(value.`notice`)
+    )
+
+    override fun write(value: FlushWrite, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`contentType`, buf)
+            FfiConverterBoolean.write(value.`tombstone`, buf)
+            FfiConverterString.write(value.`payload`, buf)
+            FfiConverterOptionalULong.write(value.`expectRevision`, buf)
+            FfiConverterString.write(value.`settles`, buf)
+            FfiConverterBoolean.write(value.`copy`, buf)
+            FfiConverterOptionalString.write(value.`notice`, buf)
+    }
+}
+
+
+
 data class Header (
     var `name`: kotlin.String
     , 
@@ -8091,6 +8434,114 @@ public object FfiConverterTypeHttpResponse: FfiConverterRustBuffer<HttpResponse>
             FfiConverterUShort.write(value.`status`, buf)
             FfiConverterSequenceTypeHeader.write(value.`headers`, buf)
             FfiConverterByteArray.write(value.`body`, buf)
+    }
+}
+
+
+
+/**
+ * One object as the device last read it. A delete keeps its revision with an
+ * empty payload, which is what tells "deleted elsewhere" from "never seen".
+ */
+data class LocalObject (
+    var `id`: kotlin.String
+    , 
+    var `contentType`: kotlin.String
+    , 
+    var `revision`: kotlin.ULong
+    , 
+    var `tombstone`: kotlin.Boolean
+    , 
+    var `payload`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLocalObject: FfiConverterRustBuffer<LocalObject> {
+    override fun read(buf: ByteBuffer): LocalObject {
+        return LocalObject(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LocalObject) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`contentType`) +
+            FfiConverterULong.allocationSize(value.`revision`) +
+            FfiConverterBoolean.allocationSize(value.`tombstone`) +
+            FfiConverterString.allocationSize(value.`payload`)
+    )
+
+    override fun write(value: LocalObject, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`contentType`, buf)
+            FfiConverterULong.write(value.`revision`, buf)
+            FfiConverterBoolean.write(value.`tombstone`, buf)
+            FfiConverterString.write(value.`payload`, buf)
+    }
+}
+
+
+
+/**
+ * The vault as the device last read it, with the revision that read reached.
+ */
+data class LocalVault (
+    var `version`: kotlin.UInt
+    , 
+    var `latestRevision`: kotlin.ULong
+    , 
+    var `keyEpoch`: kotlin.ULong
+    , 
+    var `objects`: List<LocalObject>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLocalVault: FfiConverterRustBuffer<LocalVault> {
+    override fun read(buf: ByteBuffer): LocalVault {
+        return LocalVault(
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeLocalObject.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LocalVault) = (
+            FfiConverterUInt.allocationSize(value.`version`) +
+            FfiConverterULong.allocationSize(value.`latestRevision`) +
+            FfiConverterULong.allocationSize(value.`keyEpoch`) +
+            FfiConverterSequenceTypeLocalObject.allocationSize(value.`objects`)
+    )
+
+    override fun write(value: LocalVault, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`version`, buf)
+            FfiConverterULong.write(value.`latestRevision`, buf)
+            FfiConverterULong.write(value.`keyEpoch`, buf)
+            FfiConverterSequenceTypeLocalObject.write(value.`objects`, buf)
     }
 }
 
@@ -8384,6 +8835,52 @@ public object FfiConverterTypeOpaqueStart: FfiConverterRustBuffer<OpaqueStart> {
 
 
 
+data class Outbox (
+    var `version`: kotlin.UInt
+    , 
+    /**
+     * In the order they were first queued, which is the order they are sent.
+     */
+    var `writes`: List<PendingWrite>
+    , 
+    var `failed`: List<FailedWrite>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOutbox: FfiConverterRustBuffer<Outbox> {
+    override fun read(buf: ByteBuffer): Outbox {
+        return Outbox(
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypePendingWrite.read(buf),
+            FfiConverterSequenceTypeFailedWrite.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Outbox) = (
+            FfiConverterUInt.allocationSize(value.`version`) +
+            FfiConverterSequenceTypePendingWrite.allocationSize(value.`writes`) +
+            FfiConverterSequenceTypeFailedWrite.allocationSize(value.`failed`)
+    )
+
+    override fun write(value: Outbox, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`version`, buf)
+            FfiConverterSequenceTypePendingWrite.write(value.`writes`, buf)
+            FfiConverterSequenceTypeFailedWrite.write(value.`failed`, buf)
+    }
+}
+
+
+
 /**
  * What an approval sends, and what it leaves this device pinned on.
  */
@@ -8591,6 +9088,74 @@ public object FfiConverterTypePasswordChangeStarted: FfiConverterRustBuffer<Pass
             FfiConverterTypeUuid.write(value.`passwordChangeId`, buf)
             FfiConverterString.write(value.`challenge`, buf)
             FfiConverterString.write(value.`opaqueResponse`, buf)
+    }
+}
+
+
+
+/**
+ * One write the server has not taken yet.
+ *
+ * `base` is the object as it was when the edit started, `None` for a create.
+ * Repeated edits keep the first base, so the merge sees everything this device
+ * changed since it last agreed with the server.
+ */
+data class PendingWrite (
+    var `id`: kotlin.String
+    , 
+    var `contentType`: kotlin.String
+    , 
+    var `tombstone`: kotlin.Boolean
+    , 
+    var `payload`: kotlin.String
+    , 
+    var `base`: LocalObject?
+    , 
+    /**
+     * The host's clock at the latest edit, for display.
+     */
+    var `queuedAt`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePendingWrite: FfiConverterRustBuffer<PendingWrite> {
+    override fun read(buf: ByteBuffer): PendingWrite {
+        return PendingWrite(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeLocalObject.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PendingWrite) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`contentType`) +
+            FfiConverterBoolean.allocationSize(value.`tombstone`) +
+            FfiConverterString.allocationSize(value.`payload`) +
+            FfiConverterOptionalTypeLocalObject.allocationSize(value.`base`) +
+            FfiConverterString.allocationSize(value.`queuedAt`)
+    )
+
+    override fun write(value: PendingWrite, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`contentType`, buf)
+            FfiConverterBoolean.write(value.`tombstone`, buf)
+            FfiConverterString.write(value.`payload`, buf)
+            FfiConverterOptionalTypeLocalObject.write(value.`base`, buf)
+            FfiConverterString.write(value.`queuedAt`, buf)
     }
 }
 
@@ -10704,6 +11269,54 @@ public object FfiConverterTypeCoreRosterSigner : FfiConverterRustBuffer<CoreRost
 
 
 /**
+ * What a failed write request means for the writes in it.
+ */
+
+enum class FlushFailure {
+    
+    /**
+     * Keep them and try again: the network, the server, or a write that lost
+     * a race and is planned again.
+     */
+    RETRY,
+    /**
+     * Keep them, sign in again, then try again.
+     */
+    SIGN_IN,
+    /**
+     * Move them to the failed list. Retrying would only be refused again.
+     */
+    REFUSED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFlushFailure: FfiConverterRustBuffer<FlushFailure> {
+    override fun read(buf: ByteBuffer) = try {
+        FlushFailure.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FlushFailure) = 4UL
+
+    override fun write(value: FlushFailure, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * A verified whole-collection manifest, or the absence of one.
  */
 sealed class ManifestOutcome {
@@ -10793,6 +11406,122 @@ public object FfiConverterTypeManifestOutcome : FfiConverterRustBuffer<ManifestO
                 buf.putInt(2)
                 FfiConverterULong.write(value.`latestRevision`, buf)
                 FfiConverterSequenceTypeCoreManifestEntry.write(value.`entries`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+sealed class MergeOutcome {
+    
+    /**
+     * The server already holds what this device would write.
+     */
+    object Same : MergeOutcome()
+    
+    
+    /**
+     * Write `payload` over the server's copy. `overwrote` is true when this
+     * device's value replaced one another device wrote.
+     */
+    data class Merged(
+        val `payload`: kotlin.String, 
+        val `overwrote`: kotlin.Boolean) : MergeOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Write `payload` over the server's copy when it is `Some`, and `copy` as
+     * a new item.
+     */
+    data class Conflict(
+        val `payload`: kotlin.String?, 
+        val `copy`: kotlin.String) : MergeOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMergeOutcome : FfiConverterRustBuffer<MergeOutcome>{
+    override fun read(buf: ByteBuffer): MergeOutcome {
+        return when(buf.getInt()) {
+            1 -> MergeOutcome.Same
+            2 -> MergeOutcome.Merged(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            3 -> MergeOutcome.Conflict(
+                FfiConverterOptionalString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: MergeOutcome): ULong = when(value) {
+        is MergeOutcome.Same -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is MergeOutcome.Merged -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`payload`)
+                + FfiConverterBoolean.allocationSize(value.`overwrote`)
+            )
+        }
+        is MergeOutcome.Conflict -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalString.allocationSize(value.`payload`)
+                + FfiConverterString.allocationSize(value.`copy`)
+            )
+        }
+    }
+
+    override fun write(value: MergeOutcome, buf: ByteBuffer) {
+        when(value) {
+            is MergeOutcome.Same -> {
+                buf.putInt(1)
+                Unit
+            }
+            is MergeOutcome.Merged -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`payload`, buf)
+                FfiConverterBoolean.write(value.`overwrote`, buf)
+                Unit
+            }
+            is MergeOutcome.Conflict -> {
+                buf.putInt(3)
+                FfiConverterOptionalString.write(value.`payload`, buf)
+                FfiConverterString.write(value.`copy`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -11896,6 +12625,38 @@ public object FfiConverterOptionalTypeCoreRecurrence: FfiConverterRustBuffer<Cor
         } else {
             buf.put(1)
             FfiConverterTypeCoreRecurrence.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeLocalObject: FfiConverterRustBuffer<LocalObject?> {
+    override fun read(buf: ByteBuffer): LocalObject? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeLocalObject.read(buf)
+    }
+
+    override fun allocationSize(value: LocalObject?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeLocalObject.allocationSize(value)
+        }
+    }
+
+    override fun write(value: LocalObject?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeLocalObject.write(value, buf)
         }
     }
 }
@@ -13206,6 +13967,90 @@ public object FfiConverterSequenceTypeCoreTaskWrite: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFailedWrite: FfiConverterRustBuffer<List<FailedWrite>> {
+    override fun read(buf: ByteBuffer): List<FailedWrite> {
+        val len = buf.getInt()
+        return List<FailedWrite>(len) {
+            FfiConverterTypeFailedWrite.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FailedWrite>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFailedWrite.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FailedWrite>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFailedWrite.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFlushDrop: FfiConverterRustBuffer<List<FlushDrop>> {
+    override fun read(buf: ByteBuffer): List<FlushDrop> {
+        val len = buf.getInt()
+        return List<FlushDrop>(len) {
+            FfiConverterTypeFlushDrop.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FlushDrop>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFlushDrop.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FlushDrop>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFlushDrop.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFlushWrite: FfiConverterRustBuffer<List<FlushWrite>> {
+    override fun read(buf: ByteBuffer): List<FlushWrite> {
+        val len = buf.getInt()
+        return List<FlushWrite>(len) {
+            FfiConverterTypeFlushWrite.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FlushWrite>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFlushWrite.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FlushWrite>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFlushWrite.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header>> {
     override fun read(buf: ByteBuffer): List<Header> {
         val len = buf.getInt()
@@ -13224,6 +14069,62 @@ public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeHeader.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLocalObject: FfiConverterRustBuffer<List<LocalObject>> {
+    override fun read(buf: ByteBuffer): List<LocalObject> {
+        val len = buf.getInt()
+        return List<LocalObject>(len) {
+            FfiConverterTypeLocalObject.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LocalObject>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLocalObject.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LocalObject>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLocalObject.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePendingWrite: FfiConverterRustBuffer<List<PendingWrite>> {
+    override fun read(buf: ByteBuffer): List<PendingWrite> {
+        val len = buf.getInt()
+        return List<PendingWrite>(len) {
+            FfiConverterTypePendingWrite.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PendingWrite>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePendingWrite.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PendingWrite>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePendingWrite.write(it, buf)
         }
     }
 }
@@ -14385,6 +15286,44 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
+ fun `flushFailure`(`status`: kotlin.UShort): FlushFailure {
+            return FfiConverterTypeFlushFailure.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_flush_failure(
+    
+        
+        FfiConverterUShort.lower(`status`),_status)
+}
+    )
+    }
+    
+ fun `flushPlan`(`outbox`: Outbox, `vault`: LocalVault, `date`: kotlin.String): FlushPlan {
+            return FfiConverterTypeFlushPlan.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_flush_plan(
+    
+        
+        FfiConverterTypeOutbox.lower(`outbox`),
+        FfiConverterTypeLocalVault.lower(`vault`),
+        FfiConverterString.lower(`date`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `writeGuard`(`writes`: List<FlushWrite>, `entries`: List<CoreManifestEntry>, `attempt`: kotlin.UInt): FlushGuard {
+            return FfiConverterTypeFlushGuard.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_write_guard(
+    
+        
+        FfiConverterSequenceTypeFlushWrite.lower(`writes`),
+        FfiConverterSequenceTypeCoreManifestEntry.lower(`entries`),
+        FfiConverterUInt.lower(`attempt`),_status)
+}
+    )
+    }
+    
  fun `icsParse`(`input`: kotlin.String): CoreIcsImport {
             return FfiConverterTypeCoreIcsImport.lift(
     uniffiRustCall() { _status ->
@@ -14592,6 +15531,21 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterString.lower(`source`),_status)
+}
+    )
+    }
+    
+ fun `mergePayload`(`contentType`: kotlin.String, `base`: kotlin.String?, `local`: kotlin.String, `remote`: kotlin.String, `date`: kotlin.String): MergeOutcome {
+            return FfiConverterTypeMergeOutcome.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_merge_payload(
+    
+        
+        FfiConverterString.lower(`contentType`),
+        FfiConverterOptionalString.lower(`base`),
+        FfiConverterString.lower(`local`),
+        FfiConverterString.lower(`remote`),
+        FfiConverterString.lower(`date`),_status)
 }
     )
     }
@@ -14819,6 +15773,115 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterSequenceTypeCoreNoteFileEntry.lower(`notes`),
         FfiConverterSequenceTypeCoreNotebook.lower(`notebooks`),_status)
+}
+    )
+    }
+    
+ fun `localVaultApply`(`vault`: LocalVault, `rows`: List<LocalObject>, `latestRevision`: kotlin.ULong, `keyEpoch`: kotlin.ULong): LocalVault {
+            return FfiConverterTypeLocalVault.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_local_vault_apply(
+    
+        
+        FfiConverterTypeLocalVault.lower(`vault`),
+        FfiConverterSequenceTypeLocalObject.lower(`rows`),
+        FfiConverterULong.lower(`latestRevision`),
+        FfiConverterULong.lower(`keyEpoch`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `localVaultRead`(`raw`: kotlin.String): LocalVault {
+            return FfiConverterTypeLocalVault.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_local_vault_read(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `localVaultWrite`(`vault`: LocalVault): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_local_vault_write(
+    
+        
+        FfiConverterTypeLocalVault.lower(`vault`),_status)
+}
+    )
+    }
+    
+ fun `localView`(`vault`: LocalVault, `outbox`: Outbox): List<LocalObject> {
+            return FfiConverterSequenceTypeLocalObject.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_local_view(
+    
+        
+        FfiConverterTypeLocalVault.lower(`vault`),
+        FfiConverterTypeOutbox.lower(`outbox`),_status)
+}
+    )
+    }
+    
+ fun `outboxFail`(`outbox`: Outbox, `ids`: List<kotlin.String>, `reason`: kotlin.String): Outbox {
+            return FfiConverterTypeOutbox.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_outbox_fail(
+    
+        
+        FfiConverterTypeOutbox.lower(`outbox`),
+        FfiConverterSequenceString.lower(`ids`),
+        FfiConverterString.lower(`reason`),_status)
+}
+    )
+    }
+    
+ fun `outboxPush`(`outbox`: Outbox, `write`: PendingWrite): Outbox {
+            return FfiConverterTypeOutbox.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_outbox_push(
+    
+        
+        FfiConverterTypeOutbox.lower(`outbox`),
+        FfiConverterTypePendingWrite.lower(`write`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `outboxRead`(`raw`: kotlin.String): Outbox {
+            return FfiConverterTypeOutbox.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_outbox_read(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `outboxSettle`(`outbox`: Outbox, `ids`: List<kotlin.String>): Outbox {
+            return FfiConverterTypeOutbox.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_outbox_settle(
+    
+        
+        FfiConverterTypeOutbox.lower(`outbox`),
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    )
+    }
+    
+ fun `outboxWrite`(`outbox`: Outbox): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_outbox_write(
+    
+        
+        FfiConverterTypeOutbox.lower(`outbox`),_status)
 }
     )
     }
