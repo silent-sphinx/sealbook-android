@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import uniffi.sealbook_core.recoveryPendingMessage
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.CorePayloadKind
@@ -74,7 +75,7 @@ class TasksViewModel(
     /** Set on the first attempt, successful or not. See [ensureDefaultList]. */
     private var ensuredDefaultList = false
 
-    private val writable: Boolean get() = !session.offline && !session.recoveryPending
+    private val writable: Boolean get() = !session.recoveryPending
 
     init {
         observeVault()
@@ -164,7 +165,7 @@ class TasksViewModel(
      * per session, so a failed write does not loop on every refresh.
      */
     private suspend fun ensureDefaultList() {
-        if (ensuredDefaultList || !writable) return
+        if (ensuredDefaultList || session.offline || !writable) return
         ensuredDefaultList = true
         if (_uiState.value.lists.any { it.id == DEFAULT_TASK_LIST_ID }) return
         try {
@@ -194,7 +195,7 @@ class TasksViewModel(
     /** Runs [writes] off the main thread, then reloads once. */
     private fun write(fallback: String, after: () -> Unit = {}, writes: suspend () -> Unit) {
         if (!writable) {
-            _uiState.update { it.copy(errorMessage = "Tasks cannot be changed while this device is offline.") }
+            _uiState.update { it.copy(errorMessage = recoveryPendingMessage()) }
             return
         }
         viewModelScope.launch {

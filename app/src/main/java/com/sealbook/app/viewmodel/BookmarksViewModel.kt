@@ -232,8 +232,9 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
      * retrying on every refresh would turn one failure into a loop.
      */
     private suspend fun ensureDefaultCollection() {
-        // Nothing can be written offline, and a vault awaiting recovery refuses
-        // every write until its key is replaced.
+        // Offline the copy may predate the default, and a write at its fixed id
+        // would merge over a rename made elsewhere. A vault awaiting recovery
+        // refuses every write until its key is replaced.
         if (ensuredDefaultCollection || session.offline || session.recoveryPending) return
         ensuredDefaultCollection = true
         if (_uiState.value.collections.any { it.id == DEFAULT_BOOKMARK_COLLECTION_ID }) return

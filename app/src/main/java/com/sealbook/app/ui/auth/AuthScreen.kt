@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -74,6 +75,7 @@ fun AuthScreen(
     // Offered straight away, so an enrolled device does not have to reach for a button
     // it will always press. The password field stays right there as the fallback.
     var autoPrompted by remember { mutableStateOf(false) }
+    var confirmingSignOut by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(fingerprintReady) {
         if (fingerprintReady && !autoPrompted) {
@@ -223,10 +225,34 @@ fun AuthScreen(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         TextButton(
-                            onClick = onResetDevice,
+                            onClick = {
+                                if (uiState.queuedChanges > 0) confirmingSignOut = true else onResetDevice()
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Sign out", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (confirmingSignOut) {
+                            AlertDialog(
+                                onDismissRequest = { confirmingSignOut = false },
+                                title = { Text("Sign out of this device?") },
+                                text = {
+                                    Text(
+                                        "${uiState.queuedChanges} change${if (uiState.queuedChanges == 1) "" else "s"} " +
+                                            "made on this device have not synced and will be lost. Unlock while " +
+                                            "connected to send them first."
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        confirmingSignOut = false
+                                        onResetDevice()
+                                    }) { Text("Sign out", color = Danger) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { confirmingSignOut = false }) { Text("Cancel") }
+                                },
+                            )
                         }
 
                     } else {

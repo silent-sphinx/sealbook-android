@@ -101,7 +101,7 @@ fun TasksScreen(
         topBar = {
             SealbookTopBar(
                 title = "Tasks",
-                offline = session.offline,
+                session = session,
                 actions = {
                     SealbookTopBarAction(
                         icon = Icons.Default.Search,

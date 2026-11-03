@@ -11,6 +11,8 @@ import com.sealbook.app.data.model.NOTE_CONTENT_TYPE
 import com.sealbook.app.data.model.NoteDraft
 import com.sealbook.app.data.model.TASK_CONTENT_TYPE
 import com.sealbook.app.data.note.NoteSerialization
+import com.sealbook.app.data.offline.MemoryOfflineStore
+import com.sealbook.app.data.offline.OfflineQueue
 import com.sealbook.app.data.task.TaskRules
 import java.time.Instant
 import java.time.ZoneId
@@ -27,6 +29,17 @@ import org.junit.Test
 import uniffi.sealbook_android.HttpClient
 import uniffi.sealbook_android.openObject
 import uniffi.sealbook_core.CoreExportObject
+
+/** Writes as the app does: queued, then sent through the flush. */
+private class Writer(private val client: VaultClient) {
+    private val queue = OfflineQueue(MemoryOfflineStore())
+
+    suspend fun put(id: String, contentType: String, payload: String, tombstone: Boolean = false) {
+        queue.queue(id, contentType, tombstone, payload)
+        val report = client.flush(queue)
+        check(report.stopped == null && report.refused.isEmpty()) { "write not sent: $report" }
+    }
+}
 
 /**
  * The live-server scenario in `fixtures/live/scenario.json`, through the native
@@ -55,7 +68,8 @@ class LiveServerTest {
                 registered.phrase.trim().split(Regex("\\s+")).size,
             )
 
-            val vault = VaultClient(api(), registered.session)
+            val client = VaultClient(api(), registered.session)
+            val vault = Writer(client)
             val contacts = scenario.getJSONArray("contacts")
             val ids = (0 until contacts.length()).associate {
                 val name = contacts.getString(it)
@@ -101,7 +115,7 @@ class LiveServerTest {
                 )
             }
             val first = registered.session
-            check(vault, first.state.collectionId, first.collectionKey)
+            check(client, first.state.collectionId, first.collectionKey)
 
             val again = auth.login(first.state, password)
             check(VaultClient(api(), again), again.state.collectionId, again.collectionKey)
@@ -180,7 +194,7 @@ class LiveServerTest {
             val auth = AuthClient(api())
             val name = "droid" + UUID.randomUUID().toString().replace("-", "").take(10)
             val session = auth.register(server!!, name, password).session
-            val vault = VaultClient(api(), session)
+            val vault = Writer(VaultClient(api(), session))
             val parentId = UUID.randomUUID().toString()
             val childId = UUID.randomUUID().toString()
             val now = "2026-11-02T09:00:00Z"

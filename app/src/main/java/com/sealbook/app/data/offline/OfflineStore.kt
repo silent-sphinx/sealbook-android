@@ -1,0 +1,124 @@
+package com.sealbook.app.data.offline
+
+import android.content.Context
+import androidx.security.crypto.EncryptedFile
+import androidx.security.crypto.MasterKeys
+import uniffi.sealbook_core.LocalVault
+import uniffi.sealbook_core.Outbox
+import uniffi.sealbook_core.localVaultRead
+import uniffi.sealbook_core.localVaultWrite
+import uniffi.sealbook_core.outboxRead
+import uniffi.sealbook_core.outboxWrite
+import java.io.File
+
+/** The outbox could not be stored, so an edit would be lost when the app closes. */
+class OutboxStorageException(cause: Throwable) : Exception(
+    "This device would not store the change, so it has not been saved. Free some space and try again.",
+    cause,
+)
+
+/** Where this device's vault copy and queued writes live between sessions. */
+interface OfflinePersistence {
+    val hasVault: Boolean
+    fun loadVault(): LocalVault?
+    /** False when the copy could not be stored, so offline use shows older data. */
+    fun saveVault(vault: LocalVault): Boolean
+    fun loadOutbox(): Outbox
+    /** Throws [OutboxStorageException] when the queue could not be stored. */
+    fun saveOutbox(outbox: Outbox)
+    fun clear()
+}
+
+fun emptyVault() = LocalVault(version = 1u, latestRevision = 0uL, keyEpoch = 0uL, objects = emptyList())
+
+fun emptyOutbox() = Outbox(version = 1u, writes = emptyList(), failed = emptyList())
+
+/** Held for the process only, for a session with nowhere durable to write. */
+class MemoryOfflineStore : OfflinePersistence {
+    private var vault: LocalVault? = null
+    private var outbox: Outbox = emptyOutbox()
+    override val hasVault get() = vault != null
+    override fun loadVault() = vault
+    override fun saveVault(vault: LocalVault): Boolean {
+        this.vault = vault
+        return true
+    }
+    override fun loadOutbox() = outbox
+    override fun saveOutbox(outbox: Outbox) {
+        this.outbox = outbox
+    }
+    override fun clear() {
+        vault = null
+        outbox = emptyOutbox()
+    }
+}
+
+/**
+ * Both records encrypted under a keystore key, as the device's own secrets are.
+ * Neither needs the password, so a queue survives a password change elsewhere.
+ */
+class OfflineStore(context: Context) : OfflinePersistence {
+
+    private val appContext = context.applicationContext
+    private val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+    private val vaultFile = File(appContext.filesDir, "local-vault.json.enc")
+    private val outboxFile = File(appContext.filesDir, "outbox.json.enc")
+    /** The snapshot this store replaced. */
+    private val legacyFile = File(appContext.filesDir, "vault-snapshot.json.enc")
+
+    private fun encrypted(file: File): EncryptedFile = EncryptedFile.Builder(
+        file,
+        appContext,
+        masterKey,
+        EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB,
+    ).build()
+
+    private fun read(file: File): String? {
+        if (!file.exists()) return null
+        return encrypted(file).openFileInput().use { it.readBytes().toString(Charsets.UTF_8) }
+    }
+
+    /** Written beside the target and renamed over it, so a failed write keeps the old copy. */
+    private fun write(file: File, text: String) {
+        val next = File(file.parentFile, "${file.name}.next")
+        if (next.exists()) next.delete()
+        encrypted(next).openFileOutput().use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        if (!next.renameTo(file)) {
+            next.delete()
+            throw java.io.IOException("could not replace ${file.name}")
+        }
+    }
+
+    override val hasVault: Boolean get() = vaultFile.exists()
+
+    override fun loadVault(): LocalVault? = try {
+        read(vaultFile)?.let { localVaultRead(it) }
+    } catch (_: Throwable) {
+        null
+    }
+
+    override fun saveVault(vault: LocalVault): Boolean = try {
+        write(vaultFile, localVaultWrite(vault))
+        legacyFile.delete()
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** A queue a newer build wrote is raised rather than read as empty and overwritten. */
+    override fun loadOutbox(): Outbox = read(outboxFile)?.let { outboxRead(it) } ?: emptyOutbox()
+
+    override fun saveOutbox(outbox: Outbox) {
+        try {
+            write(outboxFile, outboxWrite(outbox))
+        } catch (t: Throwable) {
+            throw OutboxStorageException(t)
+        }
+    }
+
+    override fun clear() {
+        runCatching { vaultFile.delete() }
+        runCatching { outboxFile.delete() }
+        runCatching { legacyFile.delete() }
+    }
+}

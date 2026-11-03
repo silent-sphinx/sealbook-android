@@ -157,7 +157,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
      *
      * The repository reads and decrypts the collection once; every emission here
      * is only the inexpensive parse of the objects that are notes. [vault.start]
-     * shows the offline snapshot at once and kicks off the first server read.
+     * shows this device's copy at once and kicks off the first server read.
      */
     private fun observeVault() {
         viewModelScope.launch {
@@ -245,8 +245,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
      * retrying on every refresh would turn one failure into a loop.
      */
     private suspend fun ensureDefaultNotebook() {
-        // Nothing can be written offline, and a vault awaiting recovery refuses
-        // every write until its key is replaced.
+        // Offline the copy may predate the default, and a write at its fixed id
+        // would merge over a rename made elsewhere. A vault awaiting recovery
+        // refuses every write until its key is replaced.
         if (ensuredDefaultNotebook || session.offline || session.recoveryPending) return
         ensuredDefaultNotebook = true
         if (_uiState.value.notebooks.any { it.id == DEFAULT_NOTEBOOK_ID }) return

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.export.AccountExport
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.settings.AccountSettingsSerialization
@@ -93,7 +94,7 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
                 val raw = AccountSettingsStore.raw
                 val plaintext = withContext(Dispatchers.IO) {
                     AccountSettingsSerialization.serialize(next, raw).also { payload ->
-                        vault.put(
+                        VaultStore.of(session).put(
                             // Always the canonical id, which is what migrates an
                             // account whose settings were sealed under the id
                             // the default calendar now holds.

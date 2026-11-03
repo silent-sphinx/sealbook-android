@@ -34,7 +34,7 @@ data class DeviceState(
 data class Session(
     var state: DeviceState,
     var collectionKey: String,
-    val token: String,
+    var token: String,
     /**
      * The epoch [collectionKey] belongs to. A write seals under the epoch its
      * manifest commits to, so the two cannot be allowed to drift apart.
@@ -48,26 +48,18 @@ data class Session(
     var recoveryPending: Boolean = false
 
     /**
-     * Whether this session was opened from the offline snapshot rather than
-     * against the server.
-     *
-     * An offline session has no token and no collection key: the vault is
-     * readable because the snapshot holds plaintext, and every write is refused
-     * rather than queued, since a write has to be signed into a manifest the
-     * server hands back.
+     * Whether this session was opened from this device's vault copy rather than
+     * against the server. It holds no token and no collection key until
+     * [adopt] takes a reconnected one's, so its writes only queue.
      */
     var offline: Boolean = false
 
     /**
-     * Where a successful read leaves a copy for next time, and where an offline
-     * session reads it back from.
-     *
-     * Wired by whoever owns durable storage, as [persistState] is. Left unset
-     * there is simply no offline copy, which is the right behaviour where the
-     * snapshot cannot be written.
+     * Where the vault copy and the queued writes are kept. Wired by whoever owns
+     * durable storage, as [persistState] is; unset, they last as long as the
+     * process does.
      */
-    var snapshotSink: ((List<VaultObject>) -> Unit)? = null
-    var snapshotSource: (() -> List<VaultObject>?)? = null
+    var offlineStore: com.sealbook.app.data.offline.OfflinePersistence? = null
 
     /**
      * Where a moved pin is written so that closing the app cannot rewind it.
@@ -81,6 +73,17 @@ data class Session(
     fun updateState(next: DeviceState) {
         state = next
         persistState?.invoke(next)
+    }
+
+    /** Takes a fresh login's credentials, so everything holding this session reconnects. */
+    fun adopt(fresh: Session) {
+        collectionKey = fresh.collectionKey
+        token = fresh.token
+        keyEpoch = fresh.keyEpoch
+        roster = fresh.roster
+        recoveryPending = fresh.recoveryPending
+        updateState(fresh.state)
+        offline = false
     }
 }
 

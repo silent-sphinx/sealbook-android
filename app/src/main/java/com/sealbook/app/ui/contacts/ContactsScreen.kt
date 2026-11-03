@@ -185,7 +185,7 @@ fun ContactsScreen(
         topBar = {
             SealbookTopBar(
                 title = "Contacts",
-                offline = session.offline,
+                session = session,
                 divider = false,
                 actions = {
                     SealbookTopBarAction(

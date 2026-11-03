@@ -1,6 +1,8 @@
 package com.sealbook.app.data.api
 
 import com.sealbook.app.data.model.DevicePublic
+import com.sealbook.app.data.offline.OfflineQueue
+import com.sealbook.app.data.offline.emptyVault
 import com.sealbook.app.data.model.VaultExport
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.model.Session
@@ -8,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.sealbook_android.RotationObject
@@ -27,6 +30,17 @@ import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CoreExportObject
 import uniffi.sealbook_core.CoreManifestEntry
 import uniffi.sealbook_core.CoreSealedRow
+import uniffi.sealbook_core.FlushFailure
+import uniffi.sealbook_core.FlushWrite
+import uniffi.sealbook_core.LocalObject
+import uniffi.sealbook_core.LocalVault
+import uniffi.sealbook_core.Outbox
+import uniffi.sealbook_core.flushFailure
+import uniffi.sealbook_core.flushPlan
+import uniffi.sealbook_core.localVaultApply
+import uniffi.sealbook_core.outboxFail
+import uniffi.sealbook_core.outboxSettle
+import uniffi.sealbook_core.writeGuard
 import uniffi.sealbook_core.ManifestContext
 import uniffi.sealbook_core.ManifestOutcome
 import uniffi.sealbook_core.ManifestPlan
@@ -72,6 +86,18 @@ class ManifestException(message: String) : Exception(message)
  * something is asked of one that only the server can answer.
  */
 class OfflineUnavailableException(message: String) : Exception(message)
+
+/** Why a flush stopped with writes still queued. */
+enum class FlushStop { RETRY, SIGN_IN }
+
+data class FlushReport(
+    /** Outbox ids moved to the failed list by this flush, with the reason. */
+    val refused: Map<String, String> = emptyMap(),
+    val stopped: FlushStop? = null,
+)
+
+/** Lost races a flush absorbs before leaving the rest for the next one. */
+private const val MAX_LOST_RACES = 8
 
 /** One object exactly as stored, before its envelope is opened. */
 data class SealedRow(
@@ -393,6 +419,7 @@ class VaultClient(
         val rows: List<SealedRow>,
         val manifestJson: String?,
         val keyEpoch: ULong,
+        val latestRevision: ULong,
         /** Whether the rows are the whole collection rather than the tail. */
         val full: Boolean,
         /**
@@ -438,6 +465,7 @@ class VaultClient(
                         rows = rows,
                         manifestJson = step.walk.manifestJson,
                         keyEpoch = step.walk.keyEpoch,
+                        latestRevision = step.walk.latestRevision,
                         full = step.walk.full,
                         tombstoneFloor = step.walk.tombstoneFloor,
                     )
@@ -565,63 +593,19 @@ class VaultClient(
      */
     suspend fun readAll(): VaultExport {
         if (session.offline) {
-            val cached = session.snapshotSource?.invoke()
-                ?: throw OfflineUnavailableException(
-                    "This device has no offline copy of the vault yet. Connect to the server once " +
-                        "before using it offline."
-                )
-            return VaultExport(cached, 0)
+            throw OfflineUnavailableException(
+                "This device is offline. Connect to the server to read the whole vault."
+            )
         }
-        val rows = listSealed()
-        val live = rows.filter { !it.tombstone }
-        val keys = live.map { cacheKey(it.id, it.ciphertext) }
-
-        // Reuse the cached payload for every row whose ciphertext is unchanged;
-        // the rest are opened. Resolved without a coroutine per row, so a refresh
-        // that changed nothing does only lookups.
-        val opened = arrayOfNulls<RowOutcome>(live.size)
-        val misses = mutableListOf<Int>()
-        for (index in live.indices) {
-            val hit = openedCache[keys[index]]
-            if (hit != null) opened[index] = hit else misses.add(index)
-        }
-        // openRow is stateless and CPU-bound, so the cache-miss rows open in
-        // parallel on Dispatchers.Default, which runs at most one per core: a cold
-        // load of a large vault then scales with the cores rather than serially.
-        // Each coroutine writes its own index, so the array needs no guarding.
-        if (misses.isNotEmpty()) coroutineScope {
-            misses.map { index ->
-                val row = live[index]
-                async(Dispatchers.Default) {
-                    opened[index] = openRow(
-                        ckB64 = session.collectionKey,
-                        collectionId = collectionId,
-                        row = CoreSealedRow(
-                            id = row.id,
-                            revision = row.revision,
-                            tombstone = row.tombstone,
-                            nonce = row.nonce,
-                            ciphertext = row.ciphertext,
-                            paddedSize = row.paddedSize,
-                        ),
-                    )
-                }
-            }.awaitAll()
-        }
-
-        // Assembled in the rows' own order, so the result does not depend on which
-        // coroutine finished first.
+        val live = listSealed().filter { !it.tombstone }
+        val opened = openLive(live)
         val objects = mutableListOf<VaultObject>()
-        val nextCache = HashMap<String, RowOutcome>(live.size)
         var unreadable = 0
         for (index in live.indices) {
-            val result = opened[index] ?: continue
-            nextCache[keys[index]] = result
-            when (result) {
+            when (val result = opened[index] ?: continue) {
                 // The manifest already verified, so this row is one a device
-                // signed for and the server served faithfully: the failure is
-                // local, and dropping it silently is what would make an
-                // unreadable vault look like an emptied one.
+                // signed for: the failure is local, and dropping it silently is
+                // what would make an unreadable vault look like an emptied one.
                 is RowOutcome.Unreadable -> unreadable += 1
                 is RowOutcome.Deleted -> {}
                 is RowOutcome.Object -> {
@@ -638,40 +622,90 @@ class VaultClient(
                 }
             }
         }
-        // Only the ciphertexts just served are kept, so a superseded revision's
-        // entry falls out rather than accumulating. Rows that could not be opened
-        // are absent, so they are retried on the next read rather than cached.
-        openedCache = nextCache
-        // A read missing rows this device could not open is the worse copy: the
-        // previous snapshot still holds them, so it is left alone.
-        if (unreadable == 0) session.snapshotSink?.invoke(objects)
         return VaultExport(objects, unreadable)
     }
 
     /**
-     * Writes one object, signing a manifest for the state the write produces.
-     *
-     * A `409` means another device wrote between reading the manifest and writing,
-     * so the whole thing is rebuilt against the manifest that device left and tried
-     * once more.
+     * The whole collection, verified and opened, as this device's vault copy,
+     * with the count of rows it could not open.
      */
-    suspend fun put(
-        objectId: String,
-        contentType: String,
-        plaintext: String,
-        tombstone: Boolean = false,
-    ): Long {
-        requireWritable()
-        return try {
-            attemptPut(objectId, contentType, plaintext, tombstone)
-        } catch (error: ApiError) {
-            if (error.isConflict) {
-                attemptPut(objectId, contentType, plaintext, tombstone)
-            } else {
-                throw error
+    suspend fun readVault(): Pair<LocalVault, Int> {
+        val rows = listSealed()
+        val live = rows.filter { !it.tombstone }
+        val opened = openLive(live)
+        val objects = rows.filter { it.tombstone }.map { tombstoneOf(it) }.toMutableList()
+        var unreadable = 0
+        for (index in live.indices) {
+            when (val result = opened[index] ?: continue) {
+                is RowOutcome.Unreadable -> unreadable += 1
+                is RowOutcome.Deleted -> objects.add(tombstoneOf(live[index]))
+                is RowOutcome.Object -> objects.add(
+                    LocalObject(
+                        id = live[index].id,
+                        contentType = result.contentType,
+                        revision = live[index].revision,
+                        tombstone = false,
+                        payload = result.payload,
+                    )
+                )
             }
         }
+        val latest = rows.maxOfOrNull { it.revision } ?: 0uL
+        return localVaultApply(emptyVault(), objects, latest, session.keyEpoch) to unreadable
     }
+
+    private fun tombstoneOf(row: SealedRow) = LocalObject(
+        id = row.id,
+        contentType = "",
+        revision = row.revision,
+        tombstone = true,
+        payload = "",
+    )
+
+    /**
+     * Opens each live row, reusing the payload of a row whose ciphertext is
+     * unchanged since the last read. Misses open in parallel; each writes its
+     * own index, so nothing is shared.
+     */
+    private suspend fun openLive(live: List<SealedRow>): Array<RowOutcome?> {
+        val keys = live.map { cacheKey(it.id, it.ciphertext) }
+        val opened = arrayOfNulls<RowOutcome>(live.size)
+        val misses = mutableListOf<Int>()
+        for (index in live.indices) {
+            val hit = openedCache[keys[index]]
+            if (hit != null) opened[index] = hit else misses.add(index)
+        }
+        if (misses.isNotEmpty()) coroutineScope {
+            misses.map { index ->
+                val row = live[index]
+                async(Dispatchers.Default) {
+                    opened[index] = openRow(
+                        ckB64 = session.collectionKey,
+                        collectionId = collectionId,
+                        row = coreRow(row),
+                    )
+                }
+            }.awaitAll()
+        }
+        // Only the ciphertexts just served are kept, and an unreadable row is
+        // left out so the next read retries it.
+        val nextCache = HashMap<String, RowOutcome>(live.size)
+        for (index in live.indices) {
+            val result = opened[index] ?: continue
+            if (result !is RowOutcome.Unreadable) nextCache[keys[index]] = result
+        }
+        openedCache = nextCache
+        return opened
+    }
+
+    private fun coreRow(row: SealedRow) = CoreSealedRow(
+        id = row.id,
+        revision = row.revision,
+        tombstone = row.tombstone,
+        nonce = row.nonce,
+        ciphertext = row.ciphertext,
+        paddedSize = row.paddedSize,
+    )
 
     /** Ids of the objects live in the collection, from the verified manifest alone. */
     suspend fun liveIds(): Set<String> =
@@ -705,12 +739,9 @@ class VaultClient(
 
     private fun requireWritable() {
         if (session.offline) {
-            // Said here rather than letting the request fail: a write has to be
-            // signed into a manifest the server hands back, so there is nothing
-            // to queue and nothing to retry later.
+            // Bulk imports are written directly rather than queued.
             throw OfflineUnavailableException(
-                "This device is offline, so the vault is open for reading only. Changes need a " +
-                    "connection to the server."
+                "This device is offline. Importing needs a connection to the server."
             )
         }
         if (session.recoveryPending) {
@@ -781,38 +812,153 @@ class VaultClient(
         pinManifest(session, writtenSeq)
     }
 
-    private suspend fun attemptPut(
-        objectId: String,
-        contentType: String,
-        plaintext: String,
-        tombstone: Boolean,
-    ): Long {
+    /**
+     * Sends the queue one batch per round. Each is planned against the vault
+     * copy and checked against the signed bucket entries just before signing; a
+     * moved object is walked and planned again rather than written blind.
+     */
+    suspend fun flush(queue: OfflineQueue): FlushReport = queue.flushLock.withLock {
+        if (session.offline) return FlushReport(stopped = FlushStop.RETRY)
+        val refused = mutableMapOf<String, String>()
+        var attempt = 0u
+        var lostRaces = 0
+        while (true) {
+            val outbox = queue.outbox
+            if (outbox.writes.isEmpty()) break
+            val plan = flushPlan(outbox, queue.vault, java.time.LocalDate.now().toString())
+            if (plan.dropped.isNotEmpty()) {
+                settle(queue, outbox, plan.dropped.map { it.id })
+                plan.dropped.mapNotNull { it.notice }.forEach(queue::announce)
+                continue
+            }
+            val batch = firstBatch(plan.writes)
+            val held = try {
+                bucketState(manifestContext(), batch.map { it.id })
+            } catch (error: ApiError) {
+                return FlushReport(refused, stopFor(error))
+            }
+            val guard = try {
+                writeGuard(batch, held.entries, attempt)
+            } catch (_: CoreException.CollectionBusy) {
+                return FlushReport(refused, FlushStop.RETRY)
+            }
+            if (guard.moved.isNotEmpty()) {
+                attempt += 1u
+                try {
+                    catchUp(queue)
+                } catch (error: ApiError) {
+                    return FlushReport(refused, stopFor(error))
+                }
+                continue
+            }
+            val sending = batch.filter { it.id !in guard.present }
+            val settles = batch.map { it.settles }.distinct()
+            if (sending.isNotEmpty()) {
+                try {
+                    sendBatch(queue, held, sending)
+                } catch (error: ApiError) {
+                    when (failureOf(error)) {
+                        FlushFailure.REFUSED -> {
+                            val reason = error.message ?: "Refused by the server"
+                            queue.mutate { outboxFail(it, settles, reason) }
+                            settles.forEach { refused[it] = reason }
+                            continue
+                        }
+                        FlushFailure.SIGN_IN -> return FlushReport(refused, FlushStop.SIGN_IN)
+                        FlushFailure.RETRY -> {
+                            if (error.isConflict && lostRaces < MAX_LOST_RACES) {
+                                lostRaces += 1
+                                continue
+                            }
+                            return FlushReport(refused, FlushStop.RETRY)
+                        }
+                    }
+                }
+            }
+            settle(queue, outbox, settles)
+            sending.mapNotNull { it.notice }.forEach(queue::announce)
+        }
+        FlushReport(refused)
+    }
+
+    private fun failureOf(error: ApiError): FlushFailure =
+        flushFailure(error.status.coerceIn(0, 65535).toUShort())
+
+    private fun stopFor(error: ApiError): FlushStop =
+        if (failureOf(error) == FlushFailure.SIGN_IN) FlushStop.SIGN_IN else FlushStop.RETRY
+
+    /** The leading writes one batch takes, never splitting those that settle one entry. */
+    private fun firstBatch(writes: List<FlushWrite>): List<FlushWrite> {
+        val count = writeBatches(writes.map { it.payload.toByteArray().size.toULong() })
+            .firstOrNull()?.toInt() ?: writes.size
+        var end = count.coerceIn(1, writes.size)
+        while (end < writes.size && writes[end].settles == writes[end - 1].settles) end += 1
+        return writes.subList(0, end)
+    }
+
+    /**
+     * Takes these entries out of the queue, unless one was edited again while it
+     * was being sent: that edit stays, rebased on what the server now holds.
+     */
+    private suspend fun settle(queue: OfflineQueue, planned: Outbox, ids: List<String>) {
+        val sent = planned.writes.associateBy { it.id }
+        val vault = queue.vault
+        queue.mutate { current ->
+            val done = mutableListOf<String>()
+            val writes = current.writes.map { write ->
+                val was = sent[write.id]
+                when {
+                    write.id !in ids || was == null -> write
+                    was.payload == write.payload && was.tombstone == write.tombstone -> {
+                        done.add(write.id)
+                        write
+                    }
+                    else -> write.copy(
+                        base = vault.objects.firstOrNull { it.id == write.id && !it.tombstone },
+                    )
+                }
+            }
+            outboxSettle(current.copy(writes = writes), done)
+        }
+    }
+
+    /** Seals and sends one batch at the next manifest sequence, then records it. */
+    private suspend fun sendBatch(queue: OfflineQueue, held: BucketedManifest, writes: List<FlushWrite>) {
         val context = manifestContext()
-        // Only the bucket this object falls in is read, so a write in a large
-        // vault costs the same as a write in a small one.
-        val held = bucketState(context, listOf(objectId))
-        val revision = held.plan.latestRevision + 1uL
-        // Before sealing, never after: this is the epoch the manifest below commits
-        // to, so it is the one the ciphertext has to be made under.
         alignKeyEpoch(held.plan.keyEpoch)
-        // Sealed with its type inside, so a reader parses by the authenticated
-        // type rather than by the label the server serves back.
-        val encrypted = sealObject(
-            ckB64 = session.collectionKey,
-            objectId = objectId,
-            collectionId = collectionId,
-            contentType = contentType,
-            payload = plaintext,
-        )
-        val writtenSeq = held.plan.manifestSeq + 1uL
-        val manifest = try {
-            val entry = manifestEntryFor(
-                id = objectId,
-                revision = revision,
-                tombstone = tombstone,
-                nonceB64 = encrypted.nonce,
-                ciphertextB64 = encrypted.ciphertext,
+        val first = held.plan.latestRevision + 1uL
+        val sealed = writes.map {
+            sealObject(
+                ckB64 = session.collectionKey,
+                objectId = it.id,
+                collectionId = collectionId,
+                contentType = it.contentType,
+                payload = it.payload,
             )
+        }
+        val writtenSeq = held.plan.manifestSeq + 1uL
+        val newest = held.plan.latestRevision + writes.size.toULong()
+        val objects = writes.indices.map { index ->
+            JSONObject().apply {
+                put("id", writes[index].id)
+                put("revision", (first + index.toULong()).toLong())
+                put("nonce", sealed[index].nonce)
+                put("ciphertext", sealed[index].ciphertext)
+                put("padded_size", sealed[index].paddedSize.toLong())
+                put("content_type", sealedContentType())
+                put("tombstone", writes[index].tombstone)
+            }
+        }
+        val manifest = try {
+            val entries = writes.indices.map { index ->
+                manifestEntryFor(
+                    id = writes[index].id,
+                    revision = first + index.toULong(),
+                    tombstone = writes[index].tombstone,
+                    nonceB64 = sealed[index].nonce,
+                    ciphertextB64 = sealed[index].ciphertext,
+                )
+            }
             manifestSignRoot(
                 mldsaSeedB64 = session.state.mldsaSeed,
                 ed25519SkB64 = session.state.ed25519Sk,
@@ -820,29 +966,72 @@ class VaultClient(
                 plan = ManifestPlan(
                     manifestSeq = writtenSeq,
                     keyEpoch = held.plan.keyEpoch,
-                    latestRevision = revision,
+                    latestRevision = newest,
                 ),
-                applied = manifestApply(held, listOf(entry)),
+                applied = manifestApply(held, entries),
             )
         } catch (error: CoreException) {
             throw coreFailure(error)
         }
-
-        val body = JSONObject().apply {
-            put("id", objectId)
-            put("revision", revision.toLong())
-            put("nonce", encrypted.nonce)
-            put("ciphertext", encrypted.ciphertext)
-            put("padded_size", encrypted.paddedSize.toLong())
-            put("content_type", sealedContentType())
-            put("tombstone", tombstone)
-            put("manifest", JSONObject(manifest.manifestJson))
+        val signed = JSONObject(manifest.manifestJson)
+        if (objects.size == 1) {
+            api.putObject(server, collectionId, token, objects[0].put("manifest", signed))
+        } else {
+            val body = JSONObject().apply {
+                put("objects", JSONArray(objects))
+                put("manifest", signed)
+            }
+            api.putObjects(server, collectionId, token, body)
         }
-        val response = api.putObject(server, collectionId, token, body)
         // The server stored the manifest this device signed, so that sequence is
         // now the floor: anything older served back is a rollback.
         pinManifest(session, writtenSeq)
-        return response.optLong("revision", revision.toLong())
+
+        val vault = queue.vault
+        val rows = writes.indices.map { index ->
+            LocalObject(
+                id = writes[index].id,
+                contentType = writes[index].contentType,
+                revision = first + index.toULong(),
+                tombstone = writes[index].tombstone,
+                payload = if (writes[index].tombstone) "" else writes[index].payload,
+            )
+        }
+        // Revisions between the copy's and this write's belong to other devices
+        // and are still to be walked, so the mark only moves when there are none.
+        val mark = if (vault.latestRevision == held.plan.latestRevision) newest else vault.latestRevision
+        queue.setVault(localVaultApply(vault, rows, mark, held.plan.keyEpoch))
+    }
+
+    /**
+     * Brings the vault copy up to date with what changed since its mark. A walk
+     * that had to read the whole collection is verified as a full read is.
+     */
+    private suspend fun catchUp(queue: OfflineQueue) {
+        val vault = queue.vault
+        val walk = walkFeed(after = vault.latestRevision.toLong())
+        alignKeyEpoch(walk.keyEpoch)
+        val current = if (walk.full) {
+            finalize(walk.rows, walk.manifestJson, walk.keyEpoch)
+        } else {
+            latestRevisions(walk.rows.map { RowRef(id = it.id, revision = it.revision) })
+                .map { walk.rows[it.toInt()] }
+        }
+        val rows = current.mapNotNull { row ->
+            when (val result = openRow(session.collectionKey, collectionId, coreRow(row))) {
+                is RowOutcome.Object -> LocalObject(
+                    id = row.id,
+                    contentType = result.contentType,
+                    revision = row.revision,
+                    tombstone = false,
+                    payload = result.payload,
+                )
+                is RowOutcome.Deleted -> tombstoneOf(row)
+                is RowOutcome.Unreadable -> null
+            }
+        }
+        val from = if (walk.full) emptyVault() else vault
+        queue.setVault(localVaultApply(from, rows, walk.latestRevision, walk.keyEpoch))
     }
 
     /**
