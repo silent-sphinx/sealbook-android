@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.settings
 
+import com.sealbook.app.data.repository.VaultStore
 import uniffi.sealbook_core.formatConfirmation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -46,6 +47,8 @@ fun SettingsScreen(
     onLock: () -> Unit,
     onSignOut: () -> Unit = {},
     onPasswordChanged: (DeviceState) -> Unit = {},
+    onUsernameChanged: (DeviceState) -> Unit = {},
+    onAccountDeleted: () -> Unit = {},
     onPhoneSync: () -> Unit = {},
     section: SettingsSection = SettingsSection.ALL,
     // Fingerprint unlock lives on the auth view model, which this screen does not hold.
@@ -99,6 +102,10 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text("Device ID", color = TextMuted, style = MaterialTheme.typography.labelSmall)
                 Text(session.state.deviceId, color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+            }
+
+            if (section != SettingsSection.CONTACTS) {
+                AccountNameSection(session, onRenamed = onUsernameChanged)
             }
 
             if (section != SettingsSection.CONTACTS) unlockSection()
@@ -262,6 +269,7 @@ fun SettingsScreen(
 
             if (section != SettingsSection.CONTACTS) {
                 AccountExportSection(session)
+                AccountRestoreSection(session)
             }
 
             if (section != SettingsSection.CONTACTS) {
@@ -291,6 +299,8 @@ fun SettingsScreen(
                     color = TextMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )
+
+                DeleteAccountSection(session, onDeleted = onAccountDeleted)
             }
         }
     }
@@ -302,13 +312,25 @@ fun SettingsScreen(
             shape = RoundedCornerShape(14.dp),
             title = { Text("Sign out of this device?", color = TextPrimary) },
             text = {
-                Text(
-                    "This device's keys are removed from this phone. Nothing is deleted from " +
-                        "your account. To get back in you will need to pair from another " +
-                        "signed-in device, or use your 24 recovery words.",
-                    color = TextMuted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                val sync = VaultStore.of(session).state.collectAsState().value
+                val queued = sync.pending + sync.failed.size
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (queued > 0) {
+                        Text(
+                            "$queued change${if (queued == 1) "" else "s"} made on this device " +
+                                "${if (queued == 1) "has" else "have"} not synced yet and will be lost.",
+                            color = Danger,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Text(
+                        "This device's keys are removed from this phone. Nothing is deleted from " +
+                            "your account. To get back in you will need to pair from another " +
+                            "signed-in device, or use your 24 recovery words.",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = {

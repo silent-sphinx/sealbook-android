@@ -1,0 +1,13 @@
+# Fields an older release reads differently from this tree, accepted with a reason.
+# Read by ReaderDumpTest. One entry per line:
+#   release<TAB>field<TAB>case
+# The case is the fixture row's name without its "(mutant n)" suffix.
+
+# The JVM tests' org.json keeps keys in a HashMap, so v1.0.1 reads e10 and e11 out
+# of file order here. Android's own org.json keeps insertion order, and on a phone
+# v1.0.1 reads the e1 to e11 order core writes.
+v1.0.1	emails	an edit to a card with eleven emails keeps them in order
+v1.0.1	email	an edit to a card with eleven emails keeps them in order
+# v1.0.1 writes a nameless card as {"full":""} itself and shows that JSON as the name.
+# Core writes the same bytes, so this is v1.0.1's own display, not a change.
+v1.0.1	name	a nameless card edited without being named

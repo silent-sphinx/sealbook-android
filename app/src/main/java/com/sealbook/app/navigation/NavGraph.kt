@@ -27,6 +27,8 @@ import com.sealbook.app.ui.settings.NotesSettingsScreen
 import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.ui.settings.SettingsMenuScreen
 import com.sealbook.app.ui.settings.SettingsSection
+import com.sealbook.app.ui.settings.TasksSettingsScreen
+import com.sealbook.app.ui.tasks.TasksScreen
 import com.sealbook.app.viewmodel.AuthViewModel
 
 object Routes {
@@ -40,6 +42,7 @@ object Routes {
     const val CALENDAR = "calendar"
     const val NOTES = "notes"
     const val BOOKMARKS = "bookmarks"
+    const val TASKS = "tasks"
     const val SETTINGS = "settings"
     const val ACCOUNT_SETTINGS = "account-settings"
     const val FEATURES_SETTINGS = "features-settings"
@@ -48,6 +51,7 @@ object Routes {
     const val CONTACTS_SYNC = "contacts-sync"
     const val CALENDAR_SETTINGS = "calendar-settings"
     const val NOTES_SETTINGS = "notes-settings"
+    const val TASKS_SETTINGS = "tasks-settings"
 }
 
 /** The route each tab leads to. */
@@ -56,6 +60,7 @@ fun routeOf(tab: SealbookTab): String = when (tab) {
     SealbookTab.CALENDAR -> Routes.CALENDAR
     SealbookTab.NOTES -> Routes.NOTES
     SealbookTab.BOOKMARKS -> Routes.BOOKMARKS
+    SealbookTab.TASKS -> Routes.TASKS
 }
 
 private fun NavHostController.switchTab(route: String) {
@@ -246,6 +251,23 @@ fun SealbookNavGraph(
             }
         }
 
+        composable(Routes.TASKS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                TasksScreen(
+                    session = session,
+                    onLock = {
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                    onSettings = { navController.navigate(Routes.SETTINGS) },
+                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
+                )
+            }
+        }
+
         composable(Routes.SETTINGS) {
             val session = uiState.currentSession
             if (session != null) {
@@ -257,6 +279,7 @@ fun SealbookNavGraph(
                     onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) },
                     onCalendarSettings = { navController.navigate(Routes.CALENDAR_SETTINGS) },
                     onNotesSettings = { navController.navigate(Routes.NOTES_SETTINGS) },
+                    onTasksSettings = { navController.navigate(Routes.TASKS_SETTINGS) },
                 )
             }
         }
@@ -277,6 +300,15 @@ fun SealbookNavGraph(
                         navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
                     },
                     onPasswordChanged = { authViewModel.persistPasswordChange(it) },
+                    onUsernameChanged = {
+                        authViewModel.persistUsernameChange(it)
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+                    },
+                    onAccountDeleted = {
+                        authViewModel.signOut()
+                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+                    },
                     unlockSection = { FingerprintUnlockSection(authViewModel) }
                 )
             }
@@ -342,6 +374,16 @@ fun SealbookNavGraph(
             val session = uiState.currentSession
             if (session != null) {
                 NotesSettingsScreen(
+                    session = session,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+
+        composable(Routes.TASKS_SETTINGS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                TasksSettingsScreen(
                     session = session,
                     onBack = { navController.popBackStack() }
                 )

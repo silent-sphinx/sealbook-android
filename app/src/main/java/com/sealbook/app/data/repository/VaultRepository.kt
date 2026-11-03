@@ -1,21 +1,33 @@
 package com.sealbook.app.data.repository
 
+import com.sealbook.app.data.api.ApiError
+import com.sealbook.app.data.api.FlushStop
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.VaultObject
+import com.sealbook.app.data.offline.MemoryOfflineStore
+import com.sealbook.app.data.offline.OfflineQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import uniffi.sealbook_core.FailedWrite
+import uniffi.sealbook_core.LocalObject
+import uniffi.sealbook_core.outboxPush
+import uniffi.sealbook_core.outboxSettle
 
-/** The decrypted collection the three screens share, and how it was obtained. */
+/** The decrypted collection the screens share, and how it was obtained. */
 data class VaultState(
     val objects: List<VaultObject> = emptyList(),
     val isLoading: Boolean = true,
@@ -23,37 +35,55 @@ data class VaultState(
     val loaded: Boolean = false,
     /** The last load's failure, formatted per screen by the caller. */
     val error: Throwable? = null,
+    /** Whether the session holds no connection, so writes only queue. */
+    val offline: Boolean = false,
+    /** Writes queued on this device and not yet sent. */
+    val pending: Int = 0,
+    /** Writes the server refused, kept until retried or discarded. */
+    val failed: List<FailedWrite> = emptyList(),
+    /** Set when a flush was refused for an expired session. */
+    val signInNeeded: Boolean = false,
 )
 
 /**
  * The vault, read and decrypted once and shared by every screen.
  *
- * Contacts, calendar and notes are the same objects in one sealed collection,
- * so each screen asking the vault client for them separately meant the whole
- * collection was fetched, manifest-verified and decrypted three times over, and
- * again on every tab switch that recreated a screen's view model. This holds the
- * opened objects in memory behind a [StateFlow]: the first screen triggers the
- * read, the rest filter the result, and a tab switch costs nothing.
+ * Every write is queued on this device first and sent at once when the session
+ * is online, so offline and online edits share one set of conflict rules. The
+ * screens list this device's vault copy with the queue laid over it.
  *
  * One session, one repository: [VaultStore] keeps it alive for as long as the
- * session is, independent of any single screen, so a load in flight when a tab
- * is left survives to update every screen that reads from it.
+ * session is, independent of any single screen.
  */
 class VaultRepository(val session: Session) {
 
     private val vault = VaultClient(SealbookApi(), session)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val queue = OfflineQueue(session.offlineStore ?: MemoryOfflineStore())
 
-    private val _state = MutableStateFlow(VaultState())
+    private val _state = MutableStateFlow(VaultState(offline = session.offline))
     val state: StateFlow<VaultState> = _state.asStateFlow()
+
+    /** What a flush has to tell the person. */
+    val notices: SharedFlow<String> get() = queue.notices
 
     private var started = false
     private var loadJob: Job? = null
     /** A refresh asked for while one was in flight, so a write's reload is never lost. */
     private var refreshPending = false
+    private var retryJob: Job? = null
+
+    init {
+        scope.launch {
+            queue.state.collect { queued ->
+                _state.update { it.copy(pending = queued.pending, failed = queued.failed) }
+                scheduleRetry(queued.pending)
+            }
+        }
+    }
 
     /**
-     * Shows the offline snapshot at once, then reads the server.
+     * Shows this device's copy at once, then reads the server.
      *
      * Idempotent: the first screen to come up starts the read, and the others
      * attach to the same flow rather than starting their own.
@@ -62,29 +92,25 @@ class VaultRepository(val session: Session) {
     fun start() {
         if (started) return
         started = true
-        // Off the main thread: the snapshot is an encrypted file on disk, and
-        // reading it where the caller lives is the jank this class exists to end.
-        scope.launch { seedFromSnapshot() }
+        scope.launch { showLocal(loaded = session.offline) }
         refresh()
     }
 
-    /** Paints the last successful read before the network one returns. */
-    private fun seedFromSnapshot() {
-        // A read that already landed is the authoritative copy; the snapshot
-        // only fills the gap before the first one returns.
-        if (_state.value.loaded || _state.value.objects.isNotEmpty()) return
-        val cached = session.snapshotSource?.invoke() ?: return
+    private fun showLocal(loaded: Boolean = true) {
+        val objects = queue.view().map { it.toVaultObject() }
         _state.update { current ->
-            if (current.loaded || current.objects.isNotEmpty()) current
-            else current.copy(objects = cached)
+            current.copy(
+                objects = objects,
+                loaded = current.loaded || loaded,
+                offline = session.offline,
+            )
         }
     }
 
     /**
-     * Re-reads the collection, collapsing concurrent callers into one read.
-     *
-     * A read already running is left to finish and asked to run once more after,
-     * so a screen refreshing just after a write still sees the write land.
+     * Sends what is queued, then re-reads the collection, collapsing concurrent
+     * callers into one read. Offline, or with the server unreachable, it lists
+     * this device's copy instead.
      */
     @Synchronized
     fun refresh() {
@@ -95,12 +121,23 @@ class VaultRepository(val session: Session) {
         loadJob = scope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
             try {
-                val objects = vault.readAll().objects
-                _state.update { it.copy(objects = objects, isLoading = false, loaded = true, error = null) }
+                if (!session.offline) {
+                    sendQueued()
+                    // Under the flush's lock, so a read never overlaps a write's
+                    // manifest and mistakes the older sequence for a rollback.
+                    val (copy, unreadable) = queue.flushLock.withLock { vault.readVault() }
+                    // A read missing rows this device could not open is the worse
+                    // copy: the stored one still holds them.
+                    queue.setVault(copy, persist = unreadable == 0)
+                }
+                showLocal()
+                _state.update { it.copy(isLoading = false, error = null) }
             } catch (t: Throwable) {
                 // The objects already shown are the better copy, so an errored
-                // read keeps them and reports the failure alongside.
-                _state.update { it.copy(isLoading = false, loaded = true, error = t) }
+                // read keeps them; an unreachable server is not an error here.
+                showLocal()
+                val unreachable = t is ApiError && t.status == 0
+                _state.update { it.copy(isLoading = false, loaded = true, error = if (unreachable) null else t) }
             } finally {
                 maybeRunPendingRefresh()
             }
@@ -114,20 +151,98 @@ class VaultRepository(val session: Session) {
         refresh()
     }
 
+    private suspend fun sendQueued(): Map<String, String> {
+        if (queue.outbox.writes.isEmpty()) return emptyMap()
+        val report = vault.flush(queue)
+        _state.update { it.copy(signInNeeded = report.stopped == FlushStop.SIGN_IN) }
+        return report.refused
+    }
+
     /**
-     * Writes one object through the shared client.
+     * Queues one write and, online, sends the queue. A write the server refuses
+     * for good raises; one that could not be sent yet stays queued.
      *
-     * The write is not reflected until [refresh] is called, so a screen making
-     * several writes reloads once after them rather than after each.
+     * The write is reflected in the listing at once, without a server read.
      */
     suspend fun put(
         objectId: String,
         contentType: String,
         plaintext: String,
         tombstone: Boolean = false,
-    ): Long = vault.put(objectId, contentType, plaintext, tombstone)
+    ) {
+        queue.queue(objectId, contentType, tombstone, plaintext)
+        showLocal()
+        if (session.offline) return
+        val refused = try {
+            sendQueued()
+        } catch (t: ApiError) {
+            if (t.status == 0) emptyMap() else throw t
+        }
+        refused[objectId]?.let { throw IllegalStateException(it) }
+    }
+
+    /** Sends what is queued, from a reconnect or the retry timer. */
+    fun sync() {
+        scope.launch {
+            try {
+                sendQueued()
+            } catch (_: Throwable) {
+                // Left queued for the next attempt.
+            }
+            showLocal()
+        }
+    }
+
+    /** Takes a reconnected session's credentials, then sends and re-reads. */
+    fun reconnect(fresh: Session) {
+        session.adopt(fresh)
+        _state.update { it.copy(offline = false, signInNeeded = false) }
+        refresh()
+    }
+
+    /** Puts a refused write back in the queue and sends it again. */
+    suspend fun retryFailed() {
+        val failed = queue.outbox.failed
+        queue.mutate { current ->
+            failed.fold(current) { next, entry ->
+                outboxPush(outboxSettle(next, listOf(entry.write.id)), entry.write)
+            }
+        }
+        sync()
+    }
+
+    suspend fun discardFailed(ids: List<String>) {
+        queue.mutate { outboxSettle(it, ids) }
+        showLocal()
+    }
+
+    /** Retries every minute while anything is queued and the session is online. */
+    private fun scheduleRetry(pending: Int) {
+        if (pending == 0) {
+            retryJob?.cancel()
+            retryJob = null
+            return
+        }
+        if (retryJob?.isActive == true) return
+        retryJob = scope.launch {
+            while (isActive && queue.outbox.writes.isNotEmpty()) {
+                delay(RETRY_INTERVAL_MS)
+                if (!session.offline) sync()
+            }
+        }
+    }
 
     fun close() {
         scope.cancel()
     }
+
+    private companion object {
+        const val RETRY_INTERVAL_MS = 60_000L
+    }
 }
+
+private fun LocalObject.toVaultObject() = VaultObject(
+    id = id,
+    contentType = contentType,
+    payload = payload,
+)

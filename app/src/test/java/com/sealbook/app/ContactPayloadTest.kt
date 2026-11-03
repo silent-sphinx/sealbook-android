@@ -114,15 +114,13 @@ class ContactPayloadTest {
     }
 
     @Test
-    fun `an edit keeps a second address and a second note`() {
+    fun `every address reads, and an edit to one keeps the others and a second note`() {
         val stored =
             """{"@type":"Card","name":{"full":"Ada"},"addresses":{"a1":{"locality":"London"},"a2":{"locality":"Paris"}},"notes":{"n1":{"note":"one"},"n2":{"note":"two"}}}"""
         val card = ContactSerialization.parseCard("c1", stored)
-        val written = JSONObject(
-            ContactSerialization.serializeCard(
-                card.toDraft().copy(address = card.address?.copy(locality = "Leeds")),
-            ),
-        )
+        assertEquals(listOf("London", "Paris"), card.addresses.map { it.locality })
+        val edited = card.addresses.mapIndexed { i, a -> if (i == 0) a.copy(locality = "Leeds") else a }
+        val written = JSONObject(ContactSerialization.serializeCard(card.toDraft().copy(addresses = edited)))
         assertEquals("Leeds", written.getJSONObject("addresses").getJSONObject("a1").getString("locality"))
         assertEquals("Paris", written.getJSONObject("addresses").getJSONObject("a2").getString("locality"))
         assertEquals("two", written.getJSONObject("notes").getJSONObject("n2").getString("note"))

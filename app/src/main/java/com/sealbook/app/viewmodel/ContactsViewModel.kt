@@ -227,7 +227,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
      *
      * The repository reads and decrypts the collection once; every emission here
      * is only the inexpensive parse of the objects that are contacts or address
-     * books. [vault.start] shows the offline snapshot at once and kicks off the
+     * books. [vault.start] shows this device's copy at once and kicks off the
      * first server read.
      */
     private fun observeVault() {

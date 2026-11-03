@@ -21,10 +21,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.calendar.CalendarTime
-import com.sealbook.app.data.calendar.Recurrence
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
-import com.sealbook.app.data.model.NthWeekday
 import com.sealbook.app.data.model.RecurrenceFrequency
 import com.sealbook.app.data.model.RecurrenceRule
 import com.sealbook.app.ui.contacts.formTextFieldColors
@@ -75,6 +73,14 @@ data class EventDraft(
      */
     val raw: String? = null,
     val unreadableRecurrence: String? = null,
+    /**
+     * The rule as stored and the start day it was opened on. The repeat
+     * controls cannot show every rule (two weekdays, an end, a key from a newer
+     * build), so a save writes this back unless the controls or the day changed.
+     */
+    val storedRule: RecurrenceRule? = null,
+    val openedDate: LocalDate? = null,
+    val repeatTouched: Boolean = false,
 )
 
 /**
@@ -93,17 +99,7 @@ fun CalendarEvent.toDraft(fallbackZone: ZoneId, calendars: List<Calendar>): Even
     val endDate = end?.let { CalendarTime.localDateOf(it, zone) } ?: startDate
 
     val rule = recurrence
-    val repeat = when {
-        rule == null -> RepeatChoice.NONE
-        rule.frequency == RecurrenceFrequency.DAILY && (rule.interval ?: 1) == 1 -> RepeatChoice.DAILY
-        rule.frequency == RecurrenceFrequency.WEEKLY && rule.weekdays?.sorted() == listOf(1, 2, 3, 4, 5) ->
-            RepeatChoice.WEEKDAY
-        rule.frequency == RecurrenceFrequency.WEEKLY && (rule.interval ?: 1) == 1 -> RepeatChoice.WEEKLY
-        rule.frequency == RecurrenceFrequency.MONTHLY && rule.nthWeekday != null -> RepeatChoice.MONTHLY_NTH
-        rule.frequency == RecurrenceFrequency.MONTHLY && (rule.interval ?: 1) == 1 -> RepeatChoice.MONTHLY_DATE
-        rule.frequency == RecurrenceFrequency.YEARLY && (rule.interval ?: 1) == 1 -> RepeatChoice.YEARLY
-        else -> RepeatChoice.CUSTOM
-    }
+    val repeat = repeatChoiceOf(rule)
 
     return EventDraft(
         title = title,
@@ -121,6 +117,8 @@ fun CalendarEvent.toDraft(fallbackZone: ZoneId, calendars: List<Calendar>): Even
         customInterval = rule?.interval ?: 1,
         raw = raw,
         unreadableRecurrence = unreadableRecurrence,
+        storedRule = rule,
+        openedDate = startDate,
     )
 }
 
@@ -132,25 +130,10 @@ fun CalendarEvent.toDraft(fallbackZone: ZoneId, calendars: List<Calendar>): Even
  * protocol defines, and the only two the other clients read.
  */
 fun EventDraft.toEvent(id: String, zone: ZoneId): CalendarEvent {
-    val weekday = Recurrence.weekdayOf(startDate)
-    val recurrence = when (repeat) {
-        RepeatChoice.NONE -> null
-        RepeatChoice.DAILY -> RecurrenceRule(RecurrenceFrequency.DAILY)
-        RepeatChoice.WEEKDAY -> RecurrenceRule(RecurrenceFrequency.WEEKLY, weekdays = listOf(1, 2, 3, 4, 5))
-        RepeatChoice.WEEKLY -> RecurrenceRule(RecurrenceFrequency.WEEKLY, weekdays = listOf(weekday))
-        RepeatChoice.MONTHLY_DATE -> RecurrenceRule(RecurrenceFrequency.MONTHLY, dayOfMonth = startDate.dayOfMonth)
-        RepeatChoice.MONTHLY_NTH -> RecurrenceRule(
-            RecurrenceFrequency.MONTHLY,
-            // Which occurrence of this weekday in the month the start falls on.
-            nthWeekday = NthWeekday(((startDate.dayOfMonth - 1) / 7) + 1, weekday),
-        )
-
-        RepeatChoice.YEARLY -> RecurrenceRule(RecurrenceFrequency.YEARLY)
-        RepeatChoice.CUSTOM -> RecurrenceRule(
-            frequency = customFrequency,
-            interval = customInterval.coerceAtLeast(1),
-            weekdays = if (customFrequency == RecurrenceFrequency.WEEKLY) listOf(weekday) else null,
-        )
+    val recurrence = if (!repeatTouched && storedRule != null && startDate == openedDate) {
+        storedRule
+    } else {
+        repeat.ruleFor(startDate, customFrequency, customInterval)
     }
 
     return CalendarEvent(
@@ -194,8 +177,6 @@ fun EventDialog(
     // one's half-edited state.
     var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
     var calendarMenu by remember { mutableStateOf(false) }
-    var repeatMenu by remember { mutableStateOf(false) }
-    var frequencyMenu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<PickerTarget?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -344,90 +325,19 @@ fun EventDialog(
                         )
                     }
 
-                    // Repeat
-                    ExposedDropdownMenuBox(expanded = repeatMenu, onExpandedChange = { repeatMenu = it }) {
-                        OutlinedTextField(
-                            value = draft.repeat.label,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Repeat", fontSize = 11.sp) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = repeatMenu) },
-                            singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = formTextFieldColors(),
-                            modifier = Modifier
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                                .fillMaxWidth(),
-                        )
-                        ExposedDropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
-                            RepeatChoice.entries.forEach { choice ->
-                                DropdownMenuItem(
-                                    text = { Text(choice.label, fontSize = 13.sp) },
-                                    onClick = {
-                                        draft = draft.copy(repeat = choice)
-                                        repeatMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    if (draft.repeat == RepeatChoice.CUSTOM) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = draft.customInterval.toString(),
-                                onValueChange = { value ->
-                                    draft = draft.copy(
-                                        customInterval = value.filter { it.isDigit() }.take(2).toIntOrNull() ?: 1,
-                                    )
-                                },
-                                label = { Text("Every", fontSize = 11.sp) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = formTextFieldColors(),
-                                textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                                modifier = Modifier.weight(1f),
+                    RepeatField(
+                        choice = draft.repeat,
+                        customFrequency = draft.customFrequency,
+                        customInterval = draft.customInterval,
+                        onChoice = { draft = draft.copy(repeat = it, repeatTouched = true) },
+                        onCustom = { frequency, interval ->
+                            draft = draft.copy(
+                                customFrequency = frequency,
+                                customInterval = interval,
+                                repeatTouched = true,
                             )
-                            ExposedDropdownMenuBox(
-                                expanded = frequencyMenu,
-                                onExpandedChange = { frequencyMenu = it },
-                                modifier = Modifier.weight(1.4f),
-                            ) {
-                                OutlinedTextField(
-                                    value = periodLabel(draft.customFrequency),
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("Period", fontSize = 11.sp) },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = frequencyMenu) },
-                                    singleLine = true,
-                                    textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = formTextFieldColors(),
-                                    modifier = Modifier
-                                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                                        .fillMaxWidth(),
-                                )
-                                ExposedDropdownMenu(
-                                    expanded = frequencyMenu,
-                                    onDismissRequest = { frequencyMenu = false },
-                                ) {
-                                    RecurrenceFrequency.entries.forEach { frequency ->
-                                        DropdownMenuItem(
-                                            text = { Text(periodLabel(frequency), fontSize = 13.sp) },
-                                            onClick = {
-                                                draft = draft.copy(customFrequency = frequency)
-                                                frequencyMenu = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                        },
+                    )
 
                     OutlinedTextField(
                         value = draft.location,
@@ -573,13 +483,6 @@ fun EventDialog(
 
 private enum class PickerTarget { START_DATE, START_TIME, END_DATE, END_TIME }
 
-private fun periodLabel(frequency: RecurrenceFrequency): String = when (frequency) {
-    RecurrenceFrequency.DAILY -> "day(s)"
-    RecurrenceFrequency.WEEKLY -> "week(s)"
-    RecurrenceFrequency.MONTHLY -> "month(s)"
-    RecurrenceFrequency.YEARLY -> "year(s)"
-}
-
 /**
  * Keeps the end from drifting behind the start.
  *
@@ -659,7 +562,7 @@ private fun WhenRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CalendarDatePicker(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+internal fun CalendarDatePicker(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
     // The picker works in UTC milliseconds, so the date is converted through
     // UTC rather than the device zone; going through local time would land on
     // the previous day for anywhere west of Greenwich.
@@ -689,7 +592,7 @@ private fun CalendarDatePicker(initial: LocalDate, onDismiss: () -> Unit, onPick
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CalendarTimePicker(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+internal fun CalendarTimePicker(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
     AlertDialog(
         onDismissRequest = onDismiss,

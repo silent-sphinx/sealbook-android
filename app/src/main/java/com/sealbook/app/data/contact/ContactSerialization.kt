@@ -53,16 +53,7 @@ object ContactSerialization {
             pronouns = draft.pronouns,
             emails = draft.emails.map(::channelTo),
             phones = draft.phones.map(::channelTo),
-            address = draft.address?.let {
-                CoreContactAddress(
-                    street1 = it.street1,
-                    street2 = it.street2,
-                    locality = it.locality,
-                    region = it.region,
-                    postcode = it.postcode,
-                    country = it.country,
-                )
-            },
+            addresses = draft.addresses.map(::addressTo),
             work = draft.work.map { CoreContactWork(organization = it.organization, title = it.title, extra = it.extra) },
             dates = draft.dates.map {
                 CoreContactDate(
@@ -94,16 +85,7 @@ object ContactSerialization {
         pronouns = draft.pronouns,
         emails = draft.emails.map(::channelFrom),
         phones = draft.phones.map(::channelFrom),
-        address = draft.address?.let {
-            ContactAddress(
-                street1 = it.street1,
-                street2 = it.street2,
-                locality = it.locality,
-                region = it.region,
-                postcode = it.postcode,
-                country = it.country,
-            )
-        },
+        addresses = draft.addresses.map(::addressFrom),
         work = draft.work.map { ContactWork(organization = it.organization, title = it.title, extra = it.extra) },
         dates = draft.dates.map {
             ContactDate(
@@ -140,16 +122,7 @@ object ContactSerialization {
             email = emails.firstOrNull()?.value,
             emails = emails,
             phones = card.phones.map(::channelFrom),
-            address = card.address?.let {
-                ContactAddress(
-                    street1 = it.street1,
-                    street2 = it.street2,
-                    locality = it.locality,
-                    region = it.region,
-                    postcode = it.postcode,
-                    country = it.country,
-                )
-            },
+            addresses = card.addresses.map(::addressFrom),
             work = card.work.map { ContactWork(organization = it.organization, title = it.title, extra = it.extra) },
             dates = card.dates.map {
                 ContactDate(
@@ -180,28 +153,56 @@ object ContactSerialization {
         )
     }
 
+    private fun kindTo(kind: ChannelKind) = when (kind) {
+        ChannelKind.WORK -> CoreChannelKind.WORK
+        ChannelKind.HOME -> CoreChannelKind.HOME
+        ChannelKind.MOBILE -> CoreChannelKind.MOBILE
+        ChannelKind.CUSTOM -> CoreChannelKind.CUSTOM
+    }
+
+    private fun kindFrom(kind: CoreChannelKind) = when (kind) {
+        CoreChannelKind.WORK -> ChannelKind.WORK
+        CoreChannelKind.HOME -> ChannelKind.HOME
+        CoreChannelKind.MOBILE -> ChannelKind.MOBILE
+        CoreChannelKind.CUSTOM -> ChannelKind.CUSTOM
+    }
+
     private fun channelTo(channel: ContactChannel) = CoreContactChannel(
-        kind = when (channel.kind) {
-            ChannelKind.WORK -> CoreChannelKind.WORK
-            ChannelKind.HOME -> CoreChannelKind.HOME
-            ChannelKind.MOBILE -> CoreChannelKind.MOBILE
-            ChannelKind.CUSTOM -> CoreChannelKind.CUSTOM
-        },
+        kind = kindTo(channel.kind),
         label = channel.label,
         value = channel.value,
         extra = channel.extra,
     )
 
     private fun channelFrom(channel: CoreContactChannel) = ContactChannel(
-        kind = when (channel.kind) {
-            CoreChannelKind.WORK -> ChannelKind.WORK
-            CoreChannelKind.HOME -> ChannelKind.HOME
-            CoreChannelKind.MOBILE -> ChannelKind.MOBILE
-            CoreChannelKind.CUSTOM -> ChannelKind.CUSTOM
-        },
+        kind = kindFrom(channel.kind),
         label = channel.label,
         value = channel.value,
         extra = channel.extra,
+    )
+
+    private fun addressTo(address: ContactAddress) = CoreContactAddress(
+        kind = kindTo(address.kind),
+        label = address.label,
+        street1 = address.street1,
+        street2 = address.street2,
+        locality = address.locality,
+        region = address.region,
+        postcode = address.postcode,
+        country = address.country,
+        extra = address.extra,
+    )
+
+    private fun addressFrom(address: CoreContactAddress) = ContactAddress(
+        kind = kindFrom(address.kind),
+        label = address.label,
+        street1 = address.street1,
+        street2 = address.street2,
+        locality = address.locality,
+        region = address.region,
+        postcode = address.postcode,
+        country = address.country,
+        extra = address.extra,
     )
 
     private fun attachmentTo(attachment: ContactAttachment) = CoreNoteAttachment(

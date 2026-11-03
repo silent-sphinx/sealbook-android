@@ -30,7 +30,7 @@ object AccountSettingsSerialization {
     )
 
     /**
-     * A feature core knows and this app has no screen for (tasks) is held in
+     * A feature this app has no screen for is held in
      * [AccountSettings.unknownFeatures], so a save writes it back as it was found
      * rather than as enabled. If that leaves nothing this app can show, the first
      * feature is switched on, as core does for an all-off payload.

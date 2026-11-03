@@ -177,6 +177,9 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
      *
      * The OPAQUE record is bound to the username, so the verifier has to be
      * registered again under the new one or the next sign-in would fail.
+     * Signing in first proves the caller holds the password, and gives the
+     * recent session the server requires for an account change.
+     *
      * Returns the state to sign in with, since the server drops every session.
      */
     suspend fun changeUsername(
@@ -184,7 +187,8 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
         newUsername: String,
         password: String,
     ): DeviceState {
-        val server = session.state.server
+        val fresh = login(session.state, password)
+        val server = fresh.state.server
         val opaque = account { opaqueRegisterStart(password) }
         val started = account {
             registerStartAccept(
@@ -192,28 +196,33 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
             )
         }
         val upload = account { opaqueRegisterUpload(opaque.state, password, started) }
-        val challenge = api.authPost(server, accountChallengeRequest(), session.token)
+        val challenge = api.authPost(server, accountChallengeRequest(), fresh.token)
         api.authPost(
             server,
             account {
-                changeUsernameRequest(session.state.core(), newUsername, upload, challenge)
+                changeUsernameRequest(fresh.state.core(), newUsername, upload, challenge)
             },
-            session.token,
+            fresh.token,
         )
-        return session.state.copy(
+        return fresh.state.copy(
             username = normalizeUsername(newUsername),
             sessionToken = null,
         )
     }
 
-    /** Deletes the account and everything in it. */
-    suspend fun deleteAccount(session: Session) {
-        val server = session.state.server
-        val challenge = api.authPost(server, accountChallengeRequest(), session.token)
+    /**
+     * Deletes the account and everything in it.
+     *
+     * Signs in with [password] first, so a session token alone cannot do it.
+     */
+    suspend fun deleteAccount(session: Session, password: String) {
+        val fresh = login(session.state, password)
+        val server = fresh.state.server
+        val challenge = api.authPost(server, accountChallengeRequest(), fresh.token)
         api.authDelete(
             server,
-            account { deleteAccountRequest(session.state.core(), challenge) },
-            session.token,
+            account { deleteAccountRequest(fresh.state.core(), challenge) },
+            fresh.token,
         )
     }
 

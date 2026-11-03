@@ -220,6 +220,9 @@ class SealbookApi(
     suspend fun putObject(server: String, collectionId: String, token: String, body: JSONObject): JSONObject =
         put("$server/v1/collections/$collectionId/objects", body, token)
 
+    suspend fun putObjects(server: String, collectionId: String, token: String, body: JSONObject): JSONObject =
+        put("$server/v1/collections/$collectionId/objects/batch", body, token)
+
     /**
      * Replaces the collection key and re-encrypts every object under it.
      *

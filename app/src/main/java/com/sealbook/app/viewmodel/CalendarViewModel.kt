@@ -165,7 +165,7 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      *
      * The repository reads and decrypts the collection once; every emission here
      * is only the inexpensive parse of the objects that are calendars or events.
-     * [vault.start] shows the offline snapshot at once and kicks off the first
+     * [vault.start] shows this device's copy at once and kicks off the first
      * server read.
      */
     private fun observeVault() {
@@ -214,6 +214,8 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      * retrying on every refresh would turn one failure into a loop. What did
      * load stays on screen either way, and a vault awaiting recovery is left
      * alone, since every write to it is refused until its key is replaced.
+     * Offline it waits too: the copy may predate the default, and a write at its
+     * fixed id would merge over a rename made elsewhere.
      */
     private suspend fun ensureDefaultCalendar() {
         if (ensuredDefaultCalendar || session.offline || session.recoveryPending) return

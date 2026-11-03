@@ -121,6 +121,25 @@ class AccountExportTest {
     }
 
     @Test
+    fun anExportReadsBackAsTheObjectsItWasBuiltFrom() {
+        val restore = AccountExport.parse(AccountExport.build(state, vault, "2026-10-10T00:00:00Z"))
+        assertEquals("ada at https://vault.example.com", restore.source)
+        assertEquals(2, restore.unreadable)
+        assertEquals(
+            vault.objects.map { Triple(it.id, it.contentType, it.payload) },
+            restore.objects.map { Triple(it.id, it.contentType, it.payload) },
+        )
+    }
+
+    @Test
+    fun aFileThatCannotBeRestoredSaysWhy() {
+        val newer = """{"@type":"SealbookAccountExport","version":"2.0","objects":[]}"""
+        val thrown = runCatching { AccountExport.parse(newer) }.exceptionOrNull()
+        assertTrue(thrown is IllegalArgumentException)
+        assertTrue(thrown!!.message!!.isNotBlank())
+    }
+
+    @Test
     fun theGeneratedFileNamesTheAccountAndIsJson() {
         val data = AccountExport.generate(state, vault)
         assertTrue(data.filename.startsWith("sealbook-account-ada-"))

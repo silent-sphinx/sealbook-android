@@ -1,0 +1,521 @@
+package com.sealbook.app.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.api.ManifestException
+import com.sealbook.app.data.api.RosterTooOldException
+import com.sealbook.app.data.model.*
+import com.sealbook.app.data.repository.VaultRepository
+import com.sealbook.app.data.repository.VaultState
+import com.sealbook.app.data.repository.VaultStore
+import com.sealbook.app.data.settings.AccountSettingsCollector
+import com.sealbook.app.data.task.TaskRules
+import com.sealbook.app.data.task.TaskTime
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import uniffi.sealbook_core.recoveryPendingMessage
+import kotlinx.coroutines.withContext
+import uniffi.sealbook_android.newUuid
+import uniffi.sealbook_core.CorePayloadKind
+import uniffi.sealbook_core.CoreTaskListDraft
+import uniffi.sealbook_core.CoreTaskPlan
+import uniffi.sealbook_core.payloadKind
+
+/** A recurring task that rolled on, with what to write back if it is undone. */
+data class TaskRollNotice(val message: String, val previous: Task, val reopened: List<Task>)
+
+data class TasksUiState(
+    val tasks: List<Task> = emptyList(),
+    val lists: List<TaskList> = emptyList(),
+    /** A [TaskScope] key, or a list's id. */
+    val scope: String = TaskScope.TODAY.key,
+    val searchQuery: String = "",
+    /** Tasks whose subtasks are shown in a list's tree. */
+    val expanded: Set<String> = emptySet(),
+    /** The task open in the form, by id, so a reload keeps the right one. */
+    val editingId: String? = null,
+    val draft: TaskDraft? = null,
+    /** True while the form holds a task not yet written. */
+    val creating: Boolean = false,
+    val saving: Boolean = false,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val successMessage: String? = null,
+    val rollNotice: TaskRollNotice? = null,
+    val importProgress: ImportProgress? = null,
+)
+
+/** A finished export, waiting for the file picker to say where it goes. */
+data class TaskExportFile(val filename: String, val data: String)
+
+/**
+ * The tasks screen's state, over the vault every screen shares.
+ *
+ * Every write is one of core's: a tick, or a plan naming the tasks and lists to
+ * write and the ids to delete. This writes them in order and reloads once.
+ */
+class TasksViewModel(
+    val session: Session,
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    private val clock: () -> Instant = { Instant.now() },
+) : ViewModel() {
+
+    private val vault: VaultRepository = VaultStore.of(session)
+
+    private val _uiState = MutableStateFlow(TasksUiState())
+    val uiState: StateFlow<TasksUiState> = _uiState.asStateFlow()
+
+    /** Set on the first attempt, successful or not. See [ensureDefaultList]. */
+    private var ensuredDefaultList = false
+
+    private val writable: Boolean get() = !session.recoveryPending
+
+    init {
+        observeVault()
+    }
+
+    fun clearMessages() {
+        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+    }
+
+    fun setScope(scope: String) {
+        _uiState.update { it.copy(scope = scope) }
+    }
+
+    fun setSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun toggleExpanded(id: String) {
+        _uiState.update {
+            it.copy(expanded = if (id in it.expanded) it.expanded - id else it.expanded + id)
+        }
+    }
+
+    fun loadVault() {
+        vault.refresh()
+    }
+
+    private data class Loaded(val tasks: List<Task>, val lists: List<TaskList>)
+
+    private fun observeVault() {
+        viewModelScope.launch {
+            vault.state.collect { vs ->
+                val loaded = withContext(Dispatchers.Default) { mapTasks(vs.objects) }
+                applyLoaded(loaded, vs)
+                if (vs.loaded && vs.error == null) ensureDefaultList()
+            }
+        }
+        vault.start()
+    }
+
+    private fun mapTasks(objects: List<VaultObject>): Loaded {
+        val tasks = mutableListOf<Task>()
+        val lists = mutableListOf<TaskList>()
+        val settings = AccountSettingsCollector()
+        for (obj in objects) {
+            val kind = payloadKind(obj.contentType, obj.payload)
+            when {
+                settings.offer(obj.id, kind, obj.payload) -> Unit
+                kind == CorePayloadKind.TASK -> tasks.add(TaskRules.parseTask(obj.id, obj.payload))
+                kind == CorePayloadKind.TASK_LIST -> lists.add(TaskRules.parseList(obj.id, obj.payload))
+                else -> Unit
+            }
+        }
+        settings.publish()
+        return Loaded(TaskRules.sort(tasks, zone()), TaskRules.sortLists(lists))
+    }
+
+    private fun applyLoaded(loaded: Loaded, vs: VaultState) {
+        _uiState.update { state ->
+            val listIds = loaded.lists.map { it.id }.toSet()
+            val gone = state.editingId != null && !state.creating &&
+                loaded.tasks.none { it.id == state.editingId }
+            state.copy(
+                isLoading = vs.isLoading,
+                errorMessage = when {
+                    vs.error != null -> vaultErrorMessage(vs.error, "Failed to load tasks")
+                    vs.isLoading -> null
+                    else -> state.errorMessage
+                },
+                tasks = loaded.tasks,
+                lists = loaded.lists,
+                // A list deleted on another device must not leave the screen
+                // on an id that is gone.
+                scope = if (TaskScope.from(state.scope) != null || state.scope in listIds) {
+                    state.scope
+                } else {
+                    TaskScope.ALL.key
+                },
+                editingId = if (gone) null else state.editingId,
+                draft = if (gone) null else state.draft,
+            )
+        }
+    }
+
+    /**
+     * Creates the reserved default list if the vault has none. Attempted once
+     * per session, so a failed write does not loop on every refresh.
+     */
+    private suspend fun ensureDefaultList() {
+        if (ensuredDefaultList || session.offline || !writable) return
+        ensuredDefaultList = true
+        if (_uiState.value.lists.any { it.id == DEFAULT_TASK_LIST_ID }) return
+        try {
+            withContext(Dispatchers.IO) {
+                vault.put(
+                    objectId = DEFAULT_TASK_LIST_ID,
+                    contentType = TASK_LIST_CONTENT_TYPE,
+                    plaintext = TaskRules.serializeList(TaskRules.newList(DEFAULT_TASK_LIST_NAME)),
+                )
+            }
+            vault.refresh()
+        } catch (t: Throwable) {
+            _uiState.update {
+                it.copy(errorMessage = vaultErrorMessage(t, "Failed to create the default task list"))
+            }
+        }
+    }
+
+    private fun vaultErrorMessage(error: Throwable, fallback: String): String = when (error) {
+        is RosterTooOldException -> error.message ?: fallback
+        is ManifestException ->
+            "This vault does not match what your devices signed for, so it was not opened. " +
+                (error.message ?: "")
+        else -> error.message ?: fallback
+    }
+
+    /** Runs [writes] off the main thread, then reloads once. */
+    private fun write(fallback: String, after: () -> Unit = {}, writes: suspend () -> Unit) {
+        if (!writable) {
+            _uiState.update { it.copy(errorMessage = recoveryPendingMessage()) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(saving = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) { writes() }
+                _uiState.update { it.copy(saving = false) }
+                after()
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(saving = false, errorMessage = vaultErrorMessage(t, fallback)) }
+            }
+            vault.refresh()
+        }
+    }
+
+    private suspend fun putTask(id: String, draft: TaskDraft) {
+        vault.put(id, TASK_CONTENT_TYPE, TaskRules.serializeTask(draft, TaskTime.stamp(clock())))
+    }
+
+    private suspend fun putList(id: String, draft: CoreTaskListDraft) {
+        vault.put(id, TASK_LIST_CONTENT_TYPE, TaskRules.serializeList(draft))
+    }
+
+    /** Lists, then tasks, then the deletes, so nothing goes before what it held has moved. */
+    private suspend fun writePlan(plan: CoreTaskPlan) {
+        for (write in plan.lists) putList(write.id, write.draft)
+        for (write in plan.tasks) putTask(write.id, write.draft)
+        for (id in plan.removedTasks) vault.put(id, TASK_CONTENT_TYPE, "", tombstone = true)
+        for (id in plan.removedLists) vault.put(id, TASK_LIST_CONTENT_TYPE, "", tombstone = true)
+    }
+
+    /** Applies [plan] unless core refused it, in which case its sentence is shown. */
+    private fun runPlan(plan: CoreTaskPlan, fallback: String, after: () -> Unit = {}) {
+        plan.refusal?.let { refusal ->
+            _uiState.update { it.copy(errorMessage = refusal) }
+            return
+        }
+        if (plan.tasks.isEmpty() && plan.lists.isEmpty() &&
+            plan.removedTasks.isEmpty() && plan.removedLists.isEmpty()
+        ) {
+            return
+        }
+        write(fallback, after) { writePlan(plan) }
+    }
+
+    // --- The form -----------------------------------------------------------
+
+    /** Opens an empty form. The id is issued now, so repeated saves write one object. */
+    fun newTask(parentId: String? = null) {
+        val state = _uiState.value
+        val parent = parentId?.let { id -> state.tasks.firstOrNull { it.id == id } }
+        val listId = parent?.let { TaskRules.resolveListId(it.taskListId) }
+            ?: state.scope.takeIf { TaskScope.from(it) == null }
+            ?: DEFAULT_TASK_LIST_ID
+        var draft = TaskRules.emptyDraft(listId, parent?.id)
+        if (parent == null && state.scope == TaskScope.TODAY.key) {
+            draft = draft.copy(dueDate = java.time.LocalDate.ofInstant(clock(), zone()).toString())
+        }
+        _uiState.update {
+            it.copy(
+                editingId = newUuid(),
+                draft = draft,
+                creating = true,
+                errorMessage = null,
+                expanded = if (parent != null) it.expanded + parent.id else it.expanded,
+            )
+        }
+    }
+
+    fun editTask(task: Task) {
+        _uiState.update {
+            it.copy(editingId = task.id, draft = TaskRules.draftOf(task), creating = false, errorMessage = null)
+        }
+    }
+
+    fun editDraft(update: (TaskDraft) -> TaskDraft) {
+        val draft = _uiState.value.draft ?: return
+        _uiState.update { it.copy(draft = update(draft)) }
+    }
+
+    fun closeForm() {
+        _uiState.update { it.copy(editingId = null, draft = null, creating = false) }
+    }
+
+    /**
+     * Saves the form. A task edited into another list leaves its parent, and
+     * core names the subtasks that follow it.
+     */
+    fun saveDraft() {
+        val state = _uiState.value
+        val draft = state.draft ?: return
+        val id = state.editingId ?: return
+        val original = state.tasks.firstOrNull { it.id == id }
+        TaskRules.problemWith(draft)?.let { problem ->
+            _uiState.update { it.copy(errorMessage = problem) }
+            return
+        }
+        val listId = TaskRules.resolveListId(draft.taskListId)
+        val relisted = original != null && TaskRules.resolveListId(original.taskListId) != listId
+        val anchored = TaskRules.withAnchor(draft, original)
+        val toWrite = if (relisted) anchored.copy(parentId = null) else anchored
+        write(
+            fallback = "Failed to save task",
+            after = {
+                _uiState.update {
+                    it.copy(
+                        editingId = null,
+                        draft = null,
+                        creating = false,
+                        successMessage = if (original == null) "Task added" else "Task updated",
+                    )
+                }
+            },
+        ) {
+            putTask(id, toWrite)
+            if (relisted) writePlan(TaskRules.relistPlan(state.tasks, id, listId))
+        }
+    }
+
+    // --- Actions on one task -------------------------------------------------
+
+    /**
+     * Ticks or unticks a task. A recurring task that rolls on stays open, and
+     * the notice it leaves can put it and its reopened subtasks back.
+     */
+    fun toggleDone(task: Task) {
+        val state = _uiState.value
+        _uiState.update { it.copy(rollNotice = null) }
+        if (task.done) {
+            write("Failed to reopen task") { putTask(task.id, TaskRules.reopen(task)) }
+            return
+        }
+        val tick = TaskRules.tick(task, state.tasks, clock(), zone())
+        val reopenedIds = tick.reopened.map { it.id }.toSet()
+        val reopened = state.tasks.filter { it.id in reopenedIds }
+        write(
+            fallback = "Failed to complete task",
+            after = {
+                if (tick.rolled) {
+                    val label = TaskTime.dueLabel(task.copy(dueDate = tick.draft.dueDate), clock(), zone())
+                    _uiState.update {
+                        it.copy(
+                            rollNotice = TaskRollNotice(
+                                "\"${task.title}\" is next due ${label ?: "later"}.",
+                                task,
+                                reopened,
+                            ),
+                        )
+                    }
+                }
+            },
+        ) {
+            putTask(task.id, tick.draft)
+            for (write in tick.reopened) putTask(write.id, write.draft)
+        }
+    }
+
+    fun undoRoll() {
+        val notice = _uiState.value.rollNotice ?: return
+        _uiState.update { it.copy(rollNotice = null) }
+        write("Failed to undo") {
+            putTask(notice.previous.id, TaskRules.draftOf(notice.previous))
+            for (child in notice.reopened) putTask(child.id, TaskRules.draftOf(child))
+        }
+    }
+
+    fun dismissRoll() {
+        _uiState.update { it.copy(rollNotice = null) }
+    }
+
+    /** Deletes a task. Its subtasks move up a level rather than going with it. */
+    fun deleteTask(task: Task) {
+        runPlan(TaskRules.removePlan(_uiState.value.tasks, task.id), "Failed to delete task") {
+            _uiState.update {
+                val open = it.editingId == task.id
+                it.copy(
+                    editingId = if (open) null else it.editingId,
+                    draft = if (open) null else it.draft,
+                    successMessage = "Task deleted",
+                )
+            }
+        }
+    }
+
+    /** Moves a task under [parentId], or to the top level of its list. */
+    fun moveTask(task: Task, parentId: String?) {
+        if (parentId != null) _uiState.update { it.copy(expanded = it.expanded + parentId) }
+        runPlan(TaskRules.movePlan(_uiState.value.tasks, task.id, parentId), "Failed to move task")
+    }
+
+    /** Moves a task to the top level of another list, its subtasks with it. */
+    fun moveTaskToList(task: Task, listId: String) {
+        val tasks = _uiState.value.tasks
+        if (TaskRules.resolveListId(task.taskListId) == listId && task.parentId == null) return
+        write("Failed to move task") {
+            putTask(task.id, TaskRules.draftOf(task).copy(taskListId = listId, parentId = null))
+            writePlan(TaskRules.relistPlan(tasks, task.id, listId))
+        }
+    }
+
+    // --- Lists ---------------------------------------------------------------
+
+    fun createList(name: String, parentId: String? = null) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val id = newUuid()
+        write("Failed to create list", after = { setScope(id) }) {
+            putList(id, TaskRules.newList(trimmed, parentId))
+        }
+    }
+
+    fun renameList(list: TaskList, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || trimmed == list.name) return
+        write("Failed to rename list") {
+            putList(list.id, CoreTaskListDraft(trimmed, list.parentId, list.color, list.raw))
+        }
+    }
+
+    fun setListColor(list: TaskList, color: String?) {
+        if (color == list.color) return
+        write("Failed to change the list's colour") {
+            putList(list.id, CoreTaskListDraft(list.name, list.parentId, color, list.raw))
+        }
+    }
+
+    fun moveList(list: TaskList, parentId: String?) {
+        runPlan(TaskRules.listMovePlan(_uiState.value.lists, list.id, parentId), "Failed to move list")
+    }
+
+    /** Deletes a list. Its lists and tasks move up to its parent, or to the default list. */
+    fun deleteList(list: TaskList) {
+        val state = _uiState.value
+        runPlan(TaskRules.listRemovePlan(state.lists, state.tasks, list.id), "Failed to delete list") {
+            _uiState.update {
+                it.copy(
+                    scope = if (it.scope == list.id) list.parentId ?: TaskScope.ALL.key else it.scope,
+                    successMessage = "List deleted",
+                )
+            }
+        }
+    }
+
+    // --- Import and export ---------------------------------------------------
+
+    /** Every task, or one list's, in core's task export file. */
+    fun exportTasks(listId: String?): TaskExportFile {
+        val state = _uiState.value
+        val tasks = state.tasks.filter { listId == null || TaskRules.resolveListId(it.taskListId) == listId }
+        val now = clock()
+        return TaskExportFile(
+            filename = "sealbook-tasks-${java.time.LocalDate.ofInstant(now, zone())}.json",
+            data = TaskRules.exportFile(TaskRules.sort(tasks, zone()), state.lists, TaskTime.stamp(now)),
+        )
+    }
+
+    /**
+     * Writes a task file's tasks into [listId] under new ids. Core hands them
+     * back parents first, so each subtask's parent already has its new id.
+     */
+    fun importTasks(content: String, listId: String) {
+        val read = try {
+            TaskRules.readImport(content)
+        } catch (t: Throwable) {
+            _uiState.update { it.copy(errorMessage = t.message ?: "That file could not be read.") }
+            return
+        }
+        if (read.tasks.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = if (read.skipped > 0u) {
+                        "Every entry in that file was missing a title."
+                    } else {
+                        "No tasks could be read from that file."
+                    },
+                )
+            }
+            return
+        }
+        val total = read.tasks.size
+        val listName = TaskRules.listName(_uiState.value.lists, listId)
+        _uiState.update { it.copy(importProgress = ImportProgress(0, total)) }
+        var written = 0
+        write(
+            fallback = "Import stopped",
+            after = {
+                val skipped = read.skipped.toInt()
+                _uiState.update {
+                    it.copy(
+                        importProgress = null,
+                        successMessage = "Imported $written task${if (written == 1) "" else "s"} into \"$listName\"." +
+                            if (skipped > 0) " $skipped entr${if (skipped == 1) "y" else "ies"} had no title and " +
+                                "${if (skipped == 1) "was" else "were"} skipped." else "",
+                    )
+                }
+            },
+        ) {
+            try {
+                val newIds = mutableMapOf<String, String>()
+                for (entry in read.tasks) {
+                    val id = newUuid()
+                    entry.sourceId?.let { newIds[it] = id }
+                    putTask(id, entry.draft.copy(taskListId = listId, parentId = entry.draft.parentId?.let { newIds[it] }))
+                    written += 1
+                    _uiState.update { it.copy(importProgress = ImportProgress(written, total)) }
+                }
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(importProgress = null) }
+                throw IllegalStateException("Import stopped after $written of $total: ${t.message}", t)
+            }
+        }
+    }
+}
+
+class TasksViewModelFactory(private val session: Session) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(TasksViewModel::class.java)) {
+            return TasksViewModel(session) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class")
+    }
+}

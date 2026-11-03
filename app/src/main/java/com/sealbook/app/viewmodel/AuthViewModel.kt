@@ -1,6 +1,8 @@
 package com.sealbook.app.viewmodel
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,7 +18,7 @@ import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.storage.BiometricUnlockStore
 import com.sealbook.app.data.storage.DeviceStorage
 import com.sealbook.app.data.repository.VaultStore
-import com.sealbook.app.data.storage.VaultSnapshotStore
+import com.sealbook.app.data.offline.OfflineStore
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -56,8 +58,10 @@ data class AuthUiState(
     val pairState: PairState? = null,
     val serverCheck: ServerCheckState = ServerCheckState(),
     val biometric: BiometricUnlockState = BiometricUnlockState(),
-    /** Set when the session was opened from the offline snapshot. */
+    /** Set when the session was opened from this device's vault copy. */
     val offlineNotice: String? = null,
+    /** Writes queued on this device, which a sign-out would lose. */
+    val queuedChanges: Int = 0,
     /**
      * Set by registration and cleared when the welcome is finished, so a new
      * account is set up once. Recovery reaches the same phrase screen but never
@@ -106,43 +110,82 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun persisting(session: Session): Session = session.apply {
         persistState = { storage.save(it) }
-        // Every successful read leaves a copy behind, which is what the vault
-        // opens from when the server cannot be reached.
-        snapshotSink = { objects -> snapshots.save(objects) }
-        snapshotSource = { snapshots.load() }
+        offlineStore = localCopy
         storage.save(state)
     }
 
     /**
-     * A read-only session over the last successful read.
-     *
-     * No token and no collection key: the snapshot holds plaintext, so the vault
-     * is readable, and every write is refused rather than queued.
+     * A session over this device's vault copy. No token and no collection key, so
+     * its writes queue until [reconnect] signs in again.
      */
     private fun offlineSession(device: DeviceState): Session? {
-        if (!snapshots.exists) return null
+        if (!localCopy.hasVault) return null
         return Session(state = device, collectionKey = "", token = "").apply {
-            offline = true
+            this.offline = true
             persistState = { storage.save(it) }
-            snapshotSource = { snapshots.load() }
+            offlineStore = localCopy
         }
     }
 
     /**
-     * Opens a session, falling back to the offline snapshot when the server
+     * Opens a session, falling back to this device's vault copy when the server
      * cannot be reached.
      *
      * Only a transport failure takes the offline path: a refused password or a
      * revoked device is an answer from the server, and showing the vault anyway
      * would turn a rejection into a successful unlock.
      */
-    private suspend fun openSessionOrOffline(device: DeviceState, password: String): Session =
-        try {
+    private suspend fun openSessionOrOffline(device: DeviceState, password: String): Session {
+        val session = try {
             withContext(Dispatchers.IO) { persisting(auth.login(device, password)) }
-        } catch (io: IOException) {
-            offlineSession(device) ?: throw io
+        } catch (error: Exception) {
+            val unreachable = error is IOException || (error is ApiError && error.status == 0)
+            if (!unreachable) throw error
+            offlineSession(device) ?: throw error
         }
-    private val snapshots = VaultSnapshotStore(application)
+        // Held only while the session is offline, to sign in again once the
+        // network returns.
+        reconnectPassword = if (session.offline) password else null
+        return session
+    }
+
+    /**
+     * Signs an offline session in again and hands every screen the connection,
+     * or sends what an online one has queued.
+     */
+    private fun reconnect() {
+        val current = _uiState.value.currentSession ?: return
+        if (!current.offline) {
+            VaultStore.of(current).sync()
+            return
+        }
+        val password = reconnectPassword ?: return
+        viewModelScope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) { persisting(auth.login(current.state, password)) }
+                if (_uiState.value.currentSession !== current) return@launch
+                VaultStore.of(current).reconnect(fresh)
+                reconnectPassword = null
+                _uiState.update { it.copy(offlineNotice = null) }
+            } catch (_: Throwable) {
+                // Still unreachable, or refused: the vault copy stays open.
+            }
+        }
+    }
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = reconnect()
+    }
+    private val localCopy = OfflineStore(application)
+    private var reconnectPassword: String? = null
+    private val connectivity = application.getSystemService(ConnectivityManager::class.java)
+
+    private fun queuedChanges(): Int =
+        runCatching { localCopy.loadOutbox().let { it.writes.size + it.failed.size } }.getOrDefault(0)
+
+    override fun onCleared() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+    }
     private val biometrics = BiometricUnlockStore(application)
     private val api = SealbookApi()
     private val auth = AuthClient(api)
@@ -155,10 +198,15 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         AuthUiState(
             serverUrl = storedDevice?.server ?: "",
             enrolledDevice = storedDevice,
-            biometric = BiometricUnlockState(isEnrolled = biometrics.isEnrolled)
+            biometric = BiometricUnlockState(isEnrolled = biometrics.isEnrolled),
+            queuedChanges = queuedChanges(),
         )
     )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    init {
+        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+    }
 
     fun updateServerUrl(url: String) {
         val normalized = url.trim().removeSuffix("/")
@@ -256,7 +304,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         currentSession = session,
                         offlineNotice = if (session.offline) {
-                            "The server could not be reached, so the vault is open for reading only."
+                            "The server could not be reached. Changes are kept on this device and sync once it can be."
                         } else {
                             null
                         },
@@ -427,7 +475,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun lock() {
         val active = _uiState.value.currentSession
-        _uiState.update { it.copy(currentSession = null) }
+        reconnectPassword = null
+        _uiState.update { it.copy(currentSession = null, queuedChanges = queuedChanges()) }
         // The shared vault cache belongs to this session; the next one reads fresh.
         active?.let { VaultStore.release(it) }
         AccountSettingsStore.reset()
@@ -472,9 +521,20 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Saves the state a rename returned. The password is unchanged, so the
+     * fingerprint enrollment stays.
+     */
+    fun persistUsernameChange(state: DeviceState) {
+        storage.save(state)
+        _uiState.update { it.copy(enrolledDevice = state) }
+    }
+
     fun resetDevice() {
         storage.clear()
-        snapshots.clear()
+        localCopy.clear()
+        reconnectPassword = null
+        _uiState.update { it.copy(queuedChanges = 0) }
         AccountSettingsStore.reset()
         biometrics.clear()
         pendingBiometricPassword = null
@@ -626,7 +686,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         currentSession = session,
                         offlineNotice = if (session.offline) {
-                            "The server could not be reached, so the vault is open for reading only."
+                            "The server could not be reached. Changes are kept on this device and sync once it can be."
                         } else {
                             null
                         },

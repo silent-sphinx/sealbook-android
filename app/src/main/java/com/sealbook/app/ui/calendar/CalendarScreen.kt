@@ -186,7 +186,7 @@ fun CalendarScreen(
         topBar = {
             SealbookTopBar(
                 title = "Calendar",
-                offline = session.offline,
+                session = session,
                 actions = {
                     SealbookTopBarAction(
                         icon = if (showSearch) Icons.Default.Close else Icons.Default.Search,

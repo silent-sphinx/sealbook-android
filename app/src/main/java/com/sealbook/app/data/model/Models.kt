@@ -34,7 +34,7 @@ data class DeviceState(
 data class Session(
     var state: DeviceState,
     var collectionKey: String,
-    val token: String,
+    var token: String,
     /**
      * The epoch [collectionKey] belongs to. A write seals under the epoch its
      * manifest commits to, so the two cannot be allowed to drift apart.
@@ -48,26 +48,18 @@ data class Session(
     var recoveryPending: Boolean = false
 
     /**
-     * Whether this session was opened from the offline snapshot rather than
-     * against the server.
-     *
-     * An offline session has no token and no collection key: the vault is
-     * readable because the snapshot holds plaintext, and every write is refused
-     * rather than queued, since a write has to be signed into a manifest the
-     * server hands back.
+     * Whether this session was opened from this device's vault copy rather than
+     * against the server. It holds no token and no collection key until
+     * [adopt] takes a reconnected one's, so its writes only queue.
      */
     var offline: Boolean = false
 
     /**
-     * Where a successful read leaves a copy for next time, and where an offline
-     * session reads it back from.
-     *
-     * Wired by whoever owns durable storage, as [persistState] is. Left unset
-     * there is simply no offline copy, which is the right behaviour where the
-     * snapshot cannot be written.
+     * Where the vault copy and the queued writes are kept. Wired by whoever owns
+     * durable storage, as [persistState] is; unset, they last as long as the
+     * process does.
      */
-    var snapshotSink: ((List<VaultObject>) -> Unit)? = null
-    var snapshotSource: (() -> List<VaultObject>?)? = null
+    var offlineStore: com.sealbook.app.data.offline.OfflinePersistence? = null
 
     /**
      * Where a moved pin is written so that closing the app cannot rewind it.
@@ -82,6 +74,17 @@ data class Session(
         state = next
         persistState?.invoke(next)
     }
+
+    /** Takes a fresh login's credentials, so everything holding this session reconnects. */
+    fun adopt(fresh: Session) {
+        collectionKey = fresh.collectionKey
+        token = fresh.token
+        keyEpoch = fresh.keyEpoch
+        roster = fresh.roster
+        recoveryPending = fresh.recoveryPending
+        updateState(fresh.state)
+        offline = false
+    }
 }
 
 enum class ChannelKind { WORK, HOME, MOBILE, CUSTOM }
@@ -93,14 +96,24 @@ data class ContactChannel(
     val value: String = "",    val extra: String? = null,
 )
 
+/** `kind` is HOME, WORK or CUSTOM; the editor does not offer MOBILE. */
 data class ContactAddress(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val kind: ChannelKind = ChannelKind.HOME,
+    val label: String? = null,
     val street1: String? = null,
     val street2: String? = null,
     val locality: String? = null,
     val region: String? = null,
     val postcode: String? = null,
     val country: String? = null,
-)
+    val extra: String? = null,
+) {
+    /** The lines that hold text, in the order an envelope puts them. */
+    val lines: List<String>
+        get() = listOf(street1, street2, locality, region, postcode, country)
+            .mapNotNull { it?.trim()?.ifBlank { null } }
+}
 
 data class ContactWork(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -149,7 +162,7 @@ data class ContactDraft(
     val pronouns: String? = null,
     val emails: List<ContactChannel> = listOf(ContactChannel(kind = ChannelKind.HOME)),
     val phones: List<ContactChannel> = listOf(ContactChannel(kind = ChannelKind.MOBILE)),
-    val address: ContactAddress? = null,
+    val addresses: List<ContactAddress> = emptyList(),
     val work: List<ContactWork> = emptyList(),
     val dates: List<ContactDate> = emptyList(),
     val socials: List<ContactSocial> = emptyList(),
@@ -186,7 +199,7 @@ data class Contact(
     val email: String? = null,
     val emails: List<ContactChannel> = emptyList(),
     val phones: List<ContactChannel> = emptyList(),
-    val address: ContactAddress? = null,
+    val addresses: List<ContactAddress> = emptyList(),
     val work: List<ContactWork> = emptyList(),
     val dates: List<ContactDate> = emptyList(),
     val socials: List<ContactSocial> = emptyList(),
@@ -210,7 +223,7 @@ data class Contact(
         pronouns = pronouns,
         emails = if (emails.isNotEmpty()) emails else listOf(ContactChannel(kind = ChannelKind.HOME)),
         phones = if (phones.isNotEmpty()) phones else listOf(ContactChannel(kind = ChannelKind.MOBILE)),
-        address = address,
+        addresses = addresses,
         work = work,
         dates = dates,
         socials = socials,
@@ -243,6 +256,8 @@ enum class RecurrenceFrequency { DAILY, WEEKLY, MONTHLY, YEARLY }
 data class NthWeekday(
     val ordinal: Int,
     val weekday: Int,
+    /** Keys of the stored entry this build does not write, as JSON. */
+    val extra: String? = null,
 )
 
 /**
@@ -263,6 +278,8 @@ data class RecurrenceRule(
     val weekdays: List<Int>? = null,
     val dayOfMonth: Int? = null,
     val nthWeekday: NthWeekday? = null,
+    /** Keys of the stored rule this build does not write, as JSON. */
+    val extra: String? = null,
 )
 
 /**

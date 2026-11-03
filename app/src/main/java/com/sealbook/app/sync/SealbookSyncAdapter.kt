@@ -15,6 +15,7 @@ import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.data.model.ChannelKind
 import com.sealbook.app.data.model.Contact
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import com.sealbook.app.data.model.Session
@@ -321,8 +322,16 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
                 work.title?.let { put(CommonDataKinds.Organization.TITLE, it) }
             }
         }
-        contact.address?.let { address ->
+        contact.addresses.filter { it.lines.isNotEmpty() }.forEach { address ->
             row(CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE) {
+                when (address.kind) {
+                    ChannelKind.WORK -> put(CommonDataKinds.StructuredPostal.TYPE, CommonDataKinds.StructuredPostal.TYPE_WORK)
+                    ChannelKind.CUSTOM -> {
+                        put(CommonDataKinds.StructuredPostal.TYPE, CommonDataKinds.StructuredPostal.TYPE_CUSTOM)
+                        put(CommonDataKinds.StructuredPostal.LABEL, address.label?.ifBlank { null } ?: "Other")
+                    }
+                    else -> put(CommonDataKinds.StructuredPostal.TYPE, CommonDataKinds.StructuredPostal.TYPE_HOME)
+                }
                 put(CommonDataKinds.StructuredPostal.STREET, listOfNotNull(address.street1, address.street2).joinToString("\n"))
                 put(CommonDataKinds.StructuredPostal.CITY, address.locality)
                 put(CommonDataKinds.StructuredPostal.REGION, address.region)

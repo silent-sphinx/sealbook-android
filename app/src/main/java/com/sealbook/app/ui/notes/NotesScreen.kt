@@ -118,7 +118,7 @@ fun NotesScreen(
         topBar = {
             SealbookTopBar(
                 title = "Notes",
-                offline = session.offline,
+                session = session,
                 actions = {
                     SealbookTopBarAction(
                         icon = Icons.Default.Search,

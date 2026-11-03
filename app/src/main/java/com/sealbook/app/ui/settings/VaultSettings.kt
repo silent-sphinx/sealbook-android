@@ -80,7 +80,7 @@ fun FeaturesSettingsScreen(
 
             VaultSettingsCard(
                 title = "Sections",
-                subtitle = "Turn contacts, calendar, notes, or bookmarks off for this " +
+                subtitle = "Turn contacts, calendar, notes, bookmarks or tasks off for this " +
                     "account. A section switched off loses its tab on every device. Nothing " +
                     "in it is deleted.",
             ) {
@@ -177,6 +177,132 @@ fun AccountExportSection(
         }
         uiState.successMessage?.let { message ->
             VaultSettingsNotice(message = message, tone = Success, onDismiss = viewModel::clearMessages)
+        }
+    }
+}
+
+/**
+ * Restores an account export, from this app, the web client or the CLI.
+ *
+ * Objects keep the ids they had in the file, so restoring a backup rebuilds
+ * the vault rather than duplicating it.
+ */
+@Composable
+fun AccountRestoreSection(
+    session: Session,
+    viewModel: AccountSettingsViewModel = viewModel(factory = AccountSettingsViewModelFactory(session)),
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val picked = uiState.pickedRestore
+    var overwrite by remember(picked) { mutableStateOf(false) }
+
+    val openLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val document = context.contentResolver.openInputStream(uri)?.use {
+                it.readBytes().toString(Charsets.UTF_8)
+            } ?: throw IllegalStateException("The chosen file could not be opened.")
+            viewModel.pickRestore(document)
+        } catch (t: Throwable) {
+            viewModel.restoreFailed(t.message ?: "Failed to read the file")
+        }
+    }
+
+    VaultSettingsCard(
+        title = "Import account data",
+        subtitle = "Restore from a Sealbook account export, or move an account onto this one. " +
+            "Items keep the identities they had in the file, so restoring a backup rebuilds " +
+            "the vault rather than duplicating it.",
+    ) {
+        if (picked == null) {
+            OutlinedButton(
+                onClick = { openLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                enabled = !uiState.restoring,
+                shape = RoundedCornerShape(10.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+            ) {
+                Text("Choose export file", fontSize = 13.sp)
+            }
+        } else {
+            val count = picked.objects.size
+            val unreadable = picked.unreadable
+            Text(
+                "$count item${if (count == 1) "" else "s"} from ${picked.source}",
+                color = Accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            if (unreadable > 0) {
+                Text(
+                    "This file is incomplete: $unreadable item${if (unreadable == 1) "" else "s"} " +
+                        "could not be opened by the device that exported it, so " +
+                        "${if (unreadable == 1) "it is" else "they are"} not in the file and " +
+                        "importing it will not bring ${if (unreadable == 1) "it" else "them"} back.",
+                    color = Danger,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (!picked.source.startsWith("${session.state.username} at ")) {
+                Text(
+                    "This file was exported from a different account. Importing it adds its " +
+                        "contents to ${session.state.username}.",
+                    color = Accent,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !uiState.restoring) { overwrite = !overwrite },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = overwrite,
+                    onCheckedChange = { overwrite = it },
+                    enabled = !uiState.restoring,
+                    colors = CheckboxDefaults.colors(checkedColor = Accent, uncheckedColor = TextMuted),
+                )
+                Column {
+                    Text("Replace items this vault already holds", color = TextPrimary, fontSize = 13.sp)
+                    Text(
+                        "Off by default: an item already here is the current one, and the " +
+                            "file's copy may be older.",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { viewModel.runRestore(overwrite) },
+                    enabled = !uiState.restoring,
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    val progress = uiState.restoreProgress
+                    Text(
+                        when {
+                            progress != null -> "Importing ${progress.first} of ${progress.second}..."
+                            uiState.restoring -> "Importing..."
+                            else -> "Import $count item${if (count == 1) "" else "s"}"
+                        },
+                        fontSize = 13.sp,
+                    )
+                }
+                TextButton(onClick = viewModel::clearRestore, enabled = !uiState.restoring) {
+                    Text("Change file", color = TextMuted, fontSize = 13.sp)
+                }
+            }
+        }
+        uiState.restoreError?.let { message ->
+            VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearRestore)
+        }
+        uiState.restoreResult?.let { message ->
+            VaultSettingsNotice(message = message, tone = Success, onDismiss = viewModel::clearRestore)
         }
     }
 }

@@ -75,7 +75,10 @@ class CsvEngineTest {
                 ContactSocial(platform = "GitHub", handle = "ada"),
                 ContactSocial(platform = "Mastodon", handle = "@ada@example.social"),
             ),
-            address = ContactAddress(street1 = "12 Nowhere St", street2 = "Flat 3", locality = "London"),
+            addresses = listOf(
+                ContactAddress(street1 = "12 Nowhere St", street2 = "Flat 3", locality = "London"),
+                ContactAddress(kind = ChannelKind.CUSTOM, label = "Cottage", locality = "Ockham"),
+            ),
             notes = "Counts as one, with a comma",
             addressBookId = "book-9",
         )
@@ -96,7 +99,10 @@ class CsvEngineTest {
         assertEquals(ContactDateKind.CUSTOM, back.dates[1].kind)
         assertEquals("First program", back.dates[1].label)
         assertEquals(2, back.socials.size)
-        assertEquals("Flat 3", back.address?.street2)
+        assertEquals(listOf("London", "Ockham"), back.addresses.map { it.locality })
+        assertEquals("Flat 3", back.addresses[0].street2)
+        assertEquals(ChannelKind.CUSTOM, back.addresses[1].kind)
+        assertEquals("Cottage", back.addresses[1].label)
         assertEquals("Counts as one, with a comma", back.notes)
         // The row carries its own address book, so it does not land in the default.
         assertEquals("book-9", back.addressBookId)

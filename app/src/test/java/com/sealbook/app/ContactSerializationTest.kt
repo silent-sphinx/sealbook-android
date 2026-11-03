@@ -21,12 +21,15 @@ class ContactSerializationTest {
             phones = listOf(
                 ContactChannel(kind = ChannelKind.MOBILE, value = "+1234567890")
             ),
-            address = ContactAddress(
-                street1 = "123 Main St",
-                locality = "Springfield",
-                region = "IL",
-                postcode = "62701",
-                country = "USA"
+            addresses = listOf(
+                ContactAddress(
+                    street1 = "123 Main St",
+                    locality = "Springfield",
+                    region = "IL",
+                    postcode = "62701",
+                    country = "USA"
+                ),
+                ContactAddress(kind = ChannelKind.WORK, street1 = "1 Acme Way", locality = "Chicago"),
             ),
             work = listOf(
                 ContactWork(organization = "Acme Corp", title = "Engineer")
@@ -58,7 +61,8 @@ class ContactSerializationTest {
         assertEquals("alice@home.com", parsed.emails[0].value)
         assertEquals(1, parsed.phones.size)
         assertEquals("+1234567890", parsed.phones[0].value)
-        assertEquals("123 Main St", parsed.address?.street1)
+        assertEquals(listOf("123 Main St", "1 Acme Way"), parsed.addresses.map { it.street1 })
+        assertEquals(ChannelKind.WORK, parsed.addresses[1].kind)
         assertEquals("Acme Corp", parsed.work[0].organization)
         assertEquals("Engineer", parsed.work[0].title)
         assertEquals(1, parsed.dates.size)
@@ -140,12 +144,14 @@ class ContactSerializationTest {
             pronouns = "they/them",
             emails = listOf(ContactChannel(kind = ChannelKind.WORK, value = "jo@work.com")),
             phones = listOf(ContactChannel(kind = ChannelKind.MOBILE, value = "+1234567890")),
-            address = ContactAddress(
-                street1 = "123 Main St",
-                locality = "Springfield",
-                region = "IL",
-                postcode = "62701",
-                country = "USA",
+            addresses = listOf(
+                ContactAddress(
+                    street1 = "123 Main St",
+                    locality = "Springfield",
+                    region = "IL",
+                    postcode = "62701",
+                    country = "USA",
+                ),
             ),
             work = listOf(ContactWork(organization = "Acme Corp", title = "Engineer")),
             dates = listOf(ContactDate(kind = ContactDateKind.BIRTHDAY, date = "1990-05-15")),

@@ -1,11 +1,14 @@
 package com.sealbook.app.ui.components
 
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -13,7 +16,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -21,7 +33,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.ui.theme.*
+import kotlinx.coroutines.launch
 
 /**
  * The header both main screens wear.
@@ -39,7 +54,8 @@ import com.sealbook.app.ui.theme.*
 fun SealbookTopBar(
     title: String,
     modifier: Modifier = Modifier,
-    offline: Boolean = false,
+    /** Shows the session's connection and sync state under the title. */
+    session: Session? = null,
     divider: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit = {},
@@ -77,15 +93,7 @@ fun SealbookTopBar(
                     color = TextPrimary,
                     letterSpacing = (-0.3).sp,
                 )
-                // Says why nothing can be saved, rather than leaving the
-                // first failed write to explain it.
-                if (offline) {
-                    Text(
-                        text = "offline, read only",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Danger,
-                    )
-                }
+                if (session != null) SyncStatus(session)
             }
             actions()
         }
@@ -140,5 +148,73 @@ fun SealbookLockButton(onClick: () -> Unit) {
         modifier = Modifier.height(32.dp),
     ) {
         Text("Lock", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Offline and queued counts under the title, the refused writes, and the flush's notices. */
+@Composable
+private fun SyncStatus(session: Session) {
+    val repository = remember(session) { VaultStore.of(session) }
+    val state by repository.state.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var reviewing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(repository) {
+        repository.notices.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+
+    val waiting = if (state.pending > 0) "${state.pending} waiting to sync" else null
+    val line = when {
+        state.offline -> listOfNotNull("offline", waiting).joinToString(", ")
+        else -> waiting
+    }
+    if (line != null) {
+        Text(
+            text = line,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (state.offline) Danger else TextMuted,
+        )
+    }
+    if (state.failed.isNotEmpty()) {
+        Text(
+            text = "${state.failed.size} couldn't sync, tap to review",
+            style = MaterialTheme.typography.labelSmall,
+            color = Danger,
+            modifier = Modifier.clickable { reviewing = true },
+        )
+    }
+    if (reviewing && state.failed.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { reviewing = false },
+            title = { Text("Changes that couldn't sync") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "The server refused these, so they are kept on this device only.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    state.failed.forEach { entry ->
+                        Text(
+                            "${if (entry.write.tombstone) "Delete" else "Edit"}: ${entry.reason}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    reviewing = false
+                    scope.launch { repository.retryFailed() }
+                }) { Text("Try again") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    reviewing = false
+                    scope.launch { repository.discardFailed(state.failed.map { it.write.id }) }
+                }) { Text("Discard") }
+            },
+        )
     }
 }

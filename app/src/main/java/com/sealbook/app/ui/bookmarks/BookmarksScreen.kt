@@ -87,7 +87,7 @@ fun BookmarksScreen(
         topBar = {
             SealbookTopBar(
                 title = "Bookmarks",
-                offline = session.offline,
+                session = session,
                 actions = {
                     SealbookTopBarAction(
                         icon = Icons.Default.Search,
