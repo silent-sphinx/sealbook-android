@@ -22,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -245,6 +246,77 @@ class LiveServerTest {
             val read = TaskRules.readImport(TaskRules.exportFile(after.values.toList(), emptyList(), now))
             assertEquals(listOf(parentId, childId), read.tasks.map { it.sourceId })
             assertEquals(parentId, read.tasks[1].draft.parentId)
+        }
+    }
+
+    @Test
+    fun mergesAnOfflineEditWithAnotherSessionsAndCopiesAConflictingOne() {
+        assumeTrue("no SEALBOOK_E2E_SERVER", server != null)
+        runBlocking {
+            val offline = scenario.getJSONObject("offline")
+            val base = offline.getJSONObject("base")
+            val password = scenario.getString("password")
+            val auth = AuthClient(api())
+            val name = "droid" + UUID.randomUUID().toString().replace("-", "").take(10)
+            val session = auth.register(server!!, name, password).session
+            val here = VaultClient(api(), session)
+            val queue = OfflineQueue(MemoryOfflineStore())
+            val id = UUID.randomUUID().toString()
+
+            suspend fun stored(client: VaultClient = here): String =
+                client.readAll().objects.first { it.id == id }.payload
+
+            fun edited(raw: String, title: String? = null, body: String? = null): String {
+                val note = NoteSerialization.parseNote(id, raw)
+                return NoteSerialization.serializeNote(
+                    NoteDraft(
+                        title = title ?: note.title,
+                        body = body ?: note.body,
+                        notebookId = note.notebookId,
+                        createdAt = note.createdAt,
+                        raw = raw,
+                    ),
+                )
+            }
+
+            // Another session for the account, with its own copy and queue.
+            val other = VaultClient(api(), auth.login(session.state, password))
+            suspend fun elsewhere(raw: String, title: String? = null, body: String? = null) {
+                val otherQueue = OfflineQueue(MemoryOfflineStore())
+                otherQueue.setVault(other.readVault().first)
+                otherQueue.queue(id, NOTE_CONTENT_TYPE, false, edited(raw, title, body))
+                assertNull(other.flush(otherQueue).stopped)
+            }
+
+            queue.queue(
+                id,
+                NOTE_CONTENT_TYPE,
+                false,
+                NoteSerialization.serializeNote(NoteDraft(title = base.getString("title"), body = base.getString("body"))),
+            )
+            assertNull(here.flush(queue).stopped)
+
+            // Queued while unsent, as an offline edit is, then sent after the
+            // other session has written.
+            var before = stored()
+            queue.queue(id, NOTE_CONTENT_TYPE, false, edited(before, title = offline.getString("local_title")))
+            elsewhere(before, body = offline.getString("remote_body"))
+            assertNull(here.flush(queue).stopped)
+            val merged = NoteSerialization.parseNote(id, stored())
+            assertEquals(offline.getString("local_title"), merged.title)
+            assertEquals(offline.getString("remote_body"), merged.body)
+
+            before = stored()
+            queue.queue(id, NOTE_CONTENT_TYPE, false, edited(before, title = offline.getString("conflict_local_title")))
+            elsewhere(before, title = offline.getString("conflict_remote_title"))
+            assertNull(here.flush(queue).stopped)
+            val notes = here.readAll().objects
+                .filter { it.contentType == NOTE_CONTENT_TYPE }
+                .map { NoteSerialization.parseNote(it.id, it.payload) }
+            assertEquals(offline.getString("conflict_remote_title"), notes.first { it.id == id }.title)
+            val copies = notes.filter { it.title.startsWith(offline.getString("copy_title_prefix")) }
+            assertEquals(1, copies.size)
+            assertEquals(offline.getString("remote_body"), copies[0].body)
         }
     }
 }

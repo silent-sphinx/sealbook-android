@@ -1,5 +1,6 @@
 package com.sealbook.app
 
+import com.sealbook.app.data.offline.emptyOutbox
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -19,6 +20,14 @@ import uniffi.sealbook_core.CoreSealedRow
 import uniffi.sealbook_core.CoreTaskDraft
 import uniffi.sealbook_core.CoreTaskList
 import uniffi.sealbook_core.CoreTaskListDraft
+import uniffi.sealbook_core.LocalVault
+import uniffi.sealbook_core.MergeOutcome
+import uniffi.sealbook_core.Outbox
+import uniffi.sealbook_core.PendingWrite
+import uniffi.sealbook_core.flushPlan
+import uniffi.sealbook_core.localView
+import uniffi.sealbook_core.mergePayload
+import uniffi.sealbook_core.outboxPush
 import uniffi.sealbook_core.addressBookParse
 import uniffi.sealbook_core.addressBookWrite
 import uniffi.sealbook_core.bookmarkCollectionParse
@@ -76,6 +85,17 @@ class CorpusTest {
         )
     }
 
+    /** A merge's outcome in serde's tagged form, which is how the fixture states it. */
+    private fun merged(result: MergeOutcome): Any = when (result) {
+        is MergeOutcome.Same -> "Same"
+        is MergeOutcome.Merged -> mapOf(
+            "Merged" to mapOf("payload" to result.payload, "overwrote" to result.overwrote),
+        )
+        is MergeOutcome.Conflict -> mapOf(
+            "Conflict" to mapOf("payload" to result.payload, "copy" to result.copy),
+        )
+    }
+
     private val operations: Map<String, (List<Any?>) -> Any?> = mapOf(
         "sealed.open_row" to { a -> outcome(openRow(a[0] as String, a[1] as String, record<CoreSealedRow>(a[2]))) },
         "task.write" to { a -> taskWrite(record<CoreTaskDraft>(a[0]), a[1] as String) },
@@ -106,6 +126,12 @@ class CorpusTest {
         "address_book.parse" to { a -> addressBookParse(a[0] as String, a[1] as String) },
         "settings.write" to { a -> settingsWrite(record<CoreAccountSettingsDraft>(a[0])) },
         "settings.parse" to { a -> settingsParse(a[0] as String) },
+        "offline.outbox_push" to { a -> records<PendingWrite>(a[0]).fold(emptyOutbox(), ::outboxPush) },
+        "offline.local_view" to { a -> localView(record<LocalVault>(a[0]), record<Outbox>(a[1])) },
+        "offline.merge" to { a ->
+            merged(mergePayload(a[0] as String, text(a[1]), a[2] as String, a[3] as String, a[4] as String))
+        },
+        "offline.flush_plan" to { a -> flushPlan(record<Outbox>(a[0]), record<LocalVault>(a[1]), a[2] as String) },
     )
 
     @Test
