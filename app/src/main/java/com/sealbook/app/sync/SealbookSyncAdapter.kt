@@ -316,13 +316,13 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
                 put(CommonDataKinds.Photo.PHOTO, photoBytes)
             }
         }
-        contact.work.firstOrNull()?.let { work ->
+        contact.work.firstOrNull { it.isOngoing }?.let { work ->
             row(CommonDataKinds.Organization.CONTENT_ITEM_TYPE) {
                 put(CommonDataKinds.Organization.COMPANY, work.organization)
                 work.title?.let { put(CommonDataKinds.Organization.TITLE, it) }
             }
         }
-        contact.addresses.filter { it.lines.isNotEmpty() }.forEach { address ->
+        contact.addresses.filter { it.lines.isNotEmpty() && it.isOngoing }.forEach { address ->
             row(CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE) {
                 when (address.kind) {
                     ChannelKind.WORK -> put(CommonDataKinds.StructuredPostal.TYPE, CommonDataKinds.StructuredPostal.TYPE_WORK)

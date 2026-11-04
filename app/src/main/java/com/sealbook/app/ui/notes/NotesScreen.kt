@@ -22,10 +22,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,6 +43,8 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
 import com.sealbook.app.ui.components.SealbookLockButton
+import com.sealbook.app.ui.components.SealbookMoreAction
+import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
@@ -128,33 +128,22 @@ fun NotesScreen(
                             if (!showSearch) viewModel.setSearchQuery("")
                         },
                     )
-                    IconButton(
-                        onClick = viewModel::togglePinnedOnly,
-                        modifier = Modifier.size(38.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.PushPin,
-                            contentDescription = "Pinned only",
-                            tint = if (uiState.pinnedOnly) Accent else TextMuted,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
                     SealbookTopBarAction(
                         icon = Icons.Default.Book,
                         contentDescription = "Notebooks",
                         onClick = { showNotebookSheet = true },
                     )
-                    SealbookTopBarAction(
-                        icon = Icons.Default.ImportExport,
-                        contentDescription = "Import and export notes",
-                        onClick = viewModel::openImportExportDialog,
-                    )
-                    SealbookTopBarAction(
-                        icon = Icons.Default.Settings,
-                        contentDescription = "Settings",
-                        onClick = onSettings,
-                    )
                     SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
+                    SealbookMoreAction(onSettings = onSettings, highlighted = uiState.pinnedOnly) { dismiss ->
+                        SealbookMenuItem("Pinned only", checked = uiState.pinnedOnly) {
+                            dismiss()
+                            viewModel.togglePinnedOnly()
+                        }
+                        SealbookMenuItem("Import and export") {
+                            dismiss()
+                            viewModel.openImportExportDialog()
+                        }
+                    }
                     SealbookLockButton(onClick = onLock)
                 },
                 content = {
@@ -272,6 +261,7 @@ fun NotesScreen(
             onDismiss = { showNotebookSheet = false },
             onCreate = viewModel::createNotebook,
             onRename = viewModel::renameNotebook,
+            onColor = viewModel::setNotebookColor,
             onDelete = viewModel::deleteNotebook,
         )
     }

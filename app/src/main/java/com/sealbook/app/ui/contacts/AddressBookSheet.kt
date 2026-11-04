@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.ARCHIVE_VIEW_NAME
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
@@ -114,6 +115,7 @@ fun AddressBookSheet(
                 addressBooks.forEach { book ->
                     BookRow(
                         name = book.name,
+                        tone = Color(ContactSerialization.addressBookTone(book)),
                         caption = contactCaption(contactCounts[book.id] ?: 0),
                         selected = selectedBookIds.contains(book.id),
                         tag = "Default".takeIf { book.id == DEFAULT_ADDRESS_BOOK_ID },
@@ -148,7 +150,7 @@ fun AddressBookSheet(
             Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onManage, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text("Rename or delete books", color = Accent, fontSize = 12.sp)
+                    Text("Manage books", color = Accent, fontSize = 12.sp)
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 if (selectedBookIds.isNotEmpty()) {
@@ -173,6 +175,7 @@ private fun BookRow(
     name: String,
     caption: String,
     selected: Boolean,
+    tone: Color = Accent,
     tag: String? = null,
     icon: ImageVector = Icons.Default.Book,
     /** Square marks the row that is not a book; the books keep the circle. */
@@ -192,8 +195,8 @@ private fun BookRow(
             modifier = Modifier
                 .size(26.dp)
                 .clip(badgeShape)
-                .background(if (selected) Accent else Color.Transparent)
-                .border(1.dp, if (selected) Accent else Line, badgeShape),
+                .background(if (selected) tone else Color.Transparent)
+                .border(1.dp, if (selected) tone else Line, badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {

@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.model.*
+import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.theme.*
 
 /**
@@ -76,6 +77,9 @@ fun ContactDetailScreen(
             else -> onEditingChange(false)
         }
     }
+
+    val settings by AccountSettingsStore.settings.collectAsState()
+    val detailed = settings.isDetailedContacts
 
     val bookName = remember(contact.addressBookId, addressBooks) {
         addressBooks.find { it.id == contact.addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME
@@ -291,18 +295,35 @@ fun ContactDetailScreen(
                 }
             }
 
-            // Work
-            if (contact.work.isNotEmpty()) {
-                DetailSection("Work") {
-                    contact.work.forEach { w ->
+            val work = ongoingFirst(
+                contact.work.filter { it.organization.isNotBlank() || !it.title.isNullOrBlank() },
+                detailed,
+            )
+            if (work.isNotEmpty()) {
+                DetailSection("Workplace") {
+                    work.forEach { w ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 10.dp),
                         ) {
-                            Text(w.organization, color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                            if (!w.title.isNullOrBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    w.organization.ifBlank { w.title.orEmpty() },
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (detailed && w.current) CurrentBadge()
+                                Spacer(Modifier.weight(1f))
+                                if (detailed) periodOf(w)?.let { PeriodText(it) }
+                            }
+                            if (w.organization.isNotBlank() && !w.title.isNullOrBlank()) {
                                 Text(w.title, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                            }
+                            if (detailed && !w.note.isNullOrBlank()) {
+                                Text(w.note, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                             }
                         }
                         HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
@@ -310,8 +331,7 @@ fun ContactDetailScreen(
                 }
             }
 
-            // Addresses
-            val addresses = contact.addresses.filter { it.lines.isNotEmpty() }
+            val addresses = ongoingFirst(contact.addresses.filter { it.lines.isNotEmpty() }, detailed)
             if (addresses.isNotEmpty()) {
                 DetailSection(if (addresses.size > 1) "Addresses" else "Address") {
                     addresses.forEach { addr ->
@@ -334,13 +354,20 @@ fun ContactDetailScreen(
                             verticalAlignment = Alignment.Top,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    kindLabel.uppercase(),
-                                    color = TextMuted.copy(alpha = 0.7f),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(bottom = 2.dp),
-                                )
+                                ) {
+                                    Text(
+                                        kindLabel.uppercase(),
+                                        color = TextMuted.copy(alpha = 0.7f),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    if (detailed && addr.current) CurrentBadge()
+                                    Spacer(Modifier.weight(1f))
+                                    if (detailed) periodOf(addr)?.let { PeriodText(it) }
+                                }
                                 lines.forEach { line ->
                                     Text(line, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
                                 }
@@ -686,6 +713,38 @@ private fun ConfirmDialog(
                 Text(dismissLabel, color = TextMuted)
             }
         },
+    )
+}
+
+/**
+ * Ongoing entries first in the order entered, then finished ones most recent
+ * first. Finished ones show only with detailed contacts.
+ */
+private fun <T : Period> ongoingFirst(rows: List<T>, detailed: Boolean): List<T> {
+    val (ongoing, finished) = rows.partition { it.isOngoing }
+    return if (detailed) ongoing + finished.sortedByDescending { it.end } else ongoing
+}
+
+private fun periodOf(row: Period): String? =
+    ContactProfileSerialization.formatDateRange(row.start, if (row.current) null else row.end).ifEmpty { null }
+
+@Composable
+private fun PeriodText(text: String) {
+    Text(text, color = TextMuted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+}
+
+@Composable
+private fun CurrentBadge() {
+    Text(
+        "Current",
+        color = Accent,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Accent.copy(alpha = 0.12f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }
 

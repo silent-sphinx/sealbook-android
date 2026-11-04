@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
+import com.sealbook.app.ui.components.CollectionRow
+import com.sealbook.app.ui.components.CollectionSheet
 import com.sealbook.app.ui.theme.*
 
 /**
@@ -213,213 +215,81 @@ fun BookmarkFormSheet(
     }
 }
 
-/** The collection tree, with the controls that create, rename, move and delete one. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The collection tree, on the shared [CollectionSheet]. */
 @Composable
-fun CollectionSheet(
+fun BookmarkCollectionSheet(
     collections: List<BookmarkCollection>,
     bookmarks: List<Bookmark>,
     onDismiss: () -> Unit,
     onCreate: (String, String?) -> Unit,
     onRename: (String, String) -> Unit,
+    onColor: (String, String?) -> Unit,
+    onHideFromAll: (String, Boolean) -> Unit,
     onMove: (String, String?) -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    var creating by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-    var createUnder by remember { mutableStateOf<String?>(null) }
-    var renaming by remember { mutableStateOf<BookmarkCollection?>(null) }
-    var moving by remember { mutableStateOf<BookmarkCollection?>(null) }
-    var deleting by remember { mutableStateOf<BookmarkCollection?>(null) }
-
-    val nodes = remember(collections) { CollectionTree.flatten(CollectionTree.build(collections)) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Collections",
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        createUnder = null
-                        creating = true
-                    },
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add collection", tint = Accent)
-                }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-
-            nodes.forEach { node ->
-                val collection = node.collection
-                val count = bookmarks.count {
-                    BookmarkSerialization.resolveCollectionId(it.collectionId) == collection.id
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = (node.depth * 14).dp)
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(Color(BookmarkSerialization.collectionTone(collections, collection.id))),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = collection.name,
-                            color = TextPrimary,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "$count bookmark${if (count == 1) "" else "s"}",
-                            color = TextMuted,
-                            fontSize = 11.sp,
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            createUnder = collection.id
-                            creating = true
-                        },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add collection inside", tint = TextMuted, modifier = Modifier.size(16.dp))
-                    }
-                    IconButton(onClick = { renaming = collection }, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Rename", tint = TextMuted, modifier = Modifier.size(16.dp))
-                    }
-                    // The default collection is the id every client falls back
-                    // to, so it neither moves nor has a delete control.
-                    if (collection.id != DEFAULT_BOOKMARK_COLLECTION_ID) {
-                        IconButton(onClick = { moving = collection }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.DriveFileMove, contentDescription = "Move", tint = TextMuted, modifier = Modifier.size(16.dp))
-                        }
-                        IconButton(onClick = { deleting = collection }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Danger, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-                HorizontalDivider(thickness = 1.dp, color = Line)
-            }
+    val counts = remember(bookmarks) {
+        bookmarks.groupingBy { BookmarkSerialization.resolveCollectionId(it.collectionId) }.eachCount()
+    }
+    val rows = remember(collections, counts) {
+        CollectionTree.flatten(CollectionTree.build(collections)).map { node ->
+            val collection = node.collection
+            val count = counts[collection.id] ?: 0
+            CollectionRow(
+                id = collection.id,
+                name = collection.name,
+                tone = Color(BookmarkSerialization.collectionTone(collections, collection.id)),
+                caption = "$count bookmark${if (count == 1) "" else "s"}",
+                depth = node.depth,
+                topLevel = collection.parentId == null,
+                protected = collection.id == DEFAULT_BOOKMARK_COLLECTION_ID,
+                hiddenFromAll = collection.hideFromAll,
+            )
         }
     }
-
-    if (creating) {
-        NameDialog(
-            title = if (createUnder == null) {
-                "New collection"
-            } else {
-                "New collection in ${BookmarkSerialization.collectionNameById(collections, createUnder)}"
-            },
-            value = newName,
-            onValueChange = { newName = it },
-            confirmLabel = "Create",
-            onConfirm = {
-                onCreate(newName, createUnder)
-                newName = ""
-                creating = false
-            },
-            onDismiss = {
-                newName = ""
-                creating = false
-            },
-        )
-    }
-
-    renaming?.let { collection ->
-        var name by remember(collection.id) { mutableStateOf(collection.name) }
-        NameDialog(
-            title = "Rename collection",
-            value = name,
-            onValueChange = { name = it },
-            confirmLabel = "Rename",
-            onConfirm = {
-                onRename(collection.id, name)
-                renaming = null
-            },
-            onDismiss = { renaming = null },
-        )
-    }
-
-    moving?.let { collection ->
-        MoveCollectionDialog(
-            collection = collection,
-            collections = collections,
-            onConfirm = { parentId ->
-                onMove(collection.id, parentId)
-                moving = null
-            },
-            onDismiss = { moving = null },
-        )
-    }
-
-    deleting?.let { collection ->
-        DeleteCollectionDialog(
-            collection = collection,
-            bookmarkCount = bookmarks.count {
-                BookmarkSerialization.resolveCollectionId(it.collectionId) == collection.id
-            },
-            childCount = collections.count { it.parentId == collection.id },
-            parentName = CollectionTree.parentOf(collections, collection.id)?.let {
-                BookmarkSerialization.collectionNameById(collections, it)
-            } ?: DEFAULT_BOOKMARK_COLLECTION_NAME,
-            onConfirm = {
-                onDelete(collection.id)
-                deleting = null
-            },
-            onDismiss = { deleting = null },
-        )
-    }
-}
-
-@Composable
-private fun NameDialog(
-    title: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text(title, color = TextPrimary, fontSize = 16.sp) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                placeholder = { Text("Name", color = TextMuted) },
-                colors = bookmarkFieldColors(),
-                shape = RoundedCornerShape(10.dp),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = value.isNotBlank()) {
-                Text(confirmLabel, color = if (value.isNotBlank()) Accent else TextMuted)
+    val byId = collections.associateBy { it.id }
+    CollectionSheet(
+        title = "Collections",
+        kind = "collection",
+        subKind = "collection",
+        rows = rows,
+        onDismiss = onDismiss,
+        onCreate = onCreate,
+        onRename = onRename,
+        onColor = onColor,
+        currentColor = { byId[it]?.color },
+        onHideFromAll = onHideFromAll,
+        hideFromAllLabel = "All bookmarks",
+        moveDialog = { id, close ->
+            byId[id]?.let { collection ->
+                MoveCollectionDialog(
+                    collection = collection,
+                    collections = collections,
+                    onConfirm = { parentId ->
+                        onMove(collection.id, parentId)
+                        close()
+                    },
+                    onDismiss = close,
+                )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } },
+        deleteDialog = { id, close ->
+            byId[id]?.let { collection ->
+                DeleteCollectionDialog(
+                    collection = collection,
+                    bookmarkCount = counts[collection.id] ?: 0,
+                    childCount = collections.count { it.parentId == collection.id },
+                    parentName = CollectionTree.parentOf(collections, collection.id)?.let {
+                        BookmarkSerialization.collectionNameById(collections, it)
+                    } ?: DEFAULT_BOOKMARK_COLLECTION_NAME,
+                    onConfirm = {
+                        onDelete(collection.id)
+                        close()
+                    },
+                    onDismiss = close,
+                )
+            }
+        },
     )
 }
 

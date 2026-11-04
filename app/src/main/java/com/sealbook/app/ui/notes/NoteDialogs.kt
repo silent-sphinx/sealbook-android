@@ -28,10 +28,11 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteExport
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
+import com.sealbook.app.ui.components.CollectionRow
+import com.sealbook.app.ui.components.CollectionSheet
 import com.sealbook.app.ui.theme.*
 
-/** The notebook list, with the controls that create, rename and delete one. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The notebook list, on the shared [CollectionSheet]. */
 @Composable
 fun NotebookSheet(
     notebooks: List<Notebook>,
@@ -39,141 +40,45 @@ fun NotebookSheet(
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
     onRename: (String, String) -> Unit,
+    onColor: (String, String?) -> Unit,
     onDelete: (String, String?) -> Unit,
 ) {
-    var creating by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-    var renaming by remember { mutableStateOf<Notebook?>(null) }
-    var deleting by remember { mutableStateOf<Notebook?>(null) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Notebooks",
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+    val counts = remember(notes) {
+        notes.groupingBy { NoteSerialization.resolveNotebookId(it.notebookId) }.eachCount()
+    }
+    val rows = notebooks.map { notebook ->
+        val count = counts[notebook.id] ?: 0
+        CollectionRow(
+            id = notebook.id,
+            name = notebook.name,
+            tone = Color(NoteSerialization.notebookTone(notebook)),
+            caption = "$count note${if (count == 1) "" else "s"}",
+            protected = notebook.id == DEFAULT_NOTEBOOK_ID,
+        )
+    }
+    CollectionSheet(
+        title = "Notebooks",
+        kind = "notebook",
+        rows = rows,
+        onDismiss = onDismiss,
+        onCreate = { name, _ -> onCreate(name) },
+        onRename = onRename,
+        onColor = onColor,
+        currentColor = { id -> notebooks.firstOrNull { it.id == id }?.color },
+        deleteDialog = { id, close ->
+            notebooks.firstOrNull { it.id == id }?.let { notebook ->
+                DeleteNotebookDialog(
+                    notebook = notebook,
+                    noteCount = counts[notebook.id] ?: 0,
+                    others = notebooks.filter { it.id != notebook.id },
+                    onConfirm = { destination ->
+                        onDelete(notebook.id, destination)
+                        close()
+                    },
+                    onDismiss = close,
                 )
-                IconButton(onClick = { creating = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Add notebook", tint = Accent)
-                }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-
-            notebooks.forEach { notebook ->
-                val count = notes.count {
-                    NoteSerialization.resolveNotebookId(it.notebookId) == notebook.id
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(Color(NoteSerialization.notebookTone(notebook))),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(notebook.name, color = TextPrimary, fontSize = 14.sp)
-                        Text("$count note${if (count == 1) "" else "s"}", color = TextMuted, fontSize = 11.sp)
-                    }
-                    IconButton(onClick = { renaming = notebook }, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Rename", tint = TextMuted, modifier = Modifier.size(16.dp))
-                    }
-                    // The default notebook is the id every client falls back
-                    // to, so it has no delete control at all.
-                    if (notebook.id != DEFAULT_NOTEBOOK_ID) {
-                        IconButton(onClick = { deleting = notebook }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Danger, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-                HorizontalDivider(thickness = 1.dp, color = Line)
-            }
-        }
-    }
-
-    if (creating) {
-        NameDialog(
-            title = "New notebook",
-            value = newName,
-            onValueChange = { newName = it },
-            confirmLabel = "Create",
-            onConfirm = {
-                onCreate(newName)
-                newName = ""
-                creating = false
-            },
-            onDismiss = {
-                newName = ""
-                creating = false
-            },
-        )
-    }
-
-    renaming?.let { notebook ->
-        var name by remember(notebook.id) { mutableStateOf(notebook.name) }
-        NameDialog(
-            title = "Rename notebook",
-            value = name,
-            onValueChange = { name = it },
-            confirmLabel = "Rename",
-            onConfirm = {
-                onRename(notebook.id, name)
-                renaming = null
-            },
-            onDismiss = { renaming = null },
-        )
-    }
-
-    deleting?.let { notebook ->
-        DeleteNotebookDialog(
-            notebook = notebook,
-            noteCount = notes.count { NoteSerialization.resolveNotebookId(it.notebookId) == notebook.id },
-            others = notebooks.filter { it.id != notebook.id },
-            onConfirm = { destination ->
-                onDelete(notebook.id, destination)
-                deleting = null
-            },
-            onDismiss = { deleting = null },
-        )
-    }
-}
-
-@Composable
-private fun NameDialog(
-    title: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text(title, color = TextPrimary, fontSize = 16.sp) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                placeholder = { Text("Name", color = TextMuted) },
-                colors = noteFieldColors(),
-                shape = RoundedCornerShape(10.dp),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = value.isNotBlank()) {
-                Text(confirmLabel, color = if (value.isNotBlank()) Accent else TextMuted)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } },
     )
 }
 

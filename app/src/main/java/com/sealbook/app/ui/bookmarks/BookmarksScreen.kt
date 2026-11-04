@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,6 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.components.SealbookLockButton
+import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
@@ -102,12 +102,8 @@ fun BookmarksScreen(
                         contentDescription = "Collections",
                         onClick = { showCollectionSheet = true },
                     )
-                    SealbookTopBarAction(
-                        icon = Icons.Default.Settings,
-                        contentDescription = "Settings",
-                        onClick = onSettings,
-                    )
                     SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
+                    SealbookMoreAction(onSettings = onSettings)
                     SealbookLockButton(onClick = onLock)
                 },
                 content = {
@@ -232,12 +228,14 @@ fun BookmarksScreen(
     }
 
     if (showCollectionSheet) {
-        CollectionSheet(
+        BookmarkCollectionSheet(
             collections = uiState.collections,
             bookmarks = uiState.bookmarks,
             onDismiss = { showCollectionSheet = false },
             onCreate = viewModel::createCollection,
             onRename = viewModel::renameCollection,
+            onColor = viewModel::setCollectionColor,
+            onHideFromAll = viewModel::setCollectionHideFromAll,
             onMove = viewModel::moveCollection,
             onDelete = viewModel::deleteCollection,
         )

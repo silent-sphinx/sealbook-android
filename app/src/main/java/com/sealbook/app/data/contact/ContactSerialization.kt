@@ -54,7 +54,7 @@ object ContactSerialization {
             emails = draft.emails.map(::channelTo),
             phones = draft.phones.map(::channelTo),
             addresses = draft.addresses.map(::addressTo),
-            work = draft.work.map { CoreContactWork(organization = it.organization, title = it.title, extra = it.extra) },
+            work = draft.work.map(::workTo),
             dates = draft.dates.map {
                 CoreContactDate(
                     kind = when (it.kind) {
@@ -86,7 +86,7 @@ object ContactSerialization {
         emails = draft.emails.map(::channelFrom),
         phones = draft.phones.map(::channelFrom),
         addresses = draft.addresses.map(::addressFrom),
-        work = draft.work.map { ContactWork(organization = it.organization, title = it.title, extra = it.extra) },
+        work = draft.work.map(::workFrom),
         dates = draft.dates.map {
             ContactDate(
                 kind = when (it.kind) {
@@ -123,7 +123,7 @@ object ContactSerialization {
             emails = emails,
             phones = card.phones.map(::channelFrom),
             addresses = card.addresses.map(::addressFrom),
-            work = card.work.map { ContactWork(organization = it.organization, title = it.title, extra = it.extra) },
+            work = card.work.map(::workFrom),
             dates = card.dates.map {
                 ContactDate(
                     kind = when (it.kind) {
@@ -181,6 +181,26 @@ object ContactSerialization {
         extra = channel.extra,
     )
 
+    private fun workTo(work: ContactWork) = CoreContactWork(
+        organization = work.organization,
+        title = work.title,
+        start = work.start,
+        end = work.end,
+        current = work.current,
+        note = work.note,
+        extra = work.extra,
+    )
+
+    private fun workFrom(work: CoreContactWork) = ContactWork(
+        organization = work.organization,
+        title = work.title,
+        start = work.start,
+        end = work.end,
+        current = work.current,
+        note = work.note,
+        extra = work.extra,
+    )
+
     private fun addressTo(address: ContactAddress) = CoreContactAddress(
         kind = kindTo(address.kind),
         label = address.label,
@@ -190,6 +210,9 @@ object ContactSerialization {
         region = address.region,
         postcode = address.postcode,
         country = address.country,
+        start = address.start,
+        end = address.end,
+        current = address.current,
         extra = address.extra,
     )
 
@@ -202,6 +225,9 @@ object ContactSerialization {
         region = address.region,
         postcode = address.postcode,
         country = address.country,
+        start = address.start,
+        end = address.end,
+        current = address.current,
         extra = address.extra,
     )
 
@@ -237,14 +263,18 @@ object ContactSerialization {
         extra = attachment.extra,
     )
 
-    /** Carries the stored archived flag and colour, which only the web sets. */
-    fun serializeAddressBook(name: String, previousRaw: String? = null): String {
+    /** Carries the stored archived flag, and the colour unless [color] replaces it. */
+    fun serializeAddressBook(
+        name: String,
+        previousRaw: String? = null,
+        color: (String?) -> String? = { it },
+    ): String {
         val previous = previousRaw?.let { addressBookParse("", it) }
         return addressBookWrite(
             CoreAddressBookDraft(
                 name = name,
                 archived = previous?.archived ?: false,
-                color = previous?.color,
+                color = color(previous?.color),
                 raw = previousRaw,
             ),
         )
@@ -252,6 +282,9 @@ object ContactSerialization {
 
     fun parseAddressBook(id: String, raw: String): AddressBook {
         val book = addressBookParse(id, raw)
-        return AddressBook(id = book.id, name = book.name, archived = book.archived, raw = book.raw)
+        return AddressBook(id = book.id, name = book.name, archived = book.archived, color = book.color, raw = book.raw)
     }
+
+    fun addressBookTone(book: AddressBook): Long =
+        0xFF000000L or uniffi.sealbook_core.addressBookTone(book.id, book.color).removePrefix("#").toLong(16)
 }

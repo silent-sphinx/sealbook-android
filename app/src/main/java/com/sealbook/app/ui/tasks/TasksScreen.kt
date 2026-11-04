@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,6 +46,7 @@ import com.sealbook.app.data.task.TaskTree
 import com.sealbook.app.ui.bookmarks.BookmarkBanner
 import com.sealbook.app.ui.bookmarks.bookmarkFieldColors
 import com.sealbook.app.ui.components.SealbookLockButton
+import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
@@ -116,8 +116,8 @@ fun TasksScreen(
                         contentDescription = "Task lists",
                         onClick = { showLists = true },
                     )
-                    SealbookTopBarAction(icon = Icons.Default.Settings, contentDescription = "Settings", onClick = onSettings)
                     SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
+                    SealbookMoreAction(onSettings = onSettings)
                     SealbookLockButton(onClick = onLock)
                 },
                 content = {

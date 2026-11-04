@@ -243,6 +243,9 @@ fun ContactFormBody(
     modifier: Modifier = Modifier,
 ) {
     val settings by AccountSettingsStore.settings.collectAsState()
+    // Without detailed contacts, finished workplaces and departed addresses are
+    // history: hidden here but kept on the draft.
+    val detailed = settings.isDetailedContacts
 
     // A book deleted elsewhere while this form is open would leave the select
     // showing nothing and the save writing an id no book has.
@@ -337,7 +340,7 @@ fun ContactFormBody(
 
             FormSection("Addresses") {
                 RowList(
-                    rows = state.addresses,
+                    rows = state.addresses.filter { detailed || it.isOngoing },
                     addLabel = "Address",
                     onAdd = {
                         val kind = if (state.addresses.isEmpty()) ChannelKind.HOME else ChannelKind.WORK
@@ -346,20 +349,22 @@ fun ContactFormBody(
                 ) { row ->
                     AddressRow(
                         row = row,
+                        detailed = detailed,
                         onChange = { updated -> state.addresses = state.addresses.map { if (it.id == row.id) updated else it } },
                         onRemove = { state.addresses = state.addresses.filter { it.id != row.id } },
                     )
                 }
             }
 
-            FormSection("Work") {
+            FormSection("Workplace") {
                 RowList(
-                    rows = state.work,
+                    rows = state.work.filter { detailed || it.isOngoing },
                     addLabel = "Workplace",
                     onAdd = { state.work = state.work + ContactWork() },
                 ) { row ->
                     WorkRow(
                         row = row,
+                        detailed = detailed,
                         onChange = { updated -> state.work = state.work.map { if (it.id == row.id) updated else it } },
                         onRemove = { state.work = state.work.filter { it.id != row.id } },
                     )
@@ -653,7 +658,12 @@ private val ADDRESS_KINDS = listOf(ChannelKind.HOME, ChannelKind.WORK, ChannelKi
 
 /** One postal address: its type, a label when custom, and the six lines. */
 @Composable
-private fun AddressRow(row: ContactAddress, onChange: (ContactAddress) -> Unit, onRemove: () -> Unit) {
+private fun AddressRow(
+    row: ContactAddress,
+    detailed: Boolean,
+    onChange: (ContactAddress) -> Unit,
+    onRemove: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
@@ -681,6 +691,15 @@ private fun AddressRow(row: ContactAddress, onChange: (ContactAddress) -> Unit, 
             FormField(row.region ?: "", { onChange(row.copy(region = it)) }, placeholder = "Region / state / province")
             FormField(row.postcode ?: "", { onChange(row.copy(postcode = it)) }, placeholder = "Postal code")
             FormField(row.country ?: "", { onChange(row.copy(country = it)) }, placeholder = "Country")
+            if (detailed) {
+                PeriodFields(
+                    period = row,
+                    startLabel = "Moved in",
+                    endLabel = "Departed",
+                    currentLabel = "Current address",
+                    onChange = { start, end, current -> onChange(row.copy(start = start, end = end, current = current)) },
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         RemoveButton("Remove address", onRemove)
@@ -688,14 +707,82 @@ private fun AddressRow(row: ContactAddress, onChange: (ContactAddress) -> Unit, 
 }
 
 @Composable
-private fun WorkRow(row: ContactWork, onChange: (ContactWork) -> Unit, onRemove: () -> Unit) {
-    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+private fun WorkRow(
+    row: ContactWork,
+    detailed: Boolean,
+    onChange: (ContactWork) -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FormField(row.organization, { onChange(row.copy(organization = it)) }, placeholder = "Workplace")
             FormField(row.title ?: "", { onChange(row.copy(title = it)) }, placeholder = "Occupation")
+            if (detailed) {
+                PeriodFields(
+                    period = row,
+                    startLabel = "Started",
+                    endLabel = "Finished",
+                    currentLabel = "Current workplace",
+                    onChange = { start, end, current -> onChange(row.copy(start = start, end = end, current = current)) },
+                )
+                FormField(row.note ?: "", { onChange(row.copy(note = it.ifBlank { null })) }, placeholder = "Note (optional)")
+            }
         }
         Spacer(Modifier.width(8.dp))
         RemoveButton("Remove workplace", onRemove)
+    }
+}
+
+/**
+ * Start and end as partial dates, with a toggle that marks the row current.
+ * Turning it on clears the end, as core drops an end set alongside current.
+ */
+@Composable
+private fun PeriodFields(
+    period: Period,
+    startLabel: String,
+    endLabel: String,
+    currentLabel: String,
+    onChange: (start: String?, end: String?, current: Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillInput(
+                label = startLabel,
+                value = period.start ?: "",
+                onValueChange = { onChange(it.trim().ifBlank { null }, period.end, period.current) },
+                placeholder = "YYYY-MM",
+                modifier = Modifier.weight(1f),
+            )
+            if (!period.current) {
+                PillInput(
+                    label = endLabel,
+                    value = period.end ?: "",
+                    onValueChange = { onChange(period.start, it.trim().ifBlank { null }, false) },
+                    placeholder = "YYYY-MM",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, if (period.current) AccentDim else Line, RoundedCornerShape(8.dp))
+                .background(if (period.current) Accent.copy(alpha = 0.1f) else Background)
+                .clickable { onChange(period.start, null, !period.current) }
+                .height(36.dp)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Checkbox(
+                checked = period.current,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(checkedColor = Accent),
+                modifier = Modifier.size(18.dp),
+            )
+            Text(currentLabel, color = if (period.current) TextPrimary else TextMuted, fontSize = 13.sp)
+        }
     }
 }
 

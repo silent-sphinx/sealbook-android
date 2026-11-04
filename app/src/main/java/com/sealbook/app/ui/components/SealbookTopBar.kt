@@ -6,11 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,6 +117,50 @@ fun SealbookTopBarAction(
     IconButton(onClick = onClick, modifier = Modifier.size(38.dp)) {
         Icon(icon, contentDescription = contentDescription, tint = TextMuted, modifier = Modifier.size(19.dp))
     }
+}
+
+/**
+ * The header's overflow menu, ending in Settings on every screen.
+ *
+ * [items] gets a dismiss callback for screen-specific entries. [highlighted]
+ * tints the icon while one of them is a filter that is switched on.
+ */
+@Composable
+fun SealbookMoreAction(
+    onSettings: () -> Unit,
+    highlighted: Boolean = false,
+    items: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = {},
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(38.dp)) {
+            Icon(
+                Icons.Default.MoreVert,
+                contentDescription = "More",
+                tint = if (highlighted) Accent else TextMuted,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Elevated) {
+            items { open = false }
+            SealbookMenuItem("Settings") {
+                open = false
+                onSettings()
+            }
+        }
+    }
+}
+
+/** One entry in [SealbookMoreAction]; [checked] adds a tick for a toggle. */
+@Composable
+fun SealbookMenuItem(label: String, checked: Boolean? = null, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label, color = TextPrimary, fontSize = 13.sp) },
+        trailingIcon = if (checked == true) {
+            { Icon(Icons.Default.Check, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp)) }
+        } else null,
+        onClick = onClick,
+    )
 }
 
 /**

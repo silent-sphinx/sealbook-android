@@ -115,6 +115,9 @@ object ImportExportManager {
                                 if (!a.region.isNullOrBlank()) put("region", a.region)
                                 if (!a.postcode.isNullOrBlank()) put("postcode", a.postcode)
                                 if (!a.country.isNullOrBlank()) put("country", a.country)
+                                if (!a.start.isNullOrBlank()) put("start", a.start)
+                                if (!a.end.isNullOrBlank() && !a.current) put("end", a.end)
+                                if (a.current) put("current", true)
                             })
                         }
                         if (adArr.length() > 0) put("addresses", adArr)
@@ -125,6 +128,10 @@ object ImportExportManager {
                                 wArr.put(JSONObject().apply {
                                     put("organization", w.organization)
                                     if (!w.title.isNullOrBlank()) put("title", w.title)
+                                    if (!w.start.isNullOrBlank()) put("start", w.start)
+                                    if (!w.end.isNullOrBlank() && !w.current) put("end", w.end)
+                                    if (w.current) put("current", true)
+                                    if (!w.note.isNullOrBlank()) put("note", w.note)
                                 })
                             }
                         }

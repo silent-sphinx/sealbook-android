@@ -510,6 +510,28 @@ class NotesViewModel(val session: Session) : ViewModel() {
         }
     }
 
+    fun setNotebookColor(notebookId: String, color: String?) {
+        val previous = _uiState.value.notebooks.firstOrNull { it.id == notebookId } ?: return
+        if (previous.color == color) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.put(
+                        objectId = notebookId,
+                        contentType = NOTEBOOK_CONTENT_TYPE,
+                        plaintext = NoteSerialization.serializeNotebook(previous.name, previous.raw, color),
+                    )
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to change the notebook's colour"))
+                }
+            }
+        }
+    }
+
     /**
      * Deletes a notebook, moving its notes to [destinationNotebookId] or
      * deleting them with it.

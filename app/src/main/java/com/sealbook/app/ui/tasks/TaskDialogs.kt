@@ -9,12 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DriveFileMove
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,7 +23,6 @@ import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.calendar.CalendarSerialization
 import com.sealbook.app.data.calendar.CalendarTime
-import com.sealbook.app.data.model.AccentKey
 import com.sealbook.app.data.model.DEFAULT_TASK_LIST_ID
 import com.sealbook.app.data.model.DEFAULT_TASK_LIST_NAME
 import com.sealbook.app.data.model.RecurrenceFrequency
@@ -45,6 +39,8 @@ import com.sealbook.app.ui.calendar.RepeatChoice
 import com.sealbook.app.ui.calendar.RepeatField
 import com.sealbook.app.ui.calendar.repeatChoiceOf
 import com.sealbook.app.ui.calendar.ruleFor
+import com.sealbook.app.ui.components.CollectionRow
+import com.sealbook.app.ui.components.CollectionSheet
 import com.sealbook.app.ui.theme.*
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -449,8 +445,7 @@ fun DeleteTaskDialog(task: Task, subtaskCount: Int, onConfirm: () -> Unit, onDis
     )
 }
 
-/** The list tree, with the controls that create, rename, colour, move and delete one. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The list tree, on the shared [CollectionSheet]. */
 @Composable
 fun TaskListSheet(
     lists: List<TaskList>,
@@ -462,234 +457,115 @@ fun TaskListSheet(
     onMove: (TaskList, String?) -> Unit,
     onDelete: (TaskList) -> Unit,
 ) {
-    var creatingUnder by remember { mutableStateOf<String?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf<TaskList?>(null) }
-    var coloring by remember { mutableStateOf<TaskList?>(null) }
-    var moving by remember { mutableStateOf<TaskList?>(null) }
-    var deleting by remember { mutableStateOf<TaskList?>(null) }
-    val nodes = remember(lists) { TaskTree.flatten(TaskTree.lists(lists)) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Task lists",
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = {
-                    creatingUnder = null
-                    creating = true
-                }) {
-                    Icon(Icons.Default.Add, contentDescription = "Add list", tint = Accent)
-                }
-            }
-            nodes.forEach { node ->
-                val list = node.item
-                val open = tasks.count { !it.done && TaskRules.resolveListId(it.taskListId) == list.id }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = (node.depth * 14).dp).padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ToneDot(Color(TaskRules.listTone(lists, list.id)))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(list.name, color = TextPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("$open open", color = TextMuted, fontSize = 11.sp)
-                    }
-                    SheetAction(Icons.Default.Add, "Add list inside") {
-                        creatingUnder = list.id
-                        creating = true
-                    }
-                    SheetAction(Icons.Default.Edit, "Rename") { renaming = list }
-                    // Only a top-level list carries a colour; one inside takes its root's.
-                    if (list.parentId == null) SheetAction(Icons.Default.Palette, "Colour") { coloring = list }
-                    if (list.id != DEFAULT_TASK_LIST_ID) {
-                        SheetAction(Icons.Default.DriveFileMove, "Move") { moving = list }
-                        SheetAction(Icons.Default.Delete, "Delete", Danger) { deleting = list }
-                    }
-                }
-                HorizontalDivider(thickness = 1.dp, color = Line)
-            }
+    val byId = lists.associateBy { it.id }
+    val rows = remember(lists, tasks) {
+        TaskTree.flatten(TaskTree.lists(lists)).map { node ->
+            val list = node.item
+            val open = tasks.count { !it.done && TaskRules.resolveListId(it.taskListId) == list.id }
+            CollectionRow(
+                id = list.id,
+                name = list.name,
+                tone = Color(TaskRules.listTone(lists, list.id)),
+                caption = "$open open",
+                depth = node.depth,
+                topLevel = list.parentId == null,
+                protected = list.id == DEFAULT_TASK_LIST_ID,
+            )
         }
     }
-
-    if (creating) {
-        var name by remember { mutableStateOf("") }
-        NameDialog(
-            title = creatingUnder?.let { "New list in ${TaskRules.listName(lists, it)}" } ?: "New list",
-            value = name,
-            onValueChange = { name = it },
-            confirmLabel = "Create",
-            onConfirm = {
-                onCreate(name, creatingUnder)
-                creating = false
-            },
-            onDismiss = { creating = false },
-        )
-    }
-
-    renaming?.let { list ->
-        var name by remember(list.id) { mutableStateOf(list.name) }
-        NameDialog(
-            title = "Rename list",
-            value = name,
-            onValueChange = { name = it },
-            confirmLabel = "Rename",
-            onConfirm = {
-                onRename(list, name)
-                renaming = null
-            },
-            onDismiss = { renaming = null },
-        )
-    }
-
-    coloring?.let { list ->
-        AlertDialog(
-            onDismissRequest = { coloring = null },
-            containerColor = Panel,
-            shape = RoundedCornerShape(14.dp),
-            title = { Text("Colour for ${list.name}", color = TextPrimary, fontSize = 16.sp) },
-            text = {
-                Column {
-                    MoveOption("Automatic", 0, Color(TaskRules.listTone(lists.map { if (it.id == list.id) it.copy(color = null) else it }, list.id))) {
-                        onColor(list, null)
-                        coloring = null
-                    }
-                    AccentKey.entries.forEach { accent ->
-                        MoveOption(accent.label, 0, Color(accent.base)) {
-                            // Stored as hex, the form web's colour picker writes.
-                            onColor(list, "#%06x".format(accent.base and 0xFFFFFF))
-                            coloring = null
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { coloring = null }) { Text("Cancel", color = TextMuted) } },
-        )
-    }
-
-    moving?.let { list ->
-        val options = remember(lists, list.id) {
-            TaskTree.flatten(TaskTree.lists(lists)).filter {
-                it.item.id != list.parentId && TaskRules.canMoveList(lists, list.id, it.item.id)
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { moving = null },
-            containerColor = Panel,
-            shape = RoundedCornerShape(14.dp),
-            title = { Text("Move ${list.name}", color = TextPrimary, fontSize = 16.sp) },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    if (list.parentId != null) {
-                        MoveOption("Top level", 0, null) {
-                            onMove(list, null)
-                            moving = null
-                        }
-                    }
-                    options.forEach { node ->
-                        MoveOption(node.item.name, node.depth, Color(TaskRules.listTone(lists, node.item.id))) {
-                            onMove(list, node.item.id)
-                            moving = null
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { moving = null }) { Text("Cancel", color = TextMuted) } },
-        )
-    }
-
-    deleting?.let { list ->
-        val taskCount = tasks.count { TaskRules.resolveListId(it.taskListId) == list.id }
-        val childCount = lists.count { it.parentId == list.id }
-        val home = list.parentId?.let { TaskRules.listName(lists, it) } ?: DEFAULT_TASK_LIST_NAME
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            containerColor = Panel,
-            shape = RoundedCornerShape(14.dp),
-            title = { Text("Delete list", color = TextPrimary, fontSize = 16.sp) },
-            text = {
-                Text(
-                    text = if (taskCount == 0 && childCount == 0) {
-                        "\"${list.name}\" is empty."
-                    } else {
-                        buildString {
-                            append("\"${list.name}\" holds ")
-                            if (taskCount > 0) append("$taskCount task${if (taskCount == 1) "" else "s"}")
-                            if (taskCount > 0 && childCount > 0) append(" and ")
-                            if (childCount > 0) append("$childCount list${if (childCount == 1) "" else "s"}")
-                            append(". They move to $home.")
-                        }
-                    },
-                    color = TextMuted,
-                    fontSize = 13.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete(list)
-                    deleting = null
-                }) { Text("Delete", color = Danger) }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel", color = TextMuted) } },
-        )
-    }
+    CollectionSheet(
+        title = "Task lists",
+        kind = "list",
+        subKind = "list",
+        rows = rows,
+        onDismiss = onDismiss,
+        onCreate = onCreate,
+        onRename = { id, name -> byId[id]?.let { onRename(it, name) } },
+        onColor = { id, color -> byId[id]?.let { onColor(it, color) } },
+        currentColor = { byId[it]?.color },
+        moveDialog = { id, close -> byId[id]?.let { MoveListDialog(it, lists, onMove, close) } },
+        deleteDialog = { id, close -> byId[id]?.let { DeleteListDialog(it, lists, tasks, onDelete, close) } },
+    )
 }
 
 @Composable
-private fun SheetAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    tint: Color = TextMuted,
-    onClick: () -> Unit,
+private fun MoveListDialog(
+    list: TaskList,
+    lists: List<TaskList>,
+    onMove: (TaskList, String?) -> Unit,
+    close: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(34.dp)) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
+    val options = remember(lists, list.id) {
+        TaskTree.flatten(TaskTree.lists(lists)).filter {
+            it.item.id != list.parentId && TaskRules.canMoveList(lists, list.id, it.item.id)
+        }
     }
-}
-
-@Composable
-private fun NameDialog(
-    title: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = close,
         containerColor = Panel,
         shape = RoundedCornerShape(14.dp),
-        title = { Text(title, color = TextPrimary, fontSize = 16.sp) },
+        title = { Text("Move ${list.name}", color = TextPrimary, fontSize = 16.sp) },
         text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                placeholder = { Text("Name", color = TextMuted) },
-                colors = bookmarkFieldColors(),
-                shape = RoundedCornerShape(10.dp),
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (list.parentId != null) {
+                    MoveOption("Top level", 0, null) {
+                        onMove(list, null)
+                        close()
+                    }
+                }
+                options.forEach { node ->
+                    MoveOption(node.item.name, node.depth, Color(TaskRules.listTone(lists, node.item.id))) {
+                        onMove(list, node.item.id)
+                        close()
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = close) { Text("Cancel", color = TextMuted) } },
+    )
+}
+
+@Composable
+private fun DeleteListDialog(
+    list: TaskList,
+    lists: List<TaskList>,
+    tasks: List<Task>,
+    onDelete: (TaskList) -> Unit,
+    close: () -> Unit,
+) {
+    val taskCount = tasks.count { TaskRules.resolveListId(it.taskListId) == list.id }
+    val childCount = lists.count { it.parentId == list.id }
+    val home = list.parentId?.let { TaskRules.listName(lists, it) } ?: DEFAULT_TASK_LIST_NAME
+    AlertDialog(
+        onDismissRequest = close,
+        containerColor = Panel,
+        shape = RoundedCornerShape(14.dp),
+        title = { Text("Delete list", color = TextPrimary, fontSize = 16.sp) },
+        text = {
+            Text(
+                text = if (taskCount == 0 && childCount == 0) {
+                    "\"${list.name}\" is empty."
+                } else {
+                    buildString {
+                        append("\"${list.name}\" holds ")
+                        if (taskCount > 0) append("$taskCount task${if (taskCount == 1) "" else "s"}")
+                        if (taskCount > 0 && childCount > 0) append(" and ")
+                        if (childCount > 0) append("$childCount list${if (childCount == 1) "" else "s"}")
+                        append(". They move to $home.")
+                    }
+                },
+                color = TextMuted,
+                fontSize = 13.sp,
             )
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = value.isNotBlank()) {
-                Text(confirmLabel, color = if (value.isNotBlank()) Accent else TextMuted)
-            }
+            TextButton(onClick = {
+                onDelete(list)
+                close()
+            }) { Text("Delete", color = Danger) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel", color = TextMuted) } },
     )
 }
 

@@ -96,6 +96,16 @@ data class ContactChannel(
     val value: String = "",    val extra: String? = null,
 )
 
+/** A workplace or an address held over a span of time. */
+interface Period {
+    val start: String?
+    val end: String?
+    val current: Boolean
+
+    /** Not finished: current, or with no finish date. */
+    val isOngoing: Boolean get() = current || end.isNullOrBlank()
+}
+
 /** `kind` is HOME, WORK or CUSTOM; the editor does not offer MOBILE. */
 data class ContactAddress(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -107,8 +117,12 @@ data class ContactAddress(
     val region: String? = null,
     val postcode: String? = null,
     val country: String? = null,
+    /** When they moved in, as a partial ISO date. */
+    override val start: String? = null,
+    override val end: String? = null,
+    override val current: Boolean = false,
     val extra: String? = null,
-) {
+) : Period {
     /** The lines that hold text, in the order an envelope puts them. */
     val lines: List<String>
         get() = listOf(street1, street2, locality, region, postcode, country)
@@ -118,8 +132,14 @@ data class ContactAddress(
 data class ContactWork(
     val id: String = java.util.UUID.randomUUID().toString(),
     val organization: String = "",
-    val title: String? = null,    val extra: String? = null,
-)
+    val title: String? = null,
+    /** Partial ISO dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`). */
+    override val start: String? = null,
+    override val end: String? = null,
+    override val current: Boolean = false,
+    val note: String? = null,
+    val extra: String? = null,
+) : Period
 
 enum class ContactDateKind { BIRTHDAY, ANNIVERSARY, CUSTOM }
 
@@ -246,6 +266,8 @@ data class AddressBook(
     val name: String,
     /** Set by the web client. This app only carries it. */
     val archived: Boolean = false,
+    /** Explicit colour; null means one derived from the id. */
+    val color: String? = null,
     val raw: String = "",
 )
 

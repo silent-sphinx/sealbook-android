@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.api.rosterDevices
+import com.sealbook.app.data.api.syncRoster
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.export.AccountExport
 import com.sealbook.app.data.model.*
@@ -40,6 +42,16 @@ data class AccountSettingsUiState(
     val restoreProgress: Pair<Int, Int>? = null,
     val restoreError: String? = null,
     val restoreResult: String? = null,
+    /** The roster's device ids, or null until they load. */
+    val devices: List<String>? = null,
+    val devicesError: String? = null,
+    /** The device a revoke is running for, or "" while only the phrase is being replaced. */
+    val rotatingFor: String? = null,
+    val rotationProgress: Pair<Int, Int>? = null,
+    val rotationError: String? = null,
+    val rotationNotice: String? = null,
+    /** The phrase the last rotation issued, shown until the user leaves the page. */
+    val newPhrase: String? = null,
 )
 
 /**
@@ -246,6 +258,78 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
                 }
             }
         }
+    }
+
+    fun loadDevices() {
+        if (session.offline) {
+            _uiState.update { it.copy(devicesError = "The device list needs a connection to the server.") }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val ids = withContext(Dispatchers.IO) {
+                    rosterDevices(syncRoster(api, session)).map { it.deviceId }
+                }
+                _uiState.update { it.copy(devices = ids, devicesError = null) }
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(devicesError = t.message ?: "Failed to load devices") }
+            }
+        }
+    }
+
+    fun revokeDevice(deviceId: String, password: String) = rotate(
+        revokeDeviceId = deviceId,
+        password = password,
+        notice = "Device revoked and the vault key rotated. Save the new recovery phrase below; " +
+            "your previous one no longer works.",
+    )
+
+    fun rotatePhrase(password: String) = rotate(
+        revokeDeviceId = null,
+        password = password,
+        notice = "New recovery phrase generated and the vault key rotated. Your previous " +
+            "recovery words no longer work.",
+    )
+
+    private fun rotate(revokeDeviceId: String?, password: String, notice: String) {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    rotatingFor = revokeDeviceId.orEmpty(),
+                    rotationProgress = null,
+                    rotationError = null,
+                    rotationNotice = null,
+                )
+            }
+            try {
+                val phrase = withContext(Dispatchers.IO) {
+                    auth.rotateVault(session, revokeDeviceId, password) { done, total ->
+                        _uiState.update { it.copy(rotationProgress = done to total) }
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        rotatingFor = null,
+                        rotationProgress = null,
+                        newPhrase = phrase,
+                        rotationNotice = notice,
+                    )
+                }
+                if (revokeDeviceId != null) loadDevices()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        rotatingFor = null,
+                        rotationProgress = null,
+                        rotationError = t.message ?: "The vault key could not be rotated",
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearRotationMessages() {
+        _uiState.update { it.copy(rotationError = null, rotationNotice = null) }
     }
 
     fun clearAccountErrors() {

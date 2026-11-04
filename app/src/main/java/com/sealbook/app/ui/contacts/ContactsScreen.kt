@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,6 +47,7 @@ import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
 import com.sealbook.app.ui.components.SealbookLockButton
+import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
@@ -197,7 +197,7 @@ fun ContactsScreen(
                         viewModel.loadVault()
                         SealbookContactSources.syncNow(context, session)
                     }
-                    SealbookTopBarAction(Icons.Default.Settings, "Settings", onSettings)
+                    SealbookMoreAction(onSettings = onSettings)
                     SealbookLockButton(onClick = onLock)
                 },
             ) {
@@ -341,13 +341,13 @@ fun ContactsScreen(
     }
 
     if (uiState.showAddressBookDialog) {
-        AddressBookDialog(
+        AddressBookManageSheet(
             addressBooks = uiState.addressBooks,
             contacts = uiState.contacts,
-            isLoading = uiState.isLoading,
             onDismiss = { viewModel.closeAddressBookDialog() },
             onCreateBook = { name -> viewModel.createAddressBook(name) },
             onRenameBook = { id, name -> viewModel.renameAddressBook(id, name) },
+            onColorBook = viewModel::setAddressBookColor,
             onDeleteBook = { id, destination -> viewModel.deleteAddressBook(id, destination) }
         )
     }

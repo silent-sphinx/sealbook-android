@@ -29,7 +29,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.DeviceState
-import com.sealbook.app.ui.contacts.AddressBookDialog
+import com.sealbook.app.ui.contacts.AddressBookManageSheet
 import com.sealbook.app.ui.contacts.ImportExportDialog
 import com.sealbook.app.ui.contacts.formTextFieldColors
 import com.sealbook.app.ui.theme.*
@@ -268,6 +268,11 @@ fun SettingsScreen(
             }
 
             if (section != SettingsSection.CONTACTS) {
+                DevicesSection(session)
+                RecoveryPhraseSection(session)
+            }
+
+            if (section != SettingsSection.CONTACTS) {
                 AccountExportSection(session)
                 AccountRestoreSection(session)
             }
@@ -359,13 +364,13 @@ fun SettingsScreen(
     }
 
     if (uiState.showAddressBookDialog) {
-        AddressBookDialog(
+        AddressBookManageSheet(
             addressBooks = uiState.addressBooks,
             contacts = uiState.contacts,
-            isLoading = uiState.isLoading,
             onDismiss = { viewModel.closeAddressBookDialog() },
             onCreateBook = { viewModel.createAddressBook(it) },
             onRenameBook = { id, name -> viewModel.renameAddressBook(id, name) },
+            onColorBook = viewModel::setAddressBookColor,
             onDeleteBook = { id, destination -> viewModel.deleteAddressBook(id, destination) }
         )
     }

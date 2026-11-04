@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
+import com.sealbook.app.ui.components.PaletteGrid
 import com.sealbook.app.ui.contacts.formTextFieldColors
 import com.sealbook.app.ui.theme.*
 
@@ -328,11 +329,12 @@ fun CalendarEditDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, color: String, favorite: Boolean, archived: Boolean) -> Unit,
     onDelete: (() -> Unit)? = null,
+    newColor: String = DEFAULT_CALENDAR_COLOR,
 ) {
     // Keyed on the calendar being edited, for the same reason the event
     // composer is: a second calendar must not open onto the first one's fields.
     var name by remember(editing?.id) { mutableStateOf(editing?.name ?: "") }
-    var color by remember(editing?.id) { mutableStateOf(editing?.color ?: DEFAULT_CALENDAR_COLOR) }
+    var color by remember(editing?.id) { mutableStateOf(editing?.color ?: newColor) }
     var favorite by remember(editing?.id) { mutableStateOf(editing?.favorite ?: false) }
     var archived by remember(editing?.id) { mutableStateOf(editing?.archived ?: false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -367,33 +369,7 @@ fun CalendarEditDialog(
                 Column {
                     Text("Colour", color = TextMuted, fontSize = 11.sp)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CALENDAR_PALETTE.forEach { swatch ->
-                            val parsed = parseCalendarColor(swatch)
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(parsed)
-                                    .border(
-                                        width = if (swatch.equals(color, ignoreCase = true)) 2.dp else 0.dp,
-                                        color = TextPrimary,
-                                        shape = CircleShape,
-                                    )
-                                    .clickable { color = swatch },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (swatch.equals(color, ignoreCase = true)) {
-                                    Icon(
-                                        Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = if (isLegibleOnDark(parsed)) Background else TextPrimary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    PaletteGrid(selected = color) { color = it }
                 }
 
                 Row(

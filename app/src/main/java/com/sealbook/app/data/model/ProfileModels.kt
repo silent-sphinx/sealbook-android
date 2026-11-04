@@ -39,17 +39,8 @@ data class ContactPet(
 
 /**
  * Dates on the relationship sections are partial ISO strings (`YYYY`,
- * `YYYY-MM`, `YYYY-MM-DD`): a job or a life event often has only a year.
+ * `YYYY-MM`, `YYYY-MM-DD`): a life event often has only a year.
  */
-data class ContactCareer(
-    val id: String = newId(),
-    val organization: String = "",
-    val title: String? = null,
-    val start: String? = null,
-    val end: String? = null,
-    val note: String? = null,
-)
-
 data class ContactRelationship(
     val id: String = newId(),
     val name: String = "",
@@ -99,12 +90,10 @@ data class ContactProfile(
     val music: List<ContactTag> = emptyList(),
     val food: List<ContactFood> = emptyList(),
     val pets: List<ContactPet> = emptyList(),
-    val career: List<ContactCareer> = emptyList(),
     val relationships: List<ContactRelationship> = emptyList(),
     val timeline: List<ContactLifeEvent> = emptyList(),
     val family: List<ContactPerson> = emptyList(),
     val friends: List<ContactPerson> = emptyList(),
-    /** Nothing here shows this section; it is carried so a save does not delete it. */
     val colleagues: List<ContactPerson> = emptyList(),
     val custom: List<ContactCustomSection> = emptyList(),
     /**
@@ -120,11 +109,11 @@ enum class ProfileSection(val key: String, val label: String) {
     FOOD("food", "Food Likes & Dislikes"),
     MUSIC("music", "Music Tastes"),
     PETS("pets", "Pets"),
-    CAREER("career", "Career History"),
     RELATIONSHIPS("relationships", "Relationship History"),
     TIMELINE("timeline", "Life Events"),
     FAMILY("family", "Family"),
     FRIENDS("friends", "Friends"),
+    COLLEAGUES("colleagues", "Colleagues"),
 }
 
 val RELATIONSHIP_KINDS = listOf(

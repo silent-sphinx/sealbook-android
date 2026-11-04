@@ -150,15 +150,3 @@ fun isLegibleOnDark(color: Color): Boolean {
     val luminance = 0.2126f * channel(color.red) + 0.7152f * channel(color.green) + 0.0722f * channel(color.blue)
     return luminance > 0.18f
 }
-
-/** The colour swatches offered when creating a calendar. */
-val CALENDAR_PALETTE = listOf(
-    "#7aa2f7",
-    "#73daca",
-    "#9ece6a",
-    "#e0af68",
-    "#f7768e",
-    "#bb9af7",
-    "#2ac3de",
-    "#ff9e64",
-)

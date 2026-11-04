@@ -40,7 +40,7 @@ import com.sealbook.app.ui.theme.*
 private const val MAX_PROFILE_ENTRIES = 50
 
 /**
- * The relationship half of a contact: how you met, interests, pets, career and
+ * The relationship half of a contact: how you met, interests, pets, family and
  * the rest.
  *
  * Shown only when the account's contact mode is detailed, but edited into the
@@ -69,11 +69,11 @@ fun ContactProfileEditor(
             // own text field, so there's nothing to seed here.
             ProfileSection.HOW_WE_MET, ProfileSection.INTERESTS, ProfileSection.MUSIC, ProfileSection.FOOD -> Unit
             ProfileSection.PETS -> onChange(profile.copy(pets = profile.pets + ContactPet()))
-            ProfileSection.CAREER -> onChange(profile.copy(career = profile.career + ContactCareer()))
             ProfileSection.RELATIONSHIPS -> onChange(profile.copy(relationships = profile.relationships + ContactRelationship()))
             ProfileSection.TIMELINE -> onChange(profile.copy(timeline = profile.timeline + ContactLifeEvent()))
             ProfileSection.FAMILY -> onChange(profile.copy(family = profile.family + ContactPerson()))
             ProfileSection.FRIENDS -> onChange(profile.copy(friends = profile.friends + ContactPerson()))
+            ProfileSection.COLLEAGUES -> onChange(profile.copy(colleagues = profile.colleagues + ContactPerson()))
         }
     }
 
@@ -85,11 +85,11 @@ fun ContactProfileEditor(
             ProfileSection.MUSIC -> onChange(profile.copy(music = emptyList()))
             ProfileSection.FOOD -> onChange(profile.copy(food = emptyList()))
             ProfileSection.PETS -> onChange(profile.copy(pets = emptyList()))
-            ProfileSection.CAREER -> onChange(profile.copy(career = emptyList()))
             ProfileSection.RELATIONSHIPS -> onChange(profile.copy(relationships = emptyList()))
             ProfileSection.TIMELINE -> onChange(profile.copy(timeline = emptyList()))
             ProfileSection.FAMILY -> onChange(profile.copy(family = emptyList()))
             ProfileSection.FRIENDS -> onChange(profile.copy(friends = emptyList()))
+            ProfileSection.COLLEAGUES -> onChange(profile.copy(colleagues = emptyList()))
         }
     }
 
@@ -98,11 +98,11 @@ fun ContactProfileEditor(
             // Hidden from the header's add pill; see addSection above.
             ProfileSection.HOW_WE_MET, ProfileSection.INTERESTS, ProfileSection.MUSIC, ProfileSection.FOOD -> Unit
             ProfileSection.PETS -> onChange(profile.copy(pets = profile.pets + ContactPet()))
-            ProfileSection.CAREER -> onChange(profile.copy(career = profile.career + ContactCareer()))
             ProfileSection.RELATIONSHIPS -> onChange(profile.copy(relationships = profile.relationships + ContactRelationship()))
             ProfileSection.TIMELINE -> onChange(profile.copy(timeline = profile.timeline + ContactLifeEvent()))
             ProfileSection.FAMILY -> onChange(profile.copy(family = profile.family + ContactPerson()))
             ProfileSection.FRIENDS -> onChange(profile.copy(friends = profile.friends + ContactPerson()))
+            ProfileSection.COLLEAGUES -> onChange(profile.copy(colleagues = profile.colleagues + ContactPerson()))
         }
     }
 
@@ -112,11 +112,11 @@ fun ContactProfileEditor(
         ProfileSection.MUSIC -> profile.music.size
         ProfileSection.FOOD -> profile.food.size
         ProfileSection.PETS -> profile.pets.size
-        ProfileSection.CAREER -> profile.career.size
         ProfileSection.RELATIONSHIPS -> profile.relationships.size
         ProfileSection.TIMELINE -> profile.timeline.size
         ProfileSection.FAMILY -> profile.family.size
         ProfileSection.FRIENDS -> profile.friends.size
+        ProfileSection.COLLEAGUES -> profile.colleagues.size
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -265,7 +265,7 @@ private fun ActionPill(
 }
 
 @Composable
-private fun PillInput(
+internal fun PillInput(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
@@ -352,10 +352,6 @@ private fun SectionBody(
             rows = profile.pets,
             onChange = { onChange(profile.copy(pets = it)) },
         )
-        ProfileSection.CAREER -> CareerRowsEditor(
-            rows = profile.career,
-            onChange = { onChange(profile.copy(career = it)) },
-        )
         ProfileSection.RELATIONSHIPS -> RelationshipRowsEditor(
             rows = profile.relationships,
             onChange = { onChange(profile.copy(relationships = it)) },
@@ -373,6 +369,11 @@ private fun SectionBody(
             rows = profile.friends,
             showRelation = false,
             onChange = { onChange(profile.copy(friends = it)) },
+        )
+        ProfileSection.COLLEAGUES -> PeopleRowsEditor(
+            rows = profile.colleagues,
+            showRelation = false,
+            onChange = { onChange(profile.copy(colleagues = it)) },
         )
     }
 }
@@ -719,65 +720,6 @@ private fun PetRowsEditor(
 }
 
 @Composable
-private fun CareerRowsEditor(
-    rows: List<ContactCareer>,
-    onChange: (List<ContactCareer>) -> Unit,
-) {
-    Column {
-        rows.forEachIndexed { index, row ->
-            if (index > 0) HorizontalDivider(color = Line.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProfileField(
-                            value = row.organization,
-                            onValueChange = { onChange(rows.updateAt(index) { copy(organization = it) }) },
-                            placeholder = "Workplace",
-                            modifier = Modifier.weight(1f),
-                        )
-                        ProfileField(
-                            value = row.title ?: "",
-                            onValueChange = { onChange(rows.updateAt(index) { copy(title = it.ifBlank { null }) }) },
-                            placeholder = "Role",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillInput(
-                            label = "Started",
-                            value = row.start ?: "",
-                            onValueChange = { onChange(rows.updateAt(index) { copy(start = it.ifBlank { null }) }) },
-                            placeholder = "YYYY",
-                            modifier = Modifier.weight(1f),
-                        )
-                        PillInput(
-                            label = "Ended",
-                            value = row.end ?: "",
-                            onValueChange = { onChange(rows.updateAt(index) { copy(end = it.ifBlank { null }) }) },
-                            placeholder = "blank if current",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    ProfileField(
-                        value = row.note ?: "",
-                        onValueChange = { onChange(rows.updateAt(index) { copy(note = it.ifBlank { null }) }) },
-                        placeholder = "Note (optional)",
-                    )
-                }
-                RowRemoveButton("Remove role") { onChange(rows.filterIndexed { i, _ -> i != index }) }
-            }
-        }
-    }
-}
-
-@Composable
 private fun RelationshipRowsEditor(
     rows: List<ContactRelationship>,
     onChange: (List<ContactRelationship>) -> Unit,
@@ -1031,18 +973,6 @@ fun ContactProfileView(profile: ContactProfile) {
                             ProfileLine(text = row.name, lead = row.species, note = row.note)
                         }
 
-                    ProfileSection.CAREER -> profile.career
-                        .filter { it.organization.isNotBlank() || !it.title.isNullOrBlank() }
-                        .forEach { row ->
-                            ProfileLine(
-                                text = listOfNotNull(row.title, row.organization.ifBlank { null })
-                                    .joinToString(" at "),
-                                lead = ContactProfileSerialization.formatDateRange(row.start, row.end)
-                                    .ifEmpty { null },
-                                note = row.note,
-                            )
-                        }
-
                     ProfileSection.RELATIONSHIPS -> profile.relationships
                         .filter { it.name.isNotBlank() }
                         .forEach { row ->
@@ -1076,6 +1006,10 @@ fun ContactProfileView(profile: ContactProfile) {
                         .forEach { row -> ProfileLine(row.name, row.relation, row.note) }
 
                     ProfileSection.FRIENDS -> profile.friends
+                        .filter { it.name.isNotBlank() }
+                        .forEach { row -> ProfileLine(row.name, note = row.note) }
+
+                    ProfileSection.COLLEAGUES -> profile.colleagues
                         .filter { it.name.isNotBlank() }
                         .forEach { row -> ProfileLine(row.name, note = row.note) }
                 }

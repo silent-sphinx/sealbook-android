@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,15 +35,18 @@ import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.calendar.EventSpans
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
+import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.components.SealbookLockButton
+import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.nextPaletteColor
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.CalendarViewModel
 import com.sealbook.app.viewmodel.CalendarViewModelFactory
@@ -194,7 +196,7 @@ fun CalendarScreen(
                     ) { showSearch = !showSearch }
                     SealbookTopBarAction(Icons.Default.Layers, "Calendars") { showCalendarSheet = true }
                     SealbookRefreshAction(busy = uiState.isLoading) { viewModel.loadVault() }
-                    SealbookTopBarAction(Icons.Default.Settings, "Settings", onSettings)
+                    SealbookMoreAction(onSettings = onSettings)
                     SealbookLockButton(onClick = onLock)
                 },
             ) {
@@ -347,6 +349,7 @@ fun CalendarScreen(
             isLoading = uiState.isLoading,
             eventCount = uiState.events.count { it.calendarId == target?.id },
             canArchive = uiState.canArchive,
+            newColor = nextPaletteColor(uiState.calendars.map { it.color }, DEFAULT_CALENDAR_COLOR),
             onDismiss = {
                 calendarComposerOpen = false
                 editingCalendar = null

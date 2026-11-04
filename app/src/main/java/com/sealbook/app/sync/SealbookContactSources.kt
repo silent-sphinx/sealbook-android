@@ -135,6 +135,12 @@ object SealbookContactSources {
         }
     }
 
+    /** Replaces the phone sync's saved session, if it keeps one, after the key changed under it. */
+    fun refreshSession(context: Context, session: Session) {
+        val storage = SyncSessionStorage(context)
+        if (!session.offline && storage.load() != null) storage.save(session)
+    }
+
     /** An offline session has no token or collection key, so it must not replace a working one. */
     private fun storeSession(context: Context, session: Session) {
         if (!session.offline) SyncSessionStorage(context).save(session)

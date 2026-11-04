@@ -9,3 +9,7 @@ the License in the LICENSE file beside this one, or at
 
 Dependencies are resolved by Gradle at build time and are not
 redistributed in this source tree. Their own notices travel with them.
+
+The Inter typeface (app/src/main/res/font/inter.ttf) is bundled. Copyright
+2016 The Inter Project Authors, licensed under the SIL Open Font License 1.1;
+see licenses/Inter-OFL.txt.

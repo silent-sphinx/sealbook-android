@@ -23,10 +23,6 @@ class ContactProfileTest {
             ContactFood(polarity = FoodPolarity.DISLIKE, value = "Olives"),
         ),
         pets = listOf(ContactPet(name = "Ada", species = "cat")),
-        career = listOf(
-            ContactCareer(organization = "Admiralty", title = "Engineer", start = "2019", end = "2021"),
-            ContactCareer(organization = "", title = "Consultant"),
-        ),
         relationships = listOf(ContactRelationship(name = "Sam", kind = "Partner", start = "2020-06")),
         timeline = listOf(ContactLifeEvent(title = "Moved to Leeds", date = "2024-03-01")),
         family = listOf(ContactPerson(name = "Joan", relation = "Mother")),
@@ -47,8 +43,6 @@ class ContactProfileTest {
         assertEquals(FoodPolarity.DISLIKE, parsed.food[1].polarity)
         assertEquals("no egg", parsed.food[0].note)
         assertEquals("cat", parsed.pets.single().species)
-        assertEquals(2, parsed.career.size)
-        assertEquals("Consultant", parsed.career[1].title)
         assertEquals("Partner", parsed.relationships.single().kind)
         assertEquals("2024-03-01", parsed.timeline.single().date)
         assertEquals("Mother", parsed.family.single().relation)
@@ -245,7 +239,7 @@ class ContactProfileTest {
         assertEquals(
             listOf(
                 "howWeMet", "interests", "food", "music", "pets",
-                "career", "relationships", "timeline", "family", "friends",
+                "relationships", "timeline", "family", "friends", "colleagues",
             ),
             ProfileSection.entries.map { it.key },
         )

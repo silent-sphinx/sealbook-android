@@ -59,7 +59,7 @@ data class ContactGroup(val label: String, val contacts: List<Contact>)
 fun Contact.displayName(): String = name.trim().ifEmpty { UNNAMED_CONTACT_NAME }
 
 /** The first employer on the card, which is the one the list shows. */
-fun Contact.companyName(): String? = work.firstOrNull()?.organization?.trim()?.takeIf { it.isNotEmpty() }
+fun Contact.companyName(): String? = work.firstOrNull { it.isOngoing }?.organization?.trim()?.takeIf { it.isNotEmpty() }
 
 /**
  * Orders the list and cuts it into the sections the chosen sort implies.

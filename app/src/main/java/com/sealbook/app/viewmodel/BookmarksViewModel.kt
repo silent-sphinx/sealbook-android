@@ -56,16 +56,22 @@ data class BookmarksUiState(
             } else {
                 CollectionTree.subtree(collections, selectedCollectionId).toSet()
             }
+            val hidden = if (scope == null) hiddenFromAll else emptySet()
             return BookmarkSerialization.sortBookmarks(
                 bookmarks.filter { bookmark ->
                     val id = BookmarkSerialization.resolveCollectionId(bookmark.collectionId)
-                    (scope == null || id in scope) &&
+                    (scope == null || id in scope) && id !in hidden &&
                         (selectedTag == null ||
                             bookmark.tags.any { it.equals(selectedTag, ignoreCase = true) }) &&
                         BookmarkSerialization.bookmarkMatches(bookmark, searchQuery)
                 }
             )
         }
+
+    /** Collections flagged hide-from-all, and every one nested under them. */
+    val hiddenFromAll: Set<String>
+        get() = collections.filter { it.hideFromAll }
+            .flatMapTo(mutableSetOf()) { CollectionTree.subtree(collections, it.id) }
 
     /** Every tag in use, for the filter row. Most used first, then alphabetical. */
     val tags: List<String>
@@ -467,6 +473,39 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
                         errorMessage = vaultErrorMessage(t, "Failed to rename collection"),
                     )
                 }
+            }
+        }
+    }
+
+    fun setCollectionColor(collectionId: String, color: String?) {
+        val existing = _uiState.value.collections.firstOrNull { it.id == collectionId } ?: return
+        if (existing.color == color) return
+        writeCollection(existing, "Failed to change the collection's colour") {
+            BookmarkSerialization.serializeCollection(existing.name, existing.parentId, existing.raw, color = { color })
+        }
+    }
+
+    fun setCollectionHideFromAll(collectionId: String, hide: Boolean) {
+        val existing = _uiState.value.collections.firstOrNull { it.id == collectionId } ?: return
+        writeCollection(existing, "Failed to update the collection") {
+            BookmarkSerialization.serializeCollection(existing.name, existing.parentId, existing.raw, hideFromAll = hide)
+        }
+    }
+
+    private fun writeCollection(existing: BookmarkCollection, failure: String, plaintext: () -> String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.put(
+                        objectId = existing.id,
+                        contentType = BOOKMARK_COLLECTION_CONTENT_TYPE,
+                        plaintext = plaintext(),
+                    )
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, failure)) }
             }
         }
     }

@@ -211,6 +211,32 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
     }
 
     /**
+     * Replaces the vault key, re-encrypting everything under it, and moves
+     * [session] onto the new key.
+     *
+     * Signs in with [password] first, since the server wants a recent session
+     * for a rotation. [revokeDeviceId] is left out of the new key wraps; null
+     * only replaces the recovery phrase. Returns the new phrase, which the
+     * caller must show: the old one stops working.
+     */
+    suspend fun rotateVault(
+        session: Session,
+        revokeDeviceId: String?,
+        password: String,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): String {
+        require(revokeDeviceId != session.state.deviceId) {
+            "You cannot revoke the device you are signed in on."
+        }
+        val fresh = login(session.state, password)
+        fresh.persistState = session.persistState
+        val rotation = VaultClient(api, fresh).rotate(revokeDeviceId, password, onProgress)
+        fresh.updateState(fresh.state.copy(kdfSalt = rotation.kdfSalt))
+        session.adopt(fresh)
+        return rotation.phrase
+    }
+
+    /**
      * Deletes the account and everything in it.
      *
      * Signs in with [password] first, so a session token alone cannot do it.

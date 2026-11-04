@@ -40,6 +40,72 @@ class ContactWorkParityTest {
     }
 
     @Test
+    fun workplaceDatesAndNoteSurviveARoundTrip() {
+        val draft = ContactDraft(
+            name = "Ada Lovelace",
+            work = listOf(
+                ContactWork(organization = "Analytical Engines", title = "Mathematician", start = "1842-07", current = true),
+                ContactWork(organization = "Royal Society", start = "1830", end = "1835", note = "Correspondence only"),
+            ),
+        )
+
+        val parsed = ContactSerialization.parseCard("obj-5", ContactSerialization.serializeCard(draft))
+
+        val (now, then) = parsed.work
+        assertEquals("1842-07", now.start)
+        assertTrue(now.current)
+        assertTrue(now.isOngoing)
+        assertEquals("1830", then.start)
+        assertEquals("1835", then.end)
+        assertEquals("Correspondence only", then.note)
+        assertFalse(then.current)
+        assertFalse(then.isOngoing)
+    }
+
+    @Test
+    fun anEndDateSetAlongsideCurrentIsDropped() {
+        val draft = ContactDraft(
+            name = "Ada Lovelace",
+            work = listOf(ContactWork(organization = "Analytical Engines", start = "1842", end = "1843", current = true)),
+        )
+
+        val parsed = ContactSerialization.parseCard("obj-6", ContactSerialization.serializeCard(draft))
+
+        assertNull(parsed.work.single().end)
+        assertTrue(parsed.work.single().current)
+    }
+
+    @Test
+    fun addressDatesSurviveARoundTrip() {
+        val draft = ContactDraft(
+            name = "Ada Lovelace",
+            addresses = listOf(
+                ContactAddress(street1 = "12 St James's Square", locality = "London", start = "1835", current = true),
+                ContactAddress(street1 = "Ockham Park", locality = "Surrey", start = "1835", end = "1846-05"),
+            ),
+        )
+
+        val parsed = ContactSerialization.parseCard("obj-7", ContactSerialization.serializeCard(draft))
+
+        assertEquals(listOf(true, false), parsed.addresses.map { it.isOngoing })
+        assertEquals("1846-05", parsed.addresses[1].end)
+        assertEquals("1835", parsed.addresses[0].start)
+    }
+
+    @Test
+    fun aCareerRowFromAnOlderClientReadsAsAWorkplace() {
+        val card = """{"@type":"Card","version":"1.0","name":{"full":"Grace Hopper"},
+            "sealbook:profile":{"career":[{"organization":"Harvard","title":"Programmer","start":"1944","end":"1949"}]}}"""
+
+        val parsed = ContactSerialization.parseCard("obj-8", card)
+
+        val job = parsed.work.single()
+        assertEquals("Harvard", job.organization)
+        assertEquals("1949", job.end)
+        assertFalse(job.isOngoing)
+    }
+
+    @Test
     fun twoTitlesAtOneOrganizationAreBothKept() {
         val draft = ContactDraft(
             name = "Grace Hopper",

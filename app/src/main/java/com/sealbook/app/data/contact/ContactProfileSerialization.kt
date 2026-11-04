@@ -4,7 +4,6 @@ import com.sealbook.app.data.model.*
 import org.json.JSONObject
 import uniffi.sealbook_core.CoreContactProfile
 import uniffi.sealbook_core.CoreFoodPolarity
-import uniffi.sealbook_core.CoreProfileCareer
 import uniffi.sealbook_core.CoreProfileCustom
 import uniffi.sealbook_core.CoreProfileFood
 import uniffi.sealbook_core.CoreProfileLifeEvent
@@ -39,13 +38,11 @@ object ContactProfileSerialization {
         ProfileSection.MUSIC -> profile.music.none { it.value.clean().isNotEmpty() }
         ProfileSection.FOOD -> profile.food.none { it.value.clean().isNotEmpty() }
         ProfileSection.TIMELINE -> profile.timeline.none { it.title.clean().isNotEmpty() }
-        ProfileSection.CAREER -> profile.career.none {
-            it.organization.clean().isNotEmpty() || it.title.clean().isNotEmpty()
-        }
         ProfileSection.PETS -> profile.pets.none { it.name.clean().isNotEmpty() }
         ProfileSection.RELATIONSHIPS -> profile.relationships.none { it.name.clean().isNotEmpty() }
         ProfileSection.FAMILY -> profile.family.none { it.name.clean().isNotEmpty() }
         ProfileSection.FRIENDS -> profile.friends.none { it.name.clean().isNotEmpty() }
+        ProfileSection.COLLEAGUES -> profile.colleagues.none { it.name.clean().isNotEmpty() }
     }
 
     fun isEmpty(profile: ContactProfile?): Boolean {
@@ -88,15 +85,7 @@ object ContactProfileSerialization {
             )
         },
         pets = profile.pets.map { CoreProfilePet(name = it.name, species = it.species, note = it.note) },
-        career = profile.career.map {
-            CoreProfileCareer(
-                organization = it.organization,
-                title = it.title,
-                start = it.start,
-                end = it.end,
-                note = it.note,
-            )
-        },
+        career = emptyList(),
         relationships = profile.relationships.map {
             CoreProfileRelationship(
                 name = it.name,
@@ -143,15 +132,6 @@ object ContactProfileSerialization {
             )
         },
         pets = profile.pets.map { ContactPet(name = it.name, species = it.species, note = it.note) },
-        career = profile.career.map {
-            ContactCareer(
-                organization = it.organization,
-                title = it.title,
-                start = it.start,
-                end = it.end,
-                note = it.note,
-            )
-        },
         relationships = profile.relationships.map {
             ContactRelationship(
                 name = it.name,
@@ -180,10 +160,9 @@ object ContactProfileSerialization {
         (profile.interests + profile.music).forEach { parts.add(it.value) }
         profile.food.forEach { parts.add(it.value); parts.add(it.note) }
         profile.pets.forEach { parts.add(it.name); parts.add(it.species); parts.add(it.note) }
-        profile.career.forEach { parts.add(it.organization); parts.add(it.title); parts.add(it.note) }
         profile.relationships.forEach { parts.add(it.name); parts.add(it.kind); parts.add(it.note) }
         profile.timeline.forEach { parts.add(it.title); parts.add(it.description) }
-        (profile.family + profile.friends).forEach {
+        (profile.family + profile.friends + profile.colleagues).forEach {
             parts.add(it.name); parts.add(it.relation); parts.add(it.note)
         }
         profile.custom.forEach { parts.add(it.title); parts.add(it.text) }
