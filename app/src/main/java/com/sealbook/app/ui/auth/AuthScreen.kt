@@ -1,33 +1,36 @@
 package com.sealbook.app.ui.auth
 
-import androidx.compose.foundation.Image
+import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sealbook.app.R
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 import com.sealbook.app.ui.theme.*
@@ -88,7 +91,7 @@ fun AuthScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
+            .accentBackdrop()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -96,141 +99,127 @@ fun AuthScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
         ) {
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            ServerChip(serverUrl = uiState.serverUrl, onClick = onOpenSettings)
+            Spacer(modifier = Modifier.height(28.dp))
 
-            // Server Config Toggle at Top
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        Icons.Default.Settings,
-                        contentDescription = "Server Settings",
-                        tint = TextMuted,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            LogoHalo(haloSize = 120.dp, logoSize = 84.dp)
+            Spacer(modifier = Modifier.height(18.dp))
+            Text(
+                text = when {
+                    stored != null -> "Welcome back"
+                    mode == "signin" -> "Sign in"
+                    else -> "Create your account"
+                },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = when {
+                    stored != null -> "Unlock to open your vault as ${stored.username}."
+                    mode == "signin" -> "Approve this device from one you are already signed in on."
+                    else -> "Everything is encrypted on this device before it reaches the server."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 320.dp),
+            )
+            Spacer(modifier = Modifier.height(28.dp))
 
-            // AuthCard container matching web: rounded-2xl border border-line bg-panel/60 p-6
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Panel),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, Line)
             ) {
-                Column(modifier = Modifier.padding(24.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
 
                     if (stored != null) {
-                        // ---------- UNLOCK SCREEN (WHEN DEVICE IS ENROLLED) ----------
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Background)
+                                .padding(12.dp)
                         ) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_sealbook_logo),
-                                contentDescription = "Sealbook Logo",
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(36.dp).clip(CircleShape).background(AccentGlow)
+                            ) {
                                 Text(
-                                    text = "Sealbook",
-                                    style = MaterialTheme.typography.titleLarge,
+                                    text = stored.username.take(1).uppercase(),
+                                    color = Accent,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = stored.username,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextMuted
                                 )
                             }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stored.username,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary,
+                            )
                         }
 
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        Text(text = "Password", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(
+                        Spacer(modifier = Modifier.height(16.dp))
+                        PasswordField(
                             value = password,
                             onValueChange = { password = it },
-                            placeholder = { Text("Enter your password", color = TextMuted, fontSize = 14.sp) },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            singleLine = true,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AccentDim,
-                                unfocusedBorderColor = Line,
-                                focusedContainerColor = Background,
-                                unfocusedContainerColor = Background,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
-                            )
+                            label = "Password",
+                            imeAction = ImeAction.Go,
+                            onAction = { if (password.isNotBlank() && !uiState.isLoading) onLogin(password) },
                         )
 
-                        if (uiState.errorMessage != null) {
+                        uiState.errorMessage?.let {
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = uiState.errorMessage ?: "",
-                                color = Danger,
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            AuthErrorBanner(it)
                         }
 
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        Button(
-                            onClick = { onLogin(password) },
+                        Spacer(modifier = Modifier.height(18.dp))
+                        PrimaryButton(
+                            text = "Unlock",
                             enabled = password.isNotBlank() && !uiState.isLoading,
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.fillMaxWidth().height(42.dp)
-                        ) {
-                            if (uiState.isLoading) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Background, strokeWidth = 2.dp)
-                            } else {
-                                Text("Unlock", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            }
-                        }
+                            loading = uiState.isLoading,
+                            onClick = { onLogin(password) },
+                        )
 
                         if (fingerprintReady) {
                             Spacer(modifier = Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = promptFingerprint,
                                 enabled = !uiState.isLoading,
-                                shape = RoundedCornerShape(8.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, LineLight),
+                                modifier = Modifier.fillMaxWidth().height(50.dp)
                             ) {
                                 Icon(
                                     Icons.Default.Fingerprint,
                                     contentDescription = null,
                                     tint = Accent,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Unlock with fingerprint", color = TextPrimary, fontSize = 14.sp)
+                                Text("Unlock with fingerprint", color = TextPrimary, fontSize = 15.sp)
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-
+                        Spacer(modifier = Modifier.height(8.dp))
                         TextButton(
                             onClick = {
                                 if (uiState.queuedChanges > 0) confirmingSignOut = true else onResetDevice()
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Sign out", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                            Text("Not you? Sign out", color = TextMuted, style = MaterialTheme.typography.bodySmall)
                         }
                         if (confirmingSignOut) {
                             AlertDialog(
@@ -256,223 +245,82 @@ fun AuthScreen(
                         }
 
                     } else {
-                        // ---------- REGISTER / PAIR SCREEN ----------
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_sealbook_logo),
-                                contentDescription = "Sealbook Logo",
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = "Sealbook",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = if (mode == "signin") "Pair this device with a signed-in device." else "Your private contacts.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextMuted
-                                )
-                            }
-                        }
-
+                        ModeSwitcher(mode = mode, onSelect = { mode = it })
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        // Segmented Tab Switcher matching web (bg-bg/60 p-1 rounded-lg)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Background)
-                                .padding(4.dp)
-                        ) {
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (mode == "register") Surface else Background)
-                                        .clickable { mode = "register" }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "Create account",
-                                        color = if (mode == "register") TextPrimary else TextMuted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = if (mode == "register") FontWeight.SemiBold else FontWeight.Normal
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (mode == "signin") Surface else Background)
-                                        .clickable { mode = "signin" }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "Sign in",
-                                        color = if (mode == "signin") TextPrimary else TextMuted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = if (mode == "signin") FontWeight.SemiBold else FontWeight.Normal
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(20.dp))
+                        OutlinedTextField(
+                            value = username,
+                            onValueChange = { username = it },
+                            label = { Text("Username") },
+                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                imeAction = if (mode == "register") ImeAction.Next else ImeAction.Go
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onGo = { if (username.isNotBlank() && !uiState.isLoading) onPairJoin(username) }
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = authFieldColors(),
+                        )
 
                         if (mode == "register") {
-                            Text(text = "Username", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            OutlinedTextField(
-                                value = username,
-                                onValueChange = { username = it },
-                                singleLine = true,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AccentDim,
-                                    unfocusedBorderColor = Line,
-                                    focusedContainerColor = Background,
-                                    unfocusedContainerColor = Background,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Text(text = "Password", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            OutlinedTextField(
-                                value = password,
-                                onValueChange = { password = it },
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                singleLine = true,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AccentDim,
-                                    unfocusedBorderColor = Line,
-                                    focusedContainerColor = Background,
-                                    unfocusedContainerColor = Background,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Text(text = "Confirm password", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            OutlinedTextField(
-                                value = confirmPassword,
-                                onValueChange = { confirmPassword = it },
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                singleLine = true,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AccentDim,
-                                    unfocusedBorderColor = Line,
-                                    focusedContainerColor = Background,
-                                    unfocusedContainerColor = Background,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                )
-                            )
-
-                            if (uiState.errorMessage != null) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = uiState.errorMessage ?: "",
-                                    color = Danger,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            Button(
-                                onClick = {
-                                    if (password == confirmPassword) {
-                                        onRegister(username, password)
-                                    }
-                                },
-                                enabled = username.isNotBlank() && password.isNotBlank() && (password == confirmPassword) && !uiState.isLoading,
-                                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth().height(42.dp)
-                            ) {
-                                if (uiState.isLoading) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Background, strokeWidth = 2.dp)
-                                } else {
-                                    Text("Continue", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                }
-                            }
-                        } else {
-                            // SIGN IN TAB
-                            Text(text = "Username", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            OutlinedTextField(
-                                value = username,
-                                onValueChange = { username = it },
-                                singleLine = true,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = AccentDim,
-                                    unfocusedBorderColor = Line,
-                                    focusedContainerColor = Background,
-                                    unfocusedContainerColor = Background,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                )
-                            )
-
-                            if (uiState.errorMessage != null) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = uiState.errorMessage ?: "",
-                                    color = Danger,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            Button(
-                                onClick = { onPairJoin(username) },
-                                enabled = username.isNotBlank() && !uiState.isLoading,
-                                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth().height(42.dp)
-                            ) {
-                                if (uiState.isLoading) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Background, strokeWidth = 2.dp)
-                                } else {
-                                    Text("Continue", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                }
-                            }
+                            val mismatch = confirmPassword.isNotEmpty() && password != confirmPassword
+                            val canRegister = username.isNotBlank() && password.isNotBlank() &&
+                                password == confirmPassword && !uiState.isLoading
 
                             Spacer(modifier = Modifier.height(12.dp))
+                            PasswordField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = "Password",
+                                imeAction = ImeAction.Next,
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            PasswordField(
+                                value = confirmPassword,
+                                onValueChange = { confirmPassword = it },
+                                label = "Confirm password",
+                                isError = mismatch,
+                                supportingText = if (mismatch) "Passwords do not match" else null,
+                                imeAction = ImeAction.Go,
+                                onAction = { if (canRegister) onRegister(username, password) },
+                            )
 
+                            uiState.errorMessage?.let {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                AuthErrorBanner(it)
+                            }
+
+                            Spacer(modifier = Modifier.height(18.dp))
+                            PrimaryButton(
+                                text = "Create account",
+                                enabled = canRegister,
+                                loading = uiState.isLoading,
+                                onClick = { onRegister(username, password) },
+                            )
+                        } else {
+                            uiState.errorMessage?.let {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                AuthErrorBanner(it)
+                            }
+
+                            Spacer(modifier = Modifier.height(18.dp))
+                            PrimaryButton(
+                                text = "Continue",
+                                enabled = username.isNotBlank() && !uiState.isLoading,
+                                loading = uiState.isLoading,
+                                onClick = { onPairJoin(username) },
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
                             TextButton(
                                 onClick = onNavigateRecover,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
+                                Icon(Icons.Default.Key, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text("I have my recovery words", color = TextMuted, style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -481,6 +329,66 @@ fun AuthScreen(
             }
 
             Spacer(modifier = Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+private fun ServerChip(serverUrl: String, onClick: () -> Unit) {
+    val host = remember(serverUrl) { Uri.parse(serverUrl).host ?: serverUrl }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Panel)
+            .border(1.dp, Line, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Icon(Icons.Default.Dns, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = host,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 240.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Icon(Icons.Default.Settings, contentDescription = "Server settings", tint = TextMuted, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun ModeSwitcher(mode: String, onSelect: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Background)
+            .padding(4.dp)
+    ) {
+        listOf("register" to "Create account", "signin" to "Sign in").forEach { (key, label) ->
+            val selected = mode == key
+            val bg by animateColorAsState(if (selected) Elevated else Background, label = "tab-bg")
+            val fg by animateColorAsState(if (selected) TextPrimary else TextMuted, label = "tab-fg")
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(bg)
+                    .clickable { onSelect(key) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = fg,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                )
+            }
         }
     }
 }
