@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -12,6 +13,7 @@ import com.sealbook.app.ui.auth.PairScreen
 import com.sealbook.app.ui.auth.PhraseScreen
 import com.sealbook.app.ui.auth.RecoverScreen
 import com.sealbook.app.ui.auth.ServerSettingsScreen
+import com.sealbook.app.ui.auth.ServerSetupScreen
 import com.sealbook.app.ui.auth.WelcomeScreen
 import com.sealbook.app.ui.bookmarks.BookmarksScreen
 import com.sealbook.app.ui.calendar.CalendarScreen
@@ -96,9 +98,13 @@ fun SealbookNavGraph(
         }
     }
 
+    val startDestination = remember {
+        if (uiState.serverUrl.isBlank()) Routes.SERVER_SETTINGS else Routes.AUTH
+    }
+
     NavHost(
         navController = navController,
-        startDestination = Routes.AUTH
+        startDestination = startDestination
     ) {
         composable(Routes.AUTH) {
             AuthScreen(
@@ -174,13 +180,31 @@ fun SealbookNavGraph(
         }
 
         composable(Routes.SERVER_SETTINGS) {
-            ServerSettingsScreen(
-                serverUrl = uiState.serverUrl,
-                checkState = uiState.serverCheck,
-                onCheckAndSave = { url -> authViewModel.checkAndSaveServerUrl(url) },
-                onClearCheck = { authViewModel.clearServerCheck() },
-                onBack = { navController.popBackStack() },
-            )
+            val firstRun = navController.previousBackStackEntry == null
+            LaunchedEffect(firstRun, uiState.serverCheck.isReachable) {
+                if (firstRun && uiState.serverCheck.isReachable == true) {
+                    authViewModel.clearServerCheck()
+                    navController.navigate(Routes.AUTH) {
+                        popUpTo(Routes.SERVER_SETTINGS) { inclusive = true }
+                    }
+                }
+            }
+            if (firstRun) {
+                ServerSetupScreen(
+                    serverUrl = uiState.serverUrl,
+                    checkState = uiState.serverCheck,
+                    onCheckAndSave = { url -> authViewModel.checkAndSaveServerUrl(url) },
+                    onClearCheck = { authViewModel.clearServerCheck() },
+                )
+            } else {
+                ServerSettingsScreen(
+                    serverUrl = uiState.serverUrl,
+                    checkState = uiState.serverCheck,
+                    onCheckAndSave = { url -> authViewModel.checkAndSaveServerUrl(url) },
+                    onClearCheck = { authViewModel.clearServerCheck() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
 
         composable(Routes.CONTACTS) {

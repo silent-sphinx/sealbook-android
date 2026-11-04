@@ -199,7 +199,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(
         AuthUiState(
-            serverUrl = storedDevice?.server ?: "",
+            serverUrl = storedDevice?.server ?: storage.loadServer() ?: "",
             enrolledDevice = storedDevice,
             biometric = BiometricUnlockState(isEnrolled = biometrics.isEnrolled),
             queuedChanges = queuedChanges(),
@@ -213,6 +213,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateServerUrl(url: String) {
         val normalized = url.trim().removeSuffix("/")
+        storage.saveServer(normalized)
         _uiState.update { state ->
             state.enrolledDevice?.let { device ->
                 val updatedDevice = device.copy(server = normalized)

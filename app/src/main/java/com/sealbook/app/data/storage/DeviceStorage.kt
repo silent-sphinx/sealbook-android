@@ -57,6 +57,13 @@ class DeviceStorage(context: Context) {
         prefs.edit().putString("device", j.toString()).apply()
     }
 
+    /** Kept apart from the device so it outlives a sign-out and precedes enrollment. */
+    fun loadServer(): String? = prefs.getString("server", null)?.takeIf { it.isNotBlank() }
+
+    fun saveServer(url: String) {
+        prefs.edit().putString("server", url).apply()
+    }
+
     fun clear() {
         prefs.edit().remove("device").apply()
     }
