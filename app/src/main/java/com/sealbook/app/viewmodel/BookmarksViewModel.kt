@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
+import com.sealbook.app.data.bookmark.BookmarkExport
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.newUuid
+import uniffi.sealbook_core.recoveryPendingMessage
 
 data class BookmarksUiState(
     val bookmarks: List<Bookmark> = emptyList(),
@@ -39,6 +41,7 @@ data class BookmarksUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
+    val importProgress: ImportProgress? = null,
 ) {
     /**
      * The bookmarks the list shows, after the collection, tag and search
@@ -625,7 +628,97 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
             }
         }
     }
+
+    // --- Import and export ---------------------------------------------------
+
+    /** The bookmarks filed directly in [collectionId], or every one for null, as the web exports them. */
+    fun exportBookmarks(collectionId: String?): BookmarkExportFile {
+        val state = _uiState.value
+        val chosen = state.bookmarks.filter {
+            collectionId == null || BookmarkSerialization.resolveCollectionId(it.collectionId) == collectionId
+        }
+        val now = java.time.Instant.now()
+        return BookmarkExportFile(
+            filename = "sealbook-bookmarks-${now.toString().take(10)}.json",
+            data = BookmarkExport.write(BookmarkSerialization.sortBookmarks(chosen), state.collections, now.toString()),
+        )
+    }
+
+    /** Writes a bookmark file into [collectionId], or into a new collection when [newCollectionName] is set. */
+    fun importBookmarks(content: String, collectionId: String, newCollectionName: String?) {
+        if (session.recoveryPending) {
+            _uiState.update { it.copy(errorMessage = recoveryPendingMessage()) }
+            return
+        }
+        val read = try {
+            BookmarkExport.read(content, collectionId)
+        } catch (t: Throwable) {
+            _uiState.update { it.copy(errorMessage = "Failed to read file: ${t.message ?: "not valid JSON."}") }
+            return
+        }
+        if (read.bookmarks.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = if (read.skipped > 0) {
+                        "Every entry in that file was missing a URL and title."
+                    } else {
+                        "No bookmarks could be read from that file. Expected a Sealbook export or a JSON array of bookmarks."
+                    },
+                )
+            }
+            return
+        }
+        val total = read.bookmarks.size
+        viewModelScope.launch {
+            _uiState.update { it.copy(importProgress = ImportProgress(0, total), errorMessage = null, successMessage = null) }
+            var written = 0
+            var targetName = BookmarkSerialization.collectionNameById(_uiState.value.collections, collectionId)
+            try {
+                withContext(Dispatchers.IO) {
+                    var target = collectionId
+                    val name = newCollectionName?.trim().orEmpty()
+                    if (name.isNotEmpty()) {
+                        target = newUuid()
+                        vault.put(
+                            objectId = target,
+                            contentType = BOOKMARK_COLLECTION_CONTENT_TYPE,
+                            plaintext = BookmarkSerialization.serializeCollection(name),
+                        )
+                        targetName = name
+                    }
+                    for (draft in read.bookmarks) {
+                        vault.put(
+                            objectId = newUuid(),
+                            contentType = BOOKMARK_CONTENT_TYPE,
+                            plaintext = BookmarkSerialization.serializeBookmark(draft.copy(collectionId = target)),
+                        )
+                        written += 1
+                        _uiState.update { it.copy(importProgress = ImportProgress(written, total)) }
+                    }
+                }
+                val skipped = read.skipped
+                _uiState.update {
+                    it.copy(
+                        importProgress = null,
+                        successMessage = "Imported $written bookmark${if (written == 1) "" else "s"} into \"$targetName\"." +
+                            if (skipped > 0) " $skipped entr${if (skipped == 1) "y was" else "ies were"} missing a URL and skipped." else "",
+                    )
+                }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        importProgress = null,
+                        errorMessage = "Import stopped after $written of $total: ${vaultErrorMessage(t, "the write failed")}",
+                    )
+                }
+            }
+            loadVault()
+        }
+    }
 }
+
+/** A finished export, waiting for the file picker to say where it goes. */
+data class BookmarkExportFile(val filename: String, val data: String)
 
 class BookmarksViewModelFactory(private val session: Session) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")

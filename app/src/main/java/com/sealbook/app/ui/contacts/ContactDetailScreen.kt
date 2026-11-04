@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.sealbook.app.data.contact.ContactProfileSerialization
+import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.theme.*
@@ -81,9 +83,10 @@ fun ContactDetailScreen(
     val settings by AccountSettingsStore.settings.collectAsState()
     val detailed = settings.isDetailedContacts
 
-    val bookName = remember(contact.addressBookId, addressBooks) {
-        addressBooks.find { it.id == contact.addressBookId }?.name ?: DEFAULT_ADDRESS_BOOK_NAME
+    val book = remember(contact.addressBookId, addressBooks) {
+        addressBooks.find { it.id == contact.addressBookId }
     }
+    val bookName = book?.name ?: DEFAULT_ADDRESS_BOOK_NAME
 
     fun socialUrl(platform: String, handle: String): String? {
         val value = handle.trim()
@@ -156,6 +159,7 @@ fun ContactDetailScreen(
                 ContactIdentityHeader(
                     contact = contact,
                     bookName = bookName,
+                    bookTone = book?.let { Color(ContactSerialization.addressBookTone(it)) },
                     isLoading = isLoading,
                     onSaveAvatar = onSaveAvatar,
                 )
@@ -471,6 +475,7 @@ fun ContactDetailScreen(
 private fun ContactIdentityHeader(
     contact: Contact,
     bookName: String,
+    bookTone: Color?,
     isLoading: Boolean,
     onSaveAvatar: (String?) -> Unit,
 ) {
@@ -564,7 +569,7 @@ private fun ContactIdentityHeader(
                 if (!contact.nickname.isNullOrBlank()) {
                     Text(text = "\"${contact.nickname}\"", color = TextMuted, fontSize = 12.sp)
                 }
-                Text(text = bookName, color = TextMuted, fontSize = 12.sp)
+                TonePill(text = bookName, tone = bookTone, maxWidth = 160.dp)
                 if (contact.archived) {
                     Text(
                         text = "Archived",

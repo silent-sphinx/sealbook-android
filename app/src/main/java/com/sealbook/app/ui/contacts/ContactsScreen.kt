@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.ARCHIVE_VIEW_NAME
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Contact
@@ -53,6 +54,7 @@ import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
+import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
@@ -275,9 +277,8 @@ fun ContactsScreen(
                                     // In the archive the book is where a restore
                                     // would put the contact back, so it is worth
                                     // showing whatever the filter is.
-                                    bookName = uiState.addressBooks
+                                    book = uiState.addressBooks
                                         .firstOrNull { it.id == entry.contact.addressBookId }
-                                        ?.name
                                         ?.takeIf { showArchive || (searching && books.size != 1) },
                                     showDivider = entries.getOrNull(index + 1) is ContactListEntry.Person,
                                     onClick = { viewModel.selectContact(entry.contact) },
@@ -699,12 +700,12 @@ private fun Banner(text: String, tint: Color, icon: ImageVector, onDismiss: () -
 
 /**
  * One contact, as the web client's card: avatar, name, and the first of
- * whatever else identifies them. [bookName] is shown only when a result could
+ * whatever else identifies them. [book] is shown only when a result could
  * have come from any book, so it answers "which book is this one in" without
  * repeating the filter you are already looking at.
  */
 @Composable
-fun ContactRow(contact: Contact, bookName: String? = null, showDivider: Boolean = true, onClick: () -> Unit) {
+fun ContactRow(contact: Contact, book: AddressBook? = null, showDivider: Boolean = true, onClick: () -> Unit) {
     Column {
         Row(
             modifier = Modifier
@@ -757,21 +758,9 @@ fun ContactRow(contact: Contact, bookName: String? = null, showDivider: Boolean 
                 }
             }
 
-            if (bookName != null) {
+            if (book != null) {
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = bookName,
-                    color = TextMuted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .widthIn(max = 100.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .border(1.dp, Line, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                TonePill(text = book.name, tone = Color(ContactSerialization.addressBookTone(book)), maxWidth = 100.dp)
             }
         }
         if (showDivider) HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))

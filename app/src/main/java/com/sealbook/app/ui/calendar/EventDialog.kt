@@ -15,12 +15,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.calendar.CalendarTime
+import com.sealbook.app.data.calendar.ParticipantContact
+import com.sealbook.app.data.calendar.Participants
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.model.RecurrenceFrequency
@@ -59,7 +65,7 @@ data class EventDraft(
     val endDate: LocalDate = LocalDate.now(),
     val endTime: LocalTime = LocalTime.of(10, 0),
     val location: String = "",
-    val participants: String = "",
+    val participants: List<String> = emptyList(),
     val notes: String = "",
     val calendarId: String = "",
     val repeat: RepeatChoice = RepeatChoice.NONE,
@@ -109,7 +115,7 @@ fun CalendarEvent.toDraft(fallbackZone: ZoneId, calendars: List<Calendar>): Even
         endDate = if (endDate.isBefore(startDate)) startDate else endDate,
         endTime = endLocal?.toLocalTime() ?: LocalTime.of(10, 0),
         location = location ?: "",
-        participants = participants.joinToString(", "),
+        participants = participants,
         notes = notes ?: "",
         calendarId = calendarId ?: calendars.firstOrNull()?.id ?: "",
         repeat = repeat,
@@ -151,7 +157,7 @@ fun EventDraft.toEvent(id: String, zone: ZoneId): CalendarEvent {
         },
         notes = notes.trim().ifEmpty { null },
         location = location.trim().ifEmpty { null },
-        participants = participants.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+        participants = participants.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
         timezone = zone.id,
         calendarId = calendarId.ifBlank { null },
         recurrence = recurrence,
@@ -170,6 +176,7 @@ fun EventDialog(
     isLoading: Boolean,
     onDismiss: () -> Unit,
     onSave: (EventDraft) -> Unit,
+    contacts: List<ParticipantContact> = emptyList(),
     onDelete: (() -> Unit)? = null,
 ) {
     // Keyed on what the dialog was opened with, so opening a second event
@@ -351,16 +358,10 @@ fun EventDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    OutlinedTextField(
-                        value = draft.participants,
-                        onValueChange = { draft = draft.copy(participants = it) },
-                        label = { Text("Participants", fontSize = 11.sp) },
-                        placeholder = { Text("Names or emails, comma separated", color = TextMuted, fontSize = 12.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = formTextFieldColors(),
-                        textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                        modifier = Modifier.fillMaxWidth(),
+                    ParticipantField(
+                        participants = draft.participants,
+                        contacts = contacts,
+                        onChange = { draft = draft.copy(participants = it) },
                     )
 
                     OutlinedTextField(
@@ -612,4 +613,96 @@ internal fun CalendarTimePicker(initial: LocalTime, onDismiss: () -> Unit, onPic
             TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) }
         },
     )
+}
+
+/**
+ * The web's `ParticipantPicker`: added names as chips, then a field that
+ * suggests contacts by name or email. A typed name is added on Done or a comma.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ParticipantField(
+    participants: List<String>,
+    contacts: List<ParticipantContact>,
+    onChange: (List<String>) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val suggestions = remember(query, contacts, participants) {
+        Participants.suggestions(query, contacts, participants)
+    }
+    fun add(name: String) {
+        onChange(Participants.add(participants, name))
+        query = ""
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (participants.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                participants.forEach { name ->
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Surface)
+                            .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(name, color = TextPrimary, fontSize = 12.sp)
+                        IconButton(onClick = { onChange(participants - name) }, modifier = Modifier.size(22.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove $name", tint = TextMuted, modifier = Modifier.size(12.dp))
+                        }
+                    }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { value ->
+                if (value.endsWith(",")) add(value.dropLast(1)) else query = value
+            },
+            label = { Text("Participants", fontSize = 11.sp) },
+            placeholder = { Text("Search contacts or type a name", color = TextMuted, fontSize = 12.sp) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) add(query) }),
+            shape = RoundedCornerShape(10.dp),
+            colors = formTextFieldColors(),
+            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (suggestions.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, Line, RoundedCornerShape(10.dp)),
+            ) {
+                suggestions.forEach { contact ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { add(contact.name) }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            contact.name,
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        contact.email?.let {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(it, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

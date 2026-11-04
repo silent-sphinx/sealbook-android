@@ -30,13 +30,16 @@ import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
 import com.sealbook.app.ui.components.CollectionRow
 import com.sealbook.app.ui.components.CollectionSheet
+import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.theme.*
 
-/** The notebook list, on the shared [CollectionSheet]. */
+/** The notebook list, on the shared [CollectionSheet], and the notebook picker. */
 @Composable
 fun NotebookSheet(
     notebooks: List<Notebook>,
     notes: List<Note>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
     onRename: (String, String) -> Unit,
@@ -54,6 +57,7 @@ fun NotebookSheet(
             tone = Color(NoteSerialization.notebookTone(notebook)),
             caption = "$count note${if (count == 1) "" else "s"}",
             protected = notebook.id == DEFAULT_NOTEBOOK_ID,
+            count = count,
         )
     }
     CollectionSheet(
@@ -65,6 +69,9 @@ fun NotebookSheet(
         onRename = onRename,
         onColor = onColor,
         currentColor = { id -> notebooks.firstOrNull { it.id == id }?.color },
+        selectedId = selectedId,
+        onSelect = onSelect,
+        views = listOf(CollectionView(ALL_NOTEBOOKS, "All notes", notes.size)),
         deleteDialog = { id, close ->
             notebooks.firstOrNull { it.id == id }?.let { notebook ->
                 DeleteNotebookDialog(

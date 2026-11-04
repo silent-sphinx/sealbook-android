@@ -2,14 +2,10 @@ package com.sealbook.app.ui.notes
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
+import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookMenuItem
@@ -50,6 +47,7 @@ import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
+import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.NotesViewModel
 import com.sealbook.app.viewmodel.NotesViewModelFactory
@@ -157,16 +155,14 @@ fun NotesScreen(
                             },
                         )
                     }
-                    NotebookFilterRow(
-                        notebooks = uiState.notebooks,
-                        selectedId = uiState.selectedNotebookId,
-                        counts = remember(uiState.notes) {
-                            uiState.notes.groupingBy {
-                                NoteSerialization.resolveNotebookId(it.notebookId)
-                            }.eachCount()
-                        },
-                        total = uiState.notes.size,
-                        onSelect = viewModel::selectNotebook,
+                    val selected = uiState.notebooks.firstOrNull { it.id == uiState.selectedNotebookId }
+                    ScopeBar(
+                        name = selected?.name ?: "All notes",
+                        tone = selected?.let { Color(NoteSerialization.notebookTone(it)) },
+                        count = selected?.let { nb ->
+                            uiState.notes.count { NoteSerialization.resolveNotebookId(it.notebookId) == nb.id }
+                        } ?: uiState.notes.size,
+                        onClick = { showNotebookSheet = true },
                     )
                 },
             )
@@ -223,7 +219,16 @@ fun NotesScreen(
                 uiState.selectedNotebookId,
                 uiState.collapsed,
             ) { uiState.rows }
-            if (rows.isEmpty()) {
+            val overview = uiState.selectedNotebookId == ALL_NOTEBOOKS &&
+                uiState.searchQuery.isBlank() && !uiState.pinnedOnly
+            if (overview && !(uiState.isLoading && uiState.notes.isEmpty())) {
+                NotesOverview(
+                    notebooks = uiState.notebooks,
+                    notes = uiState.notes,
+                    onOpenNotebook = viewModel::selectNotebook,
+                    onOpenNote = viewModel::openNote,
+                )
+            } else if (rows.isEmpty()) {
                 NotesEmptyState(
                     searching = uiState.searchQuery.isNotBlank(),
                     pinnedOnly = uiState.pinnedOnly,
@@ -258,6 +263,8 @@ fun NotesScreen(
         NotebookSheet(
             notebooks = uiState.notebooks,
             notes = uiState.notes,
+            selectedId = uiState.selectedNotebookId,
+            onSelect = viewModel::selectNotebook,
             onDismiss = { showNotebookSheet = false },
             onCreate = viewModel::createNotebook,
             onRename = viewModel::renameNotebook,
@@ -335,70 +342,6 @@ private fun NoteSearchField(
 }
 
 @Composable
-private fun NotebookFilterRow(
-    notebooks: List<Notebook>,
-    selectedId: String,
-    counts: Map<String, Int>,
-    total: Int,
-    onSelect: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        NotebookChip(
-            label = "All",
-            count = total,
-            selected = selectedId == ALL_NOTEBOOKS,
-            tone = TextMuted,
-            onClick = { onSelect(ALL_NOTEBOOKS) },
-        )
-        notebooks.forEach { notebook ->
-            NotebookChip(
-                label = notebook.name,
-                count = counts[notebook.id] ?: 0,
-                selected = selectedId == notebook.id,
-                tone = Color(NoteSerialization.notebookTone(notebook)),
-                onClick = { onSelect(notebook.id) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun NotebookChip(
-    label: String,
-    count: Int,
-    selected: Boolean,
-    tone: Color,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) AccentGlow else Surface)
-            .border(1.dp, if (selected) AccentDim else Line, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(tone))
-        Text(
-            text = label,
-            color = if (selected) TextPrimary else TextMuted,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-        )
-        Text(text = "$count", color = TextMuted, fontSize = 10.sp)
-    }
-}
-
-@Composable
 private fun NoteRow(
     node: NoteTree.Node,
     notebooks: List<Notebook>,
@@ -470,10 +413,10 @@ private fun NoteRow(
                 )
             }
             if (showNotebook) {
-                Text(
+                TonePill(
                     text = NoteSerialization.notebookNameById(notebooks, note.notebookId),
-                    color = Color(NoteSerialization.notebookTone(notebooks, note.notebookId)),
-                    fontSize = 10.sp,
+                    tone = Color(NoteSerialization.notebookTone(notebooks, note.notebookId)),
+                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
         }

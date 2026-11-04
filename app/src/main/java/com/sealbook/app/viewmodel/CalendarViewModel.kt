@@ -13,6 +13,9 @@ import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.calendar.CalendarSerialization
 import com.sealbook.app.data.calendar.CalendarTime
+import com.sealbook.app.data.calendar.ParticipantContact
+import com.sealbook.app.data.calendar.Participants
+import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.calendar.IcsEngine
 import com.sealbook.app.data.importer.ExportResult
 import com.sealbook.app.data.model.ADDRESS_BOOK_CONTENT_TYPE
@@ -20,6 +23,7 @@ import com.sealbook.app.data.model.CALENDAR_CONTENT_TYPE
 import com.sealbook.app.data.model.CALENDAR_EVENT_CONTENT_TYPE
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
+import com.sealbook.app.data.model.Contact
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_ID
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_NAME
@@ -27,8 +31,10 @@ import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import com.sealbook.app.data.model.ACCOUNT_SETTINGS_CONTENT_TYPE
 import com.sealbook.app.data.model.ACCOUNT_SETTINGS_ID
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.model.Task
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.settings.AccountSettingsCollector
+import com.sealbook.app.data.task.TaskRules
 import com.sealbook.app.data.settings.AccountSettingsSerialization
 import com.sealbook.app.data.settings.AccountSettingsStore
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +53,12 @@ data class DeleteProgress(val current: Int, val total: Int)
 data class CalendarUiState(
     val calendars: List<Calendar> = emptyList(),
     val events: List<CalendarEvent> = emptyList(),
+    /** Every task, for the due-date marks on the grid. */
+    val tasks: List<Task> = emptyList(),
+    /** Contacts the event form suggests as participants. */
+    val participantContacts: List<ParticipantContact> = emptyList(),
+    /** The web's "Show tasks with a due date"; in memory, like [hiddenCalendarIds]. */
+    val showTasks: Boolean = true,
     /**
      * Calendars in play that have been switched off on the grid.
      *
@@ -191,6 +203,8 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                 },
                 calendars = loaded.calendars,
                 events = loaded.events,
+                tasks = loaded.tasks,
+                participantContacts = loaded.contacts,
                 // Each set is narrowed to the group it is the exception for, so
                 // a calendar deleted elsewhere cannot keep a slot that would
                 // suppress a later one reusing its id, and a calendar that
@@ -261,6 +275,8 @@ class CalendarViewModel(val session: Session) : ViewModel() {
     private data class LoadedCalendars(
         val calendars: List<Calendar>,
         val events: List<CalendarEvent>,
+        val tasks: List<Task>,
+        val contacts: List<ParticipantContact>,
     )
 
     /**
@@ -273,6 +289,8 @@ class CalendarViewModel(val session: Session) : ViewModel() {
     private fun mapCalendars(objects: List<VaultObject>): LoadedCalendars {
         val calendars = mutableListOf<Calendar>()
         val events = mutableListOf<CalendarEvent>()
+        val tasks = mutableListOf<Task>()
+        val contacts = mutableListOf<Contact>()
         // Picked up on the way past rather than in a second read: this walk
         // already sees every object in the collection.
         val settings = AccountSettingsCollector()
@@ -292,8 +310,11 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                 kind == CorePayloadKind.CALENDAR ->
                     calendars.add(CalendarSerialization.parseCalendar(obj.id, plain))
 
-                // Contacts and address books share the collection and are
-                // simply not ours.
+                kind == CorePayloadKind.TASK -> tasks.add(TaskRules.parseTask(obj.id, plain))
+
+                kind == CorePayloadKind.CONTACT ->
+                    contacts.add(ContactSerialization.parseCard(obj.id, plain, obj.ciphertext, obj.paddedSize))
+
                 else -> Unit
             }
         }
@@ -304,6 +325,8 @@ class CalendarViewModel(val session: Session) : ViewModel() {
             // Contacts; the rest sort by name.
             calendars = calendars.orderedContainers(DEFAULT_CALENDAR_ID, { it.id }, { it.name }),
             events = events.sortedWith(compareBy({ it.start }, { it.title })),
+            tasks = tasks,
+            contacts = Participants.from(contacts),
         )
     }
 
@@ -522,6 +545,10 @@ class CalendarViewModel(val session: Session) : ViewModel() {
             if (!ids.remove(calendarId)) ids.add(calendarId)
             if (archived) state.copy(shownArchivedCalendarIds = ids) else state.copy(hiddenCalendarIds = ids)
         }
+    }
+
+    fun toggleShowTasks() {
+        _uiState.update { it.copy(showTasks = !it.showTasks) }
     }
 
     /** Clears the switched-off calendars in play. The archive is left as it is. */

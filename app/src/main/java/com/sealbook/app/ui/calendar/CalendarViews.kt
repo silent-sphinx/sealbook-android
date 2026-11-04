@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import com.sealbook.app.data.calendar.EventSpans
 import com.sealbook.app.data.calendar.buildDaySlots
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
+import com.sealbook.app.data.task.TaskMark
 import com.sealbook.app.ui.theme.*
 import java.time.LocalDate
 import java.time.LocalTime
@@ -130,6 +132,7 @@ private fun DayNumberBadge(
  * reads as a staircase instead of a line.
  */
 private val MONTH_CHIP_HEIGHT = 13.dp
+private const val MAX_MONTH_TASK_MARKS = 2
 private val MONTH_CHIP_GAP = 2.dp
 private val MONTH_CHIP_RADIUS = 2.dp
 
@@ -212,6 +215,8 @@ fun MonthView(
     onSelectDay: (LocalDate) -> Unit,
     onEditEvent: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
+    taskMarks: Map<LocalDate, List<TaskMark>> = emptyMap(),
+    onOpenTask: (String) -> Unit = {},
 ) {
     val slots = remember(days, occurrences, spans) { buildDaySlots(days, occurrences, spans) }
     val headings = remember { weekdayInitials() }
@@ -259,8 +264,10 @@ fun MonthView(
                                 spans = spans,
                                 calendars = calendars,
                                 chipCapacity = chipCapacity,
+                                marks = taskMarks[day].orEmpty(),
                                 onClick = { onSelectDay(day) },
                                 onEditEvent = onEditEvent,
+                                onOpenTask = onOpenTask,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
@@ -282,12 +289,16 @@ private fun MonthCell(
     spans: Map<String, EventSpan>,
     calendars: List<Calendar>,
     chipCapacity: Int,
+    marks: List<TaskMark>,
     onClick: () -> Unit,
     onEditEvent: (CalendarEvent) -> Unit,
+    onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val visible = slots.take(chipCapacity)
-    val hidden = slots.count { it != null } - visible.count { it != null }
+    // Tasks take what room the events leave, at most two as on web.
+    val shownMarks = marks.take(minOf(MAX_MONTH_TASK_MARKS, chipCapacity - visible.size).coerceAtLeast(0))
+    val hidden = slots.count { it != null } - visible.count { it != null } + marks.size - shownMarks.size
 
     // No horizontal padding: a multi-day chip has to reach both edges of the
     // cell so it meets its neighbours and the run draws as one unbroken line.
@@ -336,6 +347,10 @@ private fun MonthCell(
                     onClick = { onEditEvent(event) },
                 )
             }
+            Spacer(modifier = Modifier.height(MONTH_CHIP_GAP))
+        }
+        shownMarks.forEach { mark ->
+            TaskMarkRow(mark, MONTH_CHIP_HEIGHT, 8.sp, compact = true) { onOpenTask(mark.id) }
             Spacer(modifier = Modifier.height(MONTH_CHIP_GAP))
         }
 
@@ -506,9 +521,13 @@ private fun AllDayStrip(
     calendars: List<Calendar>,
     columnWidth: androidx.compose.ui.unit.Dp?,
     onEditEvent: (CalendarEvent) -> Unit,
+    taskMarks: Map<LocalDate, List<TaskMark>>,
+    onOpenTask: (String) -> Unit,
 ) {
     val slots = remember(days, occurrences, spans) { buildDaySlots(days, occurrences, spans) }
-    val rows = days.maxOfOrNull { day -> slots[day]?.count { it != null } ?: 0 } ?: 0
+    val eventRows = days.maxOfOrNull { day -> slots[day]?.count { it != null } ?: 0 } ?: 0
+    val markRows = days.maxOfOrNull { day -> taskMarks[day]?.size ?: 0 } ?: 0
+    val rows = eventRows + markRows
     if (rows == 0) return
 
     val rowHeight = ALL_DAY_CHIP_HEIGHT + ALL_DAY_CHIP_GAP
@@ -544,7 +563,7 @@ private fun AllDayStrip(
                     .fillMaxHeight()
                     .padding(vertical = ALL_DAY_STRIP_PADDING),
             ) {
-                (0 until rows).forEach { index ->
+                (0 until eventRows).forEach { index ->
                     val event = daySlots.getOrNull(index)
                     if (event == null) {
                         Spacer(modifier = Modifier.height(ALL_DAY_CHIP_HEIGHT).fillMaxWidth())
@@ -583,10 +602,47 @@ private fun AllDayStrip(
                     }
                     Spacer(modifier = Modifier.height(ALL_DAY_CHIP_GAP))
                 }
+                taskMarks[day].orEmpty().forEach { mark ->
+                    TaskMarkRow(mark, ALL_DAY_CHIP_HEIGHT, 9.sp, compact = false) { onOpenTask(mark.id) }
+                    Spacer(modifier = Modifier.height(ALL_DAY_CHIP_GAP))
+                }
             }
         }
     }
     HorizontalDivider(thickness = 1.dp, color = Line)
+}
+
+/** The web's `TaskChip`: a due task on the grid, red when overdue; tapping opens it. */
+@Composable
+private fun TaskMarkRow(mark: TaskMark, height: Dp, fontSize: TextUnit, compact: Boolean, onClick: () -> Unit) {
+    val tint = if (mark.overdue) Danger else TextMuted
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .padding(horizontal = if (compact) 1.dp else 3.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Default.CheckBoxOutlineBlank,
+            contentDescription = "Task",
+            tint = tint,
+            modifier = Modifier.size(if (compact) 7.dp else 10.dp),
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Text(
+            text = if (mark.timeLabel != null && !compact) "${mark.timeLabel} ${mark.title}" else mark.title,
+            color = tint,
+            fontSize = fontSize,
+            lineHeight = GRID_LABEL_LINE,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = GRID_LABEL_STYLE,
+        )
+    }
 }
 
 /**
@@ -721,6 +777,8 @@ fun DayTimelineView(
     onAddEvent: (LocalDate, Int) -> Unit,
     onEditEvent: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
+    taskMarks: Map<LocalDate, List<TaskMark>> = emptyMap(),
+    onOpenTask: (String) -> Unit = {},
 ) {
     val scroll = rememberTimelineScroll(day, firstEventMinutes(listOf(day), occurrences, spans))
     Column(modifier = modifier.fillMaxSize()) {
@@ -741,7 +799,7 @@ fun DayTimelineView(
             Text(text = formatDayMonth(day), color = TextMuted, fontSize = 11.sp)
         }
         HorizontalDivider(thickness = 1.dp, color = Line)
-        AllDayStrip(listOf(day), occurrences, spans, calendars, null, onEditEvent)
+        AllDayStrip(listOf(day), occurrences, spans, calendars, null, onEditEvent, taskMarks, onOpenTask)
         Row(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
             HourGutter()
             VerticalDivider(thickness = 1.dp, color = Line)
@@ -780,6 +838,8 @@ fun WeekTimelineView(
     onAddEvent: (LocalDate, Int) -> Unit,
     onEditEvent: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
+    taskMarks: Map<LocalDate, List<TaskMark>> = emptyMap(),
+    onOpenTask: (String) -> Unit = {},
 ) {
     val verticalScroll = rememberTimelineScroll(days.first(), firstEventMinutes(days, occurrences, spans))
     val horizontalScroll = rememberScrollState()
@@ -817,7 +877,7 @@ fun WeekTimelineView(
                     }
                 }
                 HorizontalDivider(thickness = 1.dp, color = Line)
-                AllDayStrip(days, occurrences, spans, calendars, columnWidth, onEditEvent)
+                AllDayStrip(days, occurrences, spans, calendars, columnWidth, onEditEvent, taskMarks, onOpenTask)
                 Row(modifier = Modifier.verticalScroll(verticalScroll)) {
                     HourGutter()
                     VerticalDivider(thickness = 1.dp, color = Line)

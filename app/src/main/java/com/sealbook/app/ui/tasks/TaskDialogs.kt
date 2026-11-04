@@ -41,6 +41,7 @@ import com.sealbook.app.ui.calendar.repeatChoiceOf
 import com.sealbook.app.ui.calendar.ruleFor
 import com.sealbook.app.ui.components.CollectionRow
 import com.sealbook.app.ui.components.CollectionSheet
+import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.theme.*
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -450,6 +451,9 @@ fun DeleteTaskDialog(task: Task, subtaskCount: Int, onConfirm: () -> Unit, onDis
 fun TaskListSheet(
     lists: List<TaskList>,
     tasks: List<Task>,
+    views: List<CollectionView>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
     onCreate: (String, String?) -> Unit,
     onRename: (TaskList, String) -> Unit,
@@ -470,6 +474,7 @@ fun TaskListSheet(
                 depth = node.depth,
                 topLevel = list.parentId == null,
                 protected = list.id == DEFAULT_TASK_LIST_ID,
+                count = open,
             )
         }
     }
@@ -485,6 +490,9 @@ fun TaskListSheet(
         currentColor = { byId[it]?.color },
         moveDialog = { id, close -> byId[id]?.let { MoveListDialog(it, lists, onMove, close) } },
         deleteDialog = { id, close -> byId[id]?.let { DeleteListDialog(it, lists, tasks, onDelete, close) } },
+        selectedId = selectedId,
+        onSelect = onSelect,
+        views = views,
     )
 }
 

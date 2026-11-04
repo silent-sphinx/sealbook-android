@@ -2,13 +2,10 @@ package com.sealbook.app.ui.tasks
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
@@ -45,6 +42,8 @@ import com.sealbook.app.data.task.TaskTime
 import com.sealbook.app.data.task.TaskTree
 import com.sealbook.app.ui.bookmarks.BookmarkBanner
 import com.sealbook.app.ui.bookmarks.bookmarkFieldColors
+import com.sealbook.app.ui.components.CollectionView
+import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
@@ -52,7 +51,9 @@ import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
+import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.ui.theme.*
+import com.sealbook.app.viewmodel.PendingTaskOpen
 import com.sealbook.app.viewmodel.TasksViewModel
 import com.sealbook.app.viewmodel.TasksViewModelFactory
 import java.time.Instant
@@ -95,6 +96,14 @@ fun TasksScreen(
     }
     val counts = remember(uiState.tasks) { TaskTree.childCounts(uiState.tasks) }
     val smartScope = TaskScope.from(uiState.scope) != null
+    val views = remember(uiState.tasks, now) { scopeViews(uiState.tasks, now, zone) }
+
+    val pendingOpen by PendingTaskOpen.id.collectAsState()
+    LaunchedEffect(pendingOpen, uiState.tasks) {
+        val task = pendingOpen?.let { id -> uiState.tasks.firstOrNull { it.id == id } } ?: return@LaunchedEffect
+        PendingTaskOpen.id.value = null
+        viewModel.editTask(task)
+    }
 
     Scaffold(
         containerColor = Background,
@@ -143,13 +152,14 @@ fun TasksScreen(
                             shape = RoundedCornerShape(10.dp),
                         )
                     }
-                    ScopeRow(
-                        tasks = uiState.tasks,
-                        lists = uiState.lists,
-                        scope = uiState.scope,
-                        now = now,
-                        zone = zone,
-                        onSelect = viewModel::setScope,
+                    val view = TaskScope.from(uiState.scope)
+                    val list = uiState.lists.firstOrNull { it.id == uiState.scope }
+                    ScopeBar(
+                        name = view?.label ?: list?.name ?: TaskScope.ALL.label,
+                        tone = list?.let { Color(TaskRules.listTone(uiState.lists, it.id)) },
+                        count = views.firstOrNull { it.id == uiState.scope }?.count
+                            ?: uiState.tasks.count { !it.done && TaskRules.resolveListId(it.taskListId) == uiState.scope },
+                        onClick = { showLists = true },
                     )
                 },
             )
@@ -238,6 +248,9 @@ fun TasksScreen(
         TaskListSheet(
             lists = uiState.lists,
             tasks = uiState.tasks,
+            views = views,
+            selectedId = uiState.scope,
+            onSelect = viewModel::setScope,
             onDismiss = { showLists = false },
             onCreate = viewModel::createList,
             onRename = viewModel::renameList,
@@ -278,69 +291,15 @@ fun TasksScreen(
     }
 }
 
-@Composable
-private fun ScopeRow(
-    tasks: List<Task>,
-    lists: List<TaskList>,
-    scope: String,
-    now: Instant,
-    zone: ZoneId,
-    onSelect: (String) -> Unit,
-) {
-    val smartCounts = remember(tasks, now) {
-        TaskScope.entries.associateWith { view ->
-            when (view) {
-                TaskScope.ALL -> tasks.count { !it.done }
-                else -> tasks.count { TaskTime.inScope(it, view, now, zone) }
-            }
+/** The smart views, with the counts the web sidebar shows beside them. */
+private fun scopeViews(tasks: List<Task>, now: Instant, zone: ZoneId): List<CollectionView> =
+    TaskScope.entries.map { view ->
+        val count = when (view) {
+            TaskScope.ALL -> tasks.count { !it.done }
+            else -> tasks.count { TaskTime.inScope(it, view, now, zone) }
         }
+        CollectionView(view.key, view.label, count)
     }
-    val listRows = remember(lists) { TaskTree.flatten(TaskTree.lists(lists)) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        TaskScope.entries.forEach { view ->
-            ScopeChip(view.label, smartCounts[view] ?: 0, scope == view.key, null) { onSelect(view.key) }
-        }
-        listRows.forEach { node ->
-            val open = tasks.count { !it.done && TaskRules.resolveListId(it.taskListId) == node.item.id }
-            ScopeChip(
-                label = node.item.name,
-                count = open,
-                selected = scope == node.item.id,
-                tone = Color(TaskRules.listTone(lists, node.item.id)),
-            ) { onSelect(node.item.id) }
-        }
-    }
-}
-
-@Composable
-private fun ScopeChip(label: String, count: Int, selected: Boolean, tone: Color?, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) AccentGlow else Surface)
-            .border(1.dp, if (selected) AccentDim else Line, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (tone != null) ToneDot(tone, 7)
-        Text(
-            text = label,
-            color = if (selected) TextPrimary else TextMuted,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-        )
-        Text(text = "$count", color = TextMuted, fontSize = 10.sp)
-    }
-}
 
 @Composable
 private fun TaskRow(
@@ -423,8 +382,7 @@ private fun TaskRow(
                         )
                     }
                     if (showList) {
-                        ToneDot(Color(TaskRules.listTone(lists, listId)), 6)
-                        Text(TaskRules.listName(lists, listId), color = TextMuted, fontSize = 10.sp, maxLines = 1)
+                        TonePill(TaskRules.listName(lists, listId), Color(TaskRules.listTone(lists, listId)), maxWidth = 120.dp)
                     }
                 }
             }

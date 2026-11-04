@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.bookmark.BookmarkSerialization
+import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
+import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
@@ -50,6 +52,8 @@ import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
+import com.sealbook.app.ui.components.SectionLabel
+import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.BookmarksViewModel
 import com.sealbook.app.viewmodel.BookmarksViewModelFactory
@@ -79,6 +83,9 @@ fun BookmarksScreen(
 
     var showSearch by remember { mutableStateOf(false) }
     var showCollectionSheet by remember { mutableStateOf(false) }
+    val counts = remember(uiState.bookmarks) {
+        uiState.bookmarks.groupingBy { BookmarkSerialization.resolveCollectionId(it.collectionId) }.eachCount()
+    }
     var toDelete by remember { mutableStateOf<Bookmark?>(null) }
     var moveTarget by remember { mutableStateOf<Bookmark?>(null) }
 
@@ -117,16 +124,12 @@ fun BookmarksScreen(
                             },
                         )
                     }
-                    CollectionFilterRow(
-                        collections = uiState.collections,
-                        selectedId = uiState.selectedCollectionId,
-                        counts = remember(uiState.bookmarks) {
-                            uiState.bookmarks.groupingBy {
-                                BookmarkSerialization.resolveCollectionId(it.collectionId)
-                            }.eachCount()
-                        },
-                        total = uiState.bookmarks.size,
-                        onSelect = viewModel::selectCollection,
+                    val selected = uiState.collections.firstOrNull { it.id == uiState.selectedCollectionId }
+                    ScopeBar(
+                        name = selected?.name ?: "All bookmarks",
+                        tone = selected?.let { Color(BookmarkSerialization.collectionTone(uiState.collections, it.id)) },
+                        count = selected?.let { counts[it.id] ?: 0 } ?: uiState.bookmarks.size,
+                        onClick = { showCollectionSheet = true },
                     )
                     val tags = remember(uiState.bookmarks) { uiState.tags }
                     if (tags.isNotEmpty()) {
@@ -184,7 +187,15 @@ fun BookmarksScreen(
                 uiState.collections,
             ) { uiState.visibleBookmarks }
 
-            if (rows.isEmpty()) {
+            // Hidden during a search, as on web: the grid is not filtered by it.
+            val topCollections = remember(uiState.collections, uiState.selectedCollectionId, uiState.searchQuery) {
+                if (uiState.selectedCollectionId == ALL_COLLECTIONS && uiState.searchQuery.isBlank()) {
+                    CollectionTree.build(uiState.collections).map { it.collection }
+                } else {
+                    emptyList()
+                }
+            }
+            if (rows.isEmpty() && topCollections.isEmpty()) {
                 BookmarksEmptyState(
                     filtered = uiState.searchQuery.isNotBlank() || uiState.selectedTag != null,
                     loading = uiState.isLoading,
@@ -194,6 +205,37 @@ fun BookmarksScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 92.dp),
                 ) {
+                    if (topCollections.isNotEmpty()) {
+                        item { SectionLabel("Collections", Modifier.padding(start = 14.dp, top = 12.dp, bottom = 8.dp)) }
+                        items(topCollections.chunked(2)) { pair ->
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                pair.forEach { collection ->
+                                    CollectionCard(
+                                        name = collection.name,
+                                        tone = Color(BookmarkSerialization.collectionTone(uiState.collections, collection.id)),
+                                        count = counts[collection.id] ?: 0,
+                                        onClick = { viewModel.selectCollection(collection.id) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                        item { SectionLabel("Bookmarks", Modifier.padding(start = 14.dp, top = 8.dp, bottom = 6.dp)) }
+                        if (rows.isEmpty()) {
+                            item {
+                                Text(
+                                    text = if (uiState.selectedTag != null) "No bookmarks match that." else "No bookmarks yet. Tap the plus to save one.",
+                                    color = TextMuted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
+                    }
                     items(rows, key = { it.id }) { bookmark ->
                         BookmarkRow(
                             bookmark = bookmark,
@@ -231,6 +273,8 @@ fun BookmarksScreen(
         BookmarkCollectionSheet(
             collections = uiState.collections,
             bookmarks = uiState.bookmarks,
+            selectedId = uiState.selectedCollectionId,
+            onSelect = viewModel::selectCollection,
             onDismiss = { showCollectionSheet = false },
             onCreate = viewModel::createCollection,
             onRename = viewModel::renameCollection,
@@ -318,40 +362,6 @@ private fun BookmarkSearchField(
 }
 
 @Composable
-private fun CollectionFilterRow(
-    collections: List<BookmarkCollection>,
-    selectedId: String,
-    counts: Map<String, Int>,
-    total: Int,
-    onSelect: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        FilterChip(
-            label = "All",
-            count = total,
-            selected = selectedId == ALL_COLLECTIONS,
-            tone = TextMuted,
-            onClick = { onSelect(ALL_COLLECTIONS) },
-        )
-        collections.forEach { collection ->
-            FilterChip(
-                label = collection.name,
-                count = counts[collection.id] ?: 0,
-                selected = selectedId == collection.id,
-                tone = Color(BookmarkSerialization.collectionTone(collections, collection.id)),
-                onClick = { onSelect(collection.id) },
-            )
-        }
-    }
-}
-
-@Composable
 private fun TagFilterRow(tags: List<String>, selected: String?, onSelect: (String) -> Unit) {
     Row(
         modifier = Modifier
@@ -379,32 +389,28 @@ private fun TagFilterRow(tags: List<String>, selected: String?, onSelect: (Strin
 }
 
 @Composable
-private fun FilterChip(
-    label: String,
-    count: Int,
-    selected: Boolean,
-    tone: Color,
-    onClick: () -> Unit,
-) {
+private fun CollectionCard(name: String, tone: Color, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) AccentGlow else Surface)
-            .border(1.dp, if (selected) AccentDim else Line, RoundedCornerShape(8.dp))
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Panel.copy(alpha = 0.6f))
+            .border(1.dp, Line, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(tone))
+        Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(tone))
+        Spacer(modifier = Modifier.width(10.dp))
         Text(
-            text = label,
-            color = if (selected) TextPrimary else TextMuted,
+            text = name,
+            color = TextPrimary,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
-        Text(text = "$count", color = TextMuted, fontSize = 10.sp)
+        if (count > 0) Text("$count", color = TextMuted, fontSize = 10.sp)
     }
 }
 
@@ -464,10 +470,10 @@ private fun BookmarkRow(
                 )
             }
             if (showCollection) {
-                Text(
+                TonePill(
                     text = BookmarkSerialization.collectionNameById(collections, collectionId),
-                    color = Color(BookmarkSerialization.collectionTone(collections, collectionId)),
-                    fontSize = 10.sp,
+                    tone = Color(BookmarkSerialization.collectionTone(collections, collectionId)),
+                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
         }

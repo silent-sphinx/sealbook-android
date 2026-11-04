@@ -56,6 +56,8 @@ fun CalendarListSheet(
     onRestore: (Calendar) -> Unit,
     onEdit: (Calendar) -> Unit,
     onCreate: () -> Unit,
+    showTasks: Boolean? = null,
+    onToggleTasks: () -> Unit = {},
 ) {
     var archivedOpen by remember { mutableStateOf(false) }
 
@@ -158,6 +160,27 @@ fun CalendarListSheet(
                             )
                         }
                     }
+                }
+            }
+
+            if (showTasks != null) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), thickness = 1.dp, color = Line)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onToggleTasks)
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CalendarSwatch(color = TASK_SWATCH, hidden = !showTasks)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        "Show tasks with a due date",
+                        color = if (showTasks) TextPrimary else TextMuted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
 
@@ -290,6 +313,8 @@ private fun CalendarRow(
  * means the row needs no separate eye button, and the colour — the thing that
  * identifies a calendar on the grid — carries the state.
  */
+private const val TASK_SWATCH = "#8f8f8f"
+
 @Composable
 fun CalendarSwatch(color: String, hidden: Boolean, size: Int = 20) {
     val parsed = parseCalendarColor(color)

@@ -30,6 +30,7 @@ import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.ui.settings.SettingsMenuScreen
 import com.sealbook.app.ui.settings.SettingsSection
 import com.sealbook.app.ui.settings.TasksSettingsScreen
+import com.sealbook.app.ui.settings.BookmarksSettingsScreen
 import com.sealbook.app.ui.tasks.TasksScreen
 import com.sealbook.app.viewmodel.AuthViewModel
 
@@ -54,6 +55,7 @@ object Routes {
     const val CALENDAR_SETTINGS = "calendar-settings"
     const val NOTES_SETTINGS = "notes-settings"
     const val TASKS_SETTINGS = "tasks-settings"
+    const val BOOKMARKS_SETTINGS = "bookmarks-settings"
 }
 
 /** The route each tab leads to. */
@@ -304,6 +306,7 @@ fun SealbookNavGraph(
                     onCalendarSettings = { navController.navigate(Routes.CALENDAR_SETTINGS) },
                     onNotesSettings = { navController.navigate(Routes.NOTES_SETTINGS) },
                     onTasksSettings = { navController.navigate(Routes.TASKS_SETTINGS) },
+                    onBookmarksSettings = { navController.navigate(Routes.BOOKMARKS_SETTINGS) },
                 )
             }
         }
@@ -408,6 +411,16 @@ fun SealbookNavGraph(
             val session = uiState.currentSession
             if (session != null) {
                 TasksSettingsScreen(
+                    session = session,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+
+        composable(Routes.BOOKMARKS_SETTINGS) {
+            val session = uiState.currentSession
+            if (session != null) {
+                BookmarksSettingsScreen(
                     session = session,
                     onBack = { navController.popBackStack() }
                 )

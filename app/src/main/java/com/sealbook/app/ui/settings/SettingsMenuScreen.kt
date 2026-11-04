@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Contacts
@@ -38,6 +39,7 @@ fun SettingsMenuScreen(
     onCalendarSettings: () -> Unit,
     onNotesSettings: () -> Unit,
     onTasksSettings: () -> Unit,
+    onBookmarksSettings: () -> Unit,
 ) {
     val settings by AccountSettingsStore.settings.collectAsState()
     Scaffold(
@@ -106,6 +108,14 @@ fun SettingsMenuScreen(
                     title = "Notes",
                     description = "Import and export notes as Markdown or a JSON backup.",
                     onClick = onNotesSettings
+                )
+            }
+            if (settings.isEnabled(FeatureKey.BOOKMARKS)) {
+                SettingsMenuButton(
+                    icon = Icons.Default.Bookmarks,
+                    title = "Bookmarks",
+                    description = "Import and export bookmarks as a JSON backup.",
+                    onClick = onBookmarksSettings
                 )
             }
             if (settings.isEnabled(FeatureKey.TASKS)) {

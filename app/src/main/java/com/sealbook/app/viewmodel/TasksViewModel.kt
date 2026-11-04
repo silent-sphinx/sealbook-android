@@ -31,6 +31,11 @@ import uniffi.sealbook_core.payloadKind
 /** A recurring task that rolled on, with what to write back if it is undone. */
 data class TaskRollNotice(val message: String, val previous: Task, val reopened: List<Task>)
 
+/** A task another screen asked the Tasks tab to open, such as a mark on the calendar. */
+object PendingTaskOpen {
+    val id = MutableStateFlow<String?>(null)
+}
+
 data class TasksUiState(
     val tasks: List<Task> = emptyList(),
     val lists: List<TaskList> = emptyList(),

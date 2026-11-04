@@ -37,7 +37,12 @@ import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_ID
+import com.sealbook.app.data.model.FeatureKey
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.settings.AccountSettingsStore
+import com.sealbook.app.data.task.TaskCalendar
+import com.sealbook.app.viewmodel.PendingTaskOpen
+import java.time.Instant
 import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
@@ -103,6 +108,15 @@ fun CalendarScreen(
         uiState.shownArchivedCalendarIds,
     ) {
         uiState.visibleEvents
+    }
+    val settings by AccountSettingsStore.settings.collectAsState()
+    val tasksOn = settings.isEnabled(FeatureKey.TASKS)
+    val taskMarks = remember(uiState.tasks, uiState.showTasks, tasksOn, nowMinutes, zone) {
+        if (tasksOn && uiState.showTasks) TaskCalendar.marks(uiState.tasks, Instant.now(), zone) else emptyMap()
+    }
+    val openTask = { id: String ->
+        PendingTaskOpen.id.value = id
+        onNavigateTab(SealbookTab.TASKS)
     }
     val days = remember(anchorMonth) { monthGridDays(anchorMonth) }
     val week = remember(selected) { weekDays(selected) }
@@ -276,6 +290,8 @@ fun CalendarScreen(
                         calendars = uiState.calendars,
                         onSelectDay = { selectDay(it) },
                         onEditEvent = { openEditEvent(it) },
+                        taskMarks = taskMarks,
+                        onOpenTask = openTask,
                     )
 
                     CalendarMode.DAY -> DayTimelineView(
@@ -287,6 +303,8 @@ fun CalendarScreen(
                         nowMinutes = nowMinutes,
                         onAddEvent = { day, hour -> openNewEvent(day, hour) },
                         onEditEvent = { openEditEvent(it) },
+                        taskMarks = taskMarks,
+                        onOpenTask = openTask,
                     )
 
                     CalendarMode.WEEK -> WeekTimelineView(
@@ -300,6 +318,8 @@ fun CalendarScreen(
                         onSelectDay = { selectDay(it) },
                         onAddEvent = { day, hour -> openNewEvent(day, hour) },
                         onEditEvent = { openEditEvent(it) },
+                        taskMarks = taskMarks,
+                        onOpenTask = openTask,
                     )
 
                     CalendarMode.YEAR -> YearView(
@@ -339,6 +359,8 @@ fun CalendarScreen(
                 editingCalendar = null
                 calendarComposerOpen = true
             },
+            showTasks = uiState.showTasks.takeIf { tasksOn },
+            onToggleTasks = viewModel::toggleShowTasks,
         )
     }
 
@@ -387,6 +409,7 @@ fun CalendarScreen(
             calendars = composerCalendars,
             zone = zone,
             isLoading = uiState.isLoading,
+            contacts = uiState.participantContacts,
             onDismiss = { eventComposer = null },
             onSave = { draft ->
                 viewModel.saveEvent(draft.toEvent(composer.existingId ?: "", zone), composer.existingId)

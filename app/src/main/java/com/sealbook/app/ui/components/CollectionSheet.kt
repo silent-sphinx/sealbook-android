@@ -1,6 +1,7 @@
 package com.sealbook.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,7 +35,12 @@ data class CollectionRow(
     val protected: Boolean = false,
     val hiddenFromAll: Boolean = false,
     val tag: String? = null,
+    /** Shown at the row's end in place of [caption], as the web sidebar's count. */
+    val count: Int? = null,
 )
+
+/** A scope above the collections, such as "All notes" or a task smart view. */
+data class CollectionView(val id: String, val label: String, val count: Int, val tone: Color? = null)
 
 /**
  * The shared collection manager for notebooks, address books, task lists and
@@ -43,6 +49,9 @@ data class CollectionRow(
  * [kind] names one collection ("notebook"); [subKind] turns on "Add ... inside".
  * Moving and deleting differ per feature, so those dialogs come in as slots,
  * each handed the row's id and a callback that closes it.
+ *
+ * With [onSelect] the sheet is also the scope picker: [views] and the rows are
+ * tappable, [selectedId] is marked, and a pick closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +69,9 @@ fun CollectionSheet(
     onHideFromAll: ((id: String, hide: Boolean) -> Unit)? = null,
     hideFromAllLabel: String = "All",
     moveDialog: (@Composable (id: String, close: () -> Unit) -> Unit)? = null,
+    selectedId: String? = null,
+    onSelect: ((String) -> Unit)? = null,
+    views: List<CollectionView> = emptyList(),
 ) {
     var creatingUnder by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -97,9 +109,16 @@ fun CollectionSheet(
                     Icon(Icons.Default.Add, contentDescription = "New $kind", tint = Accent)
                 }
             }
+            val pick = onSelect?.let { select -> { id: String -> select(id); onDismiss() } }
+            views.forEach { view ->
+                ViewRow(view, selected = view.id == selectedId) { pick?.invoke(view.id) }
+            }
+            if (views.isNotEmpty()) HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = Line)
             rows.forEach { row ->
                 SheetRow(
                     row = row,
+                    selected = row.id == selectedId,
+                    onClick = pick?.let { { it(row.id) } },
                     kind = kind,
                     subKind = subKind,
                     canColor = onColor != null && row.topLevel,
@@ -115,7 +134,7 @@ fun CollectionSheet(
                     onHideFromAll = { onHideFromAll?.invoke(row.id, !row.hiddenFromAll) },
                     onDelete = { deleting = row.id },
                 )
-                HorizontalDivider(thickness = 1.dp, color = Line)
+                if (pick == null) HorizontalDivider(thickness = 1.dp, color = Line)
             }
         }
     }
@@ -174,8 +193,34 @@ fun CollectionSheet(
 }
 
 @Composable
+private fun ViewRow(view: CollectionView, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) AccentGlow else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(view.tone ?: TextMuted))
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = view.label,
+            color = if (selected) TextPrimary else TextMuted,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+        )
+        Text("${view.count}", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp))
+    }
+}
+
+@Composable
 private fun SheetRow(
     row: CollectionRow,
+    selected: Boolean,
+    onClick: (() -> Unit)?,
     kind: String,
     subKind: String?,
     canColor: Boolean,
@@ -193,6 +238,10 @@ private fun SheetRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = (row.depth * 14).dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) AccentGlow else Color.Transparent)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = if (onClick != null) 6.dp else 0.dp)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -202,8 +251,9 @@ private fun SheetRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = row.name,
-                    color = TextPrimary,
+                    color = if (onClick == null || selected) TextPrimary else TextMuted,
                     fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -215,12 +265,15 @@ private fun SheetRow(
                     }
                 }
             }
-            Text(
-                text = if (row.hiddenFromAll) "${row.caption} · hidden from $hideFromAllLabel" else row.caption,
-                color = TextMuted,
-                fontSize = 11.sp,
-            )
+            val caption = when {
+                row.count == null && row.hiddenFromAll -> "${row.caption} · hidden from $hideFromAllLabel"
+                row.count == null -> row.caption
+                row.hiddenFromAll -> "Hidden from $hideFromAllLabel"
+                else -> null
+            }
+            caption?.let { Text(text = it, color = TextMuted, fontSize = 11.sp) }
         }
+        row.count?.let { Text("$it", color = TextMuted, fontSize = 11.sp) }
         Box {
             IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(34.dp)) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Actions for ${row.name}", tint = TextMuted, modifier = Modifier.size(18.dp))

@@ -30,6 +30,7 @@ import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.components.CollectionRow
 import com.sealbook.app.ui.components.CollectionSheet
+import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.theme.*
 
 /**
@@ -220,6 +221,8 @@ fun BookmarkFormSheet(
 fun BookmarkCollectionSheet(
     collections: List<BookmarkCollection>,
     bookmarks: List<Bookmark>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
     onCreate: (String, String?) -> Unit,
     onRename: (String, String) -> Unit,
@@ -244,6 +247,7 @@ fun BookmarkCollectionSheet(
                 topLevel = collection.parentId == null,
                 protected = collection.id == DEFAULT_BOOKMARK_COLLECTION_ID,
                 hiddenFromAll = collection.hideFromAll,
+                count = count,
             )
         }
     }
@@ -260,6 +264,9 @@ fun BookmarkCollectionSheet(
         currentColor = { byId[it]?.color },
         onHideFromAll = onHideFromAll,
         hideFromAllLabel = "All bookmarks",
+        selectedId = selectedId,
+        onSelect = onSelect,
+        views = listOf(CollectionView(ALL_COLLECTIONS, "All bookmarks", bookmarks.size)),
         moveDialog = { id, close ->
             byId[id]?.let { collection ->
                 MoveCollectionDialog(
