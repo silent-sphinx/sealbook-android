@@ -1,6 +1,8 @@
 package com.sealbook.app.data.api
 
 import android.content.Context
+import java.security.KeyStore
+import java.security.cert.X509Certificate
 import uniffi.sealbook_android.HttpClient
 
 /**
@@ -16,8 +18,9 @@ import uniffi.sealbook_android.HttpClient
  *
  * One consequence worth knowing: `network_security_config.xml` no longer governs
  * the app's own traffic, because that file configures the platform stack. The
- * trust anchors are set here instead, and [init] is what carries the debug
- * build's development certificate across.
+ * trust anchors are set here instead: the bundled public roots, the device's
+ * trust store (system and user-installed CAs), and the debug build's
+ * development certificate.
  */
 object SealbookHttp {
 
@@ -27,29 +30,33 @@ object SealbookHttp {
     @Volatile
     private var client: HttpClient? = null
 
+    @Volatile
+    private var debugPem: String? = null
+
     /**
      * Picks up `res/raw/cert.pem` when the build variant ships one.
      *
      * Only debug builds do, which is what keeps a development certificate out of
      * a release: the resource is simply absent there, and the lookup returns
-     * nothing. The certificate is trusted *in addition to* the public roots, so a
-     * debug build can still reach a server with a normal certificate.
+     * nothing.
      */
     fun init(context: Context) {
         val id = context.resources.getIdentifier("cert", "raw", context.packageName)
-        val pem = if (id == 0) null else runCatching {
+        debugPem = if (id == 0) null else runCatching {
             context.resources.openRawResource(id).use { it.readBytes().decodeToString() }
         }.getOrNull()
-        client = HttpClient(pem, TIMEOUT_SECONDS)
     }
 
-    /**
-     * Falls back to the public roots if [init] never ran, so a code path that
-     * builds an API client before the application object is up still works rather
-     * than failing in a way that looks like a network problem.
-     */
+    /** Built on first use, since reading the device trust store is slow. */
     fun client(): HttpClient =
         client ?: synchronized(this) {
-            client ?: HttpClient(null, TIMEOUT_SECONDS).also { client = it }
+            client ?: HttpClient(debugPem, deviceRoots(), TIMEOUT_SECONDS).also { client = it }
         }
+
+    private fun deviceRoots(): List<ByteArray> = runCatching {
+        val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+        store.aliases().toList().mapNotNull {
+            (store.getCertificate(it) as? X509Certificate)?.encoded
+        }
+    }.getOrDefault(emptyList())
 }

@@ -23,9 +23,9 @@ class ApiError(message: String, val status: Int = 0) : Exception(message) {
  *  * account mutations are authorised by a device signature over a server-issued
  *    challenge rather than by how recently the session was created.
  */
-class SealbookApi(
-    private val client: HttpClient = SealbookHttp.client()
-) {
+class SealbookApi(injected: HttpClient? = null) {
+    private val client by lazy { injected ?: SealbookHttp.client() }
+
     private fun fail(text: String, status: Int): Nothing {
         val message = try {
             JSONObject(text).optString("error", text)

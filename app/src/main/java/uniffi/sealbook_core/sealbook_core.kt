@@ -827,6 +827,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_address_book_parse(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_address_book_tone(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_address_book_write(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_contact_keys(
@@ -1266,6 +1268,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_address_book_name_by_id(`books`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_address_book_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_address_book_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_address_book_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1868,6 +1872,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_address_book_parse() and 0xFFFF) != 53649) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_tone() and 0xFFFF) != 3838) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_address_book_write() and 0xFFFF) != 43665) {
@@ -3602,6 +3609,8 @@ data class CoreAddressBook (
     , 
     var `archived`: kotlin.Boolean
     , 
+    var `color`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -3624,6 +3633,7 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -3633,6 +3643,7 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -3641,6 +3652,7 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -3656,6 +3668,11 @@ data class CoreAddressBookDraft (
      * from a build predating the field.
      */
     var `archived`: kotlin.Boolean
+    , 
+    /**
+     * Owned: a rename passes the stored colour back, and `None` clears it.
+     */
+    var `color`: kotlin.String?
     , 
     var `raw`: kotlin.String?
     
@@ -3677,18 +3694,21 @@ public object FfiConverterTypeCoreAddressBookDraft: FfiConverterRustBuffer<CoreA
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreAddressBookDraft) = (
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterOptionalString.allocationSize(value.`raw`)
     )
 
     override fun write(value: CoreAddressBookDraft, buf: ByteBuffer) {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
@@ -15255,6 +15275,18 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterString.lower(`id`),
         FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `addressBookTone`(`id`: kotlin.String, `color`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_address_book_tone(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterOptionalString.lower(`color`),_status)
 }
     )
     }

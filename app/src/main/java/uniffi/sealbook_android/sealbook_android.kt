@@ -733,7 +733,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sealbook_android_fn_free_httpclient(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_sealbook_android_fn_constructor_httpclient_new(`extraTrustPem`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_constructor_httpclient_new(`extraTrustPem`: RustBuffer.ByValue,`platformRoots`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_sealbook_android_fn_method_httpclient_request(`ptr`: Long,`method`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`bearer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -934,7 +934,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_method_httpclient_request() and 0xFFFF) != 20377) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 28729) {
+    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 7083) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1247,6 +1247,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     }
 }
 
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
+    }
+}
+
 
 // This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
@@ -1378,19 +1397,18 @@ open class HttpClient: Disposable, AutoCloseable, HttpClientInterface
         this.cleanable = null
     }
     /**
-     * `extra_trust_pem` is a certificate trusted *in addition to* the public
-     * roots, for reaching a development server that no public CA has signed.
-     * It is additive on purpose: a debug build has to reach both that server
-     * and a normally-named one, and dropping the public roots would break the
-     * second. Release builds pass nothing.
+     * Trusts the public roots, plus `extra_trust_pem` (a development server's
+     * certificate, debug builds only) and `platform_roots`, the DER
+     * certificates of the device's own trust store.
      */
-    constructor(`extraTrustPem`: kotlin.String?, `timeoutSeconds`: kotlin.UInt) :
+    constructor(`extraTrustPem`: kotlin.String?, `platformRoots`: List<kotlin.ByteArray>, `timeoutSeconds`: kotlin.UInt) :
         this(UniffiWithHandle, 
     uniffiRustCallWithError(HttpException) { _status ->
     UniffiLib.uniffi_sealbook_android_fn_constructor_httpclient_new(
     
         
         FfiConverterOptionalString.lower(`extraTrustPem`),
+        FfiConverterSequenceByteArray.lower(`platformRoots`),
         FfiConverterUInt.lower(`timeoutSeconds`),_status)
 }
     )
@@ -2147,6 +2165,34 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.ByteArray>> {
+    override fun read(buf: ByteBuffer): List<kotlin.ByteArray> {
+        val len = buf.getInt()
+        return List<kotlin.ByteArray>(len) {
+            FfiConverterByteArray.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.ByteArray>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterByteArray.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.ByteArray>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterByteArray.write(it, buf)
         }
     }
 }

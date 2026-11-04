@@ -53,7 +53,7 @@ class LiveServerTest {
 
     private fun api(): SealbookApi {
         val pem = File(System.getenv("SEALBOOK_E2E_CERT")!!).readText()
-        return SealbookApi(HttpClient(pem, 30u))
+        return SealbookApi(HttpClient(pem, emptyList(), 30u))
     }
 
     @Test
