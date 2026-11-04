@@ -98,6 +98,9 @@ private fun networkErrorMessage(error: Throwable): String {
     return "$type${if (detail.isNullOrBlank()) "" else ": $detail"}"
 }
 
+/** Core takes these as UUIDs and replaces them with the server's at login. */
+private const val UNKNOWN_ID = "00000000-0000-0000-0000-000000000000"
+
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val storage = DeviceStorage(application)
 
@@ -399,8 +402,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     val devState = DeviceState(
                         server = server,
                         username = username,
-                        accountId = "",
-                        collectionId = "",
+                        accountId = UNKNOWN_ID,
+                        collectionId = UNKNOWN_ID,
                         deviceId = pendingDevice.device.deviceId,
                         kdfSalt = "",
                         hpkeSk = pendingDevice.hpkeSk,
