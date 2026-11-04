@@ -10,6 +10,7 @@ import uniffi.sealbook_core.localVaultWrite
 import uniffi.sealbook_core.outboxRead
 import uniffi.sealbook_core.outboxWrite
 import java.io.File
+import java.io.IOException
 
 /** The outbox could not be stored, so an edit would be lost when the app closes. */
 class OutboxStorageException(cause: Throwable) : Exception(
@@ -73,19 +74,48 @@ class OfflineStore(context: Context) : OfflinePersistence {
         EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB,
     ).build()
 
+    private val stagingDir = File(appContext.filesDir, "offline-staging")
+
+    private fun decrypt(file: File): String =
+        encrypted(file).openFileInput().use { it.readBytes().toString(Charsets.UTF_8) }
+
     private fun read(file: File): String? {
         if (!file.exists()) return null
-        return encrypted(file).openFileInput().use { it.readBytes().toString(Charsets.UTF_8) }
+        return try {
+            decrypt(file)
+        } catch (e: IOException) {
+            readStagedName(file) ?: throw e
+        }
     }
 
-    /** Written beside the target and renamed over it, so a failed write keeps the old copy. */
+    /** Earlier builds encrypted under the `.next` name they renamed from, so read and rewrite it. */
+    private fun readStagedName(file: File): String? {
+        val staged = File(file.parentFile, "${file.name}.next")
+        if (!file.renameTo(staged)) return null
+        val text = try {
+            decrypt(staged)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            staged.renameTo(file)
+        }
+        if (text != null) runCatching { write(file, text) }
+        return text
+    }
+
+    /**
+     * The file name is the ciphertext's associated data, so the copy is staged under the
+     * same name in another directory, then renamed over the target so a failed write
+     * keeps the old copy.
+     */
     private fun write(file: File, text: String) {
-        val next = File(file.parentFile, "${file.name}.next")
+        stagingDir.mkdirs()
+        val next = File(stagingDir, file.name)
         if (next.exists()) next.delete()
         encrypted(next).openFileOutput().use { it.write(text.toByteArray(Charsets.UTF_8)) }
         if (!next.renameTo(file)) {
             next.delete()
-            throw java.io.IOException("could not replace ${file.name}")
+            throw IOException("could not replace ${file.name}")
         }
     }
 
