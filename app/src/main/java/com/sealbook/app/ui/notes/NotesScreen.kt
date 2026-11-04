@@ -95,6 +95,11 @@ fun NotesScreen(
             onSave = { viewModel.saveNow(openId, draft) },
             onDelete = { uiState.openNote?.let { noteToDelete = it } },
             onDismissError = viewModel::clearMessages,
+            uploadingPhoto = uiState.uploadingPhoto,
+            onToggleTask = viewModel::toggleTask,
+            onAddPhoto = viewModel::addPhoto,
+            loadPhoto = viewModel::loadPhoto,
+            onPhotoTooLarge = viewModel::photoTooLarge,
         )
 
         noteToDelete?.let { note ->

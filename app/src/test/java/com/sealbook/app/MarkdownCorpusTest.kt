@@ -7,8 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MarkdownCorpusTest {
-    private val noImages = "](attachment:"
-
     private fun plain(value: Any?): Any? = when (value) {
         is JSONObject -> value.keys().asSequence().associateWith { plain(value.get(it)) }
         is JSONArray -> (0 until value.length()).map { plain(value.get(it)) }
@@ -26,6 +24,7 @@ class MarkdownCorpusTest {
         is Markdown.Inline.Link -> mapOf(
             "kind" to "link", "href" to node.href, "children" to node.children.map(::inline),
         )
+        is Markdown.Inline.Image -> mapOf("kind" to "image", "attachmentId" to node.attachmentId, "alt" to node.alt)
     }
 
     private fun cell(cell: Markdown.TableCell): Map<String, Any?> = mapOf(
@@ -73,7 +72,6 @@ class MarkdownCorpusTest {
         for (i in 0 until cases.length()) {
             val case = cases.getJSONObject(i)
             val input = case.getString("input")
-            if (noImages in input) continue
             val want = plain(case.getJSONArray("blocks"))
             val got = Markdown.parse(input).map(::block)
             if (want != got) failures.add("#$i ${input.take(60).replace("\n", "\\n")}")

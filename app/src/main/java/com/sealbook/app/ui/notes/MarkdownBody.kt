@@ -31,6 +31,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.note.Markdown
+import com.sealbook.app.data.note.PhotoPreview
+import uniffi.sealbook_core.CoreNoteAttachment
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import com.sealbook.app.ui.theme.*
 
 /**
@@ -42,15 +50,34 @@ import com.sealbook.app.ui.theme.*
  * accepted its scheme.
  */
 @Composable
-fun MarkdownBody(source: String, modifier: Modifier = Modifier) {
+fun MarkdownBody(
+    source: String,
+    modifier: Modifier = Modifier,
+    attachments: List<CoreNoteAttachment> = emptyList(),
+    onToggleTask: ((Int) -> Unit)? = null,
+    onOpenPhoto: ((CoreNoteAttachment) -> Unit)? = null,
+) {
     val blocks = remember(source) { Markdown.parse(source) }
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        blocks.forEach { MarkdownBlock(it) }
+    val actions = remember(attachments, onToggleTask, onOpenPhoto) {
+        BodyActions(attachments.associateBy { it.id }, onToggleTask, onOpenPhoto)
+    }
+    CompositionLocalProvider(LocalBodyActions provides actions) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            blocks.forEach { MarkdownBlock(it) }
+        }
     }
 }
+
+private class BodyActions(
+    val attachments: Map<String, CoreNoteAttachment>,
+    val onToggleTask: ((Int) -> Unit)?,
+    val onOpenPhoto: ((CoreNoteAttachment) -> Unit)?,
+)
+
+private val LocalBodyActions = staticCompositionLocalOf { BodyActions(emptyMap(), null, null) }
 
 @Composable
 private fun MarkdownBlock(block: Markdown.Block) {
@@ -64,12 +91,16 @@ private fun MarkdownBlock(block: Markdown.Block) {
             modifier = Modifier.padding(top = if (block.level <= 2) 6.dp else 2.dp),
         )
 
-        is Markdown.Block.Paragraph -> Text(
-            text = inline(block.children),
-            color = TextPrimary,
-            fontSize = 15.sp,
-            lineHeight = 23.sp,
-        )
+        is Markdown.Block.Paragraph -> if (block.children.none { it is Markdown.Inline.Image }) {
+            Text(
+                text = inline(block.children),
+                color = TextPrimary,
+                fontSize = 15.sp,
+                lineHeight = 23.sp,
+            )
+        } else {
+            PhotoParagraph(block.children)
+        }
 
         is Markdown.Block.Code -> Column(
             modifier = Modifier
@@ -145,12 +176,22 @@ private fun MarkdownListItem(item: Markdown.ListItem, ordered: Boolean, number: 
                 ordered -> "$number."
                 else -> "•"
             }
+            val toggle = LocalBodyActions.current.onToggleTask?.takeIf { item.task }
+            val line = item.line
             Text(
                 text = marker,
                 color = if (item.task && item.checked) Accent else TextMuted,
                 fontSize = 15.sp,
                 lineHeight = 23.sp,
-                modifier = Modifier.width(if (ordered) 26.dp else 18.dp),
+                modifier = Modifier
+                    .width(if (ordered) 26.dp else if (toggle != null) 24.dp else 18.dp)
+                    .then(
+                        if (toggle != null && line != null) {
+                            Modifier.clickable(onClickLabel = if (item.checked) "Mark not done" else "Mark done") { toggle(line) }
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
             Text(
                 text = inline(item.children),
@@ -269,6 +310,80 @@ private fun MarkdownTableRow(
     }
 }
 
+/** A paragraph holding photos: text runs between them stay text, each photo is drawn whole. */
+@Composable
+private fun PhotoParagraph(children: List<Markdown.Inline>) {
+    val actions = LocalBodyActions.current
+    val runs = remember(children) {
+        val out = mutableListOf<Any>()
+        var text = mutableListOf<Markdown.Inline>()
+        for (node in children) {
+            if (node is Markdown.Inline.Image) {
+                if (text.any { it !is Markdown.Inline.Break && !(it is Markdown.Inline.Text && it.text.isBlank()) }) out.add(text)
+                text = mutableListOf()
+                out += node
+            } else {
+                text += node
+            }
+        }
+        if (text.any { it !is Markdown.Inline.Break && !(it is Markdown.Inline.Text && it.text.isBlank()) }) out.add(text)
+        out
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        runs.forEach { run ->
+            if (run is Markdown.Inline.Image) {
+                NotePhoto(run, actions.attachments[run.attachmentId], actions.onOpenPhoto)
+            } else {
+                @Suppress("UNCHECKED_CAST")
+                Text(text = inline(run as List<Markdown.Inline>), color = TextPrimary, fontSize = 15.sp, lineHeight = 23.sp)
+            }
+        }
+    }
+}
+
+/**
+ * A note photo, drawn from the preview the note carries; the full photo is
+ * fetched only when tapped. An id the note does not list shows its alt text.
+ */
+@Composable
+private fun NotePhoto(
+    image: Markdown.Inline.Image,
+    attachment: CoreNoteAttachment?,
+    onOpen: ((CoreNoteAttachment) -> Unit)?,
+) {
+    val bitmap = remember(attachment?.id, attachment?.thumbnail) {
+        PhotoPreview.decodeDataUrl(attachment?.thumbnail)?.asImageBitmap()
+    }
+    val shape = RoundedCornerShape(8.dp)
+    val label = image.alt.ifBlank { attachment?.filename ?: "Photo" }
+    val width = attachment?.width?.toFloat()
+    val height = attachment?.height?.toFloat()
+    val ratio = if (width != null && height != null && width > 0f && height > 0f) width / height
+        else bitmap?.let { it.width.toFloat() / it.height } ?: (4f / 3f)
+    Box(
+        modifier = Modifier
+            .then(attachment?.displayWidth?.let { Modifier.widthIn(max = it.toInt().dp) } ?: Modifier)
+            .fillMaxWidth()
+            .aspectRatio(ratio)
+            .clip(shape)
+            .background(Surface)
+            .border(1.dp, Line, shape)
+            .then(if (attachment != null && onOpen != null) Modifier.clickable { onOpen(attachment) } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(bitmap = bitmap, contentDescription = label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Text(
+                text = if (attachment == null) "Photo not found: $label" else "$label, tap to load",
+                color = TextMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
+    }
+}
+
 private fun headingSize(level: Int) = when (level) {
     1 -> 22.sp
     2 -> 19.sp
@@ -315,6 +430,10 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInline(
             is Markdown.Inline.Strike -> withStyle(
                 SpanStyle(textDecoration = TextDecoration.LineThrough)
             ) { appendInline(node.children, accent) }
+
+            is Markdown.Inline.Image -> withStyle(SpanStyle(color = TextMuted)) {
+                append(node.alt.ifBlank { "Photo" })
+            }
 
             is Markdown.Inline.Link -> withLink(
                 LinkAnnotation.Url(

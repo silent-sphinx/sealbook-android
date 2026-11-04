@@ -1,0 +1,146 @@
+package com.sealbook.app.data.api
+
+import android.util.LruCache
+import com.sealbook.app.data.model.Session
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import uniffi.sealbook_android.HttpBytesResponse
+import uniffi.sealbook_android.HttpClient
+import uniffi.sealbook_android.HttpHeader
+import uniffi.sealbook_core.AttachmentPlan
+import uniffi.sealbook_core.CoreNoteAttachment
+import uniffi.sealbook_core.HttpRequest
+import uniffi.sealbook_core.attachmentChunkDigest
+import uniffi.sealbook_core.attachmentChunkNonce
+import uniffi.sealbook_core.attachmentChunkPath
+import uniffi.sealbook_core.attachmentCommitAccept
+import uniffi.sealbook_core.attachmentCommitRequest
+import uniffi.sealbook_core.attachmentContentHash
+import uniffi.sealbook_core.attachmentCreateAccept
+import uniffi.sealbook_core.attachmentCreateRequest
+import uniffi.sealbook_core.attachmentDeleteRequest
+import uniffi.sealbook_core.attachmentLimits
+import uniffi.sealbook_core.attachmentPlan
+import uniffi.sealbook_core.attachmentRanges
+import uniffi.sealbook_core.attachmentVerify
+import uniffi.sealbook_core.openAttachmentChunk
+import uniffi.sealbook_core.sealAttachmentChunk
+import java.util.Base64
+
+/**
+ * Note photos, uploaded and downloaded the way the web client's `attachments.ts`
+ * does: chunks sealed under the photo's own key, outside the sealed-object set.
+ * Every request and every check is core's; this only moves the bytes.
+ */
+class AttachmentClient(
+    private val session: Session,
+    private val client: HttpClient = SealbookHttp.attachmentClient(),
+) {
+
+    /** What one upload produced, before the caller adds a preview. */
+    data class Uploaded(val plan: AttachmentPlan, val contentHash: String)
+
+    suspend fun upload(bytes: ByteArray): Uploaded = withContext(Dispatchers.IO) {
+        val collectionId = session.state.collectionId
+        val plan = attachmentPlan(bytes.size.toULong())
+        attachmentCreateAccept(plan, sendCore(attachmentCreateRequest(collectionId, plan)))
+        try {
+            val nonceLen = attachmentLimits().nonceLen.toInt()
+            val header = attachmentLimits().nonceHeader
+            val digests = mutableListOf<String>()
+            for (range in attachmentRanges(plan)) {
+                val plaintext = bytes.copyOfRange(range.start.toInt(), range.end.toInt())
+                digests += attachmentChunkDigest(plaintext)
+                val sealed = sealAttachmentChunk(
+                    plan.key, plan.attachmentId, collectionId, range.index, plan.chunkCount, plaintext,
+                )
+                val nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(sealed.copyOfRange(0, nonceLen))
+                check(
+                    send(
+                        "PUT",
+                        attachmentChunkPath(collectionId, plan.attachmentId, range.index),
+                        sealed.copyOfRange(nonceLen, sealed.size),
+                        listOf(HttpHeader(header, nonce)),
+                    ),
+                )
+            }
+            attachmentCommitAccept(plan.attachmentId, sendCore(attachmentCommitRequest(collectionId, plan.attachmentId)))
+            Uploaded(plan, attachmentContentHash(digests))
+        } catch (t: Throwable) {
+            // The server's orphan sweep is the backstop if this fails too.
+            runCatching { delete(plan.attachmentId) }
+            throw t
+        }
+    }
+
+    /** The whole photo, checked against the hash the note carries. */
+    suspend fun download(attachment: CoreNoteAttachment): ByteArray = withContext(Dispatchers.IO) {
+        cache.get(attachment.id)?.let { return@withContext it }
+        val collectionId = session.state.collectionId
+        val header = attachmentLimits().nonceHeader
+        val out = java.io.ByteArrayOutputStream(attachment.byteSize.toInt())
+        val digests = mutableListOf<String>()
+        for (index in 0u until attachment.chunkCount) {
+            val response = check(
+                send("GET", attachmentChunkPath(collectionId, attachment.id, index), null, emptyList(), header),
+            )
+            val plaintext = openAttachmentChunk(
+                attachment.adk, attachment.id, collectionId, index, attachment.chunkCount,
+                attachmentChunkNonce(response.header), response.body,
+            )
+            digests += attachmentChunkDigest(plaintext)
+            out.write(plaintext)
+        }
+        attachmentVerify(attachment.id, attachment.contentHash, digests)
+        out.toByteArray().also { if (it.size <= MAX_CACHED_SIZE) cache.put(attachment.id, it) }
+    }
+
+    suspend fun delete(attachmentId: String) {
+        cache.remove(attachmentId)
+        withContext(Dispatchers.IO) { sendCore(attachmentDeleteRequest(session.state.collectionId, attachmentId)) }
+    }
+
+    private fun sendCore(request: HttpRequest): String {
+        val response = check(
+            send(
+                request.method.name,
+                request.path,
+                request.body.takeIf { it.isNotEmpty() },
+                request.headers.map { HttpHeader(it.name, it.value) },
+            ),
+        )
+        return response.body.decodeToString()
+    }
+
+    private fun send(
+        method: String,
+        path: String,
+        body: ByteArray?,
+        headers: List<HttpHeader>,
+        readHeader: String? = null,
+    ): HttpBytesResponse = try {
+        client.requestBytes(method, "${session.state.server}$path", body, headers, readHeader, session.token)
+    } catch (t: Throwable) {
+        throw ApiError(t.message ?: "Request failed", 0)
+    }
+
+    private fun check(response: HttpBytesResponse): HttpBytesResponse {
+        val status = response.status.toInt()
+        if (status in 200..299) return response
+        val text = response.body.decodeToString()
+        val message = runCatching { JSONObject(text).optString("error", text) }.getOrDefault(text)
+        throw ApiError(message.ifBlank { "Request failed ($status)" }, status)
+    }
+
+    companion object {
+        /** This client's own ceiling, as the web's `MAX_ATTACHMENT_SIZE`: a photo is held whole in memory. */
+        const val MAX_SIZE = 64 * 1024 * 1024
+        private const val MAX_CACHED_SIZE = 16 * 1024 * 1024
+
+        /** Opened photos, in memory only, so nothing decrypted is written to disk. */
+        private val cache = object : LruCache<String, ByteArray>(48 * 1024 * 1024) {
+            override fun sizeOf(key: String, value: ByteArray): Int = value.size
+        }
+    }
+}

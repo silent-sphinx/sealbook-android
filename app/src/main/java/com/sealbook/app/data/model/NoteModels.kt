@@ -23,10 +23,9 @@ data class NoteDraft(
     val parentId: String? = null,
     val pinned: Boolean = false,
     /**
-     * Photo references, as core read them. Nothing in this app can open an
-     * attachment yet — its transport carries text bodies only — so they ride
-     * through a save unread rather than being rebuilt from a view of them, which
-     * is what stops an edit here dropping every photo in the note.
+     * Photo references, as core read them, carried whole through a save so a
+     * field this build does not know survives in each entry's `extra`. The
+     * bytes live in the attachment store; see `AttachmentClient`.
      */
     val attachments: List<CoreNoteAttachment> = emptyList(),
     val createdAt: String? = null,
@@ -41,7 +40,7 @@ data class Note(
     val notebookId: String = DEFAULT_NOTEBOOK_ID,
     val parentId: String? = null,
     val pinned: Boolean = false,
-    /** As [NoteDraft.attachments]: carried, not read. */
+    /** As [NoteDraft.attachments]. */
     val attachments: List<CoreNoteAttachment> = emptyList(),
     val createdAt: String? = null,
     val updatedAt: String? = null,

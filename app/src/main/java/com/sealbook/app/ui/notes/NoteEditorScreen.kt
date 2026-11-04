@@ -26,6 +26,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import com.sealbook.app.data.note.MarkdownEditing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uniffi.sealbook_core.CoreNoteAttachment
 import com.sealbook.app.data.model.Note
 import com.sealbook.app.data.model.NoteDraft
 import com.sealbook.app.data.model.Notebook
@@ -53,10 +63,43 @@ fun NoteEditorScreen(
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onDismissError: () -> Unit,
+    uploadingPhoto: Boolean = false,
+    onToggleTask: (Int) -> Unit = {},
+    onAddPhoto: (ByteArray, String, String, (String, String) -> Unit) -> Unit = { _, _, _, _ -> },
+    loadPhoto: suspend (CoreNoteAttachment) -> ByteArray = { error("No photo loader") },
+    onPhotoTooLarge: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var preview by remember { mutableStateOf(false) }
     var showNotebookPicker by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<CoreNoteAttachment?>(null) }
+    var field by remember(noteId) { mutableStateOf(TextFieldValue(draft.body)) }
+
+    LaunchedEffect(draft.body) {
+        if (draft.body != field.text) {
+            val end = draft.body.length
+            field = TextFieldValue(draft.body, TextRange(field.selection.start.coerceAtMost(end), field.selection.end.coerceAtMost(end)))
+        }
+    }
+
+    fun apply(change: (MarkdownEditing.Edit) -> MarkdownEditing.Edit) {
+        val current = field
+        val result = change(MarkdownEditing.Edit(current.text, current.selection.min, current.selection.max))
+        field = TextFieldValue(result.text, TextRange(result.start, result.end))
+        onEdit { it.copy(body = result.text) }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val picked = withContext(Dispatchers.IO) { readPicked(context, uri) }
+            val bytes = picked?.bytes
+            if (picked != null && bytes == null) onPhotoTooLarge()
+            if (picked == null || bytes == null) return@launch
+            onAddPhoto(bytes, picked.name, picked.mime) { id, alt -> apply { MarkdownEditing.photo(it, alt, id) } }
+        }
+    }
 
     val words = remember(draft.body) { NoteSerialization.noteWordCount(draft.body) }
     val parent = remember(draft.parentId, notes) {
@@ -154,12 +197,31 @@ fun NoteEditorScreen(
             }
         },
         bottomBar = {
-            Column(modifier = Modifier.fillMaxWidth().background(Background)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Background)
+                    .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
+            ) {
                 HorizontalDivider(thickness = 1.dp, color = Line)
+                if (!preview) {
+                    FormatToolbar(
+                        uploadingPhoto = uploadingPhoto,
+                        onHeading = { apply(MarkdownEditing::heading) },
+                        onWrap = { marker -> apply { MarkdownEditing.wrap(it, marker) } },
+                        onPrefix = { prefix -> apply { MarkdownEditing.linePrefix(it, prefix) } },
+                        onCodeBlock = { apply(MarkdownEditing::codeBlock) },
+                        onLink = { apply(MarkdownEditing::link) },
+                        onTable = { apply(MarkdownEditing::table) },
+                        onPhoto = {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                    )
+                    HorizontalDivider(thickness = 1.dp, color = Line)
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -170,9 +232,13 @@ fun NoteEditorScreen(
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = if (saving) "Saving..." else "Saved automatically",
+                        text = buildString {
+                            append(if (saving) "Saving..." else "Saved")
+                            shortDate(draft.createdAt).takeIf { it.isNotEmpty() }?.let { append(" · Created $it") }
+                        },
                         color = TextMuted,
                         fontSize = 11.sp,
+                        maxLines = 1,
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     TextButton(onClick = { showNotebookPicker = true }) {
@@ -212,6 +278,9 @@ fun NoteEditorScreen(
             if (preview) {
                 MarkdownBody(
                     source = draft.body,
+                    attachments = draft.attachments,
+                    onToggleTask = onToggleTask,
+                    onOpenPhoto = { viewing = it },
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
@@ -219,8 +288,11 @@ fun NoteEditorScreen(
                 )
             } else {
                 BasicTextField(
-                    value = draft.body,
-                    onValueChange = { body -> onEdit { it.copy(body = body) } },
+                    value = field,
+                    onValueChange = { value ->
+                        field = value
+                        if (value.text != draft.body) onEdit { it.copy(body = value.text) }
+                    },
                     textStyle = TextStyle(
                         color = TextPrimary,
                         fontSize = 15.sp,
@@ -245,6 +317,10 @@ fun NoteEditorScreen(
                 )
             }
         }
+    }
+
+    viewing?.let { attachment ->
+        PhotoViewer(attachment = attachment, load = loadPhoto, onDismiss = { viewing = null })
     }
 
     if (showNotebookPicker) {

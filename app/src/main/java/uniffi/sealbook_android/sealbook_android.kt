@@ -707,6 +707,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_method_httpclient_request(
     ): Int
+    external fun uniffi_sealbook_android_checksum_method_httpclient_request_bytes(
+    ): Int
     external fun uniffi_sealbook_android_checksum_constructor_httpclient_new(
     ): Int
     external fun ffi_sealbook_android_uniffi_contract_version(
@@ -736,6 +738,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_android_fn_constructor_httpclient_new(`extraTrustPem`: RustBuffer.ByValue,`platformRoots`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_sealbook_android_fn_method_httpclient_request(`ptr`: Long,`method`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`bearer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_method_httpclient_request_bytes(`ptr`: Long,`method`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`readHeader`: RustBuffer.ByValue,`bearer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_decrypt_contact(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,`paddedSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -932,6 +936,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_method_httpclient_request() and 0xFFFF) != 20377) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_method_httpclient_request_bytes() and 0xFFFF) != 55912) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 7083) {
@@ -1369,6 +1376,16 @@ public interface HttpClientInterface {
      */
     fun `request`(`method`: kotlin.String, `url`: kotlin.String, `body`: kotlin.String?, `bearer`: kotlin.String?): HttpResponse
     
+    /**
+     * One request with a byte body, for attachment chunks and the requests
+     * core builds for them. The body is octet-stream unless `headers` says
+     * otherwise.
+     *
+     * `read_header` names the response header handed back, which is where a
+     * chunk's nonce travels.
+     */
+    fun `requestBytes`(`method`: kotlin.String, `url`: kotlin.String, `body`: kotlin.ByteArray?, `headers`: List<HttpHeader>, `readHeader`: kotlin.String?, `bearer`: kotlin.String?): HttpBytesResponse
+    
     companion object
 }
 
@@ -1511,6 +1528,34 @@ open class HttpClient: Disposable, AutoCloseable, HttpClientInterface
     
 
     
+    /**
+     * One request with a byte body, for attachment chunks and the requests
+     * core builds for them. The body is octet-stream unless `headers` says
+     * otherwise.
+     *
+     * `read_header` names the response header handed back, which is where a
+     * chunk's nonce travels.
+     */
+    @Throws(HttpException::class)override fun `requestBytes`(`method`: kotlin.String, `url`: kotlin.String, `body`: kotlin.ByteArray?, `headers`: List<HttpHeader>, `readHeader`: kotlin.String?, `bearer`: kotlin.String?): HttpBytesResponse {
+            return FfiConverterTypeHttpBytesResponse.lift(
+    callWithHandle {
+    uniffiRustCallWithError(HttpException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_method_httpclient_request_bytes(
+        it,
+        
+        FfiConverterString.lower(`method`),
+        FfiConverterString.lower(`url`),
+        FfiConverterOptionalByteArray.lower(`body`),
+        FfiConverterSequenceTypeHttpHeader.lower(`headers`),
+        FfiConverterOptionalString.lower(`readHeader`),
+        FfiConverterOptionalString.lower(`bearer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
 
     
 
@@ -1626,6 +1671,93 @@ public object FfiConverterTypeEncryptedResult: FfiConverterRustBuffer<EncryptedR
             FfiConverterString.write(value.`nonce`, buf)
             FfiConverterString.write(value.`ciphertext`, buf)
             FfiConverterULong.write(value.`paddedSize`, buf)
+    }
+}
+
+
+
+/**
+ * As [`HttpResponse`], with the body as bytes and the one header asked for.
+ */
+data class HttpBytesResponse (
+    var `status`: kotlin.UShort
+    , 
+    var `body`: kotlin.ByteArray
+    , 
+    var `header`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHttpBytesResponse: FfiConverterRustBuffer<HttpBytesResponse> {
+    override fun read(buf: ByteBuffer): HttpBytesResponse {
+        return HttpBytesResponse(
+            FfiConverterUShort.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HttpBytesResponse) = (
+            FfiConverterUShort.allocationSize(value.`status`) +
+            FfiConverterByteArray.allocationSize(value.`body`) +
+            FfiConverterOptionalString.allocationSize(value.`header`)
+    )
+
+    override fun write(value: HttpBytesResponse, buf: ByteBuffer) {
+            FfiConverterUShort.write(value.`status`, buf)
+            FfiConverterByteArray.write(value.`body`, buf)
+            FfiConverterOptionalString.write(value.`header`, buf)
+    }
+}
+
+
+
+/**
+ * One request or response header, for [`HttpClient::request_bytes`].
+ */
+data class HttpHeader (
+    var `name`: kotlin.String
+    , 
+    var `value`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHttpHeader: FfiConverterRustBuffer<HttpHeader> {
+    override fun read(buf: ByteBuffer): HttpHeader {
+        return HttpHeader(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HttpHeader) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`value`)
+    )
+
+    override fun write(value: HttpHeader, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`value`, buf)
     }
 }
 
@@ -2175,6 +2307,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
+    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterByteArray.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ByteArray?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterByteArray.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterByteArray.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.ByteArray>> {
     override fun read(buf: ByteBuffer): List<kotlin.ByteArray> {
         val len = buf.getInt()
@@ -2193,6 +2357,34 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterByteArray.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHttpHeader: FfiConverterRustBuffer<List<HttpHeader>> {
+    override fun read(buf: ByteBuffer): List<HttpHeader> {
+        val len = buf.getInt()
+        return List<HttpHeader>(len) {
+            FfiConverterTypeHttpHeader.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HttpHeader>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHttpHeader.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HttpHeader>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHttpHeader.write(it, buf)
         }
     }
 }

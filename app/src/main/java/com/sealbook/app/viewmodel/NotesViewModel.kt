@@ -5,6 +5,7 @@ import uniffi.sealbook_core.payloadKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.model.*
@@ -12,7 +13,9 @@ import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
+import com.sealbook.app.data.note.Markdown
 import com.sealbook.app.data.note.NoteExport
+import com.sealbook.app.data.note.PhotoPreview
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
 import com.sealbook.app.data.settings.AccountSettingsCollector
@@ -27,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.newUuid
+import uniffi.sealbook_core.CoreNoteAttachment
+import uniffi.sealbook_core.recoveryPendingMessage
 
 data class NotesUiState(
     val notes: List<Note> = emptyList(),
@@ -47,6 +52,7 @@ data class NotesUiState(
     val showNotebookDialog: Boolean = false,
     val showImportExportDialog: Boolean = false,
     val importProgress: ImportProgress? = null,
+    val uploadingPhoto: Boolean = false,
 ) {
     /** The notes the list shows, after the notebook, search and pin filters. */
     val visibleNotes: List<Note>
@@ -94,6 +100,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
      * all three rather than once per screen.
      */
     private val vault: VaultRepository = VaultStore.of(session)
+
+    private val attachments by lazy { AttachmentClient(session) }
 
     private val _uiState = MutableStateFlow(NotesUiState())
     val uiState: StateFlow<NotesUiState> = _uiState.asStateFlow()
@@ -308,7 +316,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
     fun closeNote() {
         autosave?.cancel()
         val state = _uiState.value
-        val draft = state.draft
+        val draft = state.draft?.let(::withoutUnshownPhotos)
         val id = state.openNoteId
         // A draft left dirty is saved on the way out rather than dropped: the
         // editor has no save button, so closing is the commit.
@@ -344,6 +352,83 @@ class NotesViewModel(val session: Session) : ViewModel() {
             saveNow(id, draft, announce = false)
         }
     }
+
+    /**
+     * Drops photo entries the body no longer shows, as the web does when an
+     * editing session ends. The bytes are left for the server's orphan sweep.
+     */
+    private fun withoutUnshownPhotos(draft: NoteDraft): NoteDraft {
+        if (draft.attachments.isEmpty()) return draft
+        val shown = Markdown.attachmentIds(draft.body)
+        val kept = draft.attachments.filter { it.id in shown }
+        return if (kept.size == draft.attachments.size) draft else draft.copy(attachments = kept)
+    }
+
+    /** Flips the task on [line] of the open note's body. */
+    fun toggleTask(line: Int) {
+        editDraft { it.copy(body = Markdown.toggleTask(it.body, line)) }
+    }
+
+    /**
+     * Uploads a photo to the attachment store and records it on the open
+     * draft. [onAdded] gets the id and alt text to put in the body.
+     */
+    fun addPhoto(bytes: ByteArray, filename: String, mimeType: String, onAdded: (String, String) -> Unit) {
+        when {
+            session.offline -> {
+                _uiState.update { it.copy(errorMessage = "Adding a photo needs a connection to the server.") }
+                return
+            }
+            session.recoveryPending -> {
+                _uiState.update { it.copy(errorMessage = recoveryPendingMessage()) }
+                return
+            }
+            bytes.size > AttachmentClient.MAX_SIZE -> {
+                photoTooLarge()
+                return
+            }
+        }
+        val noteId = _uiState.value.openNoteId ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(uploadingPhoto = true, errorMessage = null) }
+            try {
+                val preview = withContext(Dispatchers.Default) { runCatching { PhotoPreview.make(bytes) }.getOrNull() }
+                val uploaded = attachments.upload(bytes)
+                val entry = CoreNoteAttachment(
+                    id = uploaded.plan.attachmentId,
+                    filename = filename,
+                    mimeType = mimeType.ifBlank { "application/octet-stream" },
+                    byteSize = bytes.size.toULong(),
+                    width = preview?.width?.toUInt(),
+                    height = preview?.height?.toUInt(),
+                    adk = uploaded.plan.key,
+                    contentHash = uploaded.contentHash,
+                    chunkSize = uploaded.plan.chunkSize,
+                    chunkCount = uploaded.plan.chunkCount,
+                    displayWidth = null,
+                    thumbnail = preview?.thumbnail,
+                    extra = "{}",
+                )
+                _uiState.update { it.copy(uploadingPhoto = false) }
+                if (_uiState.value.openNoteId != noteId) return@launch
+                editDraft { it.copy(attachments = it.attachments + entry) }
+                onAdded(entry.id, filename)
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(uploadingPhoto = false, errorMessage = vaultErrorMessage(t, "Failed to upload the photo"))
+                }
+            }
+        }
+    }
+
+    fun photoTooLarge() {
+        _uiState.update {
+            it.copy(errorMessage = "That photo is larger than the ${AttachmentClient.MAX_SIZE / (1024 * 1024)} MB limit.")
+        }
+    }
+
+    /** The full photo, decrypted and checked; cached in memory for this session. */
+    suspend fun loadPhoto(attachment: CoreNoteAttachment): ByteArray = attachments.download(attachment)
 
     /** An untouched new note is not written, so opening the editor leaves nothing behind. */
     private fun isWorthSaving(draft: NoteDraft): Boolean =

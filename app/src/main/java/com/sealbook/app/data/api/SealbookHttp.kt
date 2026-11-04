@@ -27,8 +27,13 @@ object SealbookHttp {
     /** Matches the timeouts the previous OkHttp client used. */
     private const val TIMEOUT_SECONDS = 30u
 
+    private const val ATTACHMENT_TIMEOUT_SECONDS = 120u
+
     @Volatile
     private var client: HttpClient? = null
+
+    @Volatile
+    private var attachmentClient: HttpClient? = null
 
     @Volatile
     private var debugPem: String? = null
@@ -51,6 +56,12 @@ object SealbookHttp {
     fun client(): HttpClient =
         client ?: synchronized(this) {
             client ?: HttpClient(debugPem, deviceRoots(), TIMEOUT_SECONDS).also { client = it }
+        }
+
+    /** As [client], with the web's two-minute timeout for 4 MiB attachment chunks. */
+    fun attachmentClient(): HttpClient =
+        attachmentClient ?: synchronized(this) {
+            attachmentClient ?: HttpClient(debugPem, deviceRoots(), ATTACHMENT_TIMEOUT_SECONDS).also { attachmentClient = it }
         }
 
     private fun deviceRoots(): List<ByteArray> = runCatching {

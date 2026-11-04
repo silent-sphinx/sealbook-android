@@ -19,6 +19,8 @@ object Markdown {
         data class Code(val text: String) : Inline
         data object Break : Inline
         data class Link(val href: String, val children: List<Inline>) : Inline
+        /** A note photo, `![alt](attachment:<id>)`, resolved against the note's attachments. */
+        data class Image(val attachmentId: String, val alt: String) : Inline
     }
 
     enum class Align { LEFT, CENTER, RIGHT }
@@ -748,9 +750,17 @@ object Markdown {
                 }
             }
 
-            // `![alt](url)` degrades to the link form: a remote image would be
-            // blocked anyway, and allowing a `data:` one invites the size ceiling.
+            // `![alt](attachment:<id>)` is a note photo. Any other `![alt](url)`
+            // degrades to the link form: a remote image would be blocked anyway,
+            // and allowing a `data:` one invites the size ceiling.
             if (char == '!' && source.getOrNull(i + 1) == '[' && !inLink) {
+                val image = readAttachmentImage(source, i)
+                if (image != null) {
+                    flush()
+                    out.add(image.first)
+                    i = image.second
+                    continue
+                }
                 i += 1
                 continue
             }
@@ -790,6 +800,48 @@ object Markdown {
     }
 
     /** Letters, digits and `_`, the characters an underscore may not pair between. */
+    /** As the web's `readAttachmentImage`: null for any target but the attachment scheme. */
+    private fun readAttachmentImage(source: String, start: Int): Pair<Inline, Int>? {
+        val labelStart = start + 1
+        val labelEnd = source.indexOf(']', labelStart + 1)
+        if (labelEnd == -1 || source.getOrNull(labelEnd + 1) != '(') return null
+        val close = source.indexOf(')', labelEnd + 2)
+        if (close == -1) return null
+        val target = source.substring(labelEnd + 2, close).trim()
+        if (!target.startsWith(ATTACHMENT_SCHEME)) return null
+        val id = target.removePrefix(ATTACHMENT_SCHEME).trim()
+        if (id.isEmpty() || id.any { it.isWhitespace() || it == '(' || it == ')' }) return null
+        return Inline.Image(id, source.substring(labelStart + 1, labelEnd)) to close + 1
+    }
+
+    const val ATTACHMENT_SCHEME = "attachment:"
+
+    /** Every photo id the body shows, as the web's `attachmentIdsIn`. */
+    fun attachmentIds(source: String): Set<String> {
+        val ids = mutableSetOf<String>()
+        fun inlines(nodes: List<Inline>) {
+            for (node in nodes) when (node) {
+                is Inline.Image -> ids += node.attachmentId
+                is Inline.Strong -> inlines(node.children)
+                is Inline.Em -> inlines(node.children)
+                is Inline.Strike -> inlines(node.children)
+                else -> {}
+            }
+        }
+        fun blocks(list: List<Block>) {
+            for (block in list) when (block) {
+                is Block.Heading -> inlines(block.children)
+                is Block.Paragraph -> inlines(block.children)
+                is Block.Quote -> blocks(block.blocks)
+                is Block.Bullets -> block.items.forEach { inlines(it.children); blocks(it.blocks) }
+                is Block.Table -> (listOf(block.header) + block.rows).forEach { row -> row.forEach { inlines(it.children) } }
+                else -> {}
+            }
+        }
+        blocks(parse(source))
+        return ids
+    }
+
     private fun isWordChar(char: Char?): Boolean =
         char != null && (char.isLetterOrDigit() || char == '_')
 
@@ -931,9 +983,26 @@ object Markdown {
                 is Inline.Em -> out.append(inlineText(node.children))
                 is Inline.Strike -> out.append(inlineText(node.children))
                 is Inline.Link -> out.append(inlineText(node.children))
+                is Inline.Image -> out.append(node.alt)
             }
         }
         return out.toString()
+    }
+
+    private val TASK_MARKER = Regex("^([ \t]*(?:[-*+]|\\d{1,9}[.)])[ \t]+)\\[([ xX])\\]")
+
+    /**
+     * Flips the checkbox on [ListItem.line], or returns [source] unchanged when
+     * that line holds no task marker. Only the brackets change, so the rest of
+     * the body is byte for byte what it was.
+     */
+    fun toggleTask(source: String, line: Int): String {
+        val lines = source.split("\n").toMutableList()
+        val text = lines.getOrNull(line) ?: return source
+        val match = TASK_MARKER.find(text) ?: return source
+        val mark = if (match.groupValues[2] == " ") "x" else " "
+        lines[line] = match.groupValues[1] + "[$mark]" + text.substring(match.range.last + 1)
+        return lines.joinToString("\n")
     }
 
     private val FENCED = Regex("```[\\s\\S]*?```")
