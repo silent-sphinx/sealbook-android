@@ -64,12 +64,13 @@ object NoteSerialization {
         raw = raw,
     )
 
-    fun serializeNotebook(name: String, previousRaw: String? = null): String =
-        notebookWrite(name, previousRaw)
+    /** A rename passes the stored [color] back, or the write clears it. */
+    fun serializeNotebook(name: String, previousRaw: String? = null, color: String? = null): String =
+        notebookWrite(name, color, previousRaw)
 
     fun parseNotebook(id: String, raw: String): Notebook =
         notebookParse(id, raw).let {
-            Notebook(id = it.id, name = it.name, readable = it.readable, raw = it.raw)
+            Notebook(id = it.id, name = it.name, color = it.color, readable = it.readable, raw = it.raw)
         }
 
     fun resolveNotebookId(notebookId: String?): String = coreResolveNotebookId(notebookId)
@@ -79,7 +80,7 @@ object NoteSerialization {
 
     fun notebookNameById(notebooks: List<Notebook>, notebookId: String?): String =
         coreNotebookNameById(
-            notebooks.map { CoreNotebook(it.id, it.name, it.readable, it.raw) },
+            notebooks.map { CoreNotebook(it.id, it.name, it.color, it.readable, it.raw) },
             notebookId,
         )
 
@@ -140,8 +141,16 @@ object NoteSerialization {
     fun noteWordCount(body: String): Int = WORD.findAll(body).count()
 
     /** The core tone as the opaque ARGB value Compose's `Color` takes. */
-    fun notebookTone(id: String): Long =
-        0xFF000000L or coreNotebookTone(id).removePrefix("#").toLong(16)
+    fun notebookTone(id: String, color: String? = null): Long =
+        0xFF000000L or coreNotebookTone(id, color).removePrefix("#").toLong(16)
+
+    fun notebookTone(notebook: Notebook): Long = notebookTone(notebook.id, notebook.color)
+
+    /** The tone of a note's notebook, by its stored colour when the notebook is in hand. */
+    fun notebookTone(notebooks: List<Notebook>, notebookId: String?): Long {
+        val id = resolveNotebookId(notebookId)
+        return notebookTone(id, notebooks.firstOrNull { it.id == id }?.color)
+    }
 
     fun emptyNoteDraft(notebookId: String): NoteDraft =
         NoteDraft(notebookId = resolveNotebookId(notebookId))

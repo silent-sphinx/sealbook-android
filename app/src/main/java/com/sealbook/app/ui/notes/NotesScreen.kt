@@ -371,7 +371,7 @@ private fun NotebookFilterRow(
                 label = notebook.name,
                 count = counts[notebook.id] ?: 0,
                 selected = selectedId == notebook.id,
-                tone = Color(NoteSerialization.notebookTone(notebook.id)),
+                tone = Color(NoteSerialization.notebookTone(notebook)),
                 onClick = { onSelect(notebook.id) },
             )
         }
@@ -482,7 +482,7 @@ private fun NoteRow(
             if (showNotebook) {
                 Text(
                     text = NoteSerialization.notebookNameById(notebooks, note.notebookId),
-                    color = Color(NoteSerialization.notebookTone(NoteSerialization.resolveNotebookId(note.notebookId))),
+                    color = Color(NoteSerialization.notebookTone(notebooks, note.notebookId)),
                     fontSize = 10.sp,
                 )
             }

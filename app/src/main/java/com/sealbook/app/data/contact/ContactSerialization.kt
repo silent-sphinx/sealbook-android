@@ -237,11 +237,18 @@ object ContactSerialization {
         extra = attachment.extra,
     )
 
+    /** Carries the stored archived flag, which only the web sets. */
     fun serializeAddressBook(name: String, previousRaw: String? = null): String =
-        addressBookWrite(CoreAddressBookDraft(name = name, raw = previousRaw))
+        addressBookWrite(
+            CoreAddressBookDraft(
+                name = name,
+                archived = previousRaw?.let { addressBookParse("", it).archived } ?: false,
+                raw = previousRaw,
+            ),
+        )
 
     fun parseAddressBook(id: String, raw: String): AddressBook {
         val book = addressBookParse(id, raw)
-        return AddressBook(id = book.id, name = book.name, raw = book.raw)
+        return AddressBook(id = book.id, name = book.name, archived = book.archived, raw = book.raw)
     }
 }

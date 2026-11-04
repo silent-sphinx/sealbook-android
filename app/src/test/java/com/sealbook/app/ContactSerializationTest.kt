@@ -208,4 +208,11 @@ class ContactSerializationTest {
             .toString()
         assertFalse(ContactSerialization.parseCard("c1", raw).archived)
     }
+
+    @Test
+    fun anAddressBookRenameKeepsArchived() {
+        val stored = """{"@type":"AddressBook","version":"1.0","name":"Old","archived":true}"""
+        val renamed = ContactSerialization.serializeAddressBook("New", stored)
+        assertTrue(ContactSerialization.parseAddressBook("b1", renamed).archived)
+    }
 }

@@ -244,6 +244,8 @@ data class Contact(
 data class AddressBook(
     val id: String,
     val name: String,
+    /** Set by the web client. This app only carries it. */
+    val archived: Boolean = false,
     val raw: String = "",
 )
 

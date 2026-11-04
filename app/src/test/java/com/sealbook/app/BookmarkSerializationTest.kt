@@ -183,4 +183,11 @@ class BookmarkSerializationTest {
             BookmarkSerialization.collectionTone(emptyList(), DEFAULT_BOOKMARK_COLLECTION_ID),
         )
     }
+
+    @Test
+    fun aCollectionRenameKeepsHideFromAll() {
+        val stored = """{"@type":"BookmarkCollection","version":"1.0","name":"Old","hideFromAll":true}"""
+        val renamed = BookmarkSerialization.serializeCollection("New", previousRaw = stored)
+        assertTrue(BookmarkSerialization.parseCollection("c1", renamed).hideFromAll)
+    }
 }

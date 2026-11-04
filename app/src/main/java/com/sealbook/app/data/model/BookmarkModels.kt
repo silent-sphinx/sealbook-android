@@ -59,6 +59,8 @@ data class BookmarkCollection(
     val parentId: String? = null,
     /** Set on a top-level collection by the web client. This app only carries it. */
     val color: String? = null,
+    /** Set by the web client. This app only carries it. */
+    val hideFromAll: Boolean = false,
     val readable: Boolean = true,
     val raw: String = "",
 )

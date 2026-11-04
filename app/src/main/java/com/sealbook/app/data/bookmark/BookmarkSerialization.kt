@@ -63,21 +63,25 @@ object BookmarkSerialization {
     )
 
     /**
-     * Carries the stored colour from [previousRaw]: this app has no colour
-     * picker, so a rename or a move must not clear one the web set.
+     * Carries the stored colour and hide-from-all flag from [previousRaw]: this
+     * app sets neither, so a rename or a move must not clear what the web set.
      */
     fun serializeCollection(
         name: String,
         parentId: String? = null,
         previousRaw: String? = null,
-    ): String = bookmarkCollectionWrite(
-        CoreBookmarkCollectionDraft(
-            name = name,
-            parentId = parentId,
-            color = previousRaw?.let { bookmarkCollectionParse("", it).color },
-            raw = previousRaw,
-        ),
-    )
+    ): String {
+        val stored = previousRaw?.let { bookmarkCollectionParse("", it) }
+        return bookmarkCollectionWrite(
+            CoreBookmarkCollectionDraft(
+                name = name,
+                parentId = parentId,
+                color = stored?.color,
+                hideFromAll = stored?.hideFromAll ?: false,
+                raw = previousRaw,
+            ),
+        )
+    }
 
     fun parseCollection(id: String, raw: String): BookmarkCollection =
         bookmarkCollectionParse(id, raw).toCollection()
@@ -87,6 +91,7 @@ object BookmarkSerialization {
         name = name,
         parentId = parentId,
         color = color,
+        hideFromAll = hideFromAll,
         readable = readable,
         raw = raw,
     )
@@ -96,6 +101,7 @@ object BookmarkSerialization {
         name = name,
         parentId = parentId,
         color = color,
+        hideFromAll = hideFromAll,
         readable = readable,
         raw = raw,
     )

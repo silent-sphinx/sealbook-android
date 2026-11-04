@@ -489,7 +489,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
     fun renameNotebook(notebookId: String, name: String) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
-        val previousRaw = _uiState.value.notebooks.firstOrNull { it.id == notebookId }?.raw
+        val previous = _uiState.value.notebooks.firstOrNull { it.id == notebookId }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
@@ -497,7 +497,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
                     vault.put(
                         objectId = notebookId,
                         contentType = NOTEBOOK_CONTENT_TYPE,
-                        plaintext = NoteSerialization.serializeNotebook(trimmed, previousRaw),
+                        plaintext = NoteSerialization.serializeNotebook(trimmed, previous?.raw, previous?.color),
                     )
                 }
                 _uiState.update { it.copy(successMessage = "Notebook renamed") }

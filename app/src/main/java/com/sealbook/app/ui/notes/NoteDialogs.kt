@@ -74,7 +74,7 @@ fun NotebookSheet(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(Color(NoteSerialization.notebookTone(notebook.id))),
+                            .background(Color(NoteSerialization.notebookTone(notebook))),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {

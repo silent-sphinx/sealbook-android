@@ -127,4 +127,15 @@ class NoteSerializationTest {
             0xFF7DCFFF, 0xFFF7768E, 0xFFFF9E64, 0xFF73DACA,
         ))
     }
+
+    @Test
+    fun aNotebookRenameKeepsTheColourTheWebSet() {
+        val stored = NoteSerialization.serializeNotebook("Work", color = "#123456")
+        val notebook = NoteSerialization.parseNotebook("nb-1", stored)
+        assertEquals("#123456", notebook.color)
+        assertEquals(0xFF123456, NoteSerialization.notebookTone(notebook))
+
+        val renamed = NoteSerialization.serializeNotebook("Home", notebook.raw, notebook.color)
+        assertEquals("#123456", NoteSerialization.parseNotebook("nb-1", renamed).color)
+    }
 }

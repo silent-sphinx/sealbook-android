@@ -70,6 +70,8 @@ data class Note(
 data class Notebook(
     val id: String,
     val name: String,
+    /** Explicit colour; null means one derived from the id. */
+    val color: String? = null,
     /** As [Note.readable]. */
     val readable: Boolean = true,
     val raw: String = "",
