@@ -13,18 +13,27 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
 import com.sealbook.app.ui.contacts.formTextFieldColors
@@ -35,22 +44,25 @@ import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import uniffi.sealbook_core.CoreDeviceEntry
+import uniffi.sealbook_core.CoreDeviceKind
 
-/** Every device on the account's roster, with a revoke for each one but this. */
+/** Every device on the account's roster by name, with a rename for each and a revoke for each but this. */
 @Composable
 fun DevicesSection(
     session: Session,
     viewModel: AccountSettingsViewModel = viewModel(factory = AccountSettingsViewModelFactory(session)),
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var revoking by remember { mutableStateOf<String?>(null) }
+    var revoking by remember { mutableStateOf<CoreDeviceEntry?>(null) }
+    var renaming by remember { mutableStateOf<CoreDeviceEntry?>(null) }
 
     LaunchedEffect(Unit) { viewModel.loadDevices() }
 
     VaultSettingsCard(
         title = "Devices",
-        subtitle = "Revoking a device rotates the vault key and re-encrypts your data, so the " +
-            "removed device keeps nothing it can still read.",
+        subtitle = "Each device names itself and reports what it is. Revoking a device rotates " +
+            "the vault key and re-encrypts your data, so the removed device keeps nothing it can still read.",
     ) {
         val devices = uiState.devices
         when {
@@ -58,14 +70,14 @@ fun DevicesSection(
                 Text("Loading devices...", color = TextMuted, fontSize = 12.sp)
             devices != null && devices.isEmpty() ->
                 Text("No devices found.", color = TextMuted, fontSize = 12.sp)
-            devices != null -> devices.forEach { id ->
+            devices != null -> devices.forEach { device ->
                 DeviceRow(
-                    deviceId = id,
-                    isCurrent = id == session.state.deviceId,
-                    enabled = uiState.rotatingFor == null,
+                    device = device,
+                    enabled = uiState.rotatingFor == null && uiState.renamingDevice == null,
+                    onRename = { renaming = device },
                     onRevoke = {
                         viewModel.clearRotationMessages()
-                        revoking = id
+                        revoking = device
                     },
                 )
             }
@@ -75,7 +87,16 @@ fun DevicesSection(
         }
     }
 
-    revoking?.let { id ->
+    renaming?.let { device ->
+        RenameDeviceDialog(
+            device = device,
+            busy = uiState.renamingDevice == device.deviceId,
+            onSave = { name -> viewModel.renameDevice(device.deviceId, name) { renaming = null } },
+            onDismiss = { renaming = null },
+        )
+    }
+
+    revoking?.let { device ->
         RotationDialog(
             title = "Revoke this device?",
             body = listOf(
@@ -84,18 +105,26 @@ fun DevicesSection(
                 "It also replaces your recovery phrase: the current one stops working and the " +
                     "new one is shown once, straight after.",
             ),
-            detail = id,
+            detail = "${device.name}\n${device.detail}\n${device.deviceId}",
             confirmLabel = "Revoke device",
             busyLabel = "Revoking...",
             uiState = uiState,
-            onConfirm = { password -> viewModel.revokeDevice(id, password) },
+            onConfirm = { password -> viewModel.revokeDevice(device.deviceId, password) },
             onDismiss = { revoking = null },
         )
     }
 }
 
+private fun iconFor(kind: CoreDeviceKind): ImageVector = when (kind) {
+    CoreDeviceKind.WEB -> Icons.Default.Language
+    CoreDeviceKind.FIREFOX -> Icons.Default.Extension
+    CoreDeviceKind.ANDROID -> Icons.Default.PhoneAndroid
+    CoreDeviceKind.CLI -> Icons.Default.Terminal
+    CoreDeviceKind.UNKNOWN -> Icons.Default.Devices
+}
+
 @Composable
-private fun DeviceRow(deviceId: String, isCurrent: Boolean, enabled: Boolean, onRevoke: () -> Unit) {
+private fun DeviceRow(device: CoreDeviceEntry, enabled: Boolean, onRename: () -> Unit, onRevoke: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -103,25 +132,36 @@ private fun DeviceRow(deviceId: String, isCurrent: Boolean, enabled: Boolean, on
                 .border(1.dp, Line, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.Devices, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+            Icon(iconFor(device.kind), contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
         }
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                deviceId,
+                device.name,
                 color = TextPrimary,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (isCurrent) "This device" else "Signed in",
-                color = if (isCurrent) Accent else TextMuted,
+                buildAnnotatedString {
+                    if (device.isCurrent) {
+                        withStyle(SpanStyle(color = Accent)) { append("This device") }
+                        if (device.detail.isNotEmpty()) append(" · ")
+                    }
+                    append(device.detail)
+                },
+                color = TextMuted,
                 fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        if (!isCurrent) {
+        TextButton(onClick = onRename, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp)) {
+            Text("Rename", color = TextPrimary, fontSize = 12.sp)
+        }
+        if (!device.isCurrent) {
             OutlinedButton(
                 onClick = onRevoke,
                 enabled = enabled,
@@ -134,6 +174,46 @@ private fun DeviceRow(deviceId: String, isCurrent: Boolean, enabled: Boolean, on
             }
         }
     }
+}
+
+@Composable
+private fun RenameDeviceDialog(
+    device: CoreDeviceEntry,
+    busy: Boolean,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // An unreported device starts empty, so saving keeps its generated name.
+    var name by remember { mutableStateOf(if (device.label != null) device.name else "") }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        containerColor = Panel,
+        shape = RoundedCornerShape(14.dp),
+        title = { Text("Rename device", color = TextPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(device.detail, color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(DeviceLabels.MAX_NAME_CHARS) },
+                    label = { Text("Device name") },
+                    placeholder = { Text("Leave empty for a generated name") },
+                    singleLine = true,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = formTextFieldColors(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name) }, enabled = !busy) {
+                Text(if (busy) "Saving..." else "Save", color = Accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel", color = TextMuted) }
+        },
+    )
 }
 
 /**
@@ -235,8 +315,16 @@ private fun RotationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 body.forEach { Text(it, color = TextMuted, style = MaterialTheme.typography.bodySmall) }
-                detail?.let {
-                    Text(it, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                detail?.lines()?.forEachIndexed { index, line ->
+                    Text(
+                        line,
+                        color = if (index == 0) TextPrimary else TextMuted,
+                        fontSize = if (index == 0) 13.sp else 11.sp,
+                        fontFamily = if (index == 2) FontFamily.Monospace else null,
+                        fontWeight = if (index == 0) FontWeight.Medium else null,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 OutlinedTextField(
                     value = password,

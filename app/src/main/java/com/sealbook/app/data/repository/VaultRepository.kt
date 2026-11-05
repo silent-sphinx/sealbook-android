@@ -1,9 +1,11 @@
 package com.sealbook.app.data.repository
 
+import android.util.Log
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.FlushStop
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.offline.MemoryOfflineStore
@@ -82,6 +84,8 @@ class VaultRepository(val session: Session) {
     /** A refresh asked for while one was in flight, so a write's reload is never lost. */
     private var refreshPending = false
     private var retryJob: Job? = null
+    /** Whether this session has checked its device label against the server's copy. */
+    private var labelled = false
 
     init {
         scope.launch {
@@ -140,6 +144,7 @@ class VaultRepository(val session: Session) {
                 }
                 showLocal()
                 _state.update { it.copy(isLoading = false, error = null) }
+                if (!session.offline) labelThisDevice()
             } catch (t: Throwable) {
                 // The objects already shown are the better copy, so an errored
                 // read keeps them; an unreachable server is not an error here.
@@ -148,6 +153,20 @@ class VaultRepository(val session: Session) {
                 _state.update { it.copy(isLoading = false, loaded = true, error = if (unreachable) null else t) }
             } finally {
                 maybeRunPendingRefresh()
+            }
+        }
+    }
+
+    /** Best effort: a device that cannot write its label shows its generated name. */
+    private fun labelThisDevice() {
+        if (labelled) return
+        labelled = true
+        scope.launch {
+            try {
+                val label = DeviceLabels.ensure(session, _state.value.objects) ?: return@launch
+                put(label.objectId, DeviceLabels.CONTENT_TYPE, label.payload)
+            } catch (t: Throwable) {
+                Log.w("SealbookVault", "this device's label could not be written", t)
             }
         }
     }

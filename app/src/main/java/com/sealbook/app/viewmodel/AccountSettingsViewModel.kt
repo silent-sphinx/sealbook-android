@@ -8,6 +8,7 @@ import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.api.rosterDevices
 import com.sealbook.app.data.api.syncRoster
+import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.export.AccountExport
 import com.sealbook.app.data.model.*
@@ -17,9 +18,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.sealbook_core.CoreDeviceEntry
 import uniffi.sealbook_core.normalizeUsername
 
 data class AccountSettingsUiState(
@@ -42,9 +46,11 @@ data class AccountSettingsUiState(
     val restoreProgress: Pair<Int, Int>? = null,
     val restoreError: String? = null,
     val restoreResult: String? = null,
-    /** The roster's device ids, or null until they load. */
-    val devices: List<String>? = null,
+    /** The roster's devices with their names, this one first, or null until they load. */
+    val devices: List<CoreDeviceEntry>? = null,
     val devicesError: String? = null,
+    /** The device a rename is being saved for. */
+    val renamingDevice: String? = null,
     /** The device a revoke is running for, or "" while only the phrase is being replaced. */
     val rotatingFor: String? = null,
     val rotationProgress: Pair<Int, Int>? = null,
@@ -68,6 +74,22 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AccountSettingsUiState())
     val uiState: StateFlow<AccountSettingsUiState> = _uiState.asStateFlow()
+
+    private val vaultRepo = VaultStore.of(session)
+    /** The verified roster's device ids, once fetched. Labels come from the shared vault. */
+    private var roster: List<String>? = null
+
+    init {
+        viewModelScope.launch {
+            vaultRepo.state.map { it.objects }.distinctUntilChanged().collect { objects ->
+                roster?.let { publishDevices(it, objects) }
+            }
+        }
+    }
+
+    private fun publishDevices(ids: List<String>, objects: List<VaultObject>) {
+        _uiState.update { it.copy(devices = DeviceLabels.entries(session, ids, objects), devicesError = null) }
+    }
 
     val settings: StateFlow<AccountSettings> = AccountSettingsStore.settings
 
@@ -265,14 +287,48 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(devicesError = "The device list needs a connection to the server.") }
             return
         }
+        vaultRepo.start()
         viewModelScope.launch {
             try {
                 val ids = withContext(Dispatchers.IO) {
                     rosterDevices(syncRoster(api, session)).map { it.deviceId }
                 }
-                _uiState.update { it.copy(devices = ids, devicesError = null) }
+                roster = ids
+                publishDevices(ids, vaultRepo.state.value.objects)
+                removeStaleLabels(ids)
             } catch (t: Throwable) {
                 _uiState.update { it.copy(devicesError = t.message ?: "Failed to load devices") }
+            }
+        }
+    }
+
+    /** Tombstones labels whose device has left the roster. Best effort. */
+    private suspend fun removeStaleLabels(ids: List<String>) {
+        try {
+            withContext(Dispatchers.IO) {
+                for (id in DeviceLabels.stale(ids, vaultRepo.state.value.objects)) {
+                    vaultRepo.put(id, DeviceLabels.CONTENT_TYPE, "", tombstone = true)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Renames any device on the roster. An empty name restores its generated one. */
+    fun renameDevice(deviceId: String, name: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(renamingDevice = deviceId, devicesError = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    val label = DeviceLabels.rename(vaultRepo.state.value.objects, deviceId, name)
+                    vaultRepo.put(label.objectId, DeviceLabels.CONTENT_TYPE, label.payload)
+                }
+                _uiState.update { it.copy(renamingDevice = null) }
+                onDone()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(renamingDevice = null, devicesError = t.message ?: "The device could not be renamed")
+                }
             }
         }
     }

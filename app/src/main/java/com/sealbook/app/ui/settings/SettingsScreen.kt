@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.settings
 
+import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.repository.VaultStore
 import uniffi.sealbook_core.formatConfirmation
 import androidx.compose.foundation.background
@@ -67,6 +68,8 @@ fun SettingsScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordMessage by remember { mutableStateOf<String?>(null) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    val vault by VaultStore.of(session).state.collectAsState()
+    val deviceName = remember(vault.objects) { DeviceLabels.thisDeviceName(session, vault.objects) }
 
     Scaffold(
         containerColor = Background,
@@ -100,8 +103,11 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(session.state.server, color = TextMuted, style = MaterialTheme.typography.bodySmall)
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("Device ID", color = TextMuted, style = MaterialTheme.typography.labelSmall)
-                Text(session.state.deviceId, color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+                Text("This device", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                if (deviceName.isNotEmpty()) {
+                    Text(deviceName, color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(session.state.deviceId, color = TextMuted, style = MaterialTheme.typography.bodySmall)
             }
 
             if (section != SettingsSection.CONTACTS) {

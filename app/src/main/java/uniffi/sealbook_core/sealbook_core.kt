@@ -851,6 +851,24 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_csv_write(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_android_model_name(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_device_default_name(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_device_entries(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_device_kind_label(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_device_label_ensure(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_device_label_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_device_label_rename(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_normalize_device_name(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_stale_device_labels(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_flush_failure(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_flush_plan(
@@ -1292,6 +1310,24 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_csv_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_csv_write(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_android_model_name(`manufacturer`: RustBuffer.ByValue,`model`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_device_default_name(`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_device_entries(`roster`: RustBuffer.ByValue,`labels`: RustBuffer.ByValue,`current`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_device_kind_label(`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_device_label_ensure(`labels`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_device_label_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_device_label_rename(`labels`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_normalize_device_name(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_stale_device_labels(`roster`: RustBuffer.ByValue,`labels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_flush_failure(`status`: Short,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1908,6 +1944,33 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_csv_write() and 0xFFFF) != 844) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_android_model_name() and 0xFFFF) != 25200) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_device_default_name() and 0xFFFF) != 12981) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_device_entries() and 0xFFFF) != 59248) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_device_kind_label() and 0xFFFF) != 60587) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_device_label_ensure() and 0xFFFF) != 40994) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_device_label_parse() and 0xFFFF) != 31773) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_device_label_rename() and 0xFFFF) != 62154) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_device_name() and 0xFFFF) != 65041) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_stale_device_labels() and 0xFFFF) != 59178) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_flush_failure() and 0xFFFF) != 28274) {
@@ -5402,6 +5465,170 @@ public object FfiConverterTypeCoreDevice: FfiConverterRustBuffer<CoreDevice> {
             FfiConverterString.write(value.`mldsaPk`, buf)
             FfiConverterString.write(value.`ed25519Pk`, buf)
             FfiConverterString.write(value.`xwingHpkePk`, buf)
+    }
+}
+
+
+
+/**
+ * One roster device as the devices screen shows it.
+ */
+data class CoreDeviceEntry (
+    var `deviceId`: Uuid
+    , 
+    var `name`: kotlin.String
+    , 
+    var `kind`: CoreDeviceKind
+    , 
+    /**
+     * "Firefox extension · macOS", or a note that the device has not reported.
+     */
+    var `detail`: kotlin.String
+    , 
+    var `isCurrent`: kotlin.Boolean
+    , 
+    /**
+     * The label object to write a rename over, absent when there is none yet.
+     */
+    var `label`: CoreDeviceLabelObject?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDeviceEntry: FfiConverterRustBuffer<CoreDeviceEntry> {
+    override fun read(buf: ByteBuffer): CoreDeviceEntry {
+        return CoreDeviceEntry(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCoreDeviceKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeCoreDeviceLabelObject.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDeviceEntry) = (
+            FfiConverterTypeUuid.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterTypeCoreDeviceKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`detail`) +
+            FfiConverterBoolean.allocationSize(value.`isCurrent`) +
+            FfiConverterOptionalTypeCoreDeviceLabelObject.allocationSize(value.`label`)
+    )
+
+    override fun write(value: CoreDeviceEntry, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterTypeCoreDeviceKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`detail`, buf)
+            FfiConverterBoolean.write(value.`isCurrent`, buf)
+            FfiConverterOptionalTypeCoreDeviceLabelObject.write(value.`label`, buf)
+    }
+}
+
+
+
+data class CoreDeviceLabel (
+    var `deviceId`: Uuid
+    , 
+    /**
+     * Empty when the payload carries none; display falls back to the default.
+     */
+    var `name`: kotlin.String
+    , 
+    var `kind`: CoreDeviceKind
+    , 
+    var `platform`: kotlin.String
+    , 
+    var `readable`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDeviceLabel: FfiConverterRustBuffer<CoreDeviceLabel> {
+    override fun read(buf: ByteBuffer): CoreDeviceLabel {
+        return CoreDeviceLabel(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCoreDeviceKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDeviceLabel) = (
+            FfiConverterTypeUuid.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterTypeCoreDeviceKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`platform`) +
+            FfiConverterBoolean.allocationSize(value.`readable`)
+    )
+
+    override fun write(value: CoreDeviceLabel, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterTypeCoreDeviceKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`platform`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+    }
+}
+
+
+
+/**
+ * A sealed label as the host holds it: the object id and its plaintext.
+ */
+data class CoreDeviceLabelObject (
+    var `objectId`: kotlin.String
+    , 
+    var `payload`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDeviceLabelObject: FfiConverterRustBuffer<CoreDeviceLabelObject> {
+    override fun read(buf: ByteBuffer): CoreDeviceLabelObject {
+        return CoreDeviceLabelObject(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDeviceLabelObject) = (
+            FfiConverterString.allocationSize(value.`objectId`) +
+            FfiConverterString.allocationSize(value.`payload`)
+    )
+
+    override fun write(value: CoreDeviceLabelObject, buf: ByteBuffer) {
+            FfiConverterString.write(value.`objectId`, buf)
+            FfiConverterString.write(value.`payload`, buf)
     }
 }
 
@@ -10677,6 +10904,43 @@ public object FfiConverterTypeCoreContactDateKind: FfiConverterRustBuffer<CoreCo
 
 
 
+enum class CoreDeviceKind {
+    
+    WEB,
+    FIREFOX,
+    ANDROID,
+    CLI,
+    UNKNOWN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDeviceKind: FfiConverterRustBuffer<CoreDeviceKind> {
+    override fun read(buf: ByteBuffer) = try {
+        CoreDeviceKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CoreDeviceKind) = 4UL
+
+    override fun write(value: CoreDeviceKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 
 sealed class CoreException: kotlin.Exception() {
     
@@ -11238,6 +11502,7 @@ enum class CorePayloadKind {
     TASK,
     TASK_LIST,
     ACCOUNT_SETTINGS,
+    DEVICE_LABEL,
     UNKNOWN;
 
     
@@ -12660,6 +12925,70 @@ public object FfiConverterOptionalTypeCoreContactProfile: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCoreDeviceLabel: FfiConverterRustBuffer<CoreDeviceLabel?> {
+    override fun read(buf: ByteBuffer): CoreDeviceLabel? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCoreDeviceLabel.read(buf)
+    }
+
+    override fun allocationSize(value: CoreDeviceLabel?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCoreDeviceLabel.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CoreDeviceLabel?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCoreDeviceLabel.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCoreDeviceLabelObject: FfiConverterRustBuffer<CoreDeviceLabelObject?> {
+    override fun read(buf: ByteBuffer): CoreDeviceLabelObject? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCoreDeviceLabelObject.read(buf)
+    }
+
+    override fun allocationSize(value: CoreDeviceLabelObject?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCoreDeviceLabelObject.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CoreDeviceLabelObject?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCoreDeviceLabelObject.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeCoreNthWeekday: FfiConverterRustBuffer<CoreNthWeekday?> {
     override fun read(buf: ByteBuffer): CoreNthWeekday? {
         if (buf.get().toInt() == 0) {
@@ -13346,6 +13675,62 @@ public object FfiConverterSequenceTypeCoreDevice: FfiConverterRustBuffer<List<Co
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreDevice.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreDeviceEntry: FfiConverterRustBuffer<List<CoreDeviceEntry>> {
+    override fun read(buf: ByteBuffer): List<CoreDeviceEntry> {
+        val len = buf.getInt()
+        return List<CoreDeviceEntry>(len) {
+            FfiConverterTypeCoreDeviceEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreDeviceEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreDeviceEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreDeviceEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreDeviceEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreDeviceLabelObject: FfiConverterRustBuffer<List<CoreDeviceLabelObject>> {
+    override fun read(buf: ByteBuffer): List<CoreDeviceLabelObject> {
+        val len = buf.getInt()
+        return List<CoreDeviceLabelObject>(len) {
+            FfiConverterTypeCoreDeviceLabelObject.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreDeviceLabelObject>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreDeviceLabelObject.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreDeviceLabelObject>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreDeviceLabelObject.write(it, buf)
         }
     }
 }
@@ -15411,6 +15796,116 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterSequenceTypeCoreContactDraft.lower(`contacts`),
         FfiConverterSequenceTypeCoreAddressBook.lower(`books`),_status)
+}
+    )
+    }
+    
+ fun `androidModelName`(`manufacturer`: kotlin.String, `model`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_android_model_name(
+    
+        
+        FfiConverterString.lower(`manufacturer`),
+        FfiConverterString.lower(`model`),_status)
+}
+    )
+    }
+    
+ fun `deviceDefaultName`(`deviceId`: Uuid): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_device_default_name(
+    
+        
+        FfiConverterTypeUuid.lower(`deviceId`),_status)
+}
+    )
+    }
+    
+ fun `deviceEntries`(`roster`: List<Uuid>, `labels`: List<CoreDeviceLabelObject>, `current`: Uuid): List<CoreDeviceEntry> {
+            return FfiConverterSequenceTypeCoreDeviceEntry.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_device_entries(
+    
+        
+        FfiConverterSequenceTypeUuid.lower(`roster`),
+        FfiConverterSequenceTypeCoreDeviceLabelObject.lower(`labels`),
+        FfiConverterTypeUuid.lower(`current`),_status)
+}
+    )
+    }
+    
+ fun `deviceKindLabel`(`kind`: CoreDeviceKind): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_device_kind_label(
+    
+        
+        FfiConverterTypeCoreDeviceKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `deviceLabelEnsure`(`labels`: List<CoreDeviceLabelObject>, `deviceId`: Uuid, `kind`: CoreDeviceKind, `platform`: kotlin.String): CoreDeviceLabelObject? {
+            return FfiConverterOptionalTypeCoreDeviceLabelObject.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_device_label_ensure(
+    
+        
+        FfiConverterSequenceTypeCoreDeviceLabelObject.lower(`labels`),
+        FfiConverterTypeUuid.lower(`deviceId`),
+        FfiConverterTypeCoreDeviceKind.lower(`kind`),
+        FfiConverterString.lower(`platform`),_status)
+}
+    )
+    }
+    
+ fun `deviceLabelParse`(`raw`: kotlin.String): CoreDeviceLabel? {
+            return FfiConverterOptionalTypeCoreDeviceLabel.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_device_label_parse(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `deviceLabelRename`(`labels`: List<CoreDeviceLabelObject>, `deviceId`: Uuid, `name`: kotlin.String): CoreDeviceLabelObject {
+            return FfiConverterTypeCoreDeviceLabelObject.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_device_label_rename(
+    
+        
+        FfiConverterSequenceTypeCoreDeviceLabelObject.lower(`labels`),
+        FfiConverterTypeUuid.lower(`deviceId`),
+        FfiConverterString.lower(`name`),_status)
+}
+    )
+    }
+    
+ fun `normalizeDeviceName`(`name`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_normalize_device_name(
+    
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    )
+    }
+    
+ fun `staleDeviceLabels`(`roster`: List<Uuid>, `labels`: List<CoreDeviceLabelObject>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_stale_device_labels(
+    
+        
+        FfiConverterSequenceTypeUuid.lower(`roster`),
+        FfiConverterSequenceTypeCoreDeviceLabelObject.lower(`labels`),_status)
 }
     )
     }
