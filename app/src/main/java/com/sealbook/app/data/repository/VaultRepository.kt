@@ -11,6 +11,7 @@ import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.offline.MemoryOfflineStore
 import com.sealbook.app.data.offline.OfflineQueue
 import com.sealbook.app.data.offline.Queued
+import com.sealbook.app.reminders.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,6 +25,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -35,6 +40,8 @@ import uniffi.sealbook_core.outboxSettle
 
 /** Writes per [VaultRepository.putAll] call for an import, so progress still moves. */
 const val BULK_CHUNK = 100
+
+private const val REMINDER_DEBOUNCE_MS = 500L
 
 /** The decrypted collection the screens share, and how it was obtained. */
 data class VaultState(
@@ -88,6 +95,16 @@ class VaultRepository(val session: Session) {
     private var labelled = false
 
     init {
+        scope.launch {
+            state
+                .filter { it.loaded }
+                .map { it.objects }
+                .distinctUntilChanged()
+                .collectLatest {
+                    delay(REMINDER_DEBOUNCE_MS)
+                    ReminderScheduler.refresh(it)
+                }
+        }
         scope.launch {
             queue.state.collect { queued ->
                 _state.update { it.copy(pending = queued.pending, failed = queued.failed) }

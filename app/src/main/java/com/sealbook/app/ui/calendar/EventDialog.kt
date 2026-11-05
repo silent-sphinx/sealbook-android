@@ -27,8 +27,10 @@ import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.calendar.ParticipantContact
 import com.sealbook.app.data.calendar.Participants
+import com.sealbook.app.data.calendar.Reminders
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
+import com.sealbook.app.data.model.EventAlert
 import com.sealbook.app.data.model.RecurrenceFrequency
 import com.sealbook.app.data.model.RecurrenceRule
 import com.sealbook.app.ui.contacts.formTextFieldColors
@@ -79,6 +81,8 @@ data class EventDraft(
      */
     val raw: String? = null,
     val unreadableRecurrence: String? = null,
+    val unreadableAlerts: List<String> = emptyList(),
+    val alerts: List<EventAlert> = emptyList(),
     /**
      * The rule as stored and the start day it was opened on. The repeat
      * controls cannot show every rule (two weekdays, an end, a key from a newer
@@ -123,6 +127,8 @@ fun CalendarEvent.toDraft(fallbackZone: ZoneId, calendars: List<Calendar>): Even
         customInterval = rule?.interval ?: 1,
         raw = raw,
         unreadableRecurrence = unreadableRecurrence,
+        unreadableAlerts = unreadableAlerts,
+        alerts = alerts,
         storedRule = rule,
         openedDate = startDate,
     )
@@ -162,6 +168,8 @@ fun EventDraft.toEvent(id: String, zone: ZoneId): CalendarEvent {
         calendarId = calendarId.ifBlank { null },
         recurrence = recurrence,
         unreadableRecurrence = if (repeat == RepeatChoice.NONE) unreadableRecurrence else null,
+        alerts = alerts,
+        unreadableAlerts = unreadableAlerts,
         raw = raw,
     )
 }
@@ -346,6 +354,12 @@ fun EventDialog(
                         },
                     )
 
+                    ReminderField(
+                        alerts = draft.alerts,
+                        allDay = draft.allDay,
+                        onChange = { draft = draft.copy(alerts = it) },
+                    )
+
                     OutlinedTextField(
                         value = draft.location,
                         onValueChange = { draft = draft.copy(location = it) },
@@ -513,11 +527,14 @@ private fun EventDraft.withStartTime(time: LocalTime): EventDraft {
  * restores a sensible working hour rather than midnight to midnight.
  */
 private fun EventDraft.withAllDay(value: Boolean): EventDraft =
-    if (value) {
-        copy(allDay = true)
+    if (value == allDay) {
+        this
+    } else if (value) {
+        copy(allDay = true, alerts = Reminders.retimed(alerts, true))
     } else {
         copy(
             allDay = false,
+            alerts = Reminders.retimed(alerts, false),
             startTime = if (startTime == LocalTime.MIDNIGHT) LocalTime.of(9, 0) else startTime,
             endTime = if (endTime == LocalTime.MIDNIGHT) LocalTime.of(10, 0) else endTime,
         )

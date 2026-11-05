@@ -2,6 +2,7 @@ package com.sealbook.app
 
 import android.app.Application
 import com.sealbook.app.data.api.SealbookHttp
+import com.sealbook.app.reminders.ReminderScheduler
 
 class SealbookApplication : Application() {
     override fun onCreate() {
@@ -15,5 +16,6 @@ class SealbookApplication : Application() {
         // the only place with a Context to read the debug build's development
         // certificate from.
         SealbookHttp.init(this)
+        ReminderScheduler.init(this)
     }
 }

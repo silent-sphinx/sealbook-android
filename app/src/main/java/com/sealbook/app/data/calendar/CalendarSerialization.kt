@@ -3,6 +3,7 @@ package com.sealbook.app.data.calendar
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
+import com.sealbook.app.data.model.EventAlert
 import com.sealbook.app.data.model.NthWeekday
 import com.sealbook.app.data.model.RecurrenceFrequency
 import com.sealbook.app.data.model.RecurrenceRule
@@ -10,6 +11,7 @@ import uniffi.sealbook_core.CoreCalendar
 import uniffi.sealbook_core.CoreCalendarDraft
 import uniffi.sealbook_core.CoreCalendarEvent
 import uniffi.sealbook_core.CoreCalendarEventDraft
+import uniffi.sealbook_core.CoreEventAlert
 import uniffi.sealbook_core.CoreNthWeekday
 import uniffi.sealbook_core.CoreRecurrence
 import uniffi.sealbook_core.CoreRecurrenceFrequency
@@ -82,6 +84,8 @@ object CalendarSerialization {
         calendarId = event.calendarId,
         recurrence = event.recurrence?.toCore(),
         unreadableRecurrence = event.unreadableRecurrence,
+        alerts = event.alerts.map { CoreEventAlert(it.minutesBefore, it.extra) },
+        unreadableAlerts = event.unreadableAlerts,
         raw = event.raw,
     )
 
@@ -99,6 +103,8 @@ object CalendarSerialization {
         calendarId = calendarId,
         recurrence = recurrence?.toRule(),
         unreadableRecurrence = unreadableRecurrence,
+        alerts = alerts.map { EventAlert(it.minutesBefore, it.extra) },
+        unreadableAlerts = unreadableAlerts,
         readable = readable,
         raw = raw,
     )

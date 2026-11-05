@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import com.sealbook.app.reminders.ReminderScheduler
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AuthClient
@@ -536,6 +537,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetDevice() {
         storage.clear()
+        ReminderScheduler.clear(getApplication())
         localCopy.clear()
         reconnectPassword = null
         _uiState.update { it.copy(queuedChanges = 0) }

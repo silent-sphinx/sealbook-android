@@ -333,10 +333,22 @@ data class CalendarEvent(
      * single event on every device after one edit from the phone.
      */
     val unreadableRecurrence: String? = null,
+    val alerts: List<EventAlert> = emptyList(),
+    /** Stored reminders core could not read, carried through a save as [unreadableRecurrence] is. */
+    val unreadableAlerts: List<String> = emptyList(),
     /** False for a payload from a schema major this build may read but not write. */
     val readable: Boolean = true,
     /** The payload this event came from, which a save merges onto. */
     val raw: String? = null,
+)
+
+/**
+ * Counted back from a timed start, or from local midnight on an all-day
+ * event's first day, so -540 is 09:00 on the day.
+ */
+data class EventAlert(
+    val minutesBefore: Int,
+    val extra: String? = null,
 )
 
 data class Calendar(

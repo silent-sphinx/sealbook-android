@@ -801,6 +801,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_resolve_collection_id(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_alert_label(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_alert_presets(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_alert_retimed(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_calendar_event_keys(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_calendar_keys(
@@ -1261,6 +1267,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_resolve_collection_id(`collectionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_alert_label(`minutesBefore`: Int,`allDay`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_alert_presets(`allDay`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_alert_retimed(`minutesBefore`: Int,`allDay`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     external fun uniffi_sealbook_core_fn_func_calendar_event_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_calendar_keys(uniffi_out_err: UniffiRustCallStatus, 
@@ -1869,6 +1881,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_resolve_collection_id() and 0xFFFF) != 20110) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_alert_label() and 0xFFFF) != 10771) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_alert_presets() and 0xFFFF) != 31260) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_alert_retimed() and 0xFFFF) != 55106) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_calendar_event_keys() and 0xFFFF) != 62724) {
@@ -2534,6 +2555,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 
     override fun write(value: UInt, buf: ByteBuffer) {
         buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterInt: FfiConverter<Int, Int> {
+    override fun lift(value: Int): Int {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Int {
+        return buf.getInt()
+    }
+
+    override fun lower(value: Int): Int {
+        return value
+    }
+
+    override fun allocationSize(value: Int) = 4UL
+
+    override fun write(value: Int, buf: ByteBuffer) {
+        buf.putInt(value)
     }
 }
 
@@ -4359,6 +4403,13 @@ data class CoreCalendarEvent (
      */
     var `unreadableRecurrence`: kotlin.String?
     , 
+    /**
+     * Sorted soonest-to-start last, without duplicates.
+     */
+    var `alerts`: List<CoreEventAlert>
+    , 
+    var `unreadableAlerts`: List<kotlin.String>
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -4389,6 +4440,8 @@ public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCale
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeCoreRecurrence.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCoreEventAlert.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -4406,6 +4459,8 @@ public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCale
             FfiConverterOptionalString.allocationSize(value.`calendarId`) +
             FfiConverterOptionalTypeCoreRecurrence.allocationSize(value.`recurrence`) +
             FfiConverterOptionalString.allocationSize(value.`unreadableRecurrence`) +
+            FfiConverterSequenceTypeCoreEventAlert.allocationSize(value.`alerts`) +
+            FfiConverterSequenceString.allocationSize(value.`unreadableAlerts`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -4422,6 +4477,8 @@ public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCale
             FfiConverterOptionalString.write(value.`calendarId`, buf)
             FfiConverterOptionalTypeCoreRecurrence.write(value.`recurrence`, buf)
             FfiConverterOptionalString.write(value.`unreadableRecurrence`, buf)
+            FfiConverterSequenceTypeCoreEventAlert.write(value.`alerts`, buf)
+            FfiConverterSequenceString.write(value.`unreadableAlerts`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -4471,6 +4528,17 @@ data class CoreCalendarEventDraft (
      */
     var `unreadableRecurrence`: kotlin.String?
     , 
+    /**
+     * Empty writes no `alerts` key, unless `unreadable_alerts` has entries.
+     */
+    var `alerts`: List<CoreEventAlert> = listOf() 
+    , 
+    /**
+     * Stored entries this build could not read, as JSON, carried from
+     * [`CoreCalendarEvent::unreadable_alerts`] and written back after `alerts`.
+     */
+    var `unreadableAlerts`: List<kotlin.String> = listOf() 
+    , 
     var `raw`: kotlin.String?
     
 ){
@@ -4498,6 +4566,8 @@ public object FfiConverterTypeCoreCalendarEventDraft: FfiConverterRustBuffer<Cor
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeCoreRecurrence.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCoreEventAlert.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterOptionalString.read(buf),
         )
     }
@@ -4513,6 +4583,8 @@ public object FfiConverterTypeCoreCalendarEventDraft: FfiConverterRustBuffer<Cor
             FfiConverterOptionalString.allocationSize(value.`calendarId`) +
             FfiConverterOptionalTypeCoreRecurrence.allocationSize(value.`recurrence`) +
             FfiConverterOptionalString.allocationSize(value.`unreadableRecurrence`) +
+            FfiConverterSequenceTypeCoreEventAlert.allocationSize(value.`alerts`) +
+            FfiConverterSequenceString.allocationSize(value.`unreadableAlerts`) +
             FfiConverterOptionalString.allocationSize(value.`raw`)
     )
 
@@ -4527,6 +4599,8 @@ public object FfiConverterTypeCoreCalendarEventDraft: FfiConverterRustBuffer<Cor
             FfiConverterOptionalString.write(value.`calendarId`, buf)
             FfiConverterOptionalTypeCoreRecurrence.write(value.`recurrence`, buf)
             FfiConverterOptionalString.write(value.`unreadableRecurrence`, buf)
+            FfiConverterSequenceTypeCoreEventAlert.write(value.`alerts`, buf)
+            FfiConverterSequenceString.write(value.`unreadableAlerts`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
@@ -5794,6 +5868,53 @@ public object FfiConverterTypeCoreDeviceState: FfiConverterRustBuffer<CoreDevice
             FfiConverterULong.write(value.`manifestSeq`, buf)
             FfiConverterULong.write(value.`rosterSeq`, buf)
             FfiConverterByteArray.write(value.`rosterTranscript`, buf)
+    }
+}
+
+
+
+/**
+ * One reminder on an event.
+ *
+ * `minutes_before` counts back from a timed event's start instant, or from local
+ * midnight on an all-day event's first day, so -540 is 09:00 on the day.
+ */
+data class CoreEventAlert (
+    var `minutesBefore`: kotlin.Int
+    , 
+    /**
+     * Keys of the stored entry this build does not write, as a JSON object.
+     */
+    var `extra`: kotlin.String? = null 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreEventAlert: FfiConverterRustBuffer<CoreEventAlert> {
+    override fun read(buf: ByteBuffer): CoreEventAlert {
+        return CoreEventAlert(
+            FfiConverterInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreEventAlert) = (
+            FfiConverterInt.allocationSize(value.`minutesBefore`) +
+            FfiConverterOptionalString.allocationSize(value.`extra`)
+    )
+
+    override fun write(value: CoreEventAlert, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`minutesBefore`, buf)
+            FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
 
@@ -13209,6 +13330,34 @@ public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>
 /**
  * @suppress
  */
+public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Int> {
+        val len = buf.getInt()
+        return List<kotlin.Int>(len) {
+            FfiConverterInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Int>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Int>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceULong: FfiConverterRustBuffer<List<kotlin.ULong>> {
     override fun read(buf: ByteBuffer): List<kotlin.ULong> {
         val len = buf.getInt()
@@ -13731,6 +13880,34 @@ public object FfiConverterSequenceTypeCoreDeviceLabelObject: FfiConverterRustBuf
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreDeviceLabelObject.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreEventAlert: FfiConverterRustBuffer<List<CoreEventAlert>> {
+    override fun read(buf: ByteBuffer): List<CoreEventAlert> {
+        val len = buf.getInt()
+        return List<CoreEventAlert>(len) {
+            FfiConverterTypeCoreEventAlert.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreEventAlert>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreEventAlert.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreEventAlert>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreEventAlert.write(it, buf)
         }
     }
 }
@@ -15509,6 +15686,41 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterOptionalString.lower(`collectionId`),_status)
+}
+    )
+    }
+    
+ fun `alertLabel`(`minutesBefore`: kotlin.Int, `allDay`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_alert_label(
+    
+        
+        FfiConverterInt.lower(`minutesBefore`),
+        FfiConverterBoolean.lower(`allDay`),_status)
+}
+    )
+    }
+    
+ fun `alertPresets`(`allDay`: kotlin.Boolean): List<kotlin.Int> {
+            return FfiConverterSequenceInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_alert_presets(
+    
+        
+        FfiConverterBoolean.lower(`allDay`),_status)
+}
+    )
+    }
+    
+ fun `alertRetimed`(`minutesBefore`: kotlin.Int, `allDay`: kotlin.Boolean): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_alert_retimed(
+    
+        
+        FfiConverterInt.lower(`minutesBefore`),
+        FfiConverterBoolean.lower(`allDay`),_status)
 }
     )
     }

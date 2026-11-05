@@ -1,6 +1,8 @@
 package com.sealbook.app
 
 import com.sealbook.app.data.calendar.CalendarSerialization
+import com.sealbook.app.data.calendar.Reminders
+import com.sealbook.app.data.model.EventAlert
 import com.sealbook.app.ui.calendar.RepeatChoice
 import com.sealbook.app.ui.calendar.toDraft
 import com.sealbook.app.ui.calendar.toEvent
@@ -234,4 +236,36 @@ class CalendarPayloadTest {
         )
         assertNull(CalendarSerialization.calendarNameById(calendars, null))
     }
+
+    @Test
+    fun `reminder presets and labels are the ones every client shows`() {
+        assertEquals(constants.getInt("max_event_alerts"), Reminders.MAX_EVENT_ALERTS)
+        for ((allDay, key) in listOf(false to "timed_alert_presets", true to "all_day_alert_presets")) {
+            val expected = constants.getJSONArray(key)
+            val presets = Reminders.presets(allDay)
+            assertEquals(expected.length(), presets.size)
+            presets.forEachIndexed { index, minutes ->
+                val entry = expected.getJSONObject(index)
+                assertEquals(entry.getInt("minutes_before"), minutes)
+                assertEquals(entry.getString("label"), Reminders.label(minutes, allDay))
+            }
+        }
+    }
+
+    @Test
+    fun `an edit from the composer keeps the reminders, unreadable ones included`() {
+        val stored = """{"@type":"CalendarEvent","version":"1.0","title":"Standup","start":"2026-10-01T09:00:00Z","alerts":[{"minutesBefore":15},{"at":"later"}]}"""
+        val zone = ZoneId.of("Europe/London")
+        val event = CalendarSerialization.parseEvent("e1", stored)
+        assertEquals(listOf(EventAlert(15)), event.alerts)
+
+        val draft = event.toDraft(zone, emptyList())
+        val edited = draft.copy(alerts = Reminders.withAdded(draft.alerts, 60)).toEvent("e1", zone)
+        val written = JSONObject(CalendarSerialization.serializeEvent(edited))
+        assertEquals(
+            """[{"minutesBefore":60},{"minutesBefore":15},{"at":"later"}]""",
+            written.getJSONArray("alerts").toString(),
+        )
+    }
+
 }
