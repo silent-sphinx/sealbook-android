@@ -8,6 +8,7 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.offline.MemoryOfflineStore
 import com.sealbook.app.data.offline.OfflineQueue
+import com.sealbook.app.data.offline.Queued
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,7 +16,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -26,6 +30,9 @@ import uniffi.sealbook_core.FailedWrite
 import uniffi.sealbook_core.LocalObject
 import uniffi.sealbook_core.outboxPush
 import uniffi.sealbook_core.outboxSettle
+
+/** Writes per [VaultRepository.putAll] call for an import, so progress still moves. */
+const val BULK_CHUNK = 100
 
 /** The decrypted collection the screens share, and how it was obtained. */
 data class VaultState(
@@ -57,15 +64,18 @@ data class VaultState(
  */
 class VaultRepository(val session: Session) {
 
-    private val vault = VaultClient(SealbookApi(), session)
+    private val store = session.offlineStore ?: MemoryOfflineStore()
+    private val vault = VaultClient(SealbookApi(), session, store)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val queue = OfflineQueue(session.offlineStore ?: MemoryOfflineStore())
+
+    /** Lazy, so the stored copy is decrypted on the IO scope rather than the screen's thread. */
+    val queue by lazy { OfflineQueue(store) }
 
     private val _state = MutableStateFlow(VaultState(offline = session.offline))
     val state: StateFlow<VaultState> = _state.asStateFlow()
 
     /** What a flush has to tell the person. */
-    val notices: SharedFlow<String> get() = queue.notices
+    val notices: Flow<String> = flow { emitAll(queue.notices) }.flowOn(Dispatchers.IO)
 
     private var started = false
     private var loadJob: Job? = null
@@ -100,7 +110,7 @@ class VaultRepository(val session: Session) {
         val objects = queue.view().map { it.toVaultObject() }
         _state.update { current ->
             current.copy(
-                objects = objects,
+                objects = if (objects == current.objects) current.objects else objects,
                 loaded = current.loaded || loaded,
                 offline = session.offline,
             )
@@ -125,10 +135,8 @@ class VaultRepository(val session: Session) {
                     sendQueued()
                     // Under the flush's lock, so a read never overlaps a write's
                     // manifest and mistakes the older sequence for a rollback.
-                    val (copy, unreadable) = queue.flushLock.withLock { vault.readVault() }
-                    // A read missing rows this device could not open is the worse
-                    // copy: the stored one still holds them.
-                    queue.setVault(copy, persist = unreadable == 0)
+                    val copy = queue.flushLock.withLock { vault.readVault(queue.vault).first }
+                    if (copy != queue.vault) queue.setVault(copy)
                 }
                 showLocal()
                 _state.update { it.copy(isLoading = false, error = null) }
@@ -179,6 +187,24 @@ class VaultRepository(val session: Session) {
             if (t.status == 0) emptyMap() else throw t
         }
         refused[objectId]?.let { throw IllegalStateException(it) }
+    }
+
+    /**
+     * Queues several writes at once and sends them in as few batches as core
+     * sizes, rather than one request and one stored copy per object. Outbox
+     * order is kept, so a write sent after another still lands after it.
+     */
+    suspend fun putAll(writes: List<Queued>) {
+        if (writes.isEmpty()) return
+        queue.queueAll(writes)
+        showLocal()
+        if (session.offline) return
+        val refused = try {
+            sendQueued()
+        } catch (t: ApiError) {
+            if (t.status == 0) emptyMap() else throw t
+        }
+        writes.firstNotNullOfOrNull { refused[it.id] }?.let { throw IllegalStateException(it) }
     }
 
     /** Sends what is queued, from a reconnect or the retry timer. */

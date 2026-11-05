@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.model.*
+import com.sealbook.app.data.offline.Queued
+import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -111,9 +113,10 @@ class TasksViewModel(
     private data class Loaded(val tasks: List<Task>, val lists: List<TaskList>)
 
     private fun observeVault() {
+        val mapper = ObjectsMapper(::mapTasks)
         viewModelScope.launch {
             vault.state.collect { vs ->
-                val loaded = withContext(Dispatchers.Default) { mapTasks(vs.objects) }
+                val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
                 if (vs.loaded && vs.error == null) ensureDefaultList()
             }
@@ -220,16 +223,24 @@ class TasksViewModel(
         vault.put(id, TASK_CONTENT_TYPE, TaskRules.serializeTask(draft, TaskTime.stamp(clock())))
     }
 
+    private suspend fun putTasks(drafts: List<Pair<String, TaskDraft>>) {
+        val stamp = TaskTime.stamp(clock())
+        vault.putAll(drafts.map { (id, draft) -> Queued(id, TASK_CONTENT_TYPE, TaskRules.serializeTask(draft, stamp)) })
+    }
+
     private suspend fun putList(id: String, draft: CoreTaskListDraft) {
         vault.put(id, TASK_LIST_CONTENT_TYPE, TaskRules.serializeList(draft))
     }
 
     /** Lists, then tasks, then the deletes, so nothing goes before what it held has moved. */
     private suspend fun writePlan(plan: CoreTaskPlan) {
-        for (write in plan.lists) putList(write.id, write.draft)
-        for (write in plan.tasks) putTask(write.id, write.draft)
-        for (id in plan.removedTasks) vault.put(id, TASK_CONTENT_TYPE, "", tombstone = true)
-        for (id in plan.removedLists) vault.put(id, TASK_LIST_CONTENT_TYPE, "", tombstone = true)
+        val stamp = TaskTime.stamp(clock())
+        vault.putAll(
+            plan.lists.map { Queued(it.id, TASK_LIST_CONTENT_TYPE, TaskRules.serializeList(it.draft)) } +
+                plan.tasks.map { Queued(it.id, TASK_CONTENT_TYPE, TaskRules.serializeTask(it.draft, stamp)) } +
+                plan.removedTasks.map { Queued(it, TASK_CONTENT_TYPE, "", tombstone = true) } +
+                plan.removedLists.map { Queued(it, TASK_LIST_CONTENT_TYPE, "", tombstone = true) }
+        )
     }
 
     /** Applies [plan] unless core refused it, in which case its sentence is shown. */
@@ -353,8 +364,7 @@ class TasksViewModel(
                 }
             },
         ) {
-            putTask(task.id, tick.draft)
-            for (write in tick.reopened) putTask(write.id, write.draft)
+            putTasks(listOf(task.id to tick.draft) + tick.reopened.map { it.id to it.draft })
         }
     }
 
@@ -362,8 +372,7 @@ class TasksViewModel(
         val notice = _uiState.value.rollNotice ?: return
         _uiState.update { it.copy(rollNotice = null) }
         write("Failed to undo") {
-            putTask(notice.previous.id, TaskRules.draftOf(notice.previous))
-            for (child in notice.reopened) putTask(child.id, TaskRules.draftOf(child))
+            putTasks((listOf(notice.previous) + notice.reopened).map { it.id to TaskRules.draftOf(it) })
         }
     }
 

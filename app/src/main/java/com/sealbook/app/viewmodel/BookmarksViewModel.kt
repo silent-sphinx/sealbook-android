@@ -11,6 +11,9 @@ import com.sealbook.app.data.bookmark.BookmarkExport
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
+import com.sealbook.app.data.offline.Queued
+import com.sealbook.app.data.repository.BULK_CHUNK
+import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -139,9 +142,10 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
     }
 
     private fun observeVault() {
+        val mapper = ObjectsMapper(::mapBookmarks)
         viewModelScope.launch {
             vault.state.collect { vs ->
-                val loaded = withContext(Dispatchers.Default) { mapBookmarks(vs.objects) }
+                val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
                 if (vs.loaded && vs.error == null) ensureDefaultCollection()
             }
@@ -582,33 +586,22 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    for (child in children) {
-                        vault.put(
-                            objectId = child.id,
-                            contentType = BOOKMARK_COLLECTION_CONTENT_TYPE,
-                            plaintext = BookmarkSerialization.serializeCollection(
-                                child.name,
-                                parentId,
-                                child.raw,
-                            ),
-                        )
-                    }
-                    for (bookmark in affected) {
-                        vault.put(
-                            objectId = bookmark.id,
-                            contentType = BOOKMARK_CONTENT_TYPE,
-                            plaintext = BookmarkSerialization.serializeBookmark(
-                                bookmark.toDraft().copy(
-                                    collectionId = parentId ?: DEFAULT_BOOKMARK_COLLECTION_ID,
+                    vault.putAll(
+                        children.map {
+                            Queued(
+                                it.id,
+                                BOOKMARK_COLLECTION_CONTENT_TYPE,
+                                BookmarkSerialization.serializeCollection(it.name, parentId, it.raw),
+                            )
+                        } + affected.map {
+                            Queued(
+                                it.id,
+                                BOOKMARK_CONTENT_TYPE,
+                                BookmarkSerialization.serializeBookmark(
+                                    it.toDraft().copy(collectionId = parentId ?: DEFAULT_BOOKMARK_COLLECTION_ID),
                                 ),
-                            ),
-                        )
-                    }
-                    vault.put(
-                        objectId = collectionId,
-                        contentType = BOOKMARK_COLLECTION_CONTENT_TYPE,
-                        plaintext = "",
-                        tombstone = true,
+                            )
+                        } + Queued(collectionId, BOOKMARK_COLLECTION_CONTENT_TYPE, "", tombstone = true)
                     )
                 }
                 _uiState.update {
@@ -686,13 +679,11 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
                         )
                         targetName = name
                     }
-                    for (draft in read.bookmarks) {
-                        vault.put(
-                            objectId = newUuid(),
-                            contentType = BOOKMARK_CONTENT_TYPE,
-                            plaintext = BookmarkSerialization.serializeBookmark(draft.copy(collectionId = target)),
-                        )
-                        written += 1
+                    for (chunk in read.bookmarks.chunked(BULK_CHUNK)) {
+                        vault.putAll(chunk.map {
+                            Queued(newUuid(), BOOKMARK_CONTENT_TYPE, BookmarkSerialization.serializeBookmark(it.copy(collectionId = target)))
+                        })
+                        written += chunk.size
                         _uiState.update { it.copy(importProgress = ImportProgress(written, total)) }
                     }
                 }

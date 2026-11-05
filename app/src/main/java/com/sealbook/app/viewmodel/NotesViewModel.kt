@@ -10,6 +10,9 @@ import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.model.VaultObject
+import com.sealbook.app.data.offline.Queued
+import com.sealbook.app.data.repository.BULK_CHUNK
+import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -168,9 +171,10 @@ class NotesViewModel(val session: Session) : ViewModel() {
      * shows this device's copy at once and kicks off the first server read.
      */
     private fun observeVault() {
+        val mapper = ObjectsMapper(::mapNotes)
         viewModelScope.launch {
             vault.state.collect { vs ->
-                val loaded = withContext(Dispatchers.Default) { mapNotes(vs.objects) }
+                val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
                 if (vs.loaded && vs.error == null) ensureDefaultNotebook()
             }
@@ -517,14 +521,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    for (id in ids) {
-                        vault.put(
-                            objectId = id,
-                            contentType = NOTE_CONTENT_TYPE,
-                            plaintext = "",
-                            tombstone = true,
-                        )
-                    }
+                    vault.putAll(ids.map { Queued(it, NOTE_CONTENT_TYPE, "", tombstone = true) })
                 }
                 _uiState.update {
                     it.copy(
@@ -637,12 +634,12 @@ class NotesViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    for (note in affected) {
+                    val noteWrites = affected.map { note ->
                         if (destinationNotebookId != null) {
-                            vault.put(
-                                objectId = note.id,
-                                contentType = NOTE_CONTENT_TYPE,
-                                plaintext = NoteSerialization.serializeNote(
+                            Queued(
+                                note.id,
+                                NOTE_CONTENT_TYPE,
+                                NoteSerialization.serializeNote(
                                     note.toDraft().copy(
                                         notebookId = destinationNotebookId,
                                         // The tree does not survive the move:
@@ -653,20 +650,10 @@ class NotesViewModel(val session: Session) : ViewModel() {
                                 ),
                             )
                         } else {
-                            vault.put(
-                                objectId = note.id,
-                                contentType = NOTE_CONTENT_TYPE,
-                                plaintext = "",
-                                tombstone = true,
-                            )
+                            Queued(note.id, NOTE_CONTENT_TYPE, "", tombstone = true)
                         }
                     }
-                    vault.put(
-                        objectId = notebookId,
-                        contentType = NOTEBOOK_CONTENT_TYPE,
-                        plaintext = "",
-                        tombstone = true,
-                    )
+                    vault.putAll(noteWrites + Queued(notebookId, NOTEBOOK_CONTENT_TYPE, "", tombstone = true))
                 }
                 _uiState.update {
                     it.copy(
@@ -726,14 +713,12 @@ class NotesViewModel(val session: Session) : ViewModel() {
             }
             try {
                 withContext(Dispatchers.IO) {
-                    result.notes.forEachIndexed { index, draft ->
-                        vault.put(
-                            objectId = newUuid(),
-                            contentType = NOTE_CONTENT_TYPE,
-                            plaintext = NoteSerialization.serializeNote(draft),
-                        )
+                    var written = 0
+                    for (chunk in result.notes.chunked(BULK_CHUNK)) {
+                        vault.putAll(chunk.map { Queued(newUuid(), NOTE_CONTENT_TYPE, NoteSerialization.serializeNote(it)) })
+                        written += chunk.size
                         _uiState.update {
-                            it.copy(importProgress = ImportProgress(index + 1, result.notes.size))
+                            it.copy(importProgress = ImportProgress(written, result.notes.size))
                         }
                     }
                 }

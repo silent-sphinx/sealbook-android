@@ -27,6 +27,9 @@ interface OfflinePersistence {
     fun loadOutbox(): Outbox
     /** Throws [OutboxStorageException] when the queue could not be stored. */
     fun saveOutbox(outbox: Outbox)
+    /** The verified sealed rows of the last read, so the next one fetches only the change log tail. */
+    fun loadSealed(): String?
+    fun saveSealed(snapshot: String)
     fun clear()
 }
 
@@ -38,6 +41,7 @@ fun emptyOutbox() = Outbox(version = 1u, writes = emptyList(), failed = emptyLis
 class MemoryOfflineStore : OfflinePersistence {
     private var vault: LocalVault? = null
     private var outbox: Outbox = emptyOutbox()
+    private var sealed: String? = null
     override val hasVault get() = vault != null
     override fun loadVault() = vault
     override fun saveVault(vault: LocalVault): Boolean {
@@ -48,9 +52,14 @@ class MemoryOfflineStore : OfflinePersistence {
     override fun saveOutbox(outbox: Outbox) {
         this.outbox = outbox
     }
+    override fun loadSealed() = sealed
+    override fun saveSealed(snapshot: String) {
+        sealed = snapshot
+    }
     override fun clear() {
         vault = null
         outbox = emptyOutbox()
+        sealed = null
     }
 }
 
@@ -64,6 +73,7 @@ class OfflineStore(context: Context) : OfflinePersistence {
     private val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
     private val vaultFile = File(appContext.filesDir, "local-vault.json.enc")
     private val outboxFile = File(appContext.filesDir, "outbox.json.enc")
+    private val sealedFile = File(appContext.filesDir, "sealed-rows.json.enc")
     /** The snapshot this store replaced. */
     private val legacyFile = File(appContext.filesDir, "vault-snapshot.json.enc")
 
@@ -146,7 +156,18 @@ class OfflineStore(context: Context) : OfflinePersistence {
         }
     }
 
+    override fun loadSealed(): String? = try {
+        read(sealedFile)
+    } catch (_: Throwable) {
+        null
+    }
+
+    override fun saveSealed(snapshot: String) {
+        runCatching { write(sealedFile, snapshot) }
+    }
+
     override fun clear() {
+        runCatching { sealedFile.delete() }
         runCatching { vaultFile.delete() }
         runCatching { outboxFile.delete() }
         runCatching { legacyFile.delete() }

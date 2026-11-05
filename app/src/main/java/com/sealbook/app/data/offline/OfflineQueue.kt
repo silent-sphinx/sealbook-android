@@ -17,6 +17,13 @@ import uniffi.sealbook_core.localView
 import uniffi.sealbook_core.outboxPush
 import java.time.Instant
 
+data class Queued(
+    val id: String,
+    val contentType: String,
+    val payload: String,
+    val tombstone: Boolean = false,
+)
+
 data class QueueState(
     val pending: Int = 0,
     val failed: List<FailedWrite> = emptyList(),
@@ -81,6 +88,28 @@ class OfflineQueue(private val store: OfflinePersistence) {
             queuedAt = Instant.now().toString(),
         )
         mutate { outboxPush(it, write) }
+    }
+
+    /** Queues several writes in one outbox change, so the outbox is stored once. */
+    suspend fun queueAll(writes: List<Queued>) {
+        if (writes.isEmpty()) return
+        val now = Instant.now().toString()
+        val live = vault.objects.filter { !it.tombstone }.associateBy { it.id }
+        mutate { current ->
+            writes.fold(current) { next, write ->
+                outboxPush(
+                    next,
+                    PendingWrite(
+                        id = write.id,
+                        contentType = write.contentType,
+                        tombstone = write.tombstone,
+                        payload = if (write.tombstone) "" else write.payload,
+                        base = live[write.id],
+                        queuedAt = now,
+                    ),
+                )
+            }
+        }
     }
 
     fun announce(notice: String) {

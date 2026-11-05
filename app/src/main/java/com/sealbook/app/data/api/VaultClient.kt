@@ -1,11 +1,13 @@
 package com.sealbook.app.data.api
 
 import com.sealbook.app.data.model.DevicePublic
+import com.sealbook.app.data.offline.OfflinePersistence
 import com.sealbook.app.data.offline.OfflineQueue
 import com.sealbook.app.data.offline.emptyVault
 import com.sealbook.app.data.model.VaultExport
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.model.Session
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -135,6 +137,8 @@ data class RotationResult(
 class VaultClient(
     private val api: SealbookApi,
     private val session: Session,
+    /** Where the verified sealed rows outlive the process, so a relaunch reads only the tail. */
+    private val sealedStore: OfflinePersistence? = null,
 ) {
     private val server get() = session.state.server
     private val collectionId get() = session.state.collectionId
@@ -168,6 +172,7 @@ class VaultClient(
      */
     private var sealedCache: List<SealedRow>? = null
     private var sealedEpoch: ULong? = null
+    private var hydrated = false
 
     /**
      * Content digests by object id and ciphertext, so verifying the merged set
@@ -392,6 +397,7 @@ class VaultClient(
      * answers `resync`), or when the key epoch moved.
      */
     suspend fun listSealed(): List<SealedRow> {
+        hydrate()
         val cache = sealedCache
         val watermark = cache?.maxOfOrNull { it.revision }?.toLong() ?: 0L
         val incremental = cache != null && watermark > 0L && sealedEpoch != null
@@ -401,8 +407,19 @@ class VaultClient(
         // was started from must be replaced rather than merged onto.
         val rows = if (!walk.full && walk.keyEpoch == sealedEpoch) {
             // Past revisions already in hand, plus the log tail; `finalize`
-            // collapses them to the latest of each and verifies the result.
-            cache!! + walk.rows
+            // collapses them to the latest of each and verifies the result. A
+            // merge that does not verify is retried as a full read before any
+            // failure is reported, since the cache may come from disk.
+            try {
+                return finalize(cache!! + walk.rows, walk.manifestJson, walk.keyEpoch)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                sealedCache = null
+                sealedEpoch = null
+                val full = walkFeed(after = 0L)
+                return finalize(full.rows, full.manifestJson, full.keyEpoch)
+            }
         } else if (walk.full) {
             walk.rows
         } else {
@@ -477,18 +494,61 @@ class VaultClient(
     /** The rows one page served, in the shape the rest of this client holds them. */
     private fun rowsOf(page: JSONObject): List<SealedRow> {
         val objects = page.optJSONArray("objects") ?: JSONArray()
-        return (0 until objects.length()).map { index ->
-            val obj = objects.getJSONObject(index)
-            SealedRow(
-                id = obj.getString("id"),
-                revision = obj.optLong("revision", 0L).toULong(),
-                tombstone = obj.optBoolean("tombstone", false),
-                nonce = obj.optString("nonce", ""),
-                ciphertext = obj.optString("ciphertext", ""),
-                paddedSize = obj.optLong("padded_size", 0L).toULong(),
-                contentType = obj.optString("content_type", ""),
+        return (0 until objects.length()).map { sealedRowOf(objects.getJSONObject(it)) }
+    }
+
+    private fun sealedRowOf(obj: JSONObject) = SealedRow(
+        id = obj.getString("id"),
+        revision = obj.optLong("revision", 0L).toULong(),
+        tombstone = obj.optBoolean("tombstone", false),
+        nonce = obj.optString("nonce", ""),
+        ciphertext = obj.optString("ciphertext", ""),
+        paddedSize = obj.optLong("padded_size", 0L).toULong(),
+        contentType = obj.optString("content_type", ""),
+    )
+
+    /**
+     * Loads the sealed rows the last process verified, once. Nothing here is
+     * trusted: the merged set is verified against the fresh manifest as any
+     * read is, and a merge that fails falls back to a full read.
+     */
+    private fun hydrate() {
+        if (hydrated) return
+        hydrated = true
+        if (sealedCache != null) return
+        val text = sealedStore?.loadSealed() ?: return
+        runCatching {
+            val snapshot = JSONObject(text)
+            if (snapshot.getString("collection_id") != collectionId) return
+            val rows = snapshot.getJSONArray("rows")
+            val loaded = (0 until rows.length()).map { sealedRowOf(rows.getJSONObject(it)) }
+            sealedEpoch = snapshot.getLong("key_epoch").toULong()
+            sealedCache = loaded
+        }
+    }
+
+    private fun persistSealed(rows: List<SealedRow>, keyEpoch: ULong) {
+        val store = sealedStore ?: return
+        val array = JSONArray()
+        for (row in rows) {
+            array.put(
+                JSONObject()
+                    .put("id", row.id)
+                    .put("revision", row.revision.toLong())
+                    .put("tombstone", row.tombstone)
+                    .put("nonce", row.nonce)
+                    .put("ciphertext", row.ciphertext)
+                    .put("padded_size", row.paddedSize.toLong())
+                    .put("content_type", row.contentType)
             )
         }
+        store.saveSealed(
+            JSONObject()
+                .put("collection_id", collectionId)
+                .put("key_epoch", keyEpoch.toLong())
+                .put("rows", array)
+                .toString()
+        )
     }
 
     /**
@@ -574,8 +634,10 @@ class VaultClient(
             current.forEach { digestOf(it) }
         }
         digestCache = nextDigests
+        val changed = current != sealedCache || keyEpoch != sealedEpoch
         sealedCache = current
         sealedEpoch = keyEpoch
+        if (changed) persistSealed(current, keyEpoch)
         return current
     }
 
@@ -629,15 +691,22 @@ class VaultClient(
      * The whole collection, verified and opened, as this device's vault copy,
      * with the count of rows it could not open.
      */
-    suspend fun readVault(): Pair<LocalVault, Int> {
+    suspend fun readVault(previous: LocalVault = emptyVault()): Pair<LocalVault, Int> {
         val rows = listSealed()
         val live = rows.filter { !it.tombstone }
+        val known = previous.objects.associateBy { it.id }
+        if (openedCache.isEmpty()) openedCache = seedOpened(live, known)
         val opened = openLive(live)
         val objects = rows.filter { it.tombstone }.map { tombstoneOf(it) }.toMutableList()
         var unreadable = 0
         for (index in live.indices) {
             when (val result = opened[index] ?: continue) {
-                is RowOutcome.Unreadable -> unreadable += 1
+                is RowOutcome.Unreadable -> {
+                    unreadable += 1
+                    // The stored copy is the better one for a row this read
+                    // could not open, so it is carried rather than dropped.
+                    known[live[index].id]?.takeIf { !it.tombstone }?.let(objects::add)
+                }
                 is RowOutcome.Deleted -> objects.add(tombstoneOf(live[index]))
                 is RowOutcome.Object -> objects.add(
                     LocalObject(
@@ -652,6 +721,21 @@ class VaultClient(
         }
         val latest = rows.maxOfOrNull { it.revision } ?: 0uL
         return localVaultApply(emptyVault(), objects, latest, session.keyEpoch) to unreadable
+    }
+
+    /**
+     * Opened payloads from the stored vault copy, for rows at the revision it
+     * holds, so a relaunch does not decrypt every object again.
+     */
+    private fun seedOpened(live: List<SealedRow>, known: Map<String, LocalObject>): Map<String, RowOutcome> {
+        val seeded = HashMap<String, RowOutcome>()
+        for (row in live) {
+            val copy = known[row.id] ?: continue
+            if (copy.revision != row.revision) continue
+            seeded[cacheKey(row.id, row.ciphertext)] =
+                if (copy.tombstone) RowOutcome.Deleted else RowOutcome.Object(copy.contentType, copy.payload)
+        }
+        return seeded
     }
 
     private fun tombstoneOf(row: SealedRow) = LocalObject(

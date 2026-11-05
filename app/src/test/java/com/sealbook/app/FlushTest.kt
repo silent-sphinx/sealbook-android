@@ -8,6 +8,7 @@ import com.sealbook.app.data.model.NOTE_CONTENT_TYPE
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.offline.MemoryOfflineStore
 import com.sealbook.app.data.offline.OfflineQueue
+import com.sealbook.app.data.offline.Queued
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -79,6 +80,7 @@ class FlushTest {
         var seq = 1L
         /** Runs before a write is taken; a non-null answer replaces it. */
         var onWrite: (() -> HttpResponse?)? = null
+        val asked = mutableListOf<String>()
 
         private fun latest() = rows.maxOfOrNull { it.revision } ?: 0L
         private fun current() = rows.associateBy { it.id }.values.toList()
@@ -150,6 +152,7 @@ class FlushTest {
         override fun request(method: String, url: String, body: String?, bearer: String?): HttpResponse {
             val path = url.substringAfter("://").substringAfter("/").let { "/$it" }
             val route = path.substringBefore("?")
+            asked.add(path)
             return when {
                 method == "PUT" && (route.endsWith("/objects") || route.endsWith("/objects/batch")) -> {
                     onWrite?.invoke()?.let { return it }
@@ -320,6 +323,62 @@ class FlushTest {
         assertNull(client.flush(queue).stopped)
 
         assertEquals("Two", server.payloadOf(id).getString("title"))
+        assertTrue(queue.outbox.writes.isEmpty())
+    }
+
+    @Test
+    fun aRelaunchedClientReadsOnlyTheTailAndKeepsEveryObject() = runBlocking {
+        val store = MemoryOfflineStore()
+        val first = server.ids().size
+        server.remote(id, note("One", "a", "2026-11-01T08:00:00.000Z"))
+        val other = UUID.randomUUID().toString()
+        server.remote(other, note("Two", "b", "2026-11-01T08:00:00.000Z"))
+        val before = VaultClient(SealbookApi(server), session, store).readVault().first
+        val third = UUID.randomUUID().toString()
+        server.remote(third, note("Three", "c", "2026-11-01T08:00:00.000Z"))
+        server.asked.clear()
+
+        val (after, unreadable) = VaultClient(SealbookApi(server), session, store).readVault(before)
+
+        assertEquals(0, first)
+        assertEquals(0, unreadable)
+        assertTrue(server.asked.any { it.contains("/changes") && it.contains("after=2") })
+        assertTrue(server.asked.none { it.contains("/changes") && it.contains("after=0") })
+        assertEquals(
+            mapOf(id to "One", other to "Two", third to "Three"),
+            after.objects.associate { it.id to JSONObject(it.payload).getString("title") },
+        )
+    }
+
+    @Test
+    fun aStoredSnapshotThatDoesNotVerifyFallsBackToAFullRead() = runBlocking {
+        val store = MemoryOfflineStore()
+        server.remote(id, note("One", "a", "2026-11-01T08:00:00.000Z"))
+        VaultClient(SealbookApi(server), session, store).readVault()
+        val snapshot = JSONObject(store.loadSealed()!!)
+        snapshot.getJSONArray("rows").getJSONObject(0).put("revision", 7)
+        store.saveSealed(snapshot.toString())
+        server.remote(UUID.randomUUID().toString(), note("Two", "b", "2026-11-01T08:00:00.000Z"))
+        server.asked.clear()
+
+        val (after, _) = VaultClient(SealbookApi(server), session, store).readVault()
+
+        assertTrue(server.asked.any { it.contains("/changes") && it.contains("after=0") })
+        assertEquals(2, after.objects.count { !it.tombstone })
+    }
+
+    @Test
+    fun queuedTogetherWritesGoOutInOneRequest() = runBlocking {
+        opened()
+        val ids = List(3) { UUID.randomUUID().toString() }
+        queue.queueAll(ids.map { Queued(it, NOTE_CONTENT_TYPE, note(it, "x", "2026-11-02T09:00:00.000Z")) })
+        server.asked.clear()
+
+        val report = client.flush(queue)
+
+        assertNull(report.stopped)
+        assertEquals(1, server.asked.count { it.contains("/objects") })
+        assertTrue(server.ids().containsAll(ids))
         assertTrue(queue.outbox.writes.isEmpty())
     }
 }

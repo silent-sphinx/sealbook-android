@@ -8,6 +8,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
+import com.sealbook.app.data.offline.Queued
+import com.sealbook.app.data.repository.BULK_CHUNK
+import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -181,9 +184,10 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      * server read.
      */
     private fun observeVault() {
+        val mapper = ObjectsMapper(::mapCalendars)
         viewModelScope.launch {
             vault.state.collect { vs ->
-                val loaded = withContext(Dispatchers.Default) { mapCalendars(vs.objects) }
+                val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
                 if (vs.loaded && vs.error == null) ensureDefaultCalendar()
             }
@@ -504,9 +508,11 @@ class CalendarViewModel(val session: Session) : ViewModel() {
             }
             try {
                 withContext(Dispatchers.IO) {
-                    doomed.forEachIndexed { index, event ->
-                        tombstoneEvent(event.id)
-                        _uiState.update { it.copy(deleteProgress = DeleteProgress(index + 1, doomed.size + 1)) }
+                    var done = 0
+                    for (chunk in doomed.chunked(BULK_CHUNK)) {
+                        vault.putAll(chunk.map { Queued(it.id, CALENDAR_EVENT_CONTENT_TYPE, "", tombstone = true) })
+                        done += chunk.size
+                        _uiState.update { it.copy(deleteProgress = DeleteProgress(done, doomed.size + 1)) }
                     }
                     vault.put(
                         objectId = calendarId,
@@ -579,13 +585,13 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                             ),
                         )
                     }
-                    drafts.forEachIndexed { index, draft ->
-                        vault.put(
-                            objectId = newUuid(),
-                            contentType = CALENDAR_EVENT_CONTENT_TYPE,
-                            plaintext = CalendarSerialization.serializeEvent(draft.toEvent("", calendarId)),
-                        )
-                        _uiState.update { it.copy(importProgress = ImportProgress(index + 1, drafts.size)) }
+                    var written = 0
+                    for (chunk in drafts.chunked(BULK_CHUNK)) {
+                        vault.putAll(chunk.map {
+                            Queued(newUuid(), CALENDAR_EVENT_CONTENT_TYPE, CalendarSerialization.serializeEvent(it.toEvent("", calendarId)))
+                        })
+                        written += chunk.size
+                        _uiState.update { it.copy(importProgress = ImportProgress(written, drafts.size)) }
                     }
                 }
                 _uiState.update {

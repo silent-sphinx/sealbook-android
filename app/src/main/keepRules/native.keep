@@ -1,0 +1,14 @@
+# JNA binds the uniffi interfaces by reflection: method names must match the
+# native symbols, and Structure reads its fields by name.
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.Library { *; }
+-keep class * implements com.sun.jna.Callback { *; }
+-keep class * extends com.sun.jna.Structure { *; }
+-dontwarn java.awt.**
+
+# Generated uniffi bindings: native callbacks and lowered types are reached from
+# Rust by name.
+-keep class uniffi.** { *; }
+
+# Compile-time annotations Tink (under security-crypto) references but does not ship.
+-dontwarn com.google.errorprone.annotations.**

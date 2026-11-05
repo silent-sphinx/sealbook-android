@@ -11,6 +11,9 @@ import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.api.SealbookApi
+import com.sealbook.app.data.offline.Queued
+import com.sealbook.app.data.repository.BULK_CHUNK
+import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -231,9 +234,10 @@ class ContactsViewModel(val session: Session) : ViewModel() {
      * first server read.
      */
     private fun observeVault() {
+        val mapper = ObjectsMapper(::mapContacts)
         viewModelScope.launch {
             vault.state.collect { vs ->
-                val loaded = withContext(Dispatchers.Default) { mapContacts(vs.objects) }
+                val loaded = mapper.of(vs.objects)
                 applyContacts(loaded, vs)
             }
         }
@@ -484,30 +488,15 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                     // rather than in parallel: the second would otherwise present a
                     // stale sequence and be rejected.
                     val containedContacts = _uiState.value.contacts.filter { it.addressBookId == bookId }
-                    containedContacts.forEach { contact ->
+                    val contactWrites = containedContacts.map { contact ->
                         if (destinationBookId != null) {
                             val moved = contact.toDraft().copy(addressBookId = destinationBookId)
-                            vault.put(
-                                objectId = contact.id,
-                                contentType = JSCONTACT_CONTENT_TYPE,
-                                plaintext = ContactSerialization.serializeCard(moved),
-                            )
+                            Queued(contact.id, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(moved))
                         } else {
-                            vault.put(
-                                objectId = contact.id,
-                                contentType = JSCONTACT_CONTENT_TYPE,
-                                plaintext = "",
-                                tombstone = true,
-                            )
+                            Queued(contact.id, JSCONTACT_CONTENT_TYPE, "", tombstone = true)
                         }
                     }
-
-                    vault.put(
-                        objectId = bookId,
-                        contentType = ADDRESS_BOOK_CONTENT_TYPE,
-                        plaintext = "",
-                        tombstone = true,
-                    )
+                    vault.putAll(contactWrites + Queued(bookId, ADDRESS_BOOK_CONTENT_TYPE, "", tombstone = true))
                 }
 
                 _uiState.update {
@@ -529,14 +518,14 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    for ((index, draft) in drafts.withIndex()) {
-                        val cardDraft = draft.copy(addressBookId = resolveAddressBookId(targetBookId))
-                        vault.put(
-                            objectId = newUuid(),
-                            contentType = JSCONTACT_CONTENT_TYPE,
-                            plaintext = ContactSerialization.serializeCard(cardDraft),
-                        )
-                        _uiState.update { it.copy(importProgress = ImportProgress(index + 1, drafts.size)) }
+                    val bookId = resolveAddressBookId(targetBookId)
+                    var written = 0
+                    for (chunk in drafts.chunked(BULK_CHUNK)) {
+                        vault.putAll(chunk.map {
+                            Queued(newUuid(), JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(it.copy(addressBookId = bookId)))
+                        })
+                        written += chunk.size
+                        _uiState.update { it.copy(importProgress = ImportProgress(written, drafts.size)) }
                     }
                 }
 
