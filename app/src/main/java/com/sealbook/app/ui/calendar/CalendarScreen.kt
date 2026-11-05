@@ -279,60 +279,62 @@ fun CalendarScreen(
                     onOpenCalendars = { showCalendarSheet = true },
                 )
             } else {
-                when (mode) {
-                    CalendarMode.MONTH -> MonthView(
-                        month = anchorMonth,
-                        days = days,
-                        selected = selected,
-                        today = today,
-                        occurrences = window.events,
-                        spans = window.spans,
-                        calendars = uiState.calendars,
-                        onSelectDay = { selectDay(it) },
-                        onEditEvent = { openEditEvent(it) },
-                        taskMarks = taskMarks,
-                        onOpenTask = openTask,
-                    )
+                HorizontalSwipePaging(onPage = { shiftView(it) }) {
+                    when (mode) {
+                        CalendarMode.MONTH -> MonthView(
+                            month = anchorMonth,
+                            days = days,
+                            selected = selected,
+                            today = today,
+                            occurrences = window.events,
+                            spans = window.spans,
+                            calendars = uiState.calendars,
+                            onSelectDay = { selectDay(it) },
+                            onEditEvent = { openEditEvent(it) },
+                            taskMarks = taskMarks,
+                            onOpenTask = openTask,
+                        )
 
-                    CalendarMode.DAY -> DayTimelineView(
-                        day = selected,
-                        today = today,
-                        occurrences = window.events,
-                        spans = window.spans,
-                        calendars = uiState.calendars,
-                        nowMinutes = nowMinutes,
-                        onAddEvent = { day, hour -> openNewEvent(day, hour) },
-                        onEditEvent = { openEditEvent(it) },
-                        taskMarks = taskMarks,
-                        onOpenTask = openTask,
-                    )
+                        CalendarMode.DAY -> DayTimelineView(
+                            day = selected,
+                            today = today,
+                            occurrences = window.events,
+                            spans = window.spans,
+                            calendars = uiState.calendars,
+                            nowMinutes = nowMinutes,
+                            onAddEvent = { day, hour -> openNewEvent(day, hour) },
+                            onEditEvent = { openEditEvent(it) },
+                            taskMarks = taskMarks,
+                            onOpenTask = openTask,
+                        )
 
-                    CalendarMode.WEEK -> WeekTimelineView(
-                        days = week,
-                        selected = selected,
-                        today = today,
-                        occurrences = window.events,
-                        spans = window.spans,
-                        calendars = uiState.calendars,
-                        nowMinutes = nowMinutes,
-                        onSelectDay = { selectDay(it) },
-                        onAddEvent = { day, hour -> openNewEvent(day, hour) },
-                        onEditEvent = { openEditEvent(it) },
-                        taskMarks = taskMarks,
-                        onOpenTask = openTask,
-                    )
+                        CalendarMode.WEEK -> WeekTimelineView(
+                            days = week,
+                            selected = selected,
+                            today = today,
+                            occurrences = window.events,
+                            spans = window.spans,
+                            calendars = uiState.calendars,
+                            nowMinutes = nowMinutes,
+                            onSelectDay = { selectDay(it) },
+                            onAddEvent = { day, hour -> openNewEvent(day, hour) },
+                            onEditEvent = { openEditEvent(it) },
+                            taskMarks = taskMarks,
+                            onOpenTask = openTask,
+                        )
 
-                    CalendarMode.YEAR -> YearView(
-                        year = anchorMonth.year,
-                        today = today,
-                        selected = selected,
-                        occurrences = window.events,
-                        spans = window.spans,
-                        onOpenDay = { day ->
-                            selectDay(day)
-                            mode = CalendarMode.DAY
-                        },
-                    )
+                        CalendarMode.YEAR -> YearView(
+                            year = anchorMonth.year,
+                            today = today,
+                            selected = selected,
+                            occurrences = window.events,
+                            spans = window.spans,
+                            onOpenDay = { day ->
+                                selectDay(day)
+                                mode = CalendarMode.DAY
+                            },
+                        )
+                    }
                 }
             }
         }
