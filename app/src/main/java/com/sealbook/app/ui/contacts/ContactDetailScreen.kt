@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -513,7 +514,7 @@ private fun ContactIdentityHeader(
                 name = contact.name,
                 avatar = contact.avatar,
                 size = 56.dp,
-                showCameraBadge = true,
+                showCameraBadge = contact.avatar == null,
                 onClick = { menuOpen = true },
             )
             DropdownMenu(
@@ -539,56 +540,47 @@ private fun ContactIdentityHeader(
         Spacer(modifier = Modifier.width(16.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Text(
+                text = contact.displayName(),
+                color = TextPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 20.sp,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val aside = listOfNotNull(
+                contact.nickname?.takeIf { it.isNotBlank() },
+                contact.pronouns?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            if (aside.isNotEmpty()) {
                 Text(
-                    text = contact.displayName(),
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp,
-                    letterSpacing = (-0.3).sp,
+                    text = aside,
+                    color = TextMuted,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.padding(top = 2.dp),
                 )
-                if (!contact.pronouns.isNullOrBlank()) {
-                    Text(
-                        text = contact.pronouns,
-                        color = TextMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Panel)
-                            .border(1.dp, Line, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(top = 4.dp),
             ) {
-                if (!contact.nickname.isNullOrBlank()) {
-                    Text(text = "\"${contact.nickname}\"", color = TextMuted, fontSize = 12.sp)
-                }
-                TonePill(text = bookName, tone = bookTone, maxWidth = 160.dp)
-                if (contact.archived) {
-                    Text(
-                        text = "Archived",
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Panel)
-                            .border(1.dp, Line, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(bookTone ?: TextMuted),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (contact.archived) "$bookName · Archived" else bookName,
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
