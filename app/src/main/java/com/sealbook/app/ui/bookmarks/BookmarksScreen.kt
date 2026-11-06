@@ -9,7 +9,9 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
@@ -414,6 +415,7 @@ private fun CollectionCard(name: String, tone: Color, count: Int, onClick: () ->
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookmarkRow(
     bookmark: Bookmark,
@@ -429,98 +431,94 @@ private fun BookmarkRow(
     val host = remember(bookmark.url) { BookmarkSerialization.bookmarkHost(bookmark.url) }
     val collectionId = BookmarkSerialization.resolveCollectionId(bookmark.collectionId)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
+    Box {
+        Row(
             modifier = Modifier
-                .size(9.dp)
-                .clip(CircleShape)
-                .background(Color(BookmarkSerialization.collectionTone(collections, collectionId))),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = onOpen,
+                    onLongClick = { showActions = true },
+                    onLongClickLabel = "Bookmark actions",
+                )
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(Color(BookmarkSerialization.collectionTone(collections, collectionId))),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = bookmark.title,
-                color = TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = host,
-                color = TextMuted,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (bookmark.tags.isNotEmpty()) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = bookmark.tags.joinToString(" ") { "#$it" },
-                    color = AccentDim,
-                    fontSize = 10.sp,
+                    text = bookmark.title,
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    text = host,
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (bookmark.tags.isNotEmpty()) {
+                    Text(
+                        text = bookmark.tags.joinToString(" ") { "#$it" },
+                        color = AccentDim,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+
             if (showCollection) {
+                Spacer(modifier = Modifier.width(8.dp))
                 TonePill(
                     text = BookmarkSerialization.collectionNameById(collections, collectionId),
                     tone = Color(BookmarkSerialization.collectionTone(collections, collectionId)),
-                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
         }
-
-        Box {
-            IconButton(onClick = { showActions = true }, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    Icons.Default.ChevronRight,
-                    contentDescription = "Bookmark actions",
-                    tint = TextMuted,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            DropdownMenu(
-                expanded = showActions,
-                onDismissRequest = { showActions = false },
-                containerColor = Elevated,
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Edit", color = TextPrimary, fontSize = 13.sp) },
-                    onClick = {
-                        showActions = false
-                        onEdit()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Copy link", color = TextPrimary, fontSize = 13.sp) },
-                    onClick = {
-                        showActions = false
-                        onCopy()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Move", color = TextPrimary, fontSize = 13.sp) },
-                    onClick = {
-                        showActions = false
-                        onMove()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Delete", color = Danger, fontSize = 13.sp) },
-                    onClick = {
-                        showActions = false
-                        onDelete()
-                    },
-                )
-            }
+        DropdownMenu(
+            expanded = showActions,
+            onDismissRequest = { showActions = false },
+            containerColor = Elevated,
+        ) {
+            DropdownMenuItem(
+                text = { Text("Edit", color = TextPrimary, fontSize = 13.sp) },
+                onClick = {
+                    showActions = false
+                    onEdit()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Copy link", color = TextPrimary, fontSize = 13.sp) },
+                onClick = {
+                    showActions = false
+                    onCopy()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Move", color = TextPrimary, fontSize = 13.sp) },
+                onClick = {
+                    showActions = false
+                    onMove()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Delete", color = Danger, fontSize = 13.sp) },
+                onClick = {
+                    showActions = false
+                    onDelete()
+                },
+            )
         }
     }
 }
