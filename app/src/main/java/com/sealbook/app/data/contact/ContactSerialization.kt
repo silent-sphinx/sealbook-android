@@ -231,7 +231,7 @@ object ContactSerialization {
         extra = address.extra,
     )
 
-    private fun attachmentTo(attachment: ContactAttachment) = CoreNoteAttachment(
+    fun attachmentTo(attachment: ContactAttachment) = CoreNoteAttachment(
         id = attachment.id,
         filename = attachment.filename,
         mimeType = attachment.mimeType,

@@ -7,6 +7,7 @@ import uniffi.sealbook_core.payloadKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
@@ -26,6 +27,7 @@ import com.sealbook.app.data.settings.AccountSettingsCollector
 import com.sealbook.app.data.storage.ViewSelectionStore
 import com.sealbook.app.data.importer.ImportExportManager
 import com.sealbook.app.data.model.*
+import com.sealbook.app.data.note.PhotoPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.*
+import uniffi.sealbook_core.recoveryPendingMessage
 
 /**
  * A pairing request as core checked it.
@@ -49,6 +52,9 @@ import uniffi.sealbook_android.*
 typealias PairPreview = CorePairPreview
 
 data class ImportProgress(val current: Int, val total: Int)
+
+/** A file picked to attach; [bytes] is null when it is over the upload ceiling and was not read. */
+class PickedAttachment(val bytes: ByteArray?, val name: String, val mime: String)
 
 data class ContactsUiState(
     val contacts: List<Contact> = emptyList(),
@@ -85,6 +91,8 @@ data class ContactsUiState(
     val pairSuccess: String? = null,
     val passwordChangedDevice: DeviceState? = null,
     val importProgress: ImportProgress? = null,
+    val uploadingAttachments: Boolean = false,
+    val deletingAttachmentId: String? = null,
 ) {
     /** The one book in view, for the controls that can only take one: import and export. */
     val selectedBookId: String
@@ -105,6 +113,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
      * repository is the single place that holds the client that does both.
      */
     private val vault: VaultRepository = VaultStore.of(session)
+    private val attachmentClient by lazy { AttachmentClient(session) }
     var passwordChangeListener: (DeviceState) -> Unit = {}
 
     private val _uiState = MutableStateFlow(
@@ -347,12 +356,16 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
+                // Attachments are written from the detail page as they change,
+                // so the stored list wins over the one the form opened with.
+                val toWrite = existingId?.let(::storedContact)
+                    ?.let { draft.copy(attachments = it.attachments) } ?: draft
                 withContext(Dispatchers.IO) {
                     val objectId = existingId ?: newUuid()
                     vault.put(
                         objectId = objectId,
                         contentType = JSCONTACT_CONTENT_TYPE,
-                        plaintext = ContactSerialization.serializeCard(draft),
+                        plaintext = ContactSerialization.serializeCard(toWrite),
                     )
                 }
 
@@ -396,6 +409,135 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to save photo") }
             }
+        }
+    }
+
+    /** Why attachments cannot be added or removed right now, or null when they can. */
+    fun attachmentsBlockedReason(): String? = when {
+        session.offline -> "Attachments need a connection to the server."
+        session.recoveryPending -> recoveryPendingMessage()
+        else -> null
+    }
+
+    /**
+     * Uploads each file and records it on the contact as it lands, as the web
+     * does, so a later failure keeps the ones already stored. Each write reads
+     * the card back from the vault, so a form saved meanwhile is not undone.
+     */
+    fun addAttachments(contactId: String, files: List<PickedAttachment>) {
+        attachmentsBlockedReason()?.let { reason ->
+            _uiState.update { it.copy(errorMessage = reason) }
+            return
+        }
+        if (files.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(uploadingAttachments = true, errorMessage = null) }
+            val oversized = files.filter { it.bytes == null }.map { it.name }
+            var failure: String? = null
+            try {
+                for (file in files) {
+                    val bytes = file.bytes ?: continue
+                    val preview = if (file.mime.startsWith("image/")) {
+                        withContext(Dispatchers.Default) { runCatching { PhotoPreview.make(bytes) }.getOrNull() }
+                    } else {
+                        null
+                    }
+                    val uploaded = attachmentClient.upload(bytes)
+                    val entry = ContactAttachment(
+                        id = uploaded.plan.attachmentId,
+                        filename = file.name,
+                        mimeType = file.mime.ifBlank { "application/octet-stream" },
+                        byteSize = bytes.size.toLong(),
+                        width = preview?.width,
+                        height = preview?.height,
+                        adk = uploaded.plan.key,
+                        contentHash = uploaded.contentHash,
+                        chunkSize = uploaded.plan.chunkSize.toInt(),
+                        chunkCount = uploaded.plan.chunkCount.toInt(),
+                        thumbnail = preview?.thumbnail,
+                    )
+                    val stored = storedContact(contactId)
+                    if (stored == null) {
+                        runCatching { attachmentClient.delete(entry.id) }
+                        failure = "This contact was removed, so the upload was not kept."
+                        break
+                    }
+                    try {
+                        writeCard(stored) { it.copy(attachments = it.attachments + entry) }
+                    } catch (t: Throwable) {
+                        runCatching { attachmentClient.delete(entry.id) }
+                        throw t
+                    }
+                }
+            } catch (t: Throwable) {
+                failure = vaultErrorMessage(t, "Failed to upload the attachment")
+            }
+            val limit = AttachmentClient.MAX_SIZE / (1024 * 1024)
+            val tooLarge = when (oversized.size) {
+                0 -> null
+                1 -> "\u201c${oversized[0]}\u201d exceeds the $limit MB limit."
+                else -> oversized.joinToString(", ") { "\u201c$it\u201d" } + " exceed the $limit MB limit."
+            }
+            val message = listOfNotNull(tooLarge, failure).joinToString(" ").ifBlank { null }
+            _uiState.update { it.copy(uploadingAttachments = false, errorMessage = message) }
+            loadVault()
+        }
+    }
+
+    /**
+     * Takes the attachment off the card first, then deletes its bytes. A
+     * failed server delete is left to the orphan sweep, since nothing names
+     * the file any more.
+     */
+    fun deleteAttachment(contactId: String, attachmentId: String) {
+        attachmentsBlockedReason()?.let { reason ->
+            _uiState.update { it.copy(errorMessage = reason) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(deletingAttachmentId = attachmentId, errorMessage = null) }
+            try {
+                val stored = storedContact(contactId) ?: return@launch
+                writeCard(stored) { d -> d.copy(attachments = d.attachments.filter { it.id != attachmentId }) }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(errorMessage = vaultErrorMessage(t, "Failed to delete the attachment"))
+                }
+                return@launch
+            } finally {
+                _uiState.update { it.copy(deletingAttachmentId = null) }
+            }
+            loadVault()
+            runCatching { attachmentClient.delete(attachmentId) }
+        }
+    }
+
+    /** The whole file, decrypted and checked; cached in memory for this session. */
+    suspend fun loadAttachment(attachment: ContactAttachment): ByteArray =
+        attachmentClient.download(ContactSerialization.attachmentTo(attachment))
+
+    /** The card as the vault holds it now, which a write lands in at once. */
+    private fun storedContact(contactId: String): Contact? {
+        val obj = vault.state.value.objects.firstOrNull { it.id == contactId } ?: return null
+        if (payloadKind(obj.contentType, obj.payload) != CorePayloadKind.CONTACT) return null
+        return ContactSerialization.parseCard(obj.id, obj.payload, obj.ciphertext, obj.paddedSize)
+    }
+
+    private suspend fun writeCard(contact: Contact, change: (ContactDraft) -> ContactDraft) {
+        val draft = change(
+            contact.toDraft().let { d ->
+                d.copy(
+                    emails = d.emails.filter { it.value.isNotBlank() },
+                    phones = d.phones.filter { it.value.isNotBlank() },
+                )
+            },
+        )
+        withContext(Dispatchers.IO) {
+            vault.put(
+                objectId = contact.id,
+                contentType = JSCONTACT_CONTENT_TYPE,
+                plaintext = ContactSerialization.serializeCard(draft),
+            )
         }
     }
 

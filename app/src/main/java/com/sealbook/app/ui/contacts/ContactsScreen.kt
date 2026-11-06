@@ -114,6 +114,12 @@ fun ContactsScreen(
             onSaveAvatar = { avatar -> viewModel.saveAvatar(contact, avatar) },
             onDelete = { viewModel.deleteContact(contact.id) },
             onArchive = { viewModel.setArchived(contact, !contact.archived) },
+            attachmentsReadOnly = !contact.readable || viewModel.attachmentsBlockedReason() != null,
+            uploadingAttachments = uiState.uploadingAttachments,
+            deletingAttachmentId = uiState.deletingAttachmentId,
+            onAddAttachments = { files -> viewModel.addAttachments(contact.id, files) },
+            onDeleteAttachment = { id -> viewModel.deleteAttachment(contact.id, id) },
+            loadAttachment = viewModel::loadAttachment,
         )
         return
     }

@@ -5,20 +5,15 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,19 +22,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.theme.*
+import com.sealbook.app.viewmodel.PickedAttachment
 
 /**
  * One contact, open as its own screen, and edited in place on it.
@@ -63,6 +57,12 @@ fun ContactDetailScreen(
     onSaveAvatar: (String?) -> Unit,
     onDelete: () -> Unit,
     onArchive: (() -> Unit)? = null,
+    attachmentsReadOnly: Boolean = false,
+    uploadingAttachments: Boolean = false,
+    deletingAttachmentId: String? = null,
+    onAddAttachments: (List<PickedAttachment>) -> Unit = {},
+    onDeleteAttachment: (String) -> Unit = {},
+    loadAttachment: suspend (ContactAttachment) -> ByteArray = { error("No attachment loader") },
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
@@ -404,9 +404,15 @@ fun ContactDetailScreen(
                 ContactProfileView(profile)
             }
 
-            if (contact.attachments.isNotEmpty()) {
-                ContactAttachmentsSection(contact.attachments)
-            }
+            ContactAttachmentsSection(
+                attachments = contact.attachments,
+                readOnly = attachmentsReadOnly,
+                uploading = uploadingAttachments,
+                deletingId = deletingAttachmentId,
+                onAdd = onAddAttachments,
+                onDelete = onDeleteAttachment,
+                load = loadAttachment,
+            )
 
             // Timestamps
             val createdAt = contact.createdAt
@@ -691,7 +697,7 @@ private fun EditingBar(isLoading: Boolean, onCancel: () -> Unit, onSave: () -> U
 }
 
 @Composable
-private fun ConfirmDialog(
+internal fun ConfirmDialog(
     heading: String,
     body: String,
     confirmLabel: String,
@@ -754,13 +760,19 @@ private fun CurrentBadge() {
 }
 
 @Composable
-private fun DetailSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun DetailSection(
+    title: String,
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Surface.copy(alpha = 0.8f))
-                .padding(horizontal = 20.dp, vertical = 6.dp),
+                .padding(start = 20.dp, end = if (action != null) 14.dp else 20.dp)
+                .heightIn(min = 28.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = title.uppercase(),
@@ -768,7 +780,9 @@ private fun DetailSection(title: String, content: @Composable ColumnScope.() -> 
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.5.sp,
+                modifier = Modifier.weight(1f),
             )
+            action?.invoke()
         }
         HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
         content()
@@ -827,111 +841,5 @@ private fun formatTimestamp(iso: String): String {
         zdt.format(formatter)
     } catch (_: Exception) {
         iso
-    }
-}
-
-@Composable
-private fun ContactAttachmentsSection(attachments: List<ContactAttachment>) {
-    var lightboxIndex by remember { mutableStateOf<Int?>(null) }
-
-    DetailSection("Photos & Attachments") {
-        // Fixed-height grid: 4 columns, each cell square
-        val cellSize = 72.dp
-        val columns = 4
-        val rows = (attachments.size + columns - 1) / columns
-        val gridHeight = cellSize * rows + 4.dp * (rows - 1).coerceAtLeast(0)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
-                .height(gridHeight),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            userScrollEnabled = false,
-        ) {
-            itemsIndexed(attachments) { index, attachment ->
-                val bitmap = rememberAvatarBitmap(attachment.thumbnail)
-                Box(
-                    modifier = Modifier
-                        .size(cellSize)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Surface)
-                        .clickable { lightboxIndex = index },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = attachment.filename,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else {
-                        Icon(
-                            Icons.Default.Image,
-                            contentDescription = null,
-                            tint = TextMuted.copy(alpha = 0.4f),
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-            }
-        }
-        HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
-    }
-
-    val idx = lightboxIndex
-    if (idx != null) {
-        var current by remember(idx) { mutableStateOf(idx) }
-        Dialog(onDismissRequest = { lightboxIndex = null }) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.95f), RoundedCornerShape(12.dp))
-                    .padding(8.dp),
-            ) {
-                val bmp = rememberAvatarBitmap(attachments[current].thumbnail)
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp,
-                        contentDescription = attachments[current].filename,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp)),
-                        contentScale = ContentScale.FillWidth,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(attachments[current].filename, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
-                    }
-                }
-                if (attachments.size > 1) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        IconButton(
-                            onClick = { current = (current - 1 + attachments.size) % attachments.size },
-                            enabled = true,
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous", tint = Color.White)
-                        }
-                        IconButton(
-                            onClick = { current = (current + 1) % attachments.size },
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next", tint = Color.White)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
