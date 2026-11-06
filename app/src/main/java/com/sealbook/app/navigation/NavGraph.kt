@@ -21,6 +21,7 @@ import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.contacts.ContactsScreen
 import com.sealbook.app.ui.notes.NotesScreen
 import com.sealbook.app.ui.settings.AppearanceSettingsScreen
+import com.sealbook.app.ui.settings.AutoLockSection
 import com.sealbook.app.ui.settings.CalendarSettingsScreen
 import com.sealbook.app.ui.settings.ContactSyncScreen
 import com.sealbook.app.ui.settings.FeaturesSettingsScreen
@@ -58,6 +59,15 @@ object Routes {
     const val BOOKMARKS_SETTINGS = "bookmarks-settings"
 }
 
+/** Routes that need no open session. */
+private val lockedRoutes = setOf(
+    null,
+    Routes.AUTH,
+    Routes.PAIR,
+    Routes.RECOVER,
+    Routes.SERVER_SETTINGS,
+)
+
 /** The route each tab leads to. */
 fun routeOf(tab: SealbookTab): String = when (tab) {
     SealbookTab.CONTACTS -> Routes.CONTACTS
@@ -85,6 +95,9 @@ fun SealbookNavGraph(
             navController.navigate(Routes.CONTACTS) {
                 popUpTo(Routes.AUTH) { inclusive = true }
             }
+        } else if (navController.currentDestination?.route !in lockedRoutes) {
+            // The idle lock drops the session without a screen asking for it.
+            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
         }
     }
 
@@ -336,7 +349,10 @@ fun SealbookNavGraph(
                         authViewModel.signOut()
                         navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
                     },
-                    unlockSection = { FingerprintUnlockSection(authViewModel) }
+                    unlockSection = {
+                        FingerprintUnlockSection(authViewModel)
+                        AutoLockSection(authViewModel)
+                    }
                 )
             }
         }

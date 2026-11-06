@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import com.sealbook.app.reminders.ReminderScheduler
 import androidx.lifecycle.viewModelScope
@@ -16,6 +17,7 @@ import com.sealbook.app.data.api.pairPoll
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.settings.AccountSettingsStore
+import com.sealbook.app.data.storage.AutoLockStore
 import com.sealbook.app.data.storage.BiometricUnlockStore
 import com.sealbook.app.data.storage.DeviceStorage
 import com.sealbook.app.data.repository.VaultStore
@@ -23,6 +25,9 @@ import com.sealbook.app.data.offline.OfflineStore
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +74,8 @@ data class AuthUiState(
      * sets it: a recovered account has already been set up.
      */
     val isNewAccount: Boolean = false,
+    /** Minutes idle before the vault locks; 0 never locks. */
+    val autoLockMinutes: Int = AutoLockStore.DEFAULT_MINUTES,
 )
 
 /**
@@ -191,6 +198,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
     }
     private val biometrics = BiometricUnlockStore(application)
+    private val autoLock = AutoLockStore(application)
+
+    /** Elapsed realtime, which keeps counting while the device sleeps. */
+    @Volatile
+    private var lastInteraction = SystemClock.elapsedRealtime()
     private val api = SealbookApi()
     private val auth = AuthClient(api)
     private val storedDevice = storage.load()
@@ -204,12 +216,56 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             enrolledDevice = storedDevice,
             biometric = BiometricUnlockState(isEnrolled = biometrics.isEnrolled),
             queuedChanges = queuedChanges(),
+            autoLockMinutes = autoLock.load(),
         )
     )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+        watchIdle()
+    }
+
+    /**
+     * Locks once the open session has gone [AuthUiState.autoLockMinutes] without a
+     * touch. A delay stops counting in deep sleep, so [lockIfIdle] covers the
+     * return to the foreground.
+     */
+    private fun watchIdle() {
+        viewModelScope.launch {
+            _uiState
+                .map { it.currentSession to it.autoLockMinutes }
+                .distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second }
+                .collectLatest { (session, minutes) ->
+                    if (session == null || minutes == 0) return@collectLatest
+                    lastInteraction = SystemClock.elapsedRealtime()
+                    while (!lockIfIdle()) {
+                        delay(idleRemainingMillis(minutes).coerceAtLeast(1_000L))
+                    }
+                }
+        }
+    }
+
+    private fun idleRemainingMillis(minutes: Int): Long =
+        minutes * 60_000L - (SystemClock.elapsedRealtime() - lastInteraction)
+
+    fun noteInteraction() {
+        lastInteraction = SystemClock.elapsedRealtime()
+    }
+
+    /** Locks when the timeout has passed; true when there is no session left open. */
+    fun lockIfIdle(): Boolean {
+        val state = _uiState.value
+        if (state.currentSession == null) return true
+        if (state.autoLockMinutes == 0 || idleRemainingMillis(state.autoLockMinutes) > 0) return false
+        lock()
+        return true
+    }
+
+    fun setAutoLockMinutes(minutes: Int) {
+        if (minutes !in AutoLockStore.OPTIONS) return
+        autoLock.save(minutes)
+        _uiState.update { it.copy(autoLockMinutes = minutes) }
     }
 
     fun updateServerUrl(url: String) {
