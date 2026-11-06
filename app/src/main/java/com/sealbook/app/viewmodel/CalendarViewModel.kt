@@ -40,10 +40,14 @@ import com.sealbook.app.data.settings.AccountSettingsCollector
 import com.sealbook.app.data.task.TaskRules
 import com.sealbook.app.data.settings.AccountSettingsSerialization
 import com.sealbook.app.data.settings.AccountSettingsStore
+import com.sealbook.app.data.storage.ViewSelectionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,16 +64,9 @@ data class CalendarUiState(
     val tasks: List<Task> = emptyList(),
     /** Contacts the event form suggests as participants. */
     val participantContacts: List<ParticipantContact> = emptyList(),
-    /** The web's "Show tasks with a due date"; in memory, like [hiddenCalendarIds]. */
+    /** The web's "Show tasks with a due date"; in memory only. */
     val showTasks: Boolean = true,
-    /**
-     * Calendars in play that have been switched off on the grid.
-     *
-     * Kept in memory for the life of the session rather than written to disk:
-     * which calendars exist is vault content, and the list of ids a device is
-     * hiding is not worth leaving outside the sealed collection for the sake of
-     * remembering a toggle.
-     */
+    /** Calendars in play that have been switched off on the grid. Remembered per device. */
     val hiddenCalendarIds: Set<String> = emptySet(),
     /**
      * Archived calendars that have been switched back on on the grid.
@@ -156,7 +153,12 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      */
     private val vault: VaultRepository = VaultStore.of(session)
 
-    private val _uiState = MutableStateFlow(CalendarUiState())
+    private val _uiState = MutableStateFlow(
+        CalendarUiState(
+            hiddenCalendarIds = ViewSelectionStore.load(session, ViewSelectionStore.HIDDEN_CALENDARS),
+            shownArchivedCalendarIds = ViewSelectionStore.load(session, ViewSelectionStore.SHOWN_ARCHIVED_CALENDARS),
+        )
+    )
     val uiState: StateFlow<CalendarUiState> = _uiState.asStateFlow()
 
     /** Set on the first attempt, successful or not. See `ensureDefaultCalendar`. */
@@ -164,6 +166,15 @@ class CalendarViewModel(val session: Session) : ViewModel() {
 
     init {
         observeVault()
+        viewModelScope.launch {
+            _uiState.map { it.hiddenCalendarIds to it.shownArchivedCalendarIds }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { (hidden, shownArchived) ->
+                    ViewSelectionStore.save(session, ViewSelectionStore.HIDDEN_CALENDARS, hidden)
+                    ViewSelectionStore.save(session, ViewSelectionStore.SHOWN_ARCHIVED_CALENDARS, shownArchived)
+                }
+        }
     }
 
     fun clearMessages() {
@@ -213,13 +224,23 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                 // a calendar deleted elsewhere cannot keep a slot that would
                 // suppress a later one reusing its id, and a calendar that
                 // crosses between the groups starts at its new group's default:
-                // archiving one hides it, and restoring one shows it.
-                hiddenCalendarIds = it.hiddenCalendarIds.intersect(
-                    loaded.calendars.filter { c -> !c.archived }.map { c -> c.id }.toSet(),
-                ),
-                shownArchivedCalendarIds = it.shownArchivedCalendarIds.intersect(
-                    loaded.calendars.filter { c -> c.archived }.map { c -> c.id }.toSet(),
-                ),
+                // archiving one hides it, and restoring one shows it. Waits for
+                // a successful read so remembered toggles survive the empty
+                // state before it.
+                hiddenCalendarIds = if (vs.loaded && vs.error == null) {
+                    it.hiddenCalendarIds.intersect(
+                        loaded.calendars.filter { c -> !c.archived }.map { c -> c.id }.toSet(),
+                    )
+                } else {
+                    it.hiddenCalendarIds
+                },
+                shownArchivedCalendarIds = if (vs.loaded && vs.error == null) {
+                    it.shownArchivedCalendarIds.intersect(
+                        loaded.calendars.filter { c -> c.archived }.map { c -> c.id }.toSet(),
+                    )
+                } else {
+                    it.shownArchivedCalendarIds
+                },
             )
         }
     }

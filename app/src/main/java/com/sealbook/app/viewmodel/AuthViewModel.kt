@@ -20,6 +20,7 @@ import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.storage.AutoLockStore
 import com.sealbook.app.data.storage.BiometricUnlockStore
 import com.sealbook.app.data.storage.DeviceStorage
+import com.sealbook.app.data.storage.ViewSelectionStore
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.offline.OfflineStore
 import java.io.IOException
@@ -594,6 +595,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     fun resetDevice() {
         storage.clear()
         ReminderScheduler.clear(getApplication())
+        ViewSelectionStore.clear()
         localCopy.clear()
         reconnectPassword = null
         _uiState.update { it.copy(queuedChanges = 0) }

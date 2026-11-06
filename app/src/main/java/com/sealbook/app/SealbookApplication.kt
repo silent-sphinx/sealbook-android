@@ -2,6 +2,7 @@ package com.sealbook.app
 
 import android.app.Application
 import com.sealbook.app.data.api.SealbookHttp
+import com.sealbook.app.data.storage.ViewSelectionStore
 import com.sealbook.app.reminders.ReminderScheduler
 
 class SealbookApplication : Application() {
@@ -17,5 +18,6 @@ class SealbookApplication : Application() {
         // certificate from.
         SealbookHttp.init(this)
         ReminderScheduler.init(this)
+        ViewSelectionStore.init(this)
     }
 }

@@ -23,12 +23,16 @@ import uniffi.sealbook_core.CorePairPreview
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.importer.ExportResult
 import com.sealbook.app.data.settings.AccountSettingsCollector
+import com.sealbook.app.data.storage.ViewSelectionStore
 import com.sealbook.app.data.importer.ImportExportManager
 import com.sealbook.app.data.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -103,11 +107,18 @@ class ContactsViewModel(val session: Session) : ViewModel() {
     private val vault: VaultRepository = VaultStore.of(session)
     var passwordChangeListener: (DeviceState) -> Unit = {}
 
-    private val _uiState = MutableStateFlow(ContactsUiState())
+    private val _uiState = MutableStateFlow(
+        ContactsUiState(selectedBookIds = ViewSelectionStore.load(session, ViewSelectionStore.CONTACT_BOOKS))
+    )
     val uiState: StateFlow<ContactsUiState> = _uiState.asStateFlow()
 
     init {
         observeVault()
+        viewModelScope.launch {
+            _uiState.map { it.selectedBookIds }.distinctUntilChanged().drop(1).collect {
+                ViewSelectionStore.save(session, ViewSelectionStore.CONTACT_BOOKS, it)
+            }
+        }
     }
 
     fun setSearchQuery(query: String) {
@@ -301,8 +312,13 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 addressBooks = loaded.books,
                 // A book deleted on another device must not keep a slot in the
                 // filter, or its id would narrow the list to nothing with no row
-                // left to switch off.
-                selectedBookIds = it.selectedBookIds.intersect(loaded.books.map { book -> book.id }.toSet()),
+                // left to switch off. Waits for a successful read so a remembered
+                // selection survives the empty state before it.
+                selectedBookIds = if (vs.loaded && vs.error == null) {
+                    it.selectedBookIds.intersect(loaded.books.map { book -> book.id }.toSet())
+                } else {
+                    it.selectedBookIds
+                },
                 // Keeps the open detail page showing what was just saved rather
                 // than the snapshot it was opened with, and backs out of a
                 // contact removed elsewhere.
