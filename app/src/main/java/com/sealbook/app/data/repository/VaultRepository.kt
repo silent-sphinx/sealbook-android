@@ -2,6 +2,7 @@ package com.sealbook.app.data.repository
 
 import android.util.Log
 import com.sealbook.app.data.api.ApiError
+import com.sealbook.app.data.api.AttachmentSweep
 import com.sealbook.app.data.api.FlushStop
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
@@ -152,16 +153,22 @@ class VaultRepository(val session: Session) {
         loadJob = scope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
             try {
+                var unreadable = 0
                 if (!session.offline) {
                     sendQueued()
                     // Under the flush's lock, so a read never overlaps a write's
                     // manifest and mistakes the older sequence for a rollback.
-                    val copy = queue.flushLock.withLock { vault.readVault(queue.vault).first }
+                    val (copy, skipped) = queue.flushLock.withLock { vault.readVault(queue.vault) }
+                    unreadable = skipped
                     if (copy != queue.vault) queue.setVault(copy)
                 }
                 showLocal()
                 _state.update { it.copy(isLoading = false, error = null) }
-                if (!session.offline) labelThisDevice()
+                if (!session.offline) {
+                    labelThisDevice()
+                    // A row this device could not open may reference a photo.
+                    if (unreadable == 0) sweepAttachments()
+                }
             } catch (t: Throwable) {
                 // The objects already shown are the better copy, so an errored
                 // read keeps them; an unreachable server is not an error here.
@@ -184,6 +191,16 @@ class VaultRepository(val session: Session) {
                 put(label.objectId, DeviceLabels.CONTENT_TYPE, label.payload)
             } catch (t: Throwable) {
                 Log.w("SealbookVault", "this device's label could not be written", t)
+            }
+        }
+    }
+
+    private fun sweepAttachments() {
+        scope.launch {
+            try {
+                AttachmentSweep.sweepIfDue(session, queue.vault.objects + queue.view())
+            } catch (t: Throwable) {
+                Log.w("SealbookVault", "the attachment sweep failed", t)
             }
         }
     }

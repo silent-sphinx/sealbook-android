@@ -359,7 +359,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
 
     /**
      * Drops photo entries the body no longer shows, as the web does when an
-     * editing session ends. The bytes are left for the server's orphan sweep.
+     * editing session ends. The bytes are left for the daily orphan sweep.
      */
     private fun withoutUnshownPhotos(draft: NoteDraft): NoteDraft {
         if (draft.attachments.isEmpty()) return draft

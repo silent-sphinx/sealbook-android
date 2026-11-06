@@ -9,6 +9,7 @@ import uniffi.sealbook_android.HttpBytesResponse
 import uniffi.sealbook_android.HttpClient
 import uniffi.sealbook_android.HttpHeader
 import uniffi.sealbook_core.AttachmentPlan
+import uniffi.sealbook_core.AttachmentRow
 import uniffi.sealbook_core.CoreNoteAttachment
 import uniffi.sealbook_core.HttpRequest
 import uniffi.sealbook_core.attachmentChunkDigest
@@ -23,6 +24,10 @@ import uniffi.sealbook_core.attachmentDeleteRequest
 import uniffi.sealbook_core.attachmentLimits
 import uniffi.sealbook_core.attachmentPlan
 import uniffi.sealbook_core.attachmentRanges
+import uniffi.sealbook_core.attachmentSweepOrphans
+import uniffi.sealbook_core.attachmentSweepPage
+import uniffi.sealbook_core.attachmentSweepRequest
+import uniffi.sealbook_core.attachmentSweepStart
 import uniffi.sealbook_core.attachmentVerify
 import uniffi.sealbook_core.openAttachmentChunk
 import uniffi.sealbook_core.sealAttachmentChunk
@@ -68,7 +73,7 @@ class AttachmentClient(
             attachmentCommitAccept(plan.attachmentId, sendCore(attachmentCommitRequest(collectionId, plan.attachmentId)))
             Uploaded(plan, attachmentContentHash(digests))
         } catch (t: Throwable) {
-            // The server's orphan sweep is the backstop if this fails too.
+            // The client orphan sweep is the backstop if this fails too.
             runCatching { delete(plan.attachmentId) }
             throw t
         }
@@ -99,6 +104,25 @@ class AttachmentClient(
     suspend fun delete(attachmentId: String) {
         cache.remove(attachmentId)
         withContext(Dispatchers.IO) { sendCore(attachmentDeleteRequest(session.state.collectionId, attachmentId)) }
+    }
+
+    /**
+     * Deletes every stored photo older than core's grace period that
+     * [referenced] does not name. One that fails to delete is left for the
+     * next sweep.
+     */
+    suspend fun sweepOrphans(referenced: Set<String>, nowSecs: Long): Int = withContext(Dispatchers.IO) {
+        val collectionId = session.state.collectionId
+        val rows = mutableListOf<AttachmentRow>()
+        var cursor = attachmentSweepStart()
+        while (true) {
+            val page = attachmentSweepPage(cursor, sendCore(attachmentSweepRequest(collectionId, cursor)))
+            rows += page.rows
+            cursor = page.next ?: break
+        }
+        attachmentSweepOrphans(rows, referenced.toList(), nowSecs).count { id ->
+            runCatching { delete(id) }.isSuccess
+        }
     }
 
     private fun sendCore(request: HttpRequest): String {
