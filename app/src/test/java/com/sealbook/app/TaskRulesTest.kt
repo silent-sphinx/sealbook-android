@@ -14,9 +14,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.sealbook_core.CoreTaskAgendaItem
 import uniffi.sealbook_core.CoreTaskClock
 import uniffi.sealbook_core.CoreTaskOrderItem
 import uniffi.sealbook_core.CoreTaskPlan
+import uniffi.sealbook_core.taskAgenda
 import uniffi.sealbook_core.taskComplete
 
 /**
@@ -139,6 +141,40 @@ class TaskRulesTest {
     }
 
     @Test
+    fun `every agenda is the one the fixture holds`() {
+        for (case in objects(fixture.getJSONArray("agendas"))) {
+            val items = objects(case.getJSONArray("items")).map {
+                CoreTaskAgendaItem(
+                    id = it.getString("id"),
+                    title = it.getString("title"),
+                    done = it.getBoolean("done"),
+                    dueLocal = it.optString("due_local").ifEmpty { null },
+                    completedLocal = it.optString("completed_local").ifEmpty { null },
+                    priority = if (it.has("priority")) it.getInt("priority").toUInt() else null,
+                )
+            }
+            val expected = case.getJSONObject("agenda")
+            val agenda = taskAgenda(items, case.getString("now_local"))
+            val name = case.getString("case")
+            assertEquals(name, strings(expected.getJSONArray("overdue")), agenda.overdue)
+            assertEquals(name, strings(expected.getJSONArray("today")), agenda.today)
+            assertEquals(name, strings(expected.getJSONArray("tomorrow")), agenda.tomorrow)
+            assertEquals(name, strings(expected.getJSONArray("week")), agenda.week)
+            assertEquals(name, strings(expected.getJSONArray("later")), agenda.later)
+            assertEquals(name, strings(expected.getJSONArray("undated")), agenda.undated)
+            assertEquals(name, strings(expected.getJSONArray("done_today")), agenda.doneToday)
+        }
+    }
+
+    @Test
+    fun `the coming week is labelled by weekday`() {
+        val at = Instant.parse("2026-11-02T08:00:00Z")
+        val label = { due: String -> TaskTime.dueLabel(task("w", """{"title":"W","dueDate":"$due"}"""), at, paris) }
+        assertEquals(java.time.LocalDate.parse("2026-11-04").format(java.time.format.DateTimeFormatter.ofPattern("EEE")), label("2026-11-04"))
+        assertEquals("Nov 9", label("2026-11-09"))
+    }
+
+    @Test
     fun `every import reads as the fixture holds`() {
         val refusal = fixture.getJSONObject("refusals").getString("import")
         for (case in objects(fixture.getJSONArray("imports"))) {
@@ -190,8 +226,8 @@ class TaskRulesTest {
         val evening = Instant.parse("2026-11-02T22:00:00Z")
         assertEquals("2026-11-03", TaskTime.dueDay(late, paris).toString())
         // 23:00 in Paris on the 2nd, with the task due at 00:30 on the 3rd.
-        assertFalse(TaskTime.inScope(late, TaskScope.TODAY, evening, paris))
-        assertTrue(TaskTime.inScope(late, TaskScope.TODAY, evening, ZoneId.of("UTC")))
+        assertEquals(listOf("l"), TaskTime.agenda(listOf(late), evening, paris).tomorrow)
+        assertEquals(listOf("l"), TaskTime.agenda(listOf(late), evening, ZoneId.of("UTC")).today)
         assertFalse(TaskTime.isOverdue(late, evening, paris))
         assertTrue(TaskTime.isOverdue(late, Instant.parse("2026-11-03T00:00:00Z"), paris))
     }
@@ -220,8 +256,8 @@ class TaskRulesTest {
         val open = TaskTree.rows(tasks, list, "", setOf("p", "c"), at, paris)
         assertEquals(listOf("p" to 0, "c" to 1, "g" to 2), open.map { it.task.id to it.depth })
 
-        val today = TaskTree.rows(tasks, TaskScope.TODAY.key, "", emptySet(), at, paris)
-        assertEquals(listOf("p" to 0, "c" to 1), today.map { it.task.id to it.depth })
+        val upNext = TaskTree.rows(tasks, TaskScope.UP_NEXT.key, "", emptySet(), at, paris)
+        assertEquals(listOf("p" to 0, "c" to 1), upNext.map { it.task.id to it.depth })
         val searched = TaskTree.rows(tasks, list, "grand", emptySet(), at, paris)
         assertEquals(listOf("g" to 0), searched.map { it.task.id to it.depth })
 

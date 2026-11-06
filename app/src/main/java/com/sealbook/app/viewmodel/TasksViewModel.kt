@@ -41,7 +41,7 @@ data class TasksUiState(
     val tasks: List<Task> = emptyList(),
     val lists: List<TaskList> = emptyList(),
     /** A [TaskScope] key, or a list's id. */
-    val scope: String = TaskScope.TODAY.key,
+    val scope: String = TaskScope.UP_NEXT.key,
     val searchQuery: String = "",
     /** Tasks whose subtasks are shown in a list's tree. */
     val expanded: Set<String> = emptySet(),
@@ -259,15 +259,16 @@ class TasksViewModel(
     // --- The form -----------------------------------------------------------
 
     /** Opens an empty form. The id is issued now, so repeated saves write one object. */
-    fun newTask(parentId: String? = null) {
+    fun newTask(parentId: String? = null, dueInDays: Long? = null) {
         val state = _uiState.value
         val parent = parentId?.let { id -> state.tasks.firstOrNull { it.id == id } }
         val listId = parent?.let { TaskRules.resolveListId(it.taskListId) }
             ?: state.scope.takeIf { TaskScope.from(it) == null }
             ?: DEFAULT_TASK_LIST_ID
         var draft = TaskRules.emptyDraft(listId, parent?.id)
-        if (parent == null && state.scope == TaskScope.TODAY.key) {
-            draft = draft.copy(dueDate = java.time.LocalDate.ofInstant(clock(), zone()).toString())
+        if (parent == null && dueInDays != null) {
+            val day = java.time.LocalDate.ofInstant(clock(), zone()).plusDays(dueInDays)
+            draft = draft.copy(dueDate = day.toString())
         }
         _uiState.update {
             it.copy(

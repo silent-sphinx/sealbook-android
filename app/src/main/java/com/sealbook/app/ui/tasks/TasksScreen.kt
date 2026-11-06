@@ -1,7 +1,9 @@
 package com.sealbook.app.ui.tasks
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,7 +20,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -27,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +60,7 @@ import com.sealbook.app.viewmodel.PendingTaskOpen
 import com.sealbook.app.viewmodel.TasksViewModel
 import com.sealbook.app.viewmodel.TasksViewModelFactory
 import java.time.Instant
+import uniffi.sealbook_core.CoreTaskAgenda
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 
@@ -96,6 +100,31 @@ fun TasksScreen(
     }
     val counts = remember(uiState.tasks) { TaskTree.childCounts(uiState.tasks) }
     val smartScope = TaskScope.from(uiState.scope) != null
+    val agenda = remember(uiState.tasks, now) { TaskTime.agenda(uiState.tasks, now, zone) }
+    val showAgenda = uiState.scope == TaskScope.UP_NEXT.key && uiState.searchQuery.isBlank()
+    val byId = remember(uiState.tasks) { uiState.tasks.associateBy { it.id } }
+    var folded by remember { mutableStateOf(AgendaGroup.entries.filter { it.folded }.toSet()) }
+    var allUndated by remember { mutableStateOf(false) }
+    val drawRow: @Composable (TaskTree.Row, String?) -> Unit = { row, parentTitle ->
+        TaskRow(
+            row = row,
+            count = counts[row.task.id],
+            lists = uiState.lists,
+            parentTitle = parentTitle,
+            showList = smartScope || uiState.searchQuery.isNotBlank(),
+            canFold = !smartScope && uiState.searchQuery.isBlank(),
+            now = now,
+            zone = zone,
+            enabled = !uiState.saving,
+            onToggle = { viewModel.toggleDone(row.task) },
+            onFold = { viewModel.toggleExpanded(row.task.id) },
+            onEdit = { viewModel.editTask(row.task) },
+            onAddSubtask = { viewModel.newTask(row.task.id) },
+            onMove = { moving = row.task },
+            onDelete = { deleting = row.task },
+        )
+        HorizontalDivider(thickness = 1.dp, color = Line)
+    }
     val views = remember(uiState.tasks, now) { scopeViews(uiState.tasks, now, zone) }
 
     val pendingOpen by PendingTaskOpen.id.collectAsState()
@@ -201,29 +230,53 @@ fun TasksScreen(
                 RollBanner(message = notice.message, onUndo = viewModel::undoRoll, onDismiss = viewModel::dismissRoll)
             }
 
-            if (rows.isEmpty()) {
+            if (showAgenda && !uiState.isLoading && AgendaGroup.entries.none { it.open && it.ids(agenda).isNotEmpty() }) {
+                AllClear(doneToday = agenda.doneToday.size)
+            } else if (showAgenda) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 92.dp)) {
+                    for (group in AgendaGroup.entries) {
+                        val ids = group.ids(agenda)
+                        if (ids.isEmpty() && group != AgendaGroup.TODAY) continue
+                        val closed = group in folded
+                        item(key = "group-${group.name}") {
+                            AgendaHeader(
+                                group = group,
+                                count = ids.size,
+                                closed = closed,
+                                onToggle = { folded = if (closed) folded - group else folded + group },
+                                onAdd = group.addInDays?.let { days -> { viewModel.newTask(dueInDays = days) } },
+                            )
+                        }
+                        if (closed) continue
+                        if (ids.isEmpty()) {
+                            item(key = "group-${group.name}-empty") {
+                                Text(
+                                    "Nothing due today.",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(start = 52.dp, top = 8.dp, bottom = 10.dp),
+                                )
+                            }
+                            continue
+                        }
+                        val shown = if (group == AgendaGroup.UNDATED && !allUndated) ids.take(UNDATED_SHOWN) else ids
+                        items(shown.mapNotNull { byId[it] }, key = { it.id }) { task ->
+                            drawRow(TaskTree.Row(task, 0, false, false), task.parentId?.let { byId[it]?.title })
+                        }
+                        if (shown.size < ids.size) {
+                            item(key = "group-${group.name}-more") {
+                                TextButton(onClick = { allUndated = true }, modifier = Modifier.padding(start = 40.dp)) {
+                                    Text("Show all ${ids.size}", color = Accent, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (rows.isEmpty()) {
                 TasksEmptyState(scope = uiState.scope, searching = uiState.searchQuery.isNotBlank(), loading = uiState.isLoading)
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 92.dp)) {
-                    items(rows, key = { it.task.id }) { row ->
-                        TaskRow(
-                            row = row,
-                            count = counts[row.task.id],
-                            lists = uiState.lists,
-                            showList = smartScope || uiState.searchQuery.isNotBlank(),
-                            canFold = !smartScope && uiState.searchQuery.isBlank(),
-                            now = now,
-                            zone = zone,
-                            enabled = !uiState.saving,
-                            onToggle = { viewModel.toggleDone(row.task) },
-                            onFold = { viewModel.toggleExpanded(row.task.id) },
-                            onEdit = { viewModel.editTask(row.task) },
-                            onAddSubtask = { viewModel.newTask(row.task.id) },
-                            onMove = { moving = row.task },
-                            onDelete = { deleting = row.task },
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = Line)
-                    }
+                    items(rows, key = { it.task.id }) { row -> drawRow(row, null) }
                 }
             }
         }
@@ -301,11 +354,13 @@ private fun scopeViews(tasks: List<Task>, now: Instant, zone: ZoneId): List<Coll
         CollectionView(view.key, view.label, count)
     }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TaskRow(
     row: TaskTree.Row,
     count: TaskTree.ChildCount?,
     lists: List<TaskList>,
+    parentTitle: String?,
     showList: Boolean,
     canFold: Boolean,
     now: Instant,
@@ -321,25 +376,37 @@ private fun TaskRow(
     val task = row.task
     var showActions by remember { mutableStateOf(false) }
     val listId = TaskRules.resolveListId(task.taskListId)
+    val haptics = LocalHapticFeedback.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit)
-            .padding(start = (4 + row.depth * 18).dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .combinedClickable(
+                onClick = onEdit,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    showActions = true
+                },
+                onLongClickLabel = "Task actions",
+            )
+            .padding(start = (row.depth * 18).dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-            if (row.hasChildren && canFold) {
-                IconButton(onClick = onFold, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        if (row.expanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
-                        contentDescription = if (row.expanded) "Hide subtasks" else "Show subtasks",
-                        tint = TextMuted,
-                        modifier = Modifier.size(18.dp),
-                    )
+        if (canFold) {
+            Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                if (row.hasChildren) {
+                    IconButton(onClick = onFold, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            if (row.expanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
+                            contentDescription = if (row.expanded) "Hide subtasks" else "Show subtasks",
+                            tint = TextMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
+        } else {
+            Spacer(modifier = Modifier.width(4.dp))
         }
         IconButton(onClick = onToggle, enabled = enabled && task.readable, modifier = Modifier.size(36.dp)) {
             Icon(
@@ -361,12 +428,13 @@ private fun TaskRow(
                 overflow = TextOverflow.Ellipsis,
             )
             val details = buildList {
+                parentTitle?.let { add("in $it") }
                 TaskTime.dueLabel(task, now, zone)?.let { add(it) }
                 TaskRules.priorityLabel(task.priority)?.let { add(it) }
                 count?.let { add("${it.done}/${it.total}") }
                 if (task.tags.isNotEmpty()) add(task.tags.joinToString(" ") { "#$it" })
             }
-            if (details.isNotEmpty() || task.recurrence != null || showList) {
+            if (details.isNotEmpty() || task.recurrence != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (task.recurrence != null || task.unreadableRecurrence != null) {
                         Icon(Icons.Default.Repeat, contentDescription = "Repeats", tint = TextMuted, modifier = Modifier.size(12.dp))
@@ -381,16 +449,14 @@ private fun TaskRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
-                    if (showList) {
-                        TonePill(TaskRules.listName(lists, listId), Color(TaskRules.listTone(lists, listId)), maxWidth = 120.dp)
-                    }
                 }
             }
         }
+        if (showList) {
+            Spacer(modifier = Modifier.width(8.dp))
+            TonePill(TaskRules.listName(lists, listId), Color(TaskRules.listTone(lists, listId)), maxWidth = 120.dp)
+        }
         Box {
-            IconButton(onClick = { showActions = true }, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Default.MoreVert, contentDescription = "Task actions", tint = TextMuted, modifier = Modifier.size(16.dp))
-            }
             DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }, containerColor = Elevated) {
                 RowAction("Edit") {
                     showActions = false
@@ -455,17 +521,109 @@ private fun TasksEmptyState(scope: String, searching: Boolean, loading: Boolean)
         Text(
             text = when {
                 searching -> "No tasks match that."
-                scope == TaskScope.TODAY.key -> "Nothing due today."
-                scope == TaskScope.OVERDUE.key -> "Nothing overdue."
+                scope == TaskScope.UP_NEXT.key -> "No open tasks."
                 scope == TaskScope.COMPLETED.key -> "No completed tasks."
                 else -> "No tasks here yet."
             },
             color = TextMuted,
             fontSize = 14.sp,
         )
-        if (!searching && scope != TaskScope.COMPLETED.key && scope != TaskScope.OVERDUE.key) {
+        if (!searching && scope != TaskScope.COMPLETED.key) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = "Tap the plus to add one.", color = TextMuted, fontSize = 12.sp)
         }
+    }
+}
+
+private const val UNDATED_SHOWN = 10
+
+private enum class AgendaGroup(
+    val label: String,
+    val folded: Boolean = false,
+    val addInDays: Long? = null,
+    val open: Boolean = true,
+) {
+    OVERDUE("Overdue"),
+    TODAY("Today", addInDays = 0),
+    TOMORROW("Tomorrow", addInDays = 1),
+    WEEK("This week"),
+    LATER("Later", folded = true),
+    UNDATED("No date"),
+    DONE_TODAY("Done today", folded = true, open = false);
+
+    fun ids(agenda: CoreTaskAgenda): List<String> = when (this) {
+        OVERDUE -> agenda.overdue
+        TODAY -> agenda.today
+        TOMORROW -> agenda.tomorrow
+        WEEK -> agenda.week
+        LATER -> agenda.later
+        UNDATED -> agenda.undated
+        DONE_TODAY -> agenda.doneToday
+    }
+}
+
+@Composable
+private fun AgendaHeader(group: AgendaGroup, count: Int, closed: Boolean, onToggle: () -> Unit, onAdd: (() -> Unit)?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Surface)
+            .clickable(onClick = onToggle)
+            .padding(start = 12.dp, end = 4.dp)
+            .heightIn(min = 36.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (closed) Icons.Default.ChevronRight else Icons.Default.ExpandMore,
+            contentDescription = if (closed) "Show ${group.label}" else "Hide ${group.label}",
+            tint = TextMuted,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = group.label.uppercase(),
+            color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.6.sp,
+        )
+        if (count > 0) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = count.toString(), color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted, fontSize = 11.sp)
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        if (onAdd != null) {
+            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "Add a task due ${group.label.lowercase()}",
+                    tint = TextMuted,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AllClear(doneToday: Int) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Accent, modifier = Modifier.size(42.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(text = "All clear", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = if (doneToday > 0) {
+                "$doneToday ${if (doneToday == 1) "task" else "tasks"} done today. Nothing else is open."
+            } else {
+                "No open tasks. Tap the plus to add one."
+            },
+            color = TextMuted,
+            fontSize = 12.sp,
+        )
     }
 }

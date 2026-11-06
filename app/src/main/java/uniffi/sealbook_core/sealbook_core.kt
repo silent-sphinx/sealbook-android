@@ -1059,6 +1059,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_order_tasks(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_task_agenda(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_task_can_move(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_task_complete(
@@ -1524,6 +1526,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_walk_start(`after`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_order_tasks(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_task_agenda(`items`: RustBuffer.ByValue,`nowLocal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_task_can_move(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -2268,6 +2272,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_order_tasks() and 0xFFFF) != 40112) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_task_agenda() and 0xFFFF) != 53459) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_task_can_move() and 0xFFFF) != 34147) {
@@ -7906,6 +7913,139 @@ public object FfiConverterTypeCoreTask: FfiConverterRustBuffer<CoreTask> {
             FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
+ * Task ids grouped by when they are due, each group in display order.
+ *
+ * `week` holds the five days after tomorrow, so it and `tomorrow` cover the
+ * next seven. A timed task whose time has passed is overdue on its own day.
+ */
+data class CoreTaskAgenda (
+    var `overdue`: List<kotlin.String>
+    , 
+    var `today`: List<kotlin.String>
+    , 
+    var `tomorrow`: List<kotlin.String>
+    , 
+    var `week`: List<kotlin.String>
+    , 
+    var `later`: List<kotlin.String>
+    , 
+    var `undated`: List<kotlin.String>
+    , 
+    var `doneToday`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreTaskAgenda: FfiConverterRustBuffer<CoreTaskAgenda> {
+    override fun read(buf: ByteBuffer): CoreTaskAgenda {
+        return CoreTaskAgenda(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreTaskAgenda) = (
+            FfiConverterSequenceString.allocationSize(value.`overdue`) +
+            FfiConverterSequenceString.allocationSize(value.`today`) +
+            FfiConverterSequenceString.allocationSize(value.`tomorrow`) +
+            FfiConverterSequenceString.allocationSize(value.`week`) +
+            FfiConverterSequenceString.allocationSize(value.`later`) +
+            FfiConverterSequenceString.allocationSize(value.`undated`) +
+            FfiConverterSequenceString.allocationSize(value.`doneToday`)
+    )
+
+    override fun write(value: CoreTaskAgenda, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`overdue`, buf)
+            FfiConverterSequenceString.write(value.`today`, buf)
+            FfiConverterSequenceString.write(value.`tomorrow`, buf)
+            FfiConverterSequenceString.write(value.`week`, buf)
+            FfiConverterSequenceString.write(value.`later`, buf)
+            FfiConverterSequenceString.write(value.`undated`, buf)
+            FfiConverterSequenceString.write(value.`doneToday`, buf)
+    }
+}
+
+
+
+/**
+ * What the agenda needs of one task, its times in the host's local wall clock.
+ *
+ * `due_local` is `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, as in [`CoreTaskClock`].
+ * `completed_local` is the local `YYYY-MM-DDTHH:MM` of `completedAt`.
+ */
+data class CoreTaskAgendaItem (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `done`: kotlin.Boolean
+    , 
+    var `dueLocal`: kotlin.String?
+    , 
+    var `completedLocal`: kotlin.String?
+    , 
+    var `priority`: kotlin.UInt?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreTaskAgendaItem: FfiConverterRustBuffer<CoreTaskAgendaItem> {
+    override fun read(buf: ByteBuffer): CoreTaskAgendaItem {
+        return CoreTaskAgendaItem(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreTaskAgendaItem) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterBoolean.allocationSize(value.`done`) +
+            FfiConverterOptionalString.allocationSize(value.`dueLocal`) +
+            FfiConverterOptionalString.allocationSize(value.`completedLocal`) +
+            FfiConverterOptionalUInt.allocationSize(value.`priority`)
+    )
+
+    override fun write(value: CoreTaskAgendaItem, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterBoolean.write(value.`done`, buf)
+            FfiConverterOptionalString.write(value.`dueLocal`, buf)
+            FfiConverterOptionalString.write(value.`completedLocal`, buf)
+            FfiConverterOptionalUInt.write(value.`priority`, buf)
     }
 }
 
@@ -14534,6 +14674,34 @@ public object FfiConverterSequenceTypeCoreTask: FfiConverterRustBuffer<List<Core
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreTaskAgendaItem: FfiConverterRustBuffer<List<CoreTaskAgendaItem>> {
+    override fun read(buf: ByteBuffer): List<CoreTaskAgendaItem> {
+        val len = buf.getInt()
+        return List<CoreTaskAgendaItem>(len) {
+            FfiConverterTypeCoreTaskAgendaItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreTaskAgendaItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreTaskAgendaItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreTaskAgendaItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreTaskAgendaItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreTaskList: FfiConverterRustBuffer<List<CoreTaskList>> {
     override fun read(buf: ByteBuffer): List<CoreTaskList> {
         val len = buf.getInt()
@@ -17265,6 +17433,18 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterSequenceTypeCoreTaskOrderItem.lower(`items`),_status)
+}
+    )
+    }
+    
+ fun `taskAgenda`(`items`: List<CoreTaskAgendaItem>, `nowLocal`: kotlin.String): CoreTaskAgenda {
+            return FfiConverterTypeCoreTaskAgenda.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_task_agenda(
+    
+        
+        FfiConverterSequenceTypeCoreTaskAgendaItem.lower(`items`),
+        FfiConverterString.lower(`nowLocal`),_status)
 }
     )
     }

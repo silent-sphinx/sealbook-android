@@ -55,18 +55,19 @@ fun ScopeBar(name: String, tone: Color?, count: Int, onClick: () -> Unit) {
     ) {
         Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(tone ?: TextMuted))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = name,
-            color = TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = "$count", color = TextMuted, fontSize = 11.sp)
-        Spacer(modifier = Modifier.weight(1f))
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = name,
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = "$count", color = TextMuted, fontSize = 11.sp)
+        }
         Icon(Icons.Default.ExpandMore, contentDescription = "Change", tint = TextMuted, modifier = Modifier.size(18.dp))
     }
 }

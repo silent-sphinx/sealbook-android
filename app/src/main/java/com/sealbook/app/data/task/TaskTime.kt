@@ -11,8 +11,11 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import uniffi.sealbook_core.CoreTaskAgenda
+import uniffi.sealbook_core.CoreTaskAgendaItem
 import uniffi.sealbook_core.CoreTaskClock
 import uniffi.sealbook_core.normalizeDueDate
+import uniffi.sealbook_core.taskAgenda
 
 /**
  * Where a task's due value meets the device's zone.
@@ -77,9 +80,24 @@ object TaskTime {
     fun inScope(task: Task, scope: TaskScope, now: Instant, zone: ZoneId): Boolean = when (scope) {
         TaskScope.ALL -> true
         TaskScope.COMPLETED -> task.done
-        TaskScope.OVERDUE -> isOverdue(task, now, zone)
-        TaskScope.TODAY -> !task.done && dueDay(task, zone) == LocalDate.ofInstant(now, zone)
+        TaskScope.UP_NEXT -> !task.done
     }
+
+    /** Open tasks by due day, and the tasks completed today, in [zone]. */
+    fun agenda(tasks: List<Task>, now: Instant, zone: ZoneId): CoreTaskAgenda = taskAgenda(
+        tasks.map { task ->
+            CoreTaskAgendaItem(
+                id = task.id,
+                title = task.title,
+                done = task.done,
+                dueLocal = localValue(task.dueDate, zone),
+                completedLocal = task.completedAt
+                    ?.let { CalendarTime.storedToLocal(it, zone)?.format(LOCAL_MINUTE) },
+                priority = task.priority,
+            )
+        },
+        LocalDateTime.ofInstant(now, zone).format(LOCAL_MINUTE),
+    )
 
     /** "Today", "Tomorrow", "Yesterday" or a short date, with the time for a timed task. */
     fun dueLabel(task: Task, now: Instant, zone: ZoneId): String? {
@@ -90,6 +108,7 @@ object TaskTime {
             0L -> "Today"
             1L -> "Tomorrow"
             -1L -> "Yesterday"
+            in 2L..6L -> day.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault()))
             else -> day.format(
                 DateTimeFormatter.ofPattern(if (day.year == today.year) "MMM d" else "MMM d, yyyy", Locale.getDefault()),
             )

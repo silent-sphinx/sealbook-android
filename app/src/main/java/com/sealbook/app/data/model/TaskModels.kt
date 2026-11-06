@@ -23,8 +23,7 @@ const val DEFAULT_TASK_LIST_NAME = "Default Task List"
 
 /** The views that cut across lists. Any other scope is a list's id. */
 enum class TaskScope(val key: String, val label: String) {
-    TODAY("today", "Today"),
-    OVERDUE("overdue", "Overdue"),
+    UP_NEXT("upnext", "Up next"),
     ALL("all", "All tasks"),
     COMPLETED("completed", "Completed");
 
