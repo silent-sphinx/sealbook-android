@@ -29,7 +29,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import uniffi.sealbook_core.CorePayloadKind
-import uniffi.sealbook_core.payloadKind
+import com.sealbook.app.data.payload.kindOf
 
 /**
  * Turns the vault's reminders into notifications.
@@ -60,7 +60,7 @@ object ReminderScheduler {
         val events = mutableListOf<CalendarEvent>()
         val calendars = mutableListOf<Calendar>()
         for (obj in objects) {
-            when (payloadKind(obj.contentType, obj.payload)) {
+            when (kindOf(obj.contentType, obj.payload)) {
                 CorePayloadKind.CALENDAR_EVENT -> events.add(CalendarSerialization.parseEvent(obj.id, obj.payload))
                 CorePayloadKind.CALENDAR -> calendars.add(CalendarSerialization.parseCalendar(obj.id, obj.payload))
                 else -> Unit

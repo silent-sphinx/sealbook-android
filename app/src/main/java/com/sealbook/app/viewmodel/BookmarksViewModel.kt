@@ -1,7 +1,7 @@
 package com.sealbook.app.viewmodel
 
 import uniffi.sealbook_core.CorePayloadKind
-import uniffi.sealbook_core.payloadKind
+import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -13,7 +13,6 @@ import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.offline.Queued
 import com.sealbook.app.data.repository.BULK_CHUNK
-import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -142,7 +141,7 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
     }
 
     private fun observeVault() {
-        val mapper = ObjectsMapper(::mapBookmarks)
+        val mapper = vault.mapper("bookmarks", ::mapBookmarks)
         viewModelScope.launch {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
@@ -164,15 +163,15 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
         val settings = AccountSettingsCollector()
 
         for (obj in objects) {
-            val kind = payloadKind(obj.contentType, obj.payload)
+            val kind = kindOf(obj.contentType, obj.payload)
             when {
                 settings.offer(obj.id, kind, obj.payload) -> Unit
 
                 kind == CorePayloadKind.BOOKMARK ->
-                    bookmarks.add(BookmarkSerialization.parseBookmark(obj.id, obj.payload))
+                    bookmarks.add(vault.parsed.of("bookmark", obj) { BookmarkSerialization.parseBookmark(it.id, it.payload) })
 
                 kind == CorePayloadKind.BOOKMARK_COLLECTION ->
-                    collections.add(BookmarkSerialization.parseCollection(obj.id, obj.payload))
+                    collections.add(vault.parsed.of("bookmarkCollection", obj) { BookmarkSerialization.parseCollection(it.id, it.payload) })
 
                 // Contacts, calendars and notes share the collection and are
                 // simply not ours.

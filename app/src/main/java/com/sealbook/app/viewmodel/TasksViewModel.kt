@@ -7,7 +7,6 @@ import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.offline.Queued
-import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -28,7 +27,7 @@ import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.CoreTaskListDraft
 import uniffi.sealbook_core.CoreTaskPlan
-import uniffi.sealbook_core.payloadKind
+import com.sealbook.app.data.payload.kindOf
 
 /** A recurring task that rolled on, with what to write back if it is undone. */
 data class TaskRollNotice(val message: String, val previous: Task, val reopened: List<Task>)
@@ -113,7 +112,7 @@ class TasksViewModel(
     private data class Loaded(val tasks: List<Task>, val lists: List<TaskList>)
 
     private fun observeVault() {
-        val mapper = ObjectsMapper(::mapTasks)
+        val mapper = vault.mapper("tasks/${zone().id}", ::mapTasks)
         viewModelScope.launch {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
@@ -129,11 +128,11 @@ class TasksViewModel(
         val lists = mutableListOf<TaskList>()
         val settings = AccountSettingsCollector()
         for (obj in objects) {
-            val kind = payloadKind(obj.contentType, obj.payload)
+            val kind = kindOf(obj.contentType, obj.payload)
             when {
                 settings.offer(obj.id, kind, obj.payload) -> Unit
-                kind == CorePayloadKind.TASK -> tasks.add(TaskRules.parseTask(obj.id, obj.payload))
-                kind == CorePayloadKind.TASK_LIST -> lists.add(TaskRules.parseList(obj.id, obj.payload))
+                kind == CorePayloadKind.TASK -> tasks.add(vault.parsed.of("task", obj) { TaskRules.parseTask(it.id, it.payload) })
+                kind == CorePayloadKind.TASK_LIST -> lists.add(vault.parsed.of("taskList", obj) { TaskRules.parseList(it.id, it.payload) })
                 else -> Unit
             }
         }

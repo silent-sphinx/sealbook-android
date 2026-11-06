@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import uniffi.sealbook_core.FailedWrite
 import uniffi.sealbook_core.LocalObject
 import uniffi.sealbook_core.outboxPush
@@ -80,6 +81,14 @@ class VaultRepository(val session: Session) {
 
     /** Lazy, so the stored copy is decrypted on the IO scope rather than the screen's thread. */
     val queue by lazy { OfflineQueue(store) }
+
+    /** Shared by every screen's mapping, so each object is parsed once per payload. */
+    val parsed = ParseMemo()
+    private val slots = ConcurrentHashMap<String, MapperSlot>()
+
+    /** A mapper whose last result survives its screen, keyed by [key]. */
+    fun <T : Any> mapper(key: String, map: (List<VaultObject>) -> T): ObjectsMapper<T> =
+        ObjectsMapper(slots.getOrPut(key) { MapperSlot() }, map)
 
     private val _state = MutableStateFlow(VaultState(offline = session.offline))
     val state: StateFlow<VaultState> = _state.asStateFlow()
@@ -130,6 +139,7 @@ class VaultRepository(val session: Session) {
 
     private fun showLocal(loaded: Boolean = true) {
         val objects = queue.view().map { it.toVaultObject() }
+        if (objects != _state.value.objects) parsed.retain(objects)
         _state.update { current ->
             current.copy(
                 objects = if (objects == current.objects) current.objects else objects,

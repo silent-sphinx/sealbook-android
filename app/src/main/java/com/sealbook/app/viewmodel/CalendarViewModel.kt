@@ -2,7 +2,7 @@ package com.sealbook.app.viewmodel
 
 import com.sealbook.app.data.orderedContainers
 import uniffi.sealbook_core.CorePayloadKind
-import uniffi.sealbook_core.payloadKind
+import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,7 +10,6 @@ import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.offline.Queued
 import com.sealbook.app.data.repository.BULK_CHUNK
-import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -195,7 +194,7 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      * server read.
      */
     private fun observeVault() {
-        val mapper = ObjectsMapper(::mapCalendars)
+        val mapper = vault.mapper("calendars", ::mapCalendars)
         viewModelScope.launch {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
@@ -325,20 +324,20 @@ class CalendarViewModel(val session: Session) : ViewModel() {
             // The envelope's type is the authenticated one, so it is what the
             // dispatch below reads. The label on the row is the server's, and
             // nothing signs it.
-            val kind = payloadKind(obj.contentType, plain)
+            val kind = kindOf(obj.contentType, plain)
             when {
                 settings.offer(obj.id, kind, plain) -> Unit
 
                 kind == CorePayloadKind.CALENDAR_EVENT ->
-                    events.add(CalendarSerialization.parseEvent(obj.id, plain))
+                    events.add(vault.parsed.of("event", obj) { CalendarSerialization.parseEvent(it.id, it.payload) })
 
                 kind == CorePayloadKind.CALENDAR ->
-                    calendars.add(CalendarSerialization.parseCalendar(obj.id, plain))
+                    calendars.add(vault.parsed.of("calendar", obj) { CalendarSerialization.parseCalendar(it.id, it.payload) })
 
-                kind == CorePayloadKind.TASK -> tasks.add(TaskRules.parseTask(obj.id, plain))
+                kind == CorePayloadKind.TASK -> tasks.add(vault.parsed.of("task", obj) { TaskRules.parseTask(it.id, it.payload) })
 
                 kind == CorePayloadKind.CONTACT ->
-                    contacts.add(ContactSerialization.parseCard(obj.id, plain, obj.ciphertext, obj.paddedSize))
+                    contacts.add(vault.parsed.of("contact", obj) { ContactSerialization.parseCard(it.id, it.payload, it.ciphertext, it.paddedSize) })
 
                 else -> Unit
             }

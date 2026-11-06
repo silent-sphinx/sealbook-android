@@ -20,7 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -744,13 +746,14 @@ private fun DayColumn(
  * ticks, so it never yanks the view out from under a scroll.
  */
 @Composable
-private fun rememberTimelineScroll(scrollKey: Any, targetMinutes: Int): androidx.compose.foundation.ScrollState {
+private fun rememberTimelineScroll(scrollKey: Any, targetMinutes: () -> Int): androidx.compose.foundation.ScrollState {
     val state = rememberScrollState()
     val density = LocalDensity.current
-    // One hour of lead-in above the target, so the first event is not flush
-    // against the top edge.
-    val offset = with(density) { ((targetMinutes / 60f) * HOUR_HEIGHT_DP - HOUR_HEIGHT_DP).dp.roundToPx() }
+    val target by rememberUpdatedState(targetMinutes)
     LaunchedEffect(scrollKey) {
+        // One hour of lead-in above the target, so the first event is not flush
+        // against the top edge.
+        val offset = with(density) { ((target() / 60f) * HOUR_HEIGHT_DP - HOUR_HEIGHT_DP).dp.roundToPx() }
         state.scrollTo(maxOf(0, offset))
     }
     return state
@@ -780,7 +783,7 @@ fun DayTimelineView(
     taskMarks: Map<LocalDate, List<TaskMark>> = emptyMap(),
     onOpenTask: (String) -> Unit = {},
 ) {
-    val scroll = rememberTimelineScroll(day, firstEventMinutes(listOf(day), occurrences, spans))
+    val scroll = rememberTimelineScroll(day) { firstEventMinutes(listOf(day), occurrences, spans) }
     Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -841,7 +844,7 @@ fun WeekTimelineView(
     taskMarks: Map<LocalDate, List<TaskMark>> = emptyMap(),
     onOpenTask: (String) -> Unit = {},
 ) {
-    val verticalScroll = rememberTimelineScroll(days.first(), firstEventMinutes(days, occurrences, spans))
+    val verticalScroll = rememberTimelineScroll(days.first()) { firstEventMinutes(days, occurrences, spans) }
     val horizontalScroll = rememberScrollState()
     val columnWidth = 96.dp
 

@@ -3,7 +3,7 @@ package com.sealbook.app.viewmodel
 import com.sealbook.app.data.orderedByName
 import com.sealbook.app.data.orderedContainers
 import uniffi.sealbook_core.CorePayloadKind
-import uniffi.sealbook_core.payloadKind
+import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -14,7 +14,6 @@ import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.offline.Queued
 import com.sealbook.app.data.repository.BULK_CHUNK
-import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -254,7 +253,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
      * first server read.
      */
     private fun observeVault() {
-        val mapper = ObjectsMapper(::mapContacts)
+        val mapper = vault.mapper("contacts", ::mapContacts)
         viewModelScope.launch {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
@@ -279,19 +278,17 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             // The envelope's type is the authenticated one, so it is what the
             // dispatch below reads. The label the server serves back is not
             // signed by anything.
-            val kind = payloadKind(obj.contentType, plain)
+            val kind = kindOf(obj.contentType, plain)
 
             if (settings.offer(id, kind, plain)) {
                 continue
             } else if (kind == CorePayloadKind.ADDRESS_BOOK) {
-                books.add(ContactSerialization.parseAddressBook(id, plain))
+                books.add(vault.parsed.of("addressBook", obj) { ContactSerialization.parseAddressBook(it.id, it.payload) })
             } else if (kind == CorePayloadKind.CONTACT) {
                 // A card with no usable name still belongs in the list: hiding
                 // it made the contact look deleted while it stayed in the vault,
                 // and the web client shows it.
-                contacts.add(
-                    ContactSerialization.parseCard(id, plain, obj.ciphertext, obj.paddedSize)
-                )
+                contacts.add(vault.parsed.of("contact", obj) { ContactSerialization.parseCard(it.id, it.payload, it.ciphertext, it.paddedSize) })
             }
         }
 
@@ -519,7 +516,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
     /** The card as the vault holds it now, which a write lands in at once. */
     private fun storedContact(contactId: String): Contact? {
         val obj = vault.state.value.objects.firstOrNull { it.id == contactId } ?: return null
-        if (payloadKind(obj.contentType, obj.payload) != CorePayloadKind.CONTACT) return null
+        if (kindOf(obj.contentType, obj.payload) != CorePayloadKind.CONTACT) return null
         return ContactSerialization.parseCard(obj.id, obj.payload, obj.ciphertext, obj.paddedSize)
     }
 

@@ -22,7 +22,7 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.UNNAMED_CONTACT_NAME
 import kotlinx.coroutines.runBlocking
 import uniffi.sealbook_core.CorePayloadKind
-import uniffi.sealbook_core.payloadKind
+import com.sealbook.app.data.payload.kindOf
 import java.io.IOException
 
 class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
@@ -163,7 +163,7 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
             if (objectValue.contentType != JSCONTACT_CONTENT_TYPE) continue
             try {
                 val plain = objectValue.payload
-                if (payloadKind(objectValue.contentType, plain) != CorePayloadKind.CONTACT) continue
+                if (kindOf(objectValue.contentType, plain) != CorePayloadKind.CONTACT) continue
                 val contact = ContactSerialization.parseCard(
                     objectValue.id,
                     plain,

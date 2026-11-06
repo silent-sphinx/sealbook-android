@@ -1,7 +1,7 @@
 package com.sealbook.app.viewmodel
 
 import uniffi.sealbook_core.CorePayloadKind
-import uniffi.sealbook_core.payloadKind
+import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -12,7 +12,6 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.offline.Queued
 import com.sealbook.app.data.repository.BULK_CHUNK
-import com.sealbook.app.data.repository.ObjectsMapper
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
@@ -171,7 +170,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
      * shows this device's copy at once and kicks off the first server read.
      */
     private fun observeVault() {
-        val mapper = ObjectsMapper(::mapNotes)
+        val mapper = vault.mapper("notes", ::mapNotes)
         viewModelScope.launch {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
@@ -190,15 +189,15 @@ class NotesViewModel(val session: Session) : ViewModel() {
         val settings = AccountSettingsCollector()
 
         for (obj in objects) {
-            val kind = payloadKind(obj.contentType, obj.payload)
+            val kind = kindOf(obj.contentType, obj.payload)
             when {
                 settings.offer(obj.id, kind, obj.payload) -> Unit
 
                 kind == CorePayloadKind.NOTE ->
-                    notes.add(NoteSerialization.parseNote(obj.id, obj.payload))
+                    notes.add(vault.parsed.of("note", obj) { NoteSerialization.parseNote(it.id, it.payload) })
 
                 kind == CorePayloadKind.NOTEBOOK ->
-                    notebooks.add(NoteSerialization.parseNotebook(obj.id, obj.payload))
+                    notebooks.add(vault.parsed.of("notebook", obj) { NoteSerialization.parseNotebook(it.id, it.payload) })
 
                 // Contacts, address books and calendars share the collection and
                 // are simply not ours.

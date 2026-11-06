@@ -123,14 +123,16 @@ fun CalendarScreen(
 
     // Each mode expands repeat rules over just the window it draws, so the year
     // view does not pay for a month view and vice versa.
-    val window = remember(mode, days, week, selected, anchorMonth, visibleEvents, zone) {
-        val (from, to) = when (mode) {
-            CalendarMode.DAY -> selected to selected
-            CalendarMode.WEEK -> week.first() to week.last()
-            CalendarMode.MONTH -> days.first() to days.last()
-            CalendarMode.YEAR -> LocalDate.of(anchorMonth.year, 1, 1) to LocalDate.of(anchorMonth.year, 12, 31)
-        }
-        EventSpans.inWindow(visibleEvents, from, to, zone)
+    // Keyed on the range rather than the selected day, so picking a day inside
+    // the month on screen does not expand every repeat rule again.
+    val range = when (mode) {
+        CalendarMode.DAY -> selected to selected
+        CalendarMode.WEEK -> week.first() to week.last()
+        CalendarMode.MONTH -> days.first() to days.last()
+        CalendarMode.YEAR -> LocalDate.of(anchorMonth.year, 1, 1) to LocalDate.of(anchorMonth.year, 12, 31)
+    }
+    val window = remember(range, visibleEvents, zone) {
+        EventSpans.inWindow(visibleEvents, range.first, range.second, zone)
     }
 
     val searchResults = remember(
