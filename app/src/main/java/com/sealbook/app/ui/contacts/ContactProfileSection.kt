@@ -31,6 +31,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.contact.ContactProfileSerialization
@@ -943,7 +944,7 @@ fun ContactProfileView(profile: ContactProfile) {
 
     Column(modifier = Modifier.fillMaxWidth()) {
         sections.forEach { section ->
-            ProfileViewSection(title = section.label) {
+            ProfileViewSection(title = section.label, padded = section != ProfileSection.RELATIONSHIPS) {
                 when (section) {
                     ProfileSection.HOW_WE_MET -> ProfileLine(profile.howWeMet ?: "")
 
@@ -961,18 +962,14 @@ fun ContactProfileView(profile: ContactProfile) {
 
                     ProfileSection.RELATIONSHIPS -> profile.relationships
                         .filter { it.name.isNotBlank() }
-                        .forEach { row ->
-                            ProfileLine(
-                                text = row.name,
+                        .forEachIndexed { index, row ->
+                            if (index > 0) HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
+                            ProfileEntryRow(
+                                title = row.name,
+                                inlineMeta = row.kind.ifBlank { null },
                                 badge = if (row.current == true) "Current" else null,
-                                lead = listOfNotNull(
-                                    row.kind.ifBlank { null },
-                                    if (row.current != true)
-                                        ContactProfileSerialization.formatDateRange(row.start, row.end)
-                                            .ifEmpty { null }
-                                    else
-                                        ContactProfileSerialization.formatPartialDate(row.start).ifEmpty { null },
-                                ).joinToString(", ").ifEmpty { null },
+                                trailingMeta = ContactProfileSerialization.formatDateRange(row.start, row.end)
+                                    .ifEmpty { null },
                                 note = row.note,
                             )
                         }
@@ -1013,7 +1010,11 @@ fun ContactProfileView(profile: ContactProfile) {
 }
 
 @Composable
-private fun ProfileViewSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun ProfileViewSection(
+    title: String,
+    padded: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1030,13 +1031,93 @@ private fun ProfileViewSection(title: String, content: @Composable ColumnScope.(
     }
     HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = if (padded) {
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
+        } else {
+            Modifier.fillMaxWidth()
+        },
+        verticalArrangement = if (padded) Arrangement.spacedBy(6.dp) else Arrangement.Top,
         content = content,
     )
     HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileEntryRow(
+    title: String,
+    inlineMeta: String? = null,
+    badge: String? = null,
+    trailingMeta: String? = null,
+    note: String? = null,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (!inlineMeta.isNullOrBlank() || !badge.isNullOrBlank()) {
+                    FlowRow(
+                        modifier = Modifier.padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (!inlineMeta.isNullOrBlank()) {
+                            Text(
+                                text = inlineMeta,
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                            )
+                        }
+                        if (!badge.isNullOrBlank()) {
+                            Text(
+                                text = badge.uppercase(),
+                                color = Accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 1.sp,
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .clip(RoundedCornerShape(50))
+                                    .border(1.dp, AccentDim.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                    .background(Accent.copy(alpha = 0.1f))
+                                    .padding(horizontal = 8.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (!trailingMeta.isNullOrBlank()) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = trailingMeta.uppercase(),
+                    color = TextMuted.copy(alpha = 0.8f),
+                    fontSize = 11.sp,
+                    letterSpacing = 1.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.widthIn(max = 120.dp),
+                )
+            }
+        }
+        if (!note.isNullOrBlank()) {
+            Text(
+                text = note,
+                color = TextMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1087,7 +1168,7 @@ private fun FoodChipsLine(rows: List<ContactFood>) {
 }
 
 @Composable
-private fun ProfileLine(text: String, lead: String? = null, note: String? = null, badge: String? = null) {
+private fun ProfileLine(text: String, lead: String? = null, note: String? = null) {
     if (text.isBlank() && lead.isNullOrBlank() && note.isNullOrBlank()) return
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1104,20 +1185,6 @@ private fun ProfileLine(text: String, lead: String? = null, note: String? = null
                 Spacer(modifier = Modifier.width(6.dp))
             }
             Text(text = text, color = TextPrimary, fontSize = 13.sp)
-            if (!badge.isNullOrBlank()) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = badge.uppercase(),
-                    color = Accent,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(AccentGlow)
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                )
-            }
         }
         if (!note.isNullOrBlank()) {
             Text(text = note, color = TextMuted, fontSize = 12.sp)
