@@ -746,23 +746,17 @@ private fun PeriodFields(
     onChange: (start: String?, end: String?, current: Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillInput(
-                label = startLabel,
-                value = period.start ?: "",
-                onValueChange = { onChange(it.trim().ifBlank { null }, period.end, period.current) },
-                placeholder = "YYYY-MM",
-                modifier = Modifier.weight(1f),
+        PartialDateField(
+            label = startLabel,
+            value = period.start ?: "",
+            onValueChange = { onChange(it.ifBlank { null }, period.end, period.current) },
+        )
+        if (!period.current) {
+            PartialDateField(
+                label = endLabel,
+                value = period.end ?: "",
+                onValueChange = { onChange(period.start, it.ifBlank { null }, false) },
             )
-            if (!period.current) {
-                PillInput(
-                    label = endLabel,
-                    value = period.end ?: "",
-                    onValueChange = { onChange(period.start, it.trim().ifBlank { null }, false) },
-                    placeholder = "YYYY-MM",
-                    modifier = Modifier.weight(1f),
-                )
-            }
         }
         Row(
             modifier = Modifier

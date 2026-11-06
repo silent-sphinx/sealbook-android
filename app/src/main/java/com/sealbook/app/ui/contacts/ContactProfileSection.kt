@@ -784,30 +784,17 @@ private fun RelationshipRowsEditor(
                         )
                         Text("Current partner", color = TextMuted, fontSize = 13.sp)
                     }
-                    if (row.current == true) {
-                        PillInput(
-                            label = "Started",
-                            value = row.start ?: "",
-                            onValueChange = { onChange(rows.updateAt(index) { copy(start = it.ifBlank { null }) }) },
-                            placeholder = "YYYY",
+                    PartialDateField(
+                        label = "Started",
+                        value = row.start ?: "",
+                        onValueChange = { onChange(rows.updateAt(index) { copy(start = it.ifBlank { null }) }) },
+                    )
+                    if (row.current != true) {
+                        PartialDateField(
+                            label = "Ended",
+                            value = row.end ?: "",
+                            onValueChange = { onChange(rows.updateAt(index) { copy(end = it.ifBlank { null }) }) },
                         )
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PillInput(
-                                label = "Started",
-                                value = row.start ?: "",
-                                onValueChange = { onChange(rows.updateAt(index) { copy(start = it.ifBlank { null }) }) },
-                                placeholder = "YYYY",
-                                modifier = Modifier.weight(1f),
-                            )
-                            PillInput(
-                                label = "Ended",
-                                value = row.end ?: "",
-                                onValueChange = { onChange(rows.updateAt(index) { copy(end = it.ifBlank { null }) }) },
-                                placeholder = "YYYY",
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
                     }
                     PillInput(
                         label = "Note",
@@ -852,11 +839,10 @@ private fun TimelineRowsEditor(
                         onValueChange = { onChange(rows.updateAt(index) { copy(title = it) }) },
                         placeholder = "What happened",
                     )
-                    PillInput(
+                    PartialDateField(
                         label = "When",
                         value = row.date ?: "",
                         onValueChange = { onChange(rows.updateAt(index) { copy(date = it.ifBlank { null }) }) },
-                        placeholder = "YYYY, YYYY-MM or YYYY-MM-DD",
                     )
                     ProfileField(
                         value = row.description ?: "",

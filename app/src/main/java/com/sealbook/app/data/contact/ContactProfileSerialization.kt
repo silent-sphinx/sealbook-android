@@ -169,38 +169,38 @@ object ContactProfileSerialization {
         return parts.filterNot { it.isNullOrBlank() }.joinToString(" ")
     }
 
-    /** How much of a date a value states. Each precision has its own picker. */
-    enum class DatePrecision { YEAR, MONTH, DAY }
-
-    private val YEAR = Regex("^\\d{4}$")
-    private val YEAR_MONTH = Regex("^\\d{4}-\\d{2}$")
-    private val FULL_DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
-
-    /** The precision a stored value is written at, or null if not an ISO date. */
-    fun precisionOf(value: String): DatePrecision? = when {
-        YEAR.matches(value) -> DatePrecision.YEAR
-        YEAR_MONTH.matches(value) -> DatePrecision.MONTH
-        FULL_DATE.matches(value) -> DatePrecision.DAY
-        else -> null
-    }
+    private val PARTIAL = Regex("^(\\d{4})(?:-(\\d{2}))?(?:-(\\d{2}))?$")
 
     /**
-     * Re-cuts a value to a new precision, keeping what the old one already said.
-     *
-     * Widening invents the first month or day rather than clearing the field:
-     * the user asked for the finer precision and is about to set it, and
-     * dropping the year they had typed would be the worse answer.
+     * The day, month and year of a partial date as edited. Blank month and day
+     * are absent precision; a year short of four digits is still being typed.
      */
-    fun atPrecision(value: String, precision: DatePrecision): String {
-        val year = Regex("^(\\d{4})").find(value)?.groupValues?.get(1) ?: return ""
-        if (precision == DatePrecision.YEAR) return year
-        val month = Regex("^\\d{4}-(\\d{2})").find(value)?.groupValues?.get(1) ?: "01"
-        if (precision == DatePrecision.MONTH) return "$year-$month"
-        val day = Regex("^\\d{4}-\\d{2}-(\\d{2})").find(value)?.groupValues?.get(1) ?: "01"
-        return "$year-$month-$day"
+    data class DateParts(val year: String = "", val month: String = "", val day: String = "") {
+        /** The ISO value these parts store, or blank until the year is complete. */
+        val stored: String
+            get() = if (year.length != 4) "" else listOf(year, month, day).filter { it.isNotEmpty() }.joinToString("-")
     }
 
-    private val PARTIAL = Regex("^(\\d{4})(?:-(\\d{2}))?(?:-(\\d{2}))?$")
+    /** The parts of a stored `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, or null for anything else. */
+    fun dateParts(value: String): DateParts? {
+        val (year, month, day) = PARTIAL.find(value)?.destructured ?: return null
+        return DateParts(year, month, day)
+    }
+
+    /** Days in the month, with 31 before a month is chosen and a leap year before a full year. */
+    fun daysIn(year: String, month: String): Int {
+        val m = month.toIntOrNull()?.takeIf { it in 1..12 } ?: return 31
+        val y = year.takeIf { it.length == 4 }?.toIntOrNull() ?: 2000
+        return java.time.YearMonth.of(y, m).lengthOfMonth()
+    }
+
+    /** Drops a day without a month, or one the month does not have. */
+    fun normalize(parts: DateParts): DateParts {
+        val day = parts.day.takeIf {
+            parts.month.isNotEmpty() && it.isNotEmpty() && it.toInt() <= daysIn(parts.year, parts.month)
+        } ?: ""
+        return parts.copy(day = day)
+    }
 
     /**
      * Accepts `YYYY`, `YYYY-MM` and `YYYY-MM-DD`. Anything else is a string the

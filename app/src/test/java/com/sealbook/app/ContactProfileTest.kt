@@ -1,6 +1,7 @@
 package com.sealbook.app
 
 import com.sealbook.app.data.contact.ContactProfileSerialization
+import com.sealbook.app.data.contact.ContactProfileSerialization.DateParts
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.*
 import org.json.JSONObject
@@ -226,12 +227,39 @@ class ContactProfileTest {
     }
 
     @Test
-    fun recuttingAPrecisionKeepsWhatWasAlreadyTyped() {
+    fun datePartsStoreAtWhateverPrecisionIsSet() {
+        assertEquals("2021", DateParts("2021").stored)
+        assertEquals("2021-03", DateParts("2021", "03").stored)
+        assertEquals("2021-03-09", DateParts("2021", "03", "09").stored)
+    }
+
+    @Test
+    fun nothingIsStoredUntilTheYearIsComplete() {
+        assertEquals("", DateParts("202", "09").stored)
+        assertEquals("", DateParts("", "09", "01").stored)
+    }
+
+    @Test
+    fun storedValuesSplitIntoPartsAndOthersDoNot() {
+        assertEquals(DateParts("2019", "06", "12"), ContactProfileSerialization.dateParts("2019-06-12"))
+        assertEquals(DateParts("1843"), ContactProfileSerialization.dateParts("1843"))
+        assertNull(ContactProfileSerialization.dateParts("the summer of 2019"))
+        assertNull(ContactProfileSerialization.dateParts(""))
+    }
+
+    @Test
+    fun aDayIsDroppedWithItsMonthOrWhenTheMonthLacksIt() {
         val p = ContactProfileSerialization
-        assertEquals("2024", p.atPrecision("2024-03-01", ContactProfileSerialization.DatePrecision.YEAR))
-        assertEquals("2024-01", p.atPrecision("2024", ContactProfileSerialization.DatePrecision.MONTH))
-        assertEquals("2024-03-01", p.atPrecision("2024-03", ContactProfileSerialization.DatePrecision.DAY))
-        assertEquals("", p.atPrecision("nonsense", ContactProfileSerialization.DatePrecision.DAY))
+        assertEquals(DateParts("2019"), p.normalize(DateParts("2019", "", "12")))
+        assertEquals(DateParts("2023", "02"), p.normalize(DateParts("2023", "02", "31")))
+        assertEquals(DateParts("2024", "02", "29"), p.normalize(DateParts("2024", "02", "29")))
+        assertEquals(DateParts("2023", "02"), p.normalize(DateParts("2023", "02", "29")))
+    }
+
+    @Test
+    fun februaryAllowsALeapDayBeforeTheYearIsTyped() {
+        assertEquals(29, ContactProfileSerialization.daysIn("20", "02"))
+        assertEquals(31, ContactProfileSerialization.daysIn("2023", ""))
     }
 
     @Test
