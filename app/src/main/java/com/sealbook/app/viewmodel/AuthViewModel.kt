@@ -122,6 +122,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun persisting(session: Session): Session = session.apply {
         persistState = { storage.save(it) }
+        loadServerPosture = storage::loadPosture
+        saveServerPosture = storage::savePosture
         offlineStore = localCopy
         storage.save(state)
     }
@@ -135,6 +137,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         return Session(state = device, collectionKey = "", token = "").apply {
             this.offline = true
             persistState = { storage.save(it) }
+            loadServerPosture = storage::loadPosture
+            saveServerPosture = storage::savePosture
             offlineStore = localCopy
         }
     }
@@ -205,7 +209,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var lastInteraction = SystemClock.elapsedRealtime()
     private val api = SealbookApi()
-    private val auth = AuthClient(api)
+    private val auth = AuthClient(
+        api,
+        loadPosture = storage::loadPosture,
+        savePosture = storage::savePosture,
+    )
     private val storedDevice = storage.load()
 
     /** Held only between a verified password and the fingerprint that seals it. */

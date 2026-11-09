@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import com.sealbook.app.data.model.DeviceState
+import com.sealbook.app.data.model.PinnedPosture
 import org.json.JSONObject
 
 class DeviceStorage(context: Context) {
@@ -62,6 +63,31 @@ class DeviceStorage(context: Context) {
 
     fun saveServer(url: String) {
         prefs.edit().putString("server", url).apply()
+    }
+
+    /**
+     * The posture a server advertised the last time this device signed in there.
+     * Kept apart from the device and keyed by server, like [loadServer], so the
+     * preflight can read it before any credential is sent and it survives a
+     * sign-out. A server that has since weakened a pinned flag is then refused.
+     */
+    fun loadPosture(server: String): PinnedPosture? {
+        val raw = prefs.getString("posture:$server", null) ?: return null
+        return try {
+            val j = JSONObject(raw)
+            PinnedPosture(
+                pqRequired = j.getBoolean("pq_required"),
+                deviceProof = j.getBoolean("device_proof"),
+            )
+        } catch (_: Exception) { null }
+    }
+
+    fun savePosture(server: String, posture: PinnedPosture) {
+        val j = JSONObject().apply {
+            put("pq_required", posture.pqRequired)
+            put("device_proof", posture.deviceProof)
+        }
+        prefs.edit().putString("posture:$server", j.toString()).apply()
     }
 
     fun clear() {

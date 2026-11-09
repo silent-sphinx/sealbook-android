@@ -25,6 +25,18 @@ data class DeviceState(
 )
 
 /**
+ * The two posture flags this device pins for a server across visits: whether it
+ * required the post-quantum key exchange, and whether it required devices to
+ * prove they hold their keys before a sign-in. A flag that was set when this
+ * device last signed in and is now cleared is a downgrade the preflight blocks.
+ * Mirrors `PinnedPosture` in sealbook-protocol.
+ */
+data class PinnedPosture(
+    val pqRequired: Boolean,
+    val deviceProof: Boolean,
+)
+
+/**
  * One signed-in device, and the high-water marks it must never go back on.
  *
  * The pins are mutable and the session is shared by reference, because every
@@ -69,6 +81,15 @@ data class Session(
      * caller that has storage sets it.
      */
     var persistState: ((DeviceState) -> Unit)? = null
+
+    /**
+     * How a re-auth from this session reads and writes the server posture pin,
+     * wired by whoever owns durable storage, like [persistState]. Left unset, an
+     * account change from this session does not enforce the pin, so every caller
+     * that has storage sets them.
+     */
+    var loadServerPosture: ((String) -> PinnedPosture?)? = null
+    var saveServerPosture: ((String, PinnedPosture) -> Unit)? = null
 
     fun updateState(next: DeviceState) {
         state = next

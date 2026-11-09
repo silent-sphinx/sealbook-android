@@ -70,7 +70,13 @@ data class AccountSettingsUiState(
 class AccountSettingsViewModel(val session: Session) : ViewModel() {
     private val api = SealbookApi()
     private val vault = VaultClient(api, session)
-    private val auth = AuthClient(api)
+    // The session carries the posture pin, so a re-auth for an account change
+    // checks it too, not just the first sign-in.
+    private val auth = AuthClient(
+        api,
+        loadPosture = { session.loadServerPosture?.invoke(it) },
+        savePosture = { server, posture -> session.saveServerPosture?.invoke(server, posture) },
+    )
 
     private val _uiState = MutableStateFlow(AccountSettingsUiState())
     val uiState: StateFlow<AccountSettingsUiState> = _uiState.asStateFlow()

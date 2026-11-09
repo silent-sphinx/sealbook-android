@@ -100,7 +100,13 @@ data class ContactsUiState(
 
 class ContactsViewModel(val session: Session) : ViewModel() {
     private val api = SealbookApi()
-    private val auth = AuthClient(api)
+    // The session carries the posture pin, so a re-auth for a password change
+    // checks it too, not just the first sign-in.
+    private val auth = AuthClient(
+        api,
+        loadPosture = { session.loadServerPosture?.invoke(it) },
+        savePosture = { server, posture -> session.saveServerPosture?.invoke(server, posture) },
+    )
 
     /**
      * The one vault, shared with the calendar and notes screens: a contact and

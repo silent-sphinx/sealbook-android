@@ -1,7 +1,9 @@
 package com.sealbook.app.data.api
 
 import com.sealbook.app.data.model.DeviceState
+import com.sealbook.app.data.model.PinnedPosture
 import com.sealbook.app.data.model.Session
+import org.json.JSONObject
 import uniffi.sealbook_android.SafetySeverity
 import uniffi.sealbook_android.serverSafetyCheck
 import uniffi.sealbook_core.PasswordChange
@@ -42,7 +44,11 @@ import uniffi.sealbook_core.registerStartRequest
  * be driven by a test on a real device, against a real server, rather than only
  * by a person tapping through the app.
  */
-class AuthClient(private val api: SealbookApi = SealbookApi()) {
+class AuthClient(
+    private val api: SealbookApi = SealbookApi(),
+    private val loadPosture: (server: String) -> PinnedPosture? = { null },
+    private val savePosture: (server: String, posture: PinnedPosture) -> Unit = { _, _ -> },
+) {
 
     data class Registered(val session: Session, val phrase: String)
 
@@ -51,18 +57,39 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
 
     /**
      * Checks the server's advertised crypto posture before anything identifying
-     * is sent. A blocking finding aborts the flow; softer findings are left for
-     * the caller to surface. The profile reveals nothing about the account, so
-     * it is safe to fetch first.
+     * is sent, against the posture pinned for it on a previous sign-in. A
+     * blocking finding aborts the flow; softer findings are left for the caller
+     * to surface. The profile reveals nothing about the account, so it is safe to
+     * fetch first. Returns the posture to pin once the sign-in this guards has
+     * succeeded.
      */
-    private suspend fun preflight(server: String) {
-        val verdict = serverSafetyCheck(api.cryptoProfile(server), null, null)
+    private suspend fun preflight(server: String): PinnedPosture {
+        val profileJson = api.cryptoProfile(server)
+        val pinned = loadPosture(server)
+        val verdict = serverSafetyCheck(profileJson, pinned?.pqRequired, pinned?.deviceProof)
         if (verdict.fatal) {
             val detail = verdict.findings
                 .filter { it.severity == SafetySeverity.FATAL }
                 .joinToString(" ") { it.message }
             throw ApiError(detail, 0)
         }
+        return acceptedPosture(profileJson)
+    }
+
+    /**
+     * The posture to pin once the sign-in succeeds, read straight from the
+     * profile that just cleared [preflight]. Absent flags read as not required,
+     * matching the shared evaluator, so what is pinned is only ever equal to or
+     * stronger than any posture already pinned.
+     */
+    private fun acceptedPosture(profileJson: String): PinnedPosture = try {
+        val j = JSONObject(profileJson)
+        PinnedPosture(
+            pqRequired = j.optBoolean("tls_kx_pq_required", false),
+            deviceProof = j.optBoolean("opaque_requires_device_proof", false),
+        )
+    } catch (_: Exception) {
+        PinnedPosture(pqRequired = false, deviceProof = false)
     }
 
     /**
@@ -105,7 +132,7 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
      */
     suspend fun login(state: DeviceState, password: String): Session {
         val server = state.server
-        preflight(server)
+        val posture = preflight(server)
         val core = state.core()
         val opaque = account { opaqueLoginStart(password) }
 
@@ -143,6 +170,10 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
         // in it has been revoked and should learn so here rather than fail
         // confusingly later.
         syncRoster(api, session)
+        // Pin the accepted posture now the sign-in has succeeded, so a later
+        // visit catches a server that has weakened itself. This is the single
+        // funnel register and recover also reach, mirroring the native client.
+        savePosture(server, posture)
         return session
     }
 
