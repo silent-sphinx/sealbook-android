@@ -124,6 +124,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         persistState = { storage.save(it) }
         loadServerPosture = storage::loadPosture
         saveServerPosture = storage::savePosture
+        loadServerCert = storage::loadCert
+        saveServerCert = storage::saveCert
         offlineStore = localCopy
         storage.save(state)
     }
@@ -139,6 +141,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             persistState = { storage.save(it) }
             loadServerPosture = storage::loadPosture
             saveServerPosture = storage::savePosture
+            loadServerCert = storage::loadCert
+            saveServerCert = storage::saveCert
             offlineStore = localCopy
         }
     }
@@ -213,6 +217,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         api,
         loadPosture = storage::loadPosture,
         savePosture = storage::savePosture,
+        loadCert = storage::loadCert,
+        saveCert = storage::saveCert,
     )
     private val storedDevice = storage.load()
 

@@ -101,6 +101,13 @@ class SealbookApi(injected: HttpClient? = null) {
     /** The server's self-described crypto profile, as served. */
     suspend fun cryptoProfile(server: String): String = send("GET", "$server/health/crypto")
 
+    /**
+     * The SHA-256 fingerprint of the certificate seen on the last request, for
+     * the preflight to pin or compare. Read right after [cryptoProfile], whose
+     * handshake captured it.
+     */
+    fun serverFingerprint(): String? = client.serverFingerprint()
+
     // -- Registration, login, recovery and account operations --
 
     /**

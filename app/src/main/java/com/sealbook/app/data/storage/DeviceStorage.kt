@@ -90,6 +90,19 @@ class DeviceStorage(context: Context) {
         prefs.edit().putString("posture:$server", j.toString()).apply()
     }
 
+    /**
+     * The SHA-256 fingerprint of the certificate this device first saw for a
+     * server, kept apart from the device and keyed by server, like [loadPosture],
+     * so the preflight can compare it before any credential is sent. A changed
+     * certificate for the same server is then refused.
+     */
+    fun loadCert(server: String): String? =
+        prefs.getString("cert:$server", null)?.takeIf { it.isNotBlank() }
+
+    fun saveCert(server: String, fingerprint: String) {
+        prefs.edit().putString("cert:$server", fingerprint).apply()
+    }
+
     fun clear() {
         prefs.edit().remove("device").apply()
     }

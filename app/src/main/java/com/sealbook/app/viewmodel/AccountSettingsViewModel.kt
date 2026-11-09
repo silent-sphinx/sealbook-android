@@ -76,6 +76,8 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
         api,
         loadPosture = { session.loadServerPosture?.invoke(it) },
         savePosture = { server, posture -> session.saveServerPosture?.invoke(server, posture) },
+        loadCert = { session.loadServerCert?.invoke(it) },
+        saveCert = { server, fp -> session.saveServerCert?.invoke(server, fp) },
     )
 
     private val _uiState = MutableStateFlow(AccountSettingsUiState())

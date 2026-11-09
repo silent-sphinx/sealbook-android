@@ -711,6 +711,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_method_httpclient_request_bytes(
     ): Int
+    external fun uniffi_sealbook_android_checksum_method_httpclient_server_fingerprint(
+    ): Int
     external fun uniffi_sealbook_android_checksum_constructor_httpclient_new(
     ): Int
     external fun ffi_sealbook_android_uniffi_contract_version(
@@ -742,6 +744,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_android_fn_method_httpclient_request(`ptr`: Long,`method`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`bearer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_method_httpclient_request_bytes(`ptr`: Long,`method`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`readHeader`: RustBuffer.ByValue,`bearer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_method_httpclient_server_fingerprint(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_decrypt_contact(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,`paddedSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -946,6 +950,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_method_httpclient_request_bytes() and 0xFFFF) != 55912) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_method_httpclient_server_fingerprint() and 0xFFFF) != 39816) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 14312) {
@@ -1393,6 +1400,16 @@ public interface HttpClientInterface {
      */
     fun `requestBytes`(`method`: kotlin.String, `url`: kotlin.String, `body`: kotlin.ByteArray?, `headers`: List<HttpHeader>, `readHeader`: kotlin.String?, `bearer`: kotlin.String?): HttpBytesResponse
     
+    /**
+     * The SHA-256 fingerprint of the certificate seen on the last handshake,
+     * formatted as the server logs it, or `None` before any request.
+     *
+     * Read right after the pre-auth profile fetch: the app compares it to the
+     * certificate it pinned for this server and refuses a change before sending
+     * a credential, as the native client does over its own transport.
+     */
+    fun `serverFingerprint`(): kotlin.String?
+    
     companion object
 }
 
@@ -1562,6 +1579,27 @@ open class HttpClient: Disposable, AutoCloseable, HttpClientInterface
         FfiConverterSequenceTypeHttpHeader.lower(`headers`),
         FfiConverterOptionalString.lower(`readHeader`),
         FfiConverterOptionalString.lower(`bearer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The SHA-256 fingerprint of the certificate seen on the last handshake,
+     * formatted as the server logs it, or `None` before any request.
+     *
+     * Read right after the pre-auth profile fetch: the app compares it to the
+     * certificate it pinned for this server and refuses a change before sending
+     * a credential, as the native client does over its own transport.
+     */override fun `serverFingerprint`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_method_httpclient_server_fingerprint(
+        it,
+        _status)
 }
     }
     )

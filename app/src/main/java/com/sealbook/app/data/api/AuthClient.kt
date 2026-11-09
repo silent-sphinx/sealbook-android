@@ -48,6 +48,8 @@ class AuthClient(
     private val api: SealbookApi = SealbookApi(),
     private val loadPosture: (server: String) -> PinnedPosture? = { null },
     private val savePosture: (server: String, posture: PinnedPosture) -> Unit = { _, _ -> },
+    private val loadCert: (server: String) -> String? = { null },
+    private val saveCert: (server: String, fingerprint: String) -> Unit = { _, _ -> },
 ) {
 
     data class Registered(val session: Session, val phrase: String)
@@ -72,6 +74,19 @@ class AuthClient(
                 .filter { it.severity == SafetySeverity.FATAL }
                 .joinToString(" ") { it.message }
             throw ApiError(detail, 0)
+        }
+        // The profile fetch completed the handshake, so the certificate is
+        // captured. Refuse one that is not the pinned certificate before any
+        // credential is sent; a first connection has nothing pinned yet and
+        // adopts the one it sees once the login that follows succeeds.
+        val pinnedCert = loadCert(server)
+        val currentCert = api.serverFingerprint()
+        if (pinnedCert != null && currentCert != null && currentCert != pinnedCert) {
+            throw ApiError(
+                "The certificate for this server changed since this device first connected " +
+                    "(pinned $pinnedCert, now $currentCert); nothing was sent.",
+                0,
+            )
         }
         return acceptedPosture(profileJson)
     }
@@ -174,6 +189,11 @@ class AuthClient(
         // visit catches a server that has weakened itself. This is the single
         // funnel register and recover also reach, mirroring the native client.
         savePosture(server, posture)
+        // Pin the certificate on the first sign-in and keep it afterwards, never
+        // silently replacing it: a change was already refused in the preflight.
+        if (loadCert(server) == null) {
+            api.serverFingerprint()?.let { saveCert(server, it) }
+        }
         return session
     }
 

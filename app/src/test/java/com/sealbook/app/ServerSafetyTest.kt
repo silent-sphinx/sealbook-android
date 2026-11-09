@@ -3,8 +3,10 @@ package com.sealbook.app
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.sealbook_android.HttpClient
 import uniffi.sealbook_android.SafetySeverity
 import uniffi.sealbook_android.serverSafetyCheck
 
@@ -47,5 +49,13 @@ class ServerSafetyTest {
     fun aProfileThatStillMatchesThePinIsReAccepted() {
         val verdict = serverSafetyCheck(profile(deviceProof = true), true, true)
         assertFalse("equal to the pin re-accepts", verdict.fatal)
+    }
+
+    @Test
+    fun aFreshTransportHasNoCertificateToPinYet() {
+        // The fingerprint the preflight pins is filled by the TLS handshake, so a
+        // client that has made no request yet has nothing to offer.
+        val client = HttpClient(null, emptyList(), 5u)
+        assertNull(client.serverFingerprint())
     }
 }

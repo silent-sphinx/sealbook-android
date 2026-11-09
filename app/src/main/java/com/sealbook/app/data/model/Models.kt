@@ -91,6 +91,13 @@ data class Session(
     var loadServerPosture: ((String) -> PinnedPosture?)? = null
     var saveServerPosture: ((String, PinnedPosture) -> Unit)? = null
 
+    /**
+     * How a re-auth from this session reads and writes the server certificate
+     * pin, wired by whoever owns durable storage, like [loadServerPosture].
+     */
+    var loadServerCert: ((String) -> String?)? = null
+    var saveServerCert: ((String, String) -> Unit)? = null
+
     fun updateState(next: DeviceState) {
         state = next
         persistState?.invoke(next)
