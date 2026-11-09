@@ -1113,7 +1113,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_method_contactsearchindex_search(
     ): Int
+    external fun uniffi_sealbook_core_checksum_method_vaultsearchindex_search(
+    ): Int
     external fun uniffi_sealbook_core_checksum_constructor_contactsearchindex_new(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_constructor_vaultsearchindex_new(
     ): Int
     external fun ffi_sealbook_core_uniffi_contract_version(
     ): Int
@@ -1142,6 +1146,14 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_constructor_contactsearchindex_new(`sources`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_sealbook_core_fn_method_contactsearchindex_search(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_clone_vaultsearchindex(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_sealbook_core_fn_free_vaultsearchindex(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_sealbook_core_fn_constructor_vaultsearchindex_new(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,`sources`: RustBuffer.ByValue,`containers`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_sealbook_core_fn_method_vaultsearchindex_search(`ptr`: Long,`query`: RustBuffer.ByValue,`perKind`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_core_build(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2355,7 +2367,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_method_contactsearchindex_search() and 0xFFFF) != 30658) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_method_vaultsearchindex_search() and 0xFFFF) != 11485) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_constructor_contactsearchindex_new() and 0xFFFF) != 5527) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_constructor_vaultsearchindex_new() and 0xFFFF) != 42856) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -3018,6 +3036,275 @@ public object FfiConverterTypeContactSearchIndex: FfiConverter<ContactSearchInde
     override fun allocationSize(value: ContactSearchIndex) = 8UL
 
     override fun write(value: ContactSearchIndex, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface VaultSearchIndexInterface {
+    
+    fun `search`(`query`: kotlin.String, `perKind`: kotlin.UInt): List<CoreSearchHit>
+    
+    companion object
+}
+
+open class VaultSearchIndex: Disposable, AutoCloseable, VaultSearchIndexInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`contacts`: List<CoreContactSource>, `books`: List<CoreBookName>, `sources`: List<CoreSearchSource>, `containers`: List<CoreSearchContainer>) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_constructor_vaultsearchindex_new(
+    
+        
+        FfiConverterSequenceTypeCoreContactSource.lower(`contacts`),
+        FfiConverterSequenceTypeCoreBookName.lower(`books`),
+        FfiConverterSequenceTypeCoreSearchSource.lower(`sources`),
+        FfiConverterSequenceTypeCoreSearchContainer.lower(`containers`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_sealbook_core_fn_free_vaultsearchindex(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_sealbook_core_fn_clone_vaultsearchindex(handle, status)
+        }
+    }
+
+    override fun `search`(`query`: kotlin.String, `perKind`: kotlin.UInt): List<CoreSearchHit> {
+            return FfiConverterSequenceTypeCoreSearchHit.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_method_vaultsearchindex_search(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterUInt.lower(`perKind`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVaultSearchIndex: FfiConverter<VaultSearchIndex, Long> {
+    override fun lower(value: VaultSearchIndex): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): VaultSearchIndex {
+        return VaultSearchIndex(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): VaultSearchIndex {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: VaultSearchIndex) = 8UL
+
+    override fun write(value: VaultSearchIndex, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -7782,6 +8069,156 @@ public object FfiConverterTypeCoreSealedRow: FfiConverterRustBuffer<CoreSealedRo
 
 
 /**
+ * A notebook, task list, collection or calendar name, shown beside a result
+ * and searched last.
+ */
+data class CoreSearchContainer (
+    var `kind`: CoreSearchKind
+    , 
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSearchContainer: FfiConverterRustBuffer<CoreSearchContainer> {
+    override fun read(buf: ByteBuffer): CoreSearchContainer {
+        return CoreSearchContainer(
+            FfiConverterTypeCoreSearchKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSearchContainer) = (
+            FfiConverterTypeCoreSearchKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`)
+    )
+
+    override fun write(value: CoreSearchContainer, buf: ByteBuffer) {
+            FfiConverterTypeCoreSearchKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+    }
+}
+
+
+
+/**
+ * One result. `context` is the container's name, or a contact's employer.
+ * `snippet` is the text around the first hit, when the hit was in a body.
+ */
+data class CoreSearchHit (
+    var `kind`: CoreSearchKind
+    , 
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `context`: kotlin.String?
+    , 
+    var `snippet`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSearchHit: FfiConverterRustBuffer<CoreSearchHit> {
+    override fun read(buf: ByteBuffer): CoreSearchHit {
+        return CoreSearchHit(
+            FfiConverterTypeCoreSearchKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSearchHit) = (
+            FfiConverterTypeCoreSearchKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterOptionalString.allocationSize(value.`context`) +
+            FfiConverterOptionalString.allocationSize(value.`snippet`)
+    )
+
+    override fun write(value: CoreSearchHit, buf: ByteBuffer) {
+            FfiConverterTypeCoreSearchKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterOptionalString.write(value.`context`, buf)
+            FfiConverterOptionalString.write(value.`snippet`, buf)
+    }
+}
+
+
+
+/**
+ * A stored note, task, bookmark or event, as a host holds it.
+ */
+data class CoreSearchSource (
+    var `kind`: CoreSearchKind
+    , 
+    var `id`: kotlin.String
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSearchSource: FfiConverterRustBuffer<CoreSearchSource> {
+    override fun read(buf: ByteBuffer): CoreSearchSource {
+        return CoreSearchSource(
+            FfiConverterTypeCoreSearchKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSearchSource) = (
+            FfiConverterTypeCoreSearchKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreSearchSource, buf: ByteBuffer) {
+            FfiConverterTypeCoreSearchKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+/**
  * One task as it was read back.
  */
 data class CoreTask (
@@ -11916,6 +12353,46 @@ public object FfiConverterTypeCoreRosterSigner : FfiConverterRustBuffer<CoreRost
 
 
 /**
+ * What a search result is.
+ */
+
+enum class CoreSearchKind {
+    
+    CONTACT,
+    EVENT,
+    NOTE,
+    BOOKMARK,
+    TASK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSearchKind: FfiConverterRustBuffer<CoreSearchKind> {
+    override fun read(buf: ByteBuffer) = try {
+        CoreSearchKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CoreSearchKind) = 4UL
+
+    override fun write(value: CoreSearchKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * What a failed write request means for the writes in it.
  */
 
@@ -14636,6 +15113,90 @@ public object FfiConverterSequenceTypeCoreSealedRow: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreSealedRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreSearchContainer: FfiConverterRustBuffer<List<CoreSearchContainer>> {
+    override fun read(buf: ByteBuffer): List<CoreSearchContainer> {
+        val len = buf.getInt()
+        return List<CoreSearchContainer>(len) {
+            FfiConverterTypeCoreSearchContainer.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreSearchContainer>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreSearchContainer.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreSearchContainer>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreSearchContainer.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreSearchHit: FfiConverterRustBuffer<List<CoreSearchHit>> {
+    override fun read(buf: ByteBuffer): List<CoreSearchHit> {
+        val len = buf.getInt()
+        return List<CoreSearchHit>(len) {
+            FfiConverterTypeCoreSearchHit.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreSearchHit>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreSearchHit.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreSearchHit>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreSearchHit.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreSearchSource: FfiConverterRustBuffer<List<CoreSearchSource>> {
+    override fun read(buf: ByteBuffer): List<CoreSearchSource> {
+        val len = buf.getInt()
+        return List<CoreSearchSource>(len) {
+            FfiConverterTypeCoreSearchSource.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreSearchSource>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreSearchSource.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreSearchSource>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreSearchSource.write(it, buf)
         }
     }
 }

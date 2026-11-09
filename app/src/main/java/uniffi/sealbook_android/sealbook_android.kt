@@ -701,6 +701,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_sealed_content_type(
     ): Int
+    external fun uniffi_sealbook_android_checksum_func_server_safety_check(
+    ): Int
     external fun uniffi_sealbook_android_checksum_func_unwrap_ck(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_wrap_ck_for_device(
@@ -766,6 +768,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_android_fn_func_sealbook_commit(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_sealed_content_type(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_server_safety_check(`profileJson`: RustBuffer.ByValue,`pinnedPqRequired`: RustBuffer.ByValue,`pinnedDeviceProof`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_unwrap_ck(`password`: RustBuffer.ByValue,`kdfSaltB64`: RustBuffer.ByValue,`hpkeSkB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`wrapsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -929,6 +933,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_func_sealed_content_type() and 0xFFFF) != 41252) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_android_checksum_func_server_safety_check() and 0xFFFF) != 4574) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_android_checksum_func_unwrap_ck() and 0xFFFF) != 38673) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -941,7 +948,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_method_httpclient_request_bytes() and 0xFFFF) != 55912) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 7083) {
+    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 14312) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1417,6 +1424,12 @@ open class HttpClient: Disposable, AutoCloseable, HttpClientInterface
      * Trusts the public roots, plus `extra_trust_pem` (a development server's
      * certificate, debug builds only) and `platform_roots`, the DER
      * certificates of the device's own trust store.
+     *
+     * `platform_roots` must carry only `system:` CAs. A user-installed or MDM
+     * CA passed here would be trusted for the sync connection, which is a
+     * server-equivalent position the app's network security config already
+     * refuses for the platform stack; this transport bypasses that config, so
+     * the caller is what keeps user CAs out.
      */
     constructor(`extraTrustPem`: kotlin.String?, `platformRoots`: List<kotlin.ByteArray>, `timeoutSeconds`: kotlin.UInt) :
         this(UniffiWithHandle, 
@@ -2076,6 +2089,106 @@ public object FfiConverterTypeRotationWrap: FfiConverterRustBuffer<RotationWrap>
 
 
 
+/**
+ * One thing wrong with a server's advertised crypto posture.
+ */
+data class SafetyFinding (
+    var `field`: kotlin.String
+    , 
+    var `severity`: SafetySeverity
+    , 
+    var `expected`: kotlin.String
+    , 
+    var `reported`: kotlin.String
+    , 
+    var `message`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSafetyFinding: FfiConverterRustBuffer<SafetyFinding> {
+    override fun read(buf: ByteBuffer): SafetyFinding {
+        return SafetyFinding(
+            FfiConverterString.read(buf),
+            FfiConverterTypeSafetySeverity.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SafetyFinding) = (
+            FfiConverterString.allocationSize(value.`field`) +
+            FfiConverterTypeSafetySeverity.allocationSize(value.`severity`) +
+            FfiConverterString.allocationSize(value.`expected`) +
+            FfiConverterString.allocationSize(value.`reported`) +
+            FfiConverterString.allocationSize(value.`message`)
+    )
+
+    override fun write(value: SafetyFinding, buf: ByteBuffer) {
+            FfiConverterString.write(value.`field`, buf)
+            FfiConverterTypeSafetySeverity.write(value.`severity`, buf)
+            FfiConverterString.write(value.`expected`, buf)
+            FfiConverterString.write(value.`reported`, buf)
+            FfiConverterString.write(value.`message`, buf)
+    }
+}
+
+
+
+/**
+ * The outcome of checking a server's `/health/crypto` profile before auth.
+ */
+data class SafetyVerdict (
+    var `findings`: List<SafetyFinding>
+    , 
+    /**
+     * True when at least one finding blocks: the app must refuse and send nothing.
+     */
+    var `fatal`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSafetyVerdict: FfiConverterRustBuffer<SafetyVerdict> {
+    override fun read(buf: ByteBuffer): SafetyVerdict {
+        return SafetyVerdict(
+            FfiConverterSequenceTypeSafetyFinding.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SafetyVerdict) = (
+            FfiConverterSequenceTypeSafetyFinding.allocationSize(value.`findings`) +
+            FfiConverterBoolean.allocationSize(value.`fatal`)
+    )
+
+    override fun write(value: SafetyVerdict, buf: ByteBuffer) {
+            FfiConverterSequenceTypeSafetyFinding.write(value.`findings`, buf)
+            FfiConverterBoolean.write(value.`fatal`, buf)
+    }
+}
+
+
+
 data class WrapResult (
     var `enc`: kotlin.String
     , 
@@ -2267,6 +2380,75 @@ public object FfiConverterTypeHttpError : FfiConverterRustBuffer<HttpException> 
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+/**
+ * Severity of a server-safety finding, mirroring `sealbook_protocol::Severity`.
+ */
+
+enum class SafetySeverity {
+    
+    FATAL,
+    WARN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSafetySeverity: FfiConverterRustBuffer<SafetySeverity> {
+    override fun read(buf: ByteBuffer) = try {
+        SafetySeverity.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SafetySeverity) = 4UL
+
+    override fun write(value: SafetySeverity, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
+        }
+    }
 }
 
 
@@ -2469,6 +2651,34 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRotationWrap.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSafetyFinding: FfiConverterRustBuffer<List<SafetyFinding>> {
+    override fun read(buf: ByteBuffer): List<SafetyFinding> {
+        val len = buf.getInt()
+        return List<SafetyFinding>(len) {
+            FfiConverterTypeSafetyFinding.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SafetyFinding>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSafetyFinding.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SafetyFinding>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSafetyFinding.write(it, buf)
         }
     }
 }
@@ -2700,6 +2910,26 @@ public object FfiConverterSequenceTypeRotationWrap: FfiConverterRustBuffer<List<
     UniffiLib.uniffi_sealbook_android_fn_func_sealed_content_type(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * Checks a server's advertised crypto posture before anything identifying is
+         * sent. Android drives the post-quantum rustls transport above, so this is a
+         * native check. `pinned_pq_required` and `pinned_device_proof` are the posture
+         * this device accepted for the server before, if any; both `None` is first
+         * contact.
+         */ fun `serverSafetyCheck`(`profileJson`: kotlin.String, `pinnedPqRequired`: kotlin.Boolean?, `pinnedDeviceProof`: kotlin.Boolean?): SafetyVerdict {
+            return FfiConverterTypeSafetyVerdict.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_server_safety_check(
+    
+        
+        FfiConverterString.lower(`profileJson`),
+        FfiConverterOptionalBoolean.lower(`pinnedPqRequired`),
+        FfiConverterOptionalBoolean.lower(`pinnedDeviceProof`),_status)
 }
     )
     }
