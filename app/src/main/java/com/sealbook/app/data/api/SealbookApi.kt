@@ -98,6 +98,9 @@ class SealbookApi(injected: HttpClient? = null) {
         return true
     }
 
+    /** The server's self-described crypto profile, as served. */
+    suspend fun cryptoProfile(server: String): String = send("GET", "$server/health/crypto")
+
     // -- Registration, login, recovery and account operations --
 
     /**

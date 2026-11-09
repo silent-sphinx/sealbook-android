@@ -19,8 +19,8 @@ import uniffi.sealbook_android.HttpClient
  * One consequence worth knowing: `network_security_config.xml` no longer governs
  * the app's own traffic, because that file configures the platform stack. The
  * trust anchors are set here instead: the bundled public roots, the device's
- * trust store (system and user-installed CAs), and the debug build's
- * development certificate.
+ * system CAs only, and the debug build's development certificate. User-installed
+ * and MDM CAs are left out, so one cannot intercept the sync connection.
  */
 object SealbookHttp {
 
@@ -66,7 +66,9 @@ object SealbookHttp {
 
     private fun deviceRoots(): List<ByteArray> = runCatching {
         val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
-        store.aliases().toList().mapNotNull {
+        // system: aliases only. A user-installed or MDM CA (user: alias) would
+        // otherwise be trusted for the sync connection.
+        store.aliases().toList().filter { it.startsWith("system:") }.mapNotNull {
             (store.getCertificate(it) as? X509Certificate)?.encoded
         }
     }.getOrDefault(emptyList())

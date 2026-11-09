@@ -288,6 +288,16 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(serverCheck = ServerCheckState(message = "Enter a valid http or https URL.")) }
             return
         }
+        // The transport is https-only, so plain http is refused here rather than
+        // accepted and then failing at the first request. Loopback stays allowed
+        // for local development.
+        val loopback = parsed?.host in setOf("localhost", "127.0.0.1", "::1")
+        if (parsed?.scheme == "http" && !loopback) {
+            _uiState.update {
+                it.copy(serverCheck = ServerCheckState(message = "The server address must use https."))
+            }
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(serverCheck = ServerCheckState(isChecking = true)) }

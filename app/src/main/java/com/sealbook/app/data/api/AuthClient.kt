@@ -2,6 +2,8 @@ package com.sealbook.app.data.api
 
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
+import uniffi.sealbook_android.SafetySeverity
+import uniffi.sealbook_android.serverSafetyCheck
 import uniffi.sealbook_core.PasswordChange
 import uniffi.sealbook_core.accountChallengeRequest
 import uniffi.sealbook_core.changePasswordRequest
@@ -48,12 +50,29 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
     data class Recovered(val session: Session, val phrase: String)
 
     /**
+     * Checks the server's advertised crypto posture before anything identifying
+     * is sent. A blocking finding aborts the flow; softer findings are left for
+     * the caller to surface. The profile reveals nothing about the account, so
+     * it is safe to fetch first.
+     */
+    private suspend fun preflight(server: String) {
+        val verdict = serverSafetyCheck(api.cryptoProfile(server), null, null)
+        if (verdict.fatal) {
+            val detail = verdict.findings
+                .filter { it.severity == SafetySeverity.FATAL }
+                .joinToString(" ") { it.message }
+            throw ApiError(detail, 0)
+        }
+    }
+
+    /**
      * Registers an account and signs in.
      *
      * The phrase in the result must be shown to the user once: nothing can
      * re-derive it.
      */
     suspend fun register(server: String, username: String, password: String): Registered {
+        preflight(server)
         // The device, the collection, the collection key, the salt and the
         // phrase all come from core, so this app is not the one deciding what a
         // new account is.
@@ -86,6 +105,7 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
      */
     suspend fun login(state: DeviceState, password: String): Session {
         val server = state.server
+        preflight(server)
         val core = state.core()
         val opaque = account { opaqueLoginStart(password) }
 
@@ -266,6 +286,7 @@ class AuthClient(private val api: SealbookApi = SealbookApi()) {
         phrase: String,
         password: String,
     ): Recovered {
+        preflight(server)
         // The replacement password's OPAQUE registration starts here, so the
         // server can answer with the evaluation this needs in the same round trip.
         val opaque = account { opaqueRegisterStart(password) }
