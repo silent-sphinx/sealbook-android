@@ -12,6 +12,7 @@ import uniffi.sealbook_core.AttachmentPlan
 import uniffi.sealbook_core.AttachmentRow
 import uniffi.sealbook_core.CoreNoteAttachment
 import uniffi.sealbook_core.HttpRequest
+import uniffi.sealbook_core.attachmentChallengeRequest
 import uniffi.sealbook_core.attachmentChunkDigest
 import uniffi.sealbook_core.attachmentChunkNonce
 import uniffi.sealbook_core.attachmentChunkPath
@@ -49,7 +50,10 @@ class AttachmentClient(
     suspend fun upload(bytes: ByteArray): Uploaded = withContext(Dispatchers.IO) {
         val collectionId = session.state.collectionId
         val plan = attachmentPlan(bytes.size.toULong())
-        attachmentCreateAccept(plan, sendCore(attachmentCreateRequest(collectionId, plan)))
+        attachmentCreateAccept(
+            plan,
+            sendCore(attachmentCreateRequest(session.state.core(), collectionId, plan, challenge())),
+        )
         try {
             val nonceLen = attachmentLimits().nonceLen.toInt()
             val header = attachmentLimits().nonceHeader
@@ -70,7 +74,12 @@ class AttachmentClient(
                     ),
                 )
             }
-            attachmentCommitAccept(plan.attachmentId, sendCore(attachmentCommitRequest(collectionId, plan.attachmentId)))
+            attachmentCommitAccept(
+                plan.attachmentId,
+                sendCore(
+                    attachmentCommitRequest(session.state.core(), collectionId, plan.attachmentId, challenge()),
+                ),
+            )
             Uploaded(plan, attachmentContentHash(digests))
         } catch (t: Throwable) {
             // The client orphan sweep is the backstop if this fails too.
@@ -103,8 +112,19 @@ class AttachmentClient(
 
     suspend fun delete(attachmentId: String) {
         cache.remove(attachmentId)
-        withContext(Dispatchers.IO) { sendCore(attachmentDeleteRequest(session.state.collectionId, attachmentId)) }
+        withContext(Dispatchers.IO) {
+            sendCore(
+                attachmentDeleteRequest(session.state.core(), session.state.collectionId, attachmentId, challenge()),
+            )
+        }
     }
+
+    /**
+     * A fresh single-use challenge. Create, commit and delete are authorised by a
+     * device signature over it, so a bearer token alone cannot change what the
+     * account stores.
+     */
+    private fun challenge(): String = sendCore(attachmentChallengeRequest())
 
     /**
      * Deletes every stored photo older than core's grace period that

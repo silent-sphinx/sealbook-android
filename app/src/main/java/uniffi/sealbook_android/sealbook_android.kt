@@ -775,9 +775,9 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_server_safety_check(`profileJson`: RustBuffer.ByValue,`pinnedPqRequired`: RustBuffer.ByValue,`pinnedDeviceProof`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_unwrap_ck(`password`: RustBuffer.ByValue,`kdfSaltB64`: RustBuffer.ByValue,`hpkeSkB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`wrapsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_unwrap_ck(`password`: RustBuffer.ByValue,`kdfSaltB64`: RustBuffer.ByValue,`hpkeSkB64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`keyEpoch`: Long,`wrapsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_func_wrap_ck_for_device(`ckB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_func_wrap_ck_for_device(`ckB64`: RustBuffer.ByValue,`hpkePkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`keyEpoch`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_sealbook_android_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -937,13 +937,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_func_sealed_content_type() and 0xFFFF) != 41252) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_func_server_safety_check() and 0xFFFF) != 4574) {
+    if ((lib.uniffi_sealbook_android_checksum_func_server_safety_check() and 0xFFFF) != 62294) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_func_unwrap_ck() and 0xFFFF) != 38673) {
+    if ((lib.uniffi_sealbook_android_checksum_func_unwrap_ck() and 0xFFFF) != 19468) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_func_wrap_ck_for_device() and 0xFFFF) != 14730) {
+    if ((lib.uniffi_sealbook_android_checksum_func_wrap_ck_for_device() and 0xFFFF) != 12259) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_method_httpclient_request() and 0xFFFF) != 20377) {
@@ -955,7 +955,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_method_httpclient_server_fingerprint() and 0xFFFF) != 39816) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 14312) {
+    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 7083) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1441,12 +1441,6 @@ open class HttpClient: Disposable, AutoCloseable, HttpClientInterface
      * Trusts the public roots, plus `extra_trust_pem` (a development server's
      * certificate, debug builds only) and `platform_roots`, the DER
      * certificates of the device's own trust store.
-     *
-     * `platform_roots` must carry only `system:` CAs. A user-installed or MDM
-     * CA passed here would be trusted for the sync connection, which is a
-     * server-equivalent position the app's network security config already
-     * refuses for the platform stack; this transport bypasses that config, so
-     * the caller is what keeps user CAs out.
      */
     constructor(`extraTrustPem`: kotlin.String?, `platformRoots`: List<kotlin.ByteArray>, `timeoutSeconds`: kotlin.UInt) :
         this(UniffiWithHandle, 
@@ -2959,6 +2953,9 @@ public object FfiConverterSequenceTypeSafetyFinding: FfiConverterRustBuffer<List
          * native check. `pinned_pq_required` and `pinned_device_proof` are the posture
          * this device accepted for the server before, if any; both `None` is first
          * contact.
+         *
+         * A profile that cannot be parsed is one with every field absent, which the
+         * evaluator reports as warnings rather than refusing outright.
          */ fun `serverSafetyCheck`(`profileJson`: kotlin.String, `pinnedPqRequired`: kotlin.Boolean?, `pinnedDeviceProof`: kotlin.Boolean?): SafetyVerdict {
             return FfiConverterTypeSafetyVerdict.lift(
     uniffiRustCall() { _status ->
@@ -2973,7 +2970,7 @@ public object FfiConverterSequenceTypeSafetyFinding: FfiConverterRustBuffer<List
     }
     
 
-    @Throws(CryptoException::class) fun `unwrapCk`(`password`: kotlin.String, `kdfSaltB64`: kotlin.String, `hpkeSkB64`: kotlin.String, `deviceId`: kotlin.String, `wrapsJson`: kotlin.String): kotlin.String {
+    @Throws(CryptoException::class) fun `unwrapCk`(`password`: kotlin.String, `kdfSaltB64`: kotlin.String, `hpkeSkB64`: kotlin.String, `deviceId`: kotlin.String, `collectionId`: kotlin.String, `keyEpoch`: kotlin.ULong, `wrapsJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
     UniffiLib.uniffi_sealbook_android_fn_func_unwrap_ck(
@@ -2983,20 +2980,24 @@ public object FfiConverterSequenceTypeSafetyFinding: FfiConverterRustBuffer<List
         FfiConverterString.lower(`kdfSaltB64`),
         FfiConverterString.lower(`hpkeSkB64`),
         FfiConverterString.lower(`deviceId`),
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterULong.lower(`keyEpoch`),
         FfiConverterString.lower(`wrapsJson`),_status)
 }
     )
     }
     
 
-    @Throws(CryptoException::class) fun `wrapCkForDevice`(`ckB64`: kotlin.String, `hpkePkB64`: kotlin.String): WrapResult {
+    @Throws(CryptoException::class) fun `wrapCkForDevice`(`ckB64`: kotlin.String, `hpkePkB64`: kotlin.String, `collectionId`: kotlin.String, `keyEpoch`: kotlin.ULong): WrapResult {
             return FfiConverterTypeWrapResult.lift(
     uniffiRustCallWithError(CryptoException) { _status ->
     UniffiLib.uniffi_sealbook_android_fn_func_wrap_ck_for_device(
     
         
         FfiConverterString.lower(`ckB64`),
-        FfiConverterString.lower(`hpkePkB64`),_status)
+        FfiConverterString.lower(`hpkePkB64`),
+        FfiConverterString.lower(`collectionId`),
+        FfiConverterULong.lower(`keyEpoch`),_status)
 }
     )
     }

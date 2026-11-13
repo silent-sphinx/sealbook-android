@@ -9,6 +9,7 @@ import org.junit.Test
 import uniffi.sealbook_core.AttachmentPlan
 import uniffi.sealbook_core.AttachmentRefusal
 import uniffi.sealbook_core.AttachmentRow
+import uniffi.sealbook_core.CoreDeviceState
 import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.SweepCursor
 import uniffi.sealbook_core.attachmentChunkDigest
@@ -50,6 +51,28 @@ class AttachmentTest {
     private val attachmentId: String = fixture.getString("attachment_id")
     private val key: String = fixture.getString("key")
     private val other = "33333333-3333-4333-8333-333333333333"
+
+    /** A device state and a challenge, as the signed create, commit and delete rounds take them. */
+    private val state = CoreDeviceState(
+        server = "https://example.test",
+        username = "alice",
+        accountId = "55555555-5555-4555-8555-555555555555",
+        collectionId = collectionId,
+        deviceId = "66666666-6666-4666-8666-666666666666",
+        sessionToken = null,
+        kdfSalt = ByteArray(16) { 4 },
+        hpkeSk = ByteArray(32) { 7 },
+        mldsaSeed = ByteArray(32) { 1 },
+        ed25519Sk = ByteArray(32) { 11 },
+        manifestSeq = 0u,
+        rosterSeq = 0u,
+        rosterTranscript = ByteArray(32) { 6 },
+    )
+
+    private val challengeBody: String = JSONObject()
+        .put("challenge_id", "44444444-4444-4444-8444-444444444444")
+        .put("challenge", b64(ByteArray(32) { 5 }))
+        .toString()
 
     private fun b64(bytes: ByteArray): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
@@ -158,7 +181,7 @@ class AttachmentTest {
         val paths = fixture.getJSONObject("paths")
         assertEquals(
             paths.getString("create"),
-            attachmentCreateRequest(collectionId, planOf(1)).path,
+            attachmentCreateRequest(state, collectionId, planOf(1), challengeBody).path,
         )
         assertEquals(
             paths.getString("chunk"),
@@ -166,7 +189,7 @@ class AttachmentTest {
         )
         assertEquals(
             paths.getString("commit"),
-            attachmentCommitRequest(collectionId, attachmentId).path,
+            attachmentCommitRequest(state, collectionId, attachmentId, challengeBody).path,
         )
         assertEquals(
             paths.getString("meta"),
@@ -174,7 +197,7 @@ class AttachmentTest {
         )
         assertEquals(
             paths.getString("delete"),
-            attachmentDeleteRequest(collectionId, attachmentId).path,
+            attachmentDeleteRequest(state, collectionId, attachmentId, challengeBody).path,
         )
         assertEquals(
             paths.getString("list"),

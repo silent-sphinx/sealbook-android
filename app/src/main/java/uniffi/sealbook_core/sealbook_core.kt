@@ -685,6 +685,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_limits(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_challenge_request(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_chunk_digest(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_chunk_nonce(
@@ -776,6 +778,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_core_checksum_func_register_start_request(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_write_batches(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_export(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_export_html(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_import(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_bookmark_collection_keys(
     ): Int
@@ -1165,6 +1173,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_limits(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_challenge_request(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_chunk_digest(`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_chunk_nonce(`header`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1173,15 +1183,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_commit_accept(`attachmentId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_func_attachment_commit_request(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_commit_request(`state`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_content_hash(`digests`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_create_accept(`plan`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_func_attachment_create_request(`collectionId`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_create_request(`state`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_delete_request(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_delete_request(`state`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_meta_accept(`attachmentId`: RustBuffer.ByValue,`chunkCount`: Int,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1256,6 +1266,12 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_register_start_request(`username`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_write_batches(`payloadLengths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_export(`bookmarks`: RustBuffer.ByValue,`collections`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_export_html(`bookmarks`: RustBuffer.ByValue,`collections`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_import(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_bookmark_collection_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1509,7 +1525,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_rotation_recipients(`selfDeviceId`: RustBuffer.ByValue,`revokeDeviceId`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_rotation_wraps(`newCkB64`: RustBuffer.ByValue,`recipients`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_rotation_wraps(`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`newKeyEpoch`: Long,`recipients`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_account_settings_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1725,6 +1741,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_limits() and 0xFFFF) != 21168) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_challenge_request() and 0xFFFF) != 13629) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_digest() and 0xFFFF) != 21420) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1737,7 +1756,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_commit_accept() and 0xFFFF) != 40111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_commit_request() and 0xFFFF) != 32911) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_commit_request() and 0xFFFF) != 4456) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_content_hash() and 0xFFFF) != 29264) {
@@ -1746,10 +1765,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_create_accept() and 0xFFFF) != 21882) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_create_request() and 0xFFFF) != 40204) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_create_request() and 0xFFFF) != 10504) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_delete_request() and 0xFFFF) != 60034) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_delete_request() and 0xFFFF) != 39442) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_meta_accept() and 0xFFFF) != 55544) {
@@ -1861,6 +1880,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_write_batches() and 0xFFFF) != 6919) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_export() and 0xFFFF) != 62667) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_export_html() and 0xFFFF) != 35465) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import() and 0xFFFF) != 54451) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_keys() and 0xFFFF) != 34797) {
@@ -2241,7 +2269,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_rotation_recipients() and 0xFFFF) != 6296) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_rotation_wraps() and 0xFFFF) != 34218) {
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_wraps() and 0xFFFF) != 13624) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_account_settings_keys() and 0xFFFF) != 53679) {
@@ -4465,6 +4493,47 @@ public object FfiConverterTypeCoreBookmarkDraft: FfiConverterRustBuffer<CoreBook
 
 
 
+data class CoreBookmarkImport (
+    var `bookmarks`: List<CoreImportedBookmark>
+    , 
+    /**
+     * Entries with neither a URL nor a title, or that are not web pages.
+     */
+    var `skipped`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreBookmarkImport: FfiConverterRustBuffer<CoreBookmarkImport> {
+    override fun read(buf: ByteBuffer): CoreBookmarkImport {
+        return CoreBookmarkImport(
+            FfiConverterSequenceTypeCoreImportedBookmark.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreBookmarkImport) = (
+            FfiConverterSequenceTypeCoreImportedBookmark.allocationSize(value.`bookmarks`) +
+            FfiConverterUInt.allocationSize(value.`skipped`)
+    )
+
+    override fun write(value: CoreBookmarkImport, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreImportedBookmark.write(value.`bookmarks`, buf)
+            FfiConverterUInt.write(value.`skipped`, buf)
+    }
+}
+
+
+
 /**
  * This core build, for the pinning check each client's build runs.
  *
@@ -6561,6 +6630,54 @@ public object FfiConverterTypeCoreIcsSkipped: FfiConverterRustBuffer<CoreIcsSkip
     override fun write(value: CoreIcsSkipped, buf: ByteBuffer) {
             FfiConverterString.write(value.`title`, buf)
             FfiConverterString.write(value.`reason`, buf)
+    }
+}
+
+
+
+/**
+ * One bookmark from a file, and the folder it was in.
+ */
+data class CoreImportedBookmark (
+    /**
+     * `collection_id` is empty: the host chooses where it goes.
+     */
+    var `draft`: CoreBookmarkDraft
+    , 
+    /**
+     * Outermost folder first. Empty for a bookmark at the top of the file. A
+     * Sealbook export has one level, the collection's name.
+     */
+    var `folder`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreImportedBookmark: FfiConverterRustBuffer<CoreImportedBookmark> {
+    override fun read(buf: ByteBuffer): CoreImportedBookmark {
+        return CoreImportedBookmark(
+            FfiConverterTypeCoreBookmarkDraft.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreImportedBookmark) = (
+            FfiConverterTypeCoreBookmarkDraft.allocationSize(value.`draft`) +
+            FfiConverterSequenceString.allocationSize(value.`folder`)
+    )
+
+    override fun write(value: CoreImportedBookmark, buf: ByteBuffer) {
+            FfiConverterTypeCoreBookmarkDraft.write(value.`draft`, buf)
+            FfiConverterSequenceString.write(value.`folder`, buf)
     }
 }
 
@@ -14143,6 +14260,34 @@ public object FfiConverterSequenceTypeCoreBookName: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreBookmark: FfiConverterRustBuffer<List<CoreBookmark>> {
+    override fun read(buf: ByteBuffer): List<CoreBookmark> {
+        val len = buf.getInt()
+        return List<CoreBookmark>(len) {
+            FfiConverterTypeCoreBookmark.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreBookmark>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreBookmark.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreBookmark>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreBookmark.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreBookmarkCollection: FfiConverterRustBuffer<List<CoreBookmarkCollection>> {
     override fun read(buf: ByteBuffer): List<CoreBookmarkCollection> {
         val len = buf.getInt()
@@ -14665,6 +14810,34 @@ public object FfiConverterSequenceTypeCoreIcsSkipped: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreIcsSkipped.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreImportedBookmark: FfiConverterRustBuffer<List<CoreImportedBookmark>> {
+    override fun read(buf: ByteBuffer): List<CoreImportedBookmark> {
+        val len = buf.getInt()
+        return List<CoreImportedBookmark>(len) {
+            FfiConverterTypeCoreImportedBookmark.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreImportedBookmark>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreImportedBookmark.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreImportedBookmark>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreImportedBookmark.write(it, buf)
         }
     }
 }
@@ -15685,6 +15858,16 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
+ fun `attachmentChallengeRequest`(): HttpRequest {
+            return FfiConverterTypeHttpRequest.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_challenge_request(
+    
+        _status)
+}
+    )
+    }
+    
  fun `attachmentChunkDigest`(`plaintext`: kotlin.ByteArray): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -15733,14 +15916,17 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
 }
     
     
- fun `attachmentCommitRequest`(`collectionId`: Uuid, `attachmentId`: Uuid): HttpRequest {
+
+    @Throws(CoreException::class) fun `attachmentCommitRequest`(`state`: CoreDeviceState, `collectionId`: Uuid, `attachmentId`: Uuid, `challengeBody`: kotlin.String): HttpRequest {
             return FfiConverterTypeHttpRequest.lift(
-    uniffiRustCall() { _status ->
+    uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_attachment_commit_request(
     
         
+        FfiConverterTypeCoreDeviceState.lower(`state`),
         FfiConverterTypeUuid.lower(`collectionId`),
-        FfiConverterTypeUuid.lower(`attachmentId`),_status)
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterString.lower(`challengeBody`),_status)
 }
     )
     }
@@ -15769,26 +15955,32 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
 }
     
     
- fun `attachmentCreateRequest`(`collectionId`: Uuid, `plan`: AttachmentPlan): HttpRequest {
+
+    @Throws(CoreException::class) fun `attachmentCreateRequest`(`state`: CoreDeviceState, `collectionId`: Uuid, `plan`: AttachmentPlan, `challengeBody`: kotlin.String): HttpRequest {
             return FfiConverterTypeHttpRequest.lift(
-    uniffiRustCall() { _status ->
+    uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_attachment_create_request(
     
         
+        FfiConverterTypeCoreDeviceState.lower(`state`),
         FfiConverterTypeUuid.lower(`collectionId`),
-        FfiConverterTypeAttachmentPlan.lower(`plan`),_status)
+        FfiConverterTypeAttachmentPlan.lower(`plan`),
+        FfiConverterString.lower(`challengeBody`),_status)
 }
     )
     }
     
- fun `attachmentDeleteRequest`(`collectionId`: Uuid, `attachmentId`: Uuid): HttpRequest {
+
+    @Throws(CoreException::class) fun `attachmentDeleteRequest`(`state`: CoreDeviceState, `collectionId`: Uuid, `attachmentId`: Uuid, `challengeBody`: kotlin.String): HttpRequest {
             return FfiConverterTypeHttpRequest.lift(
-    uniffiRustCall() { _status ->
+    uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_attachment_delete_request(
     
         
+        FfiConverterTypeCoreDeviceState.lower(`state`),
         FfiConverterTypeUuid.lower(`collectionId`),
-        FfiConverterTypeUuid.lower(`attachmentId`),_status)
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterString.lower(`challengeBody`),_status)
 }
     )
     }
@@ -16279,6 +16471,43 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterSequenceULong.lower(`payloadLengths`),_status)
+}
+    )
+    }
+    
+ fun `bookmarkExport`(`bookmarks`: List<CoreBookmark>, `collections`: List<CoreBookmarkCollection>, `now`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_export(
+    
+        
+        FfiConverterSequenceTypeCoreBookmark.lower(`bookmarks`),
+        FfiConverterSequenceTypeCoreBookmarkCollection.lower(`collections`),
+        FfiConverterString.lower(`now`),_status)
+}
+    )
+    }
+    
+ fun `bookmarkExportHtml`(`bookmarks`: List<CoreBookmark>, `collections`: List<CoreBookmarkCollection>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_export_html(
+    
+        
+        FfiConverterSequenceTypeCoreBookmark.lower(`bookmarks`),
+        FfiConverterSequenceTypeCoreBookmarkCollection.lower(`collections`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `bookmarkImport`(`text`: kotlin.String): CoreBookmarkImport {
+            return FfiConverterTypeCoreBookmarkImport.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_import(
+    
+        
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }
@@ -17817,13 +18046,15 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `rotationWraps`(`newCkB64`: kotlin.String, `recipients`: List<CoreDevice>, `username`: kotlin.String, `password`: kotlin.String): CoreRotationWraps {
+    @Throws(CoreException::class) fun `rotationWraps`(`newCkB64`: kotlin.String, `collectionId`: Uuid, `newKeyEpoch`: kotlin.ULong, `recipients`: List<CoreDevice>, `username`: kotlin.String, `password`: kotlin.String): CoreRotationWraps {
             return FfiConverterTypeCoreRotationWraps.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_rotation_wraps(
     
         
         FfiConverterString.lower(`newCkB64`),
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterULong.lower(`newKeyEpoch`),
         FfiConverterSequenceTypeCoreDevice.lower(`recipients`),
         FfiConverterString.lower(`username`),
         FfiConverterString.lower(`password`),_status)
