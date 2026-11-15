@@ -47,6 +47,7 @@ import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
+import com.sealbook.app.ui.components.LegacyRosterBanner
 import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
@@ -243,6 +244,7 @@ fun ContactsScreen(
                 )
             }
 
+            LegacyRosterBanner(session)
             MessageBanners(
                 errorMessage = uiState.errorMessage,
                 successMessage = uiState.successMessage,

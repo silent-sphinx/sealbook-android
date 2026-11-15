@@ -60,6 +60,13 @@ data class Session(
     var recoveryPending: Boolean = false
 
     /**
+     * Set when the roster this device last pinned predates key commitments, so
+     * the collection key was checked by the roster's MAC alone. Generating a
+     * new recovery phrase rotates onto a roster that commits to the key.
+     */
+    var rosterLacksKeyCommitment: Boolean = false
+
+    /**
      * Whether this session was opened from this device's vault copy rather than
      * against the server. It holds no token and no collection key until
      * [adopt] takes a reconnected one's, so its writes only queue.

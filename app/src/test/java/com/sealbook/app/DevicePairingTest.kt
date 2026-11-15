@@ -67,6 +67,7 @@ class DevicePairingTest {
                 transcript = pin.getString("transcript"),
             ),
             rosterJson = rosterJson,
+            keyCommitted = held.getBoolean("key_committed"),
         )
     }
 

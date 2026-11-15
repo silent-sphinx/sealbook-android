@@ -46,6 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_core.CoreDeviceEntry
 import uniffi.sealbook_core.CoreDeviceKind
+import uniffi.sealbook_core.legacyRosterMessage
 
 /** Every device on the account's roster by name, with a rename for each and a revoke for each but this. */
 @Composable
@@ -246,6 +247,12 @@ fun RecoveryPhraseSection(
             tone = Accent,
             onDismiss = {},
         )
+        // Cleared by the rotation itself, which reseals the roster with a
+        // commitment; the session field is not observable, so the new phrase
+        // stands in for it on this page.
+        if (session.rosterLacksKeyCommitment && uiState.newPhrase == null) {
+            VaultSettingsNotice(message = legacyRosterMessage(), tone = Danger, onDismiss = {})
+        }
         uiState.rotationNotice?.let {
             VaultSettingsNotice(message = it, tone = Accent, onDismiss = viewModel::clearRotationMessages)
         }

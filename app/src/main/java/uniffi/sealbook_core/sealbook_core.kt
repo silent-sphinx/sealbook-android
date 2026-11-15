@@ -929,6 +929,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_collection_busy_message(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_legacy_roster_message(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_message(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_recovery_pending_message(
@@ -1422,6 +1424,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_auth_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_collection_busy_message(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_legacy_roster_message(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pair_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2117,6 +2121,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_collection_busy_message() and 0xFFFF) != 48240) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_legacy_roster_message() and 0xFFFF) != 55224) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_pair_message() and 0xFFFF) != 53312) {
@@ -11030,6 +11037,14 @@ data class VerifiedRoster (
      * bytes on to a signature or cache them for the session.
      */
     var `rosterJson`: kotlin.String
+    , 
+    /**
+     * False for a roster that predates key commitments. It vouches for the
+     * collection key by its MAC alone, which a server that sealed a key of its
+     * own to the device can recompute; a rotation replaces it with one that
+     * commits. A host shows [`legacy_roster_message`](crate::legacy_roster_message).
+     */
+    var `keyCommitted`: kotlin.Boolean
     
 ){
     
@@ -11049,19 +11064,22 @@ public object FfiConverterTypeVerifiedRoster: FfiConverterRustBuffer<VerifiedRos
             FfiConverterTypeCoreRoster.read(buf),
             FfiConverterTypeCoreRosterPin.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: VerifiedRoster) = (
             FfiConverterTypeCoreRoster.allocationSize(value.`roster`) +
             FfiConverterTypeCoreRosterPin.allocationSize(value.`pin`) +
-            FfiConverterString.allocationSize(value.`rosterJson`)
+            FfiConverterString.allocationSize(value.`rosterJson`) +
+            FfiConverterBoolean.allocationSize(value.`keyCommitted`)
     )
 
     override fun write(value: VerifiedRoster, buf: ByteBuffer) {
             FfiConverterTypeCoreRoster.write(value.`roster`, buf)
             FfiConverterTypeCoreRosterPin.write(value.`pin`, buf)
             FfiConverterString.write(value.`rosterJson`, buf)
+            FfiConverterBoolean.write(value.`keyCommitted`, buf)
     }
 }
 
@@ -17445,6 +17463,16 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_collection_busy_message(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `legacyRosterMessage`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_legacy_roster_message(
     
         _status)
 }

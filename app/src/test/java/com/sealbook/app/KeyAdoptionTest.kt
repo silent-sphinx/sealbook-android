@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.sealbook_android.HttpClient
@@ -186,6 +187,32 @@ class KeyAdoptionTest {
         assertEquals(rotatedKey, session.collectionKey)
         assertEquals(2uL, session.keyEpoch)
         assertEquals(2uL, session.state.rosterSeq)
+        assertFalse(session.rosterLacksKeyCommitment)
+    }
+
+    /** A roster sealed before key commitments still verifies, and marks the session for the warning. */
+    @Test
+    fun aRosterThatPredatesKeyCommitmentsIsReported() = runBlocking {
+        val legacy = JSONObject(SharedFixtures.read("rosters/legacy.json"))
+        val pin = legacy.getJSONObject("pin")
+        val rosters = legacy.getJSONArray("rosters")
+        server.rosters.clear()
+        for (index in 0 until rosters.length()) server.rosters.add(rosters.getJSONObject(index))
+        val enrolledBefore = Session(
+            state = session.state.copy(
+                collectionId = legacy.getString("collection_id"),
+                deviceId = legacy.getString("device_id"),
+                rosterSeq = pin.getLong("roster_seq").toULong(),
+                rosterTranscript = pin.getString("transcript"),
+            ),
+            collectionKey = legacy.getString("collection_key"),
+            token = "t",
+            keyEpoch = legacy.getLong("key_epoch").toULong(),
+        )
+
+        syncRoster(api, enrolledBefore)
+
+        assertTrue(enrolledBefore.rosterLacksKeyCommitment)
     }
 
     @Test

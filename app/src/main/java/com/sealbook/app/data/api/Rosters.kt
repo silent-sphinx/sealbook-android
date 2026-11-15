@@ -153,6 +153,7 @@ suspend fun syncRoster(api: SealbookApi, session: Session): String {
     val verified = verifiedRosterChain(api, session)
     pinRoster(session, verified.pin.rosterSeq, verified.pin.transcript)
     session.roster = verified.rosterJson
+    session.rosterLacksKeyCommitment = !verified.keyCommitted
     return verified.rosterJson
 }
 
@@ -175,6 +176,7 @@ suspend fun adoptKey(
     session.collectionKey = collectionKey
     session.keyEpoch = keyEpoch
     session.roster = verified.rosterJson
+    session.rosterLacksKeyCommitment = !verified.keyCommitted
     return verified.rosterJson
 }
 
@@ -199,6 +201,7 @@ fun pinSealedRoster(session: Session, rosterJson: String) {
     }
     pinRoster(session, verified.pin.rosterSeq, verified.pin.transcript)
     session.roster = rosterJson
+    session.rosterLacksKeyCommitment = !verified.keyCommitted
 }
 
 /**

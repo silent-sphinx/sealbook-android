@@ -38,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
+import com.sealbook.app.ui.components.LegacyRosterBanner
 import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
@@ -198,6 +199,7 @@ fun NotesScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            LegacyRosterBanner(session)
             uiState.errorMessage?.let { message ->
                 NoteBanner(message = message, tone = Danger, icon = Icons.Default.ErrorOutline) {
                     viewModel.clearMessages()

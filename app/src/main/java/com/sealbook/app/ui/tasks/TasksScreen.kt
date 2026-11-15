@@ -45,6 +45,7 @@ import com.sealbook.app.data.task.TaskTime
 import com.sealbook.app.data.task.TaskTree
 import com.sealbook.app.ui.bookmarks.BookmarkBanner
 import com.sealbook.app.ui.bookmarks.bookmarkFieldColors
+import com.sealbook.app.ui.components.LegacyRosterBanner
 import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookLockButton
@@ -214,6 +215,7 @@ fun TasksScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            LegacyRosterBanner(session)
             if (uiState.draft == null) {
                 uiState.errorMessage?.let { message ->
                     BookmarkBanner(message = message, tone = Danger, icon = Icons.Default.ErrorOutline) {

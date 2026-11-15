@@ -43,6 +43,7 @@ import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.task.TaskCalendar
 import com.sealbook.app.viewmodel.PendingTaskOpen
 import java.time.Instant
+import com.sealbook.app.ui.components.LegacyRosterBanner
 import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
@@ -268,6 +269,7 @@ fun CalendarScreen(
                 )
             }
 
+            LegacyRosterBanner(session)
             MessageBanners(
                 errorMessage = uiState.errorMessage,
                 successMessage = uiState.successMessage,
