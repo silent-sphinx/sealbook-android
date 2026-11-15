@@ -16,6 +16,7 @@ import uniffi.sealbook_core.rosterAcceptSealed
 import uniffi.sealbook_core.rosterAnswersFor
 import uniffi.sealbook_core.rosterRequest
 import uniffi.sealbook_core.rosterTooOldMessage
+import uniffi.sealbook_core.wrongCollectionKeyMessage
 
 /**
  * Raised when this device's pin is older than the roster history the server keeps.
@@ -28,6 +29,12 @@ import uniffi.sealbook_core.rosterTooOldMessage
 class RosterTooOldException(message: String) : Exception(message)
 
 /**
+ * Raised when this device's collection key opens none of the vault, which would
+ * otherwise show as an emptied vault.
+ */
+class WrongCollectionKeyException(message: String) : Exception(message)
+
+/**
  * Core's verdict as the exception the rest of the app catches.
  *
  * The sentence shown to the user is core's, so every client says the same thing.
@@ -36,6 +43,7 @@ class RosterTooOldException(message: String) : Exception(message)
  */
 internal fun coreFailure(error: CoreException): Exception = when (error) {
     is CoreException.RosterTooOld -> RosterTooOldException(rosterTooOldMessage())
+    is CoreException.WrongCollectionKey -> WrongCollectionKeyException(wrongCollectionKeyMessage())
     is CoreException.Roster -> ManifestException(error.detail)
     is CoreException.Manifest -> ManifestException(error.detail)
     else -> ManifestException(error.message ?: "The account's device list does not verify.")

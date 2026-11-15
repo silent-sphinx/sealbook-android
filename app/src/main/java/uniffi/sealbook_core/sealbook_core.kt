@@ -937,6 +937,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_rotation_message(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_wrong_collection_key_message(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_default_notebook_id(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_note_keys(
@@ -1062,6 +1064,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_core_checksum_func_open_row(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_require_key_epoch(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_unreadable_rows(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_walk_page(
     ): Int
@@ -1427,6 +1431,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_rotation_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_wrong_collection_key_message(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_default_notebook_id(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_note_keys(uniffi_out_err: UniffiRustCallStatus, 
@@ -1553,6 +1559,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_require_key_epoch(`expected`: Long,`held`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_sealbook_core_fn_func_unreadable_rows(`outcomes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     external fun uniffi_sealbook_core_fn_func_walk_page(`cursor`: RustBuffer.ByValue,`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_walk_start(`after`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2123,6 +2131,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_rotation_message() and 0xFFFF) != 53859) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_wrong_collection_key_message() and 0xFFFF) != 15847) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_default_notebook_id() and 0xFFFF) != 26779) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2310,6 +2321,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_require_key_epoch() and 0xFFFF) != 52245) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_unreadable_rows() and 0xFFFF) != 15571) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_walk_page() and 0xFFFF) != 54634) {
@@ -11900,6 +11914,19 @@ sealed class CoreException: kotlin.Exception() {
             get() = ""
     }
     
+    /**
+     * The key this device was served decrypted none of the collection's rows,
+     * so it is not the key the vault is sealed under. Raised rather than
+     * counted: a listing that came back empty would read as an emptied vault.
+     */
+    class WrongCollectionKey(
+        
+        val `rows`: kotlin.ULong
+        ) : CoreException() {
+        override val message
+            get() = "rows=${ `rows` }"
+    }
+    
     class Rotation(
         
         val `refusal`: RotationRefusal
@@ -12014,22 +12041,25 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             16 -> CoreException.PairPending()
             17 -> CoreException.CollectionBusy()
             18 -> CoreException.RecoveryRotationPending()
-            19 -> CoreException.Rotation(
+            19 -> CoreException.WrongCollectionKey(
+                FfiConverterULong.read(buf),
+                )
+            20 -> CoreException.Rotation(
                 FfiConverterTypeRotationRefusal.read(buf),
                 )
-            20 -> CoreException.Auth(
+            21 -> CoreException.Auth(
                 FfiConverterTypeAuthRefusal.read(buf),
                 )
-            21 -> CoreException.Attachment(
+            22 -> CoreException.Attachment(
                 FfiConverterTypeAttachmentRefusal.read(buf),
                 )
-            22 -> CoreException.Pair(
+            23 -> CoreException.Pair(
                 FfiConverterTypePairRefusal.read(buf),
                 )
-            23 -> CoreException.PayloadSchema(
+            24 -> CoreException.PayloadSchema(
                 FfiConverterString.read(buf),
                 )
-            24 -> CoreException.Misuse(
+            25 -> CoreException.Misuse(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -12120,6 +12150,11 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             is CoreException.RecoveryRotationPending -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
+            )
+            is CoreException.WrongCollectionKey -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterULong.allocationSize(value.`rows`)
             )
             is CoreException.Rotation -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -12239,33 +12274,38 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 buf.putInt(18)
                 Unit
             }
-            is CoreException.Rotation -> {
+            is CoreException.WrongCollectionKey -> {
                 buf.putInt(19)
+                FfiConverterULong.write(value.`rows`, buf)
+                Unit
+            }
+            is CoreException.Rotation -> {
+                buf.putInt(20)
                 FfiConverterTypeRotationRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.Auth -> {
-                buf.putInt(20)
+                buf.putInt(21)
                 FfiConverterTypeAuthRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.Attachment -> {
-                buf.putInt(21)
+                buf.putInt(22)
                 FfiConverterTypeAttachmentRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.Pair -> {
-                buf.putInt(22)
+                buf.putInt(23)
                 FfiConverterTypePairRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.PayloadSchema -> {
-                buf.putInt(23)
+                buf.putInt(24)
                 FfiConverterString.write(value.`declared`, buf)
                 Unit
             }
             is CoreException.Misuse -> {
-                buf.putInt(24)
+                buf.putInt(25)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -15779,6 +15819,34 @@ public object FfiConverterSequenceTypeRowRef: FfiConverterRustBuffer<List<RowRef
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeRowOutcome: FfiConverterRustBuffer<List<RowOutcome>> {
+    override fun read(buf: ByteBuffer): List<RowOutcome> {
+        val len = buf.getInt()
+        return List<RowOutcome>(len) {
+            FfiConverterTypeRowOutcome.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RowOutcome>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRowOutcome.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RowOutcome>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRowOutcome.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeUuid: FfiConverterRustBuffer<List<Uuid>> {
     override fun read(buf: ByteBuffer): List<Uuid> {
         val len = buf.getInt()
@@ -17425,6 +17493,16 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
+ fun `wrongCollectionKeyMessage`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_wrong_collection_key_message(
+    
+        _status)
+}
+    )
+    }
+    
  fun `defaultNotebookId`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -18215,6 +18293,18 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterULong.lower(`held`),_status)
 }
     
+    
+
+    @Throws(CoreException::class) fun `unreadableRows`(`outcomes`: List<RowOutcome>): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_unreadable_rows(
+    
+        
+        FfiConverterSequenceTypeRowOutcome.lower(`outcomes`),_status)
+}
+    )
+    }
     
 
     @Throws(CoreException::class) fun `walkPage`(`cursor`: WalkCursor, `page`: ChangesPage): WalkStep {

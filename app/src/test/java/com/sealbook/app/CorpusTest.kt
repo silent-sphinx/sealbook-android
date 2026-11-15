@@ -15,6 +15,7 @@ import uniffi.sealbook_core.CoreBookmarkDraft
 import uniffi.sealbook_core.CoreCalendarDraft
 import uniffi.sealbook_core.CoreCalendarEventDraft
 import uniffi.sealbook_core.CoreContactDraft
+import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CoreNoteDraft
 import uniffi.sealbook_core.CoreSealedRow
 import uniffi.sealbook_core.CoreTaskDraft
@@ -49,6 +50,7 @@ import uniffi.sealbook_core.notebookTone
 import uniffi.sealbook_core.notebookWrite
 import uniffi.sealbook_core.openRow
 import uniffi.sealbook_core.RowOutcome
+import uniffi.sealbook_core.UnreadableReason
 import uniffi.sealbook_core.settingsParse
 import uniffi.sealbook_core.settingsWrite
 import uniffi.sealbook_core.taskListParse
@@ -56,6 +58,7 @@ import uniffi.sealbook_core.taskListTone
 import uniffi.sealbook_core.taskListWrite
 import uniffi.sealbook_core.taskParse
 import uniffi.sealbook_core.taskWrite
+import uniffi.sealbook_core.unreadableRows
 
 /**
  * Runs every case table named by the corpus manifest through core.
@@ -85,6 +88,19 @@ class CorpusTest {
         )
     }
 
+    /** Row outcomes from serde's tagged form, the inverse of [outcome]. */
+    private fun rowOutcomes(array: JSONArray): List<RowOutcome> = (0 until array.length()).map { index ->
+        when (val item = array.get(index)) {
+            "Deleted" -> RowOutcome.Deleted
+            is JSONObject -> item.optJSONObject("Object")?.let {
+                RowOutcome.Object(it.getString("content_type"), it.getString("payload"))
+            } ?: RowOutcome.Unreadable(
+                UnreadableReason.valueOf(item.getJSONObject("Unreadable").getString("reason").uppercase())
+            )
+            else -> error("not a row outcome: $item")
+        }
+    }
+
     /** A merge's outcome in serde's tagged form, which is how the fixture states it. */
     private fun merged(result: MergeOutcome): Any = when (result) {
         is MergeOutcome.Same -> "Same"
@@ -98,6 +114,13 @@ class CorpusTest {
 
     private val operations: Map<String, (List<Any?>) -> Any?> = mapOf(
         "sealed.open_row" to { a -> outcome(openRow(a[0] as String, a[1] as String, record<CoreSealedRow>(a[2]))) },
+        "sealed.unreadable_rows" to { a ->
+            try {
+                mapOf("unreadable" to unreadableRows(rowOutcomes(a[0] as JSONArray)).toLong())
+            } catch (error: CoreException) {
+                mapOf("error" to error::class.simpleName)
+            }
+        },
         "task.write" to { a -> taskWrite(record<CoreTaskDraft>(a[0]), a[1] as String) },
         "task.parse" to { a -> taskParse(a[0] as String, a[1] as String) },
         "task.normalize_due" to { a -> normalizeDueDate(a[0] as String) },

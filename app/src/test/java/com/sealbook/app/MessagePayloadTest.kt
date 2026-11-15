@@ -15,6 +15,7 @@ import uniffi.sealbook_core.pairMessage
 import uniffi.sealbook_core.recoveryPendingMessage
 import uniffi.sealbook_core.rosterTooOldMessage
 import uniffi.sealbook_core.rotationMessage
+import uniffi.sealbook_core.wrongCollectionKeyMessage
 
 /**
  * The shared error-sentence fixture, through the same core the web client runs.
@@ -33,6 +34,7 @@ class MessagePayloadTest {
             "RosterTooOld" -> rosterTooOldMessage()
             "CollectionBusy" -> collectionBusyMessage()
             "RecoveryRotationPending" -> recoveryPendingMessage()
+            "WrongCollectionKey" -> wrongCollectionKeyMessage()
             else -> null
         }
     }

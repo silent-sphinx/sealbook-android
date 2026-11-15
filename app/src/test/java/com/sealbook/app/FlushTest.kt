@@ -3,6 +3,7 @@ package com.sealbook.app
 import com.sealbook.app.data.api.FlushStop
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.api.WrongCollectionKeyException
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.NOTE_CONTENT_TYPE
 import com.sealbook.app.data.model.Session
@@ -31,6 +32,7 @@ import uniffi.sealbook_core.ManifestPlan
 import uniffi.sealbook_core.manifestBucketsFromWhole
 import uniffi.sealbook_core.manifestSign
 import uniffi.sealbook_core.newDevice
+import uniffi.sealbook_core.wrongCollectionKeyMessage
 import java.util.UUID
 
 /**
@@ -348,6 +350,29 @@ class FlushTest {
             mapOf(id to "One", other to "Two", third to "Three"),
             after.objects.associate { it.id to JSONObject(it.payload).getString("title") },
         )
+    }
+
+    /**
+     * A key the server sealed to this device opens none of the vault. That has
+     * to stop the read rather than show the vault as emptied.
+     */
+    @Test
+    fun aKeyThatOpensNoneOfTheVaultIsRefusedRatherThanReadAsEmpty() = runBlocking {
+        server.remote(id, note("One", "a", "2026-11-01T08:00:00.000Z"))
+        server.remote(UUID.randomUUID().toString(), note("Two", "b", "2026-11-01T08:00:00.000Z"))
+        val substituted = session.copy(collectionKey = newCollectionKey()).apply { roster = session.roster }
+        val reader = VaultClient(SealbookApi(server), substituted)
+
+        for (read in listOf<suspend () -> Unit>({ reader.readVault() }, { reader.readAll() })) {
+            val refused = try {
+                read()
+                null
+            } catch (error: WrongCollectionKeyException) {
+                error
+            }
+            assertEquals(wrongCollectionKeyMessage(), refused?.message)
+        }
+        assertEquals(2, client.readVault().first.objects.count { !it.tombstone })
     }
 
     @Test

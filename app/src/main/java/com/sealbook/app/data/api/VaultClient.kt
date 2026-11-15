@@ -77,6 +77,7 @@ import uniffi.sealbook_core.rotationPlan
 import uniffi.sealbook_core.rotationRecipients
 import uniffi.sealbook_core.writeBatches
 import uniffi.sealbook_core.rotationWraps
+import uniffi.sealbook_core.unreadableRows
 import uniffi.sealbook_core.walkPage
 import uniffi.sealbook_core.walkStart
 
@@ -664,14 +665,15 @@ class VaultClient(
         }
         val live = listSealed().filter { !it.tombstone }
         val opened = openLive(live)
+        // The manifest already verified, so an unreadable row is one a device
+        // signed for: the failure is local, and dropping it silently is what
+        // would make an unreadable vault look like an emptied one. A key that
+        // opens none of them is refused outright.
+        val unreadable = countUnreadable(opened.filterNotNull())
         val objects = mutableListOf<VaultObject>()
-        var unreadable = 0
         for (index in live.indices) {
             when (val result = opened[index] ?: continue) {
-                // The manifest already verified, so this row is one a device
-                // signed for: the failure is local, and dropping it silently is
-                // what would make an unreadable vault look like an emptied one.
-                is RowOutcome.Unreadable -> unreadable += 1
+                is RowOutcome.Unreadable -> {}
                 is RowOutcome.Deleted -> {}
                 is RowOutcome.Object -> {
                     val row = live[index]
@@ -700,12 +702,11 @@ class VaultClient(
         val known = previous.objects.associateBy { it.id }
         if (openedCache.isEmpty()) openedCache = seedOpened(live, known)
         val opened = openLive(live)
+        val unreadable = countUnreadable(opened.filterNotNull())
         val objects = rows.filter { it.tombstone }.map { tombstoneOf(it) }.toMutableList()
-        var unreadable = 0
         for (index in live.indices) {
             when (val result = opened[index] ?: continue) {
                 is RowOutcome.Unreadable -> {
-                    unreadable += 1
                     // The stored copy is the better one for a row this read
                     // could not open, so it is carried rather than dropped.
                     known[live[index].id]?.takeIf { !it.tombstone }?.let(objects::add)
@@ -783,6 +784,13 @@ class VaultClient(
         }
         openedCache = nextCache
         return opened
+    }
+
+    /** Core's count of the rows a full read did not open, refusing a key that opens none. */
+    private fun countUnreadable(outcomes: List<RowOutcome>): Int = try {
+        unreadableRows(outcomes).toInt()
+    } catch (error: CoreException) {
+        throw coreFailure(error)
     }
 
     private fun coreRow(row: SealedRow) = CoreSealedRow(
@@ -1104,8 +1112,12 @@ class VaultClient(
             latestRevisions(walk.rows.map { RowRef(id = it.id, revision = it.revision) })
                 .map { walk.rows[it.toInt()] }
         }
-        val rows = current.mapNotNull { row ->
-            when (val result = openRow(session.collectionKey, collectionId, coreRow(row))) {
+        val outcomes = current.map { openRow(session.collectionKey, collectionId, coreRow(it)) }
+        // Only a full read says anything about the key; a few changed rows it
+        // does not open are those rows' problem.
+        if (walk.full) countUnreadable(outcomes)
+        val rows = current.zip(outcomes).mapNotNull { (row, result) ->
+            when (result) {
                 is RowOutcome.Object -> LocalObject(
                     id = row.id,
                     contentType = result.contentType,
