@@ -365,7 +365,7 @@ class VaultClient(
         // unwrapCk resolves the device wrap first and never touches the password or
         // salt, so empty values are correct here rather than a placeholder.
         val servedEpoch = response.optLong("key_epoch", 1L).toULong()
-        session.collectionKey = unwrapCk(
+        val collectionKey = unwrapCk(
             password = "",
             kdfSaltB64 = "",
             hpkeSkB64 = session.state.hpkeSk,
@@ -374,7 +374,7 @@ class VaultClient(
             keyEpoch = servedEpoch,
             wrapsJson = JSONArray().put(mine).toString(),
         )
-        session.keyEpoch = servedEpoch
+        adoptKey(api, session, collectionKey, servedEpoch)
         return session.keyEpoch
     }
 

@@ -169,11 +169,12 @@ class AuthClient(
             },
         )
         val logged = account { loginAccept(core, password, finished) }
+        // No key until the roster has vouched for it, below.
         val session = Session(
             state = logged.state.app(),
-            collectionKey = logged.collectionKey,
+            collectionKey = "",
             token = logged.state.sessionToken.orEmpty(),
-            keyEpoch = logged.keyEpoch,
+            keyEpoch = 0uL,
         ).apply {
             // The server refuses writes until the recovery's rotation happens. The
             // client has to know, because the thing to do about it is a rotation and
@@ -183,8 +184,9 @@ class AuthClient(
         // Before anything reads or writes the vault: the device list is what
         // every later device-set decision is made from, and a device no longer
         // in it has been revoked and should learn so here rather than fail
-        // confusingly later.
-        syncRoster(api, session)
+        // confusingly later. It is also what proves the key login opened is the
+        // account's: the server can seal a wrap of its own key to this device.
+        adoptKey(api, session, logged.collectionKey, logged.keyEpoch)
         // Pin the accepted posture now the sign-in has succeeded, so a later
         // visit catches a server that has weakened itself. This is the single
         // funnel register and recover also reach, mirroring the native client.

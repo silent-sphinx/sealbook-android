@@ -11,6 +11,7 @@ import uniffi.sealbook_core.VerifiedRoster
 import uniffi.sealbook_core.pinRoster as corePinRoster
 import uniffi.sealbook_core.readRoster
 import uniffi.sealbook_core.rosterAccept
+import uniffi.sealbook_core.rosterAcceptKey
 import uniffi.sealbook_core.rosterAcceptSealed
 import uniffi.sealbook_core.rosterAnswersFor
 import uniffi.sealbook_core.rosterRequest
@@ -102,22 +103,38 @@ fun devicesJson(devices: List<DevicePublic>): String {
  * The server serves every roster from the pinned one on and each step has to be
  * signed by a member of the one before it, so a lagging pin costs a longer chain
  * to check and never any trust. Does not move the pin; [syncRoster] does.
+ *
+ * With [served], the chain is checked against that key instead of the session's:
+ * see [adoptKey].
  */
-suspend fun verifiedRosterChain(api: SealbookApi, session: Session): VerifiedRoster {
+suspend fun verifiedRosterChain(
+    api: SealbookApi,
+    session: Session,
+    served: Pair<String, ULong>? = null,
+): VerifiedRoster {
     val context = session.rosterContext()
     val request = try {
         rosterRequest(context)
     } catch (error: CoreException) {
         throw coreFailure(error)
     }
-    val served = api.collectionRoster(session.state.server, request.path, session.token)
+    val body = api.collectionRoster(session.state.server, request.path, session.token)
     return try {
-        rosterAccept(
-            context = context,
-            ckB64 = session.collectionKey.ifEmpty { null },
-            keyEpoch = session.keyEpoch,
-            body = served,
-        )
+        if (served == null) {
+            rosterAccept(
+                context = context,
+                ckB64 = session.collectionKey.ifEmpty { null },
+                keyEpoch = session.keyEpoch,
+                body = body,
+            )
+        } else {
+            rosterAcceptKey(
+                context = context,
+                ckB64 = served.first,
+                keyEpoch = served.second,
+                body = body,
+            )
+        }
     } catch (error: CoreException) {
         throw coreFailure(error)
     }
@@ -127,6 +144,28 @@ suspend fun verifiedRosterChain(api: SealbookApi, session: Session): VerifiedRos
 suspend fun syncRoster(api: SealbookApi, session: Session): String {
     val verified = verifiedRosterChain(api, session)
     pinRoster(session, verified.pin.rosterSeq, verified.pin.transcript)
+    session.roster = verified.rosterJson
+    return verified.rosterJson
+}
+
+/**
+ * Verifies the current roster against a collection key this device has just been
+ * served, and only then adopts the key and pins the roster.
+ *
+ * A wrap does not show who sealed it, and the server holds every device's public
+ * key, so the key must be the one the verified roster commits to. The session is
+ * left untouched if the key is refused.
+ */
+suspend fun adoptKey(
+    api: SealbookApi,
+    session: Session,
+    collectionKey: String,
+    keyEpoch: ULong,
+): String {
+    val verified = verifiedRosterChain(api, session, collectionKey to keyEpoch)
+    pinRoster(session, verified.pin.rosterSeq, verified.pin.transcript)
+    session.collectionKey = collectionKey
+    session.keyEpoch = keyEpoch
     session.roster = verified.rosterJson
     return verified.rosterJson
 }

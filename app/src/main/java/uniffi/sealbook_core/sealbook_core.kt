@@ -1023,6 +1023,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_roster_accept(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_roster_accept_key(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_roster_accept_sealed(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_roster_answers_for(
@@ -1510,6 +1512,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_read_roster(`rosterJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_roster_accept(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_roster_accept_key(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_roster_accept_sealed(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`rosterJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2246,6 +2250,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_roster_accept() and 0xFFFF) != 33812) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_key() and 0xFFFF) != 28360) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_sealed() and 0xFFFF) != 8500) {
@@ -17943,6 +17950,21 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterTypeRosterContext.lower(`context`),
         FfiConverterOptionalString.lower(`ckB64`),
+        FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `rosterAcceptKey`(`context`: RosterContext, `ckB64`: kotlin.String, `keyEpoch`: kotlin.ULong, `body`: kotlin.String): VerifiedRoster {
+            return FfiConverterTypeVerifiedRoster.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_roster_accept_key(
+    
+        
+        FfiConverterTypeRosterContext.lower(`context`),
+        FfiConverterString.lower(`ckB64`),
         FfiConverterULong.lower(`keyEpoch`),
         FfiConverterString.lower(`body`),_status)
 }
