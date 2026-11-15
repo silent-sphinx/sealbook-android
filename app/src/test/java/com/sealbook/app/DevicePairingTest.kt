@@ -1,29 +1,34 @@
 package com.sealbook.app
 
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.sealbook_core.CoreDevice
 import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CorePairPreview
-import uniffi.sealbook_core.CoreRoster
+import uniffi.sealbook_core.CorePairResponse
 import uniffi.sealbook_core.CoreRosterPin
+import uniffi.sealbook_core.PairApprovePoll
+import uniffi.sealbook_core.PairJoinPoll
 import uniffi.sealbook_core.PairRefusal
-import uniffi.sealbook_core.PairStatus
 import uniffi.sealbook_core.RosterContext
 import uniffi.sealbook_core.VerifiedRoster
-import uniffi.sealbook_core.confirmationGroups
-import uniffi.sealbook_core.formatConfirmation
-import uniffi.sealbook_core.normalizeConfirmation
 import uniffi.sealbook_core.pairApprove
 import uniffi.sealbook_core.pairApprovePath
+import uniffi.sealbook_core.pairApprovePoll
+import uniffi.sealbook_core.pairCancelPath
+import uniffi.sealbook_core.pairConfirm
+import uniffi.sealbook_core.pairConfirmPath
+import uniffi.sealbook_core.pairFinish
 import uniffi.sealbook_core.pairJoinAccept
-import uniffi.sealbook_core.pairJoinBody
+import uniffi.sealbook_core.pairJoinPoll
+import uniffi.sealbook_core.pairLookupPath
 import uniffi.sealbook_core.pairPath
 import uniffi.sealbook_core.pairPreview
-import uniffi.sealbook_core.pairStatus
+import uniffi.sealbook_core.pairRespond
+import uniffi.sealbook_core.pairRespondPath
 import uniffi.sealbook_core.readRoster
 import uniffi.sealbook_core.rosterAcceptSealed
 
@@ -33,16 +38,21 @@ import uniffi.sealbook_core.rosterAcceptSealed
  *
  * Held to the same document as `sealbook-core/tests/pairing.rs` and
  * `sealbook-web/src/lib/pairingParity.test.ts`, so a pairing that differs here
- * differs from the other two clients rather than from a copy of their output.
+ * differs from the other clients rather than from a copy of their output. The
+ * fixture's CPace shares came from a seeded generator this build does not
+ * expose, so where a step is random it is checked against the other side's
+ * recorded half instead.
  */
 class DevicePairingTest {
 
     private val fixture = JSONObject(SharedFixtures.read("pairing/handshake.json"))
     private val collectionKey: String = fixture.getString("collection_key")
     private val keyEpoch: ULong = fixture.getLong("key_epoch").toULong()
-    private val confirm: String = fixture.getString("confirm")
-    private val joinResponse: String = fixture.getString("join_response")
-    private val previewResponse: String = fixture.getString("preview_response")
+    private val username: String = fixture.getString("username")
+    private val description: String = fixture.getString("description")
+    private val pairId: String = fixture.getString("pair_id")
+    private val started = fixture.getJSONObject("started")
+    private val state: String = started.getString("state")
 
     private fun deviceOf(json: JSONObject) = CoreDevice(
         deviceId = json.getString("device_id"),
@@ -51,9 +61,27 @@ class DevicePairingTest {
         xwingHpkePk = json.getString("xwing_hpke_pk"),
     )
 
+    private fun responseOf(json: JSONObject) = CorePairResponse(
+        pairId = json.getString("pair_id"),
+        nameplate = json.getString("nameplate"),
+        device = deviceOf(json.getJSONObject("device")),
+        sid = json.getString("sid"),
+        joinerShare = json.getString("joiner_share"),
+        approverShare = json.getString("approver_share"),
+        keys = json.getString("keys"),
+    )
+
+    private fun previewOf(json: JSONObject) = CorePairPreview(
+        pairId = json.getString("pair_id"),
+        device = deviceOf(json.getJSONObject("device")),
+        description = json.getString("description"),
+        hello = json.getString("hello"),
+    )
+
     private val approver = fixture.getJSONObject("approver")
-    private val joining = fixture.getJSONObject("joining")
-    private val joiningDevice = deviceOf(joining.getJSONObject("device"))
+    private val joiningDevice = deviceOf(fixture.getJSONObject("joining").getJSONObject("device"))
+    private val response = responseOf(fixture.getJSONObject("responded").getJSONObject("response"))
+    private val recordedPreview = previewOf(fixture.getJSONObject("preview"))
 
     private val verified: VerifiedRoster = fixture.getJSONObject("verified").let { held ->
         val pin = held.getJSONObject("pin")
@@ -78,19 +106,24 @@ class DevicePairingTest {
         rosterTranscript = verified.pin.transcript,
     )
 
-    private fun preview(epoch: ULong = keyEpoch, body: String = previewResponse): CorePairPreview =
-        pairPreview(collectionKey, epoch, verified, body)
+    private fun preview(response: CorePairResponse, body: String) =
+        pairPreview(collectionKey, keyEpoch, verified, response, body)
 
-    private fun approve(typed: String) = pairApprove(
+    private fun approve(preview: CorePairPreview = recordedPreview) = pairApprove(
         mldsaSeedB64 = approver.getString("mldsa_seed"),
         ed25519SkB64 = approver.getString("ed25519_sk"),
         context = context,
         ckB64 = collectionKey,
         keyEpoch = keyEpoch,
         verified = verified,
-        preview = preview(),
-        typed = typed,
+        response = response,
+        preview = preview,
     )
+
+    private fun finish(body: String) = pairFinish(state, joiningDevice, pairId, body)
+
+    private fun withField(body: String, field: String, value: String): String =
+        JSONObject(body).put(field, value).toString()
 
     /** The refusal core raised, by name, or what else happened. */
     private fun refusalOf(call: () -> Unit): String = try {
@@ -98,181 +131,203 @@ class DevicePairingTest {
         "the call did not refuse"
     } catch (error: CoreException.Pair) {
         when (error.refusal) {
-            is PairRefusal.NoAnchor -> "NoAnchor"
-            is PairRefusal.ServerCode -> "ServerCode"
+            is PairRefusal.Code -> "Code"
             is PairRefusal.Expired -> "Expired"
             is PairRefusal.KeyRotated -> "KeyRotated"
             is PairRefusal.AlreadyEnrolled -> "AlreadyEnrolled"
-            is PairRefusal.RosterMoved -> "RosterMoved"
-            is PairRefusal.TypedCode -> "TypedCode"
-        }
-    }
-
-    // The one property the whole handshake rests on: each side computes the code
-    // itself, so a user comparing two codes confirms the joining device's keys
-    // and the device list both sides are anchored on.
-    @Test
-    fun `both sides compute the same code from what each is served`() {
-        val joined = pairJoinAccept(joiningDevice, joinResponse)
-        assertEquals(confirm, joined.confirm)
-        assertEquals(confirm, preview().confirm)
-        assertEquals(fixture.getString("pair_code"), joined.pairCode)
-    }
-
-    // The anchor becomes this device's pin, so its first roster fetch is checked
-    // against something the user vouched for rather than against a MAC keyed
-    // from a collection key the same server supplies.
-    @Test
-    fun `the joining device pins the anchor the code commits to`() {
-        val joined = pairJoinAccept(joiningDevice, joinResponse)
-        assertEquals(verified.pin.rosterSeq, joined.pin.rosterSeq)
-        assertEquals(verified.pin.transcript, joined.pin.transcript)
-    }
-
-    @Test
-    fun `each join response the fixture names is refused`() {
-        val cases = fixture.getJSONArray("join_refusals")
-        for (index in 0 until cases.length()) {
-            val case = cases.getJSONObject(index)
-            assertEquals(
-                case.getString("what"),
-                case.getJSONObject("refusal").getString("refusal"),
-                refusalOf { pairJoinAccept(joiningDevice, case.getString("response")) },
-            )
+            is PairRefusal.CodeMismatch -> "CodeMismatch"
+            is PairRefusal.Unverified -> "Unverified"
         }
     }
 
     @Test
-    fun `each pairing request the fixture names is refused`() {
-        val cases = fixture.getJSONArray("approve_refusals")
+    fun `the join answer reads as the fixture names`() {
+        assertEquals(pairId, pairJoinAccept(fixture.getString("join_response")).pairId)
+    }
+
+    @Test
+    fun `the approver answers for the device the server showed`() {
+        val responded = pairRespond(
+            collectionKey,
+            keyEpoch,
+            verified,
+            username,
+            fixture.getString("typed"),
+            fixture.getString("pending_response"),
+        ).response
+        assertEquals(response.pairId, responded.pairId)
+        assertEquals(response.nameplate, responded.nameplate)
+        assertEquals(response.device, responded.device)
+        assertEquals(response.sid, responded.sid)
+        assertEquals(response.joinerShare, responded.joinerShare)
+    }
+
+    // The property the whole handshake rests on, across implementations: the
+    // reply this build seals for the Rust approver's recorded answer opens under
+    // that approver's keys, to the description it was given.
+    @Test
+    fun `a reply sealed here opens on the other side`() {
+        val reply = JSONObject(
+            pairConfirm(state, joiningDevice, pairId, fixture.getString("responded_response"), description),
+        ).getString("hello")
+        val opened = preview(response, withField(fixture.getString("confirmed_response"), "hello", reply))
+        assertEquals(description, opened.description)
+        assertEquals(joiningDevice, opened.device)
+    }
+
+    @Test
+    fun `the recorded reply opens to the preview the fixture names`() {
+        assertEquals(recordedPreview, preview(response, fixture.getString("confirmed_response")))
+    }
+
+    @Test
+    fun `the recorded pin opens to the roster the approval signed`() {
+        val expected = fixture.getJSONObject("finished")
+        val pin = finish(fixture.getString("ready_response"))
+        assertEquals(expected.getLong("roster_seq").toULong(), pin.rosterSeq)
+        assertEquals(expected.getString("transcript"), pin.transcript)
+    }
+
+    @Test
+    fun `an approval seals the pin of the roster step it signs`() {
+        val approval = approve()
+        val sealedPin = JSONObject(approval.body).getString("sealed_pin")
+        val pin = finish(withField(fixture.getString("ready_response"), "sealed_pin", sealedPin))
+        val signed = rosterAcceptSealed(context, collectionKey, approval.rosterJson)
+        assertEquals(signed.pin, pin)
+        assertTrue(signed.roster.devices.any { it.deviceId == joiningDevice.deviceId })
+    }
+
+    @Test
+    fun `an approval refuses a preview the run did not open`() {
+        val forged = recordedPreview.copy(hello = "A".repeat(86))
+        assertEquals("CodeMismatch", refusalOf { approve(forged) })
+    }
+
+    @Test
+    fun `each answer the fixture names is refused`() {
+        val cases = fixture.getJSONArray("respond_refusals")
         for (index in 0 until cases.length()) {
             val case = cases.getJSONObject(index)
             assertEquals(
                 case.getString("what"),
                 case.getJSONObject("refusal").getString("refusal"),
                 refusalOf {
-                    preview(
-                        epoch = case.getLong("held_epoch").toULong(),
-                        body = case.getString("response"),
+                    pairRespond(
+                        collectionKey,
+                        case.getLong("held_epoch").toULong(),
+                        verified,
+                        username,
+                        case.getString("typed"),
+                        case.getString("response"),
                     )
                 },
             )
         }
     }
 
-    // The typed code is compared against the one recomputed at approval time,
-    // not against anything the server supplied.
+    // A wrong secret word and keys the server swapped in look the same from
+    // here: the reply does not open. That is the whole defence, so both are pinned.
     @Test
-    fun `a code that is not this pairing's refuses the approval`() {
-        assertEquals("TypedCode", refusalOf { approve("AAAA BBBB CCCC DDDD EEEE FFFF GG") })
-    }
-
-    @Test
-    fun `the code is accepted in every form it is displayed in`() {
-        for (typed in listOf(
-            confirm,
-            formatConfirmation(confirm),
-            formatConfirmation(confirm).lowercase(),
-            confirmationGroups(confirm).joinToString("-"),
-        )) {
-            assertEquals(typed, confirm, approve(typed).confirm)
+    fun `each reply the fixture names is refused`() {
+        val cases = fixture.getJSONArray("preview_refusals")
+        assertTrue(cases.length() > 0)
+        for (index in 0 until cases.length()) {
+            val case = cases.getJSONObject(index)
+            assertEquals(
+                case.getString("what"),
+                case.getJSONObject("refusal").getString("refusal"),
+                refusalOf { preview(responseOf(case.getJSONObject("response")), case.getString("body")) },
+            )
         }
     }
 
-    // The device-list step is what lets the joining device, and every other
-    // device, accept the new one without trusting the server's list. It has to
-    // verify from this device's own pin: a step it could not check is one it
-    // should not have sent.
     @Test
-    fun `an approval signs the list step that adds the device`() {
-        val approval = approve(confirm)
-        val next: CoreRoster = readRoster(approval.rosterJson)
-        assertEquals(verified.roster.rosterSeq + 1uL, next.rosterSeq)
-        assertEquals(verified.roster.keyEpoch, next.keyEpoch)
-        assertEquals(
-            verified.roster.devices.map { it.deviceId } + joiningDevice.deviceId,
-            next.devices.map { it.deviceId },
-        )
-        assertEquals(
-            next.rosterSeq,
-            rosterAcceptSealed(context, collectionKey, approval.rosterJson).pin.rosterSeq,
-        )
-    }
-
-    @Test
-    fun `an approval sends the canonical code and a wrap for the joining device`() {
-        val approval = approve(formatConfirmation(confirm))
-        assertEquals(confirm, approval.confirm)
-        val body = JSONObject(approval.body)
-        assertEquals(confirm, body.getString("confirmation"))
-        val wrap = body.getJSONObject("wrap")
-        assertEquals("device", wrap.getString("recipient_kind"))
-        assertEquals(joiningDevice.deviceId, wrap.getString("recipient_id"))
-        assertTrue(wrap.getString("wrapped_ck").isNotEmpty())
-    }
-
-    @Test
-    fun `the join request carries an enrollment signature over the new keys`() {
-        val body = JSONObject(
-            pairJoinBody(
-                "alice",
-                joiningDevice,
-                joining.getString("mldsa_seed"),
-                joining.getString("ed25519_sk"),
+    fun `each pin the fixture names is refused`() {
+        val cases = fixture.getJSONArray("finish_refusals")
+        for (index in 0 until cases.length()) {
+            val case = cases.getJSONObject(index)
+            assertEquals(
+                case.getString("what"),
+                case.getJSONObject("refusal").getString("refusal"),
+                refusalOf { finish(case.getString("body")) },
             )
-        )
-        assertEquals("alice", body.getString("username"))
-        assertEquals(joiningDevice.deviceId, body.getJSONObject("device").getString("device_id"))
-        val signature = body.getJSONObject("enrollment_signature")
-        assertTrue(signature.getString("mldsa").isNotEmpty())
-        assertTrue(signature.getString("ed25519").isNotEmpty())
+        }
     }
 
     @Test
-    fun `each code the fixture names normalizes and groups the same way`() {
+    fun `the server is sent the nameplate and none of the secret words`() {
+        val words = started.getString("code").split(" ")
+        assertEquals(8, words.size)
+        val body = started.getString("body")
+        assertEquals(words.take(3).joinToString("-"), JSONObject(body).getString("nameplate"))
+        for (secret in words.drop(3)) assertFalse(secret, body.contains(secret))
+    }
+
+    @Test
+    fun `each code the fixture names reads as it says`() {
         val cases = fixture.getJSONArray("codes")
         for (index in 0 until cases.length()) {
             val case = cases.getJSONObject(index)
             val typed = case.getString("typed")
-            assertEquals(case.getString("normalized"), normalizeConfirmation(typed))
-            assertEquals(case.getString("formatted"), formatConfirmation(typed))
-            assertEquals(stringsOf(case.getJSONArray("groups")), confirmationGroups(typed))
+            if (case.isNull("path")) {
+                assertEquals(typed, case.getJSONObject("refusal").getString("refusal"), refusalOf { pairLookupPath(typed) })
+            } else {
+                assertEquals(typed, case.getString("path"), pairLookupPath(typed))
+            }
         }
     }
 
-    // The server matches a code on its whitespace-normalized form, so a code
-    // typed with a stray double space has to resolve to the same path rather
-    // than to a 404 this client reports as "expired".
     @Test
-    fun `each lookup key resolves to the path the fixture names`() {
+    fun `each key resolves to the paths the fixture names`() {
         val cases = fixture.getJSONArray("paths")
         for (index in 0 until cases.length()) {
             val case = cases.getJSONObject(index)
-            assertEquals(case.getString("path"), pairPath(case.getString("key")))
-            assertEquals(case.getString("approve_path"), pairApprovePath(case.getString("key")))
+            val key = case.getString("key")
+            assertEquals(case.getString("path"), pairPath(key))
+            assertEquals(case.getString("respond"), pairRespondPath(key))
+            assertEquals(case.getString("confirm"), pairConfirmPath(key))
+            assertEquals(case.getString("approve"), pairApprovePath(key))
+            assertEquals(case.getString("cancel"), pairCancelPath(key))
         }
     }
 
-    // Expiry is a 404 and not a status in the body: polling on the body alone
-    // waited on a pairing that was already gone.
+    // Expiry is a 404 and not a status in the body, so the status code matters
+    // as well as the body.
     @Test
-    fun `each poll answer the fixture names reports the same state`() {
-        val cases = fixture.getJSONArray("polls")
-        for (index in 0 until cases.length()) {
-            val case = cases.getJSONObject(index)
-            val expected = when (case.getString("state")) {
-                "Pending" -> PairStatus.PENDING
-                "Ready" -> PairStatus.READY
-                else -> PairStatus.EXPIRED
+    fun `each poll the fixture names decides as it says`() {
+        val joins = fixture.getJSONArray("join_polls")
+        for (index in 0 until joins.length()) {
+            val case = joins.getJSONObject(index)
+            val status = if (case.isNull("status")) null else case.getInt("status").toUShort()
+            val decided = when (val decision = pairJoinPoll(status, case.getString("body"))) {
+                PairJoinPoll.Confirm -> "Confirm"
+                PairJoinPoll.Ready -> "Ready"
+                PairJoinPoll.Expired -> "Expired"
+                is PairJoinPoll.Wait -> "Wait ${decision.afterMs}"
             }
-            assertEquals(
-                case.getString("what"),
-                expected,
-                pairStatus(case.getInt("status").toUShort(), case.getString("body")),
-            )
+            assertEquals(case.getString("what"), decisionOf(case), decided)
+        }
+        val approves = fixture.getJSONArray("approve_polls")
+        for (index in 0 until approves.length()) {
+            val case = approves.getJSONObject(index)
+            val status = if (case.isNull("status")) null else case.getInt("status").toUShort()
+            val decided = when (val decision = pairApprovePoll(status, case.getString("body"))) {
+                PairApprovePoll.Preview -> "Preview"
+                PairApprovePoll.Expired -> "Expired"
+                is PairApprovePoll.Wait -> "Wait ${decision.afterMs}"
+            }
+            assertEquals(case.getString("what"), decisionOf(case), decided)
         }
     }
 
-    private fun stringsOf(array: JSONArray): List<String> =
-        (0 until array.length()).map { array.getString(it) }
+    /** The fixture's decision: a bare name, or `{"Wait":{"after_ms":n}}`. */
+    private fun decisionOf(case: JSONObject): String {
+        val decision = case.get("decision")
+        return if (decision is JSONObject) {
+            "Wait ${decision.getJSONObject("Wait").getInt("after_ms")}"
+        } else {
+            decision.toString()
+        }
+    }
 }

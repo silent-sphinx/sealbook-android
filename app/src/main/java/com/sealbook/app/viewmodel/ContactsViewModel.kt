@@ -17,9 +17,13 @@ import com.sealbook.app.data.repository.BULK_CHUNK
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
+import com.sealbook.app.data.api.PairPreviewStep
 import com.sealbook.app.data.api.pairApprove
-import com.sealbook.app.data.api.pairPreview
+import com.sealbook.app.data.api.pairCancel
+import com.sealbook.app.data.api.pairPreviewStep
+import com.sealbook.app.data.api.pairRespond
 import uniffi.sealbook_core.CorePairPreview
+import uniffi.sealbook_core.CorePairResponse
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.importer.ExportResult
 import com.sealbook.app.data.settings.AccountSettingsCollector
@@ -28,6 +32,7 @@ import com.sealbook.app.data.importer.ImportExportManager
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.PhotoPreview
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,6 +89,12 @@ data class ContactsUiState(
     val showAddressBookDialog: Boolean = false,
     val showImportExportDialog: Boolean = false,
     val showSettingsDialog: Boolean = false,
+    /**
+     * This device's answer to a pairing code, holding the run's keys until the
+     * approval. While it is set and [pairPreview] is not, the new device's reply
+     * is awaited.
+     */
+    val pairResponse: CorePairResponse? = null,
     val pairPreview: PairPreview? = null,
     val isPairingBusy: Boolean = false,
     val pairError: String? = null,
@@ -231,6 +242,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         _uiState.update {
             it.copy(
                 showSettingsDialog = true,
+                pairResponse = null,
                 pairPreview = null,
                 pairError = null,
                 pairSuccess = null,
@@ -717,77 +729,93 @@ class ContactsViewModel(val session: Session) : ViewModel() {
 
     // --- Device Pairing Approval Flow ---
 
-    fun previewPair(pairCode: String) {
+    /**
+     * Answers a pairing code typed or scanned on this device, then waits for the
+     * new device's reply. A string that is not a code is refused before anything
+     * is sent. A reply that does not open means the code was mistyped or the
+     * keys were swapped: the code is spent, and the user starts again on the new
+     * device.
+     */
+    fun respondToPairCode(pairCode: String) {
         val code = pairCode.trim()
         if (code.isBlank()) {
             _uiState.update { it.copy(pairError = "Pairing code cannot be empty") }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isPairingBusy = true, pairError = null, pairSuccess = null, pairPreview = null) }
+            _uiState.update {
+                it.copy(isPairingBusy = true, pairError = null, pairSuccess = null, pairPreview = null)
+            }
             try {
-                // Core checks the request against a device list this device
-                // verified from its own pin, and the code it hands back is the one
-                // it computed over that list rather than the server's copy: showing
-                // the server's would let one that had substituted the joining
-                // device's keys display the real code anyway.
-                val preview = withContext(Dispatchers.IO) { pairPreview(api, session, code) }
-                _uiState.update { it.copy(isPairingBusy = false, pairPreview = preview) }
+                val response = withContext(Dispatchers.IO) { pairRespond(api, session, code) }
+                _uiState.update { it.copy(isPairingBusy = false, pairResponse = response) }
+                awaitPairReply(response)
             } catch (t: Throwable) {
                 _uiState.update {
-                    it.copy(
-                        isPairingBusy = false,
-                        pairError = t.message ?: "Failed to retrieve pairing request"
-                    )
+                    it.copy(isPairingBusy = false, pairResponse = null, pairError = t.message ?: "Pairing failed")
                 }
             }
         }
     }
 
+    private suspend fun awaitPairReply(response: CorePairResponse) {
+        while (_uiState.value.pairResponse == response) {
+            when (val next = withContext(Dispatchers.IO) { pairPreviewStep(api, session, response) }) {
+                is PairPreviewStep.Preview -> {
+                    _uiState.update { it.copy(pairPreview = next.preview) }
+                    return
+                }
+                PairPreviewStep.Expired -> {
+                    _uiState.update {
+                        it.copy(
+                            pairResponse = null,
+                            pairError = "That pairing code expired. Start again on the new device.",
+                        )
+                    }
+                    return
+                }
+                is PairPreviewStep.Wait -> delay(next.afterMs)
+            }
+        }
+    }
+
     fun approvePair() {
+        val response = _uiState.value.pairResponse ?: return
         val preview = _uiState.value.pairPreview ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isPairingBusy = true, pairError = null) }
             try {
-                withContext(Dispatchers.IO) {
-                    // Core verifies the device list again, recomputes the code from
-                    // it, wraps the vault key for the joining device, signs the
-                    // grant and signs the list step that adds it. The pairing is
-                    // addressed by its id, which the server resolves as it does a
-                    // typed code.
-                    //
-                    // The code passed back is the one this screen displayed: the
-                    // user confirms by comparing it with the other device and
-                    // tapping, rather than by retyping it as on the web.
-                    pairApprove(
-                        api,
-                        session,
-                        preview.pairId,
-                        preview,
-                        preview.confirm,
-                    )
-                }
-
+                withContext(Dispatchers.IO) { pairApprove(api, session, response, preview) }
                 _uiState.update {
                     it.copy(
                         isPairingBusy = false,
+                        pairResponse = null,
                         pairPreview = null,
                         pairSuccess = "Device successfully approved!"
                     )
                 }
             } catch (t: Throwable) {
                 _uiState.update {
-                    it.copy(
-                        isPairingBusy = false,
-                        pairError = t.message ?: "Failed to approve device"
-                    )
+                    it.copy(isPairingBusy = false, pairError = t.message ?: "Failed to approve device")
                 }
             }
         }
     }
 
+    /**
+     * Leaves the approval, dropping a pairing this device answered but did not
+     * approve. Best effort: the server forgets the pairing when it expires.
+     */
     fun cancelPair() {
-        _uiState.update { it.copy(pairPreview = null, pairError = null, pairSuccess = null, isPairingBusy = false) }
+        val response = _uiState.value.pairResponse
+        _uiState.update {
+            it.copy(pairResponse = null, pairPreview = null, pairError = null, pairSuccess = null, isPairingBusy = false)
+        }
+        if (response != null) {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { runCatching { pairCancel(api, session, response) } }
+            }
+        }
     }
 
     fun changePassword(currentPassword: String, newPassword: String) {

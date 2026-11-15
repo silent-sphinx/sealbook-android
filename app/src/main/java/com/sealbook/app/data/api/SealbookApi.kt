@@ -124,7 +124,7 @@ class SealbookApi(injected: HttpClient? = null) {
 
     // -- Pairing --
 
-    /** The body is core's: it carries the enrollment signature over the keys. */
+    /** The body is core's: it carries the enrollment signature and the CPace share. */
     suspend fun pairJoin(server: String, body: String): String =
         sendRaw("POST", "$server/v1/pair/join", body)
 
@@ -139,17 +139,22 @@ class SealbookApi(injected: HttpClient? = null) {
      * As [pairStatus], handing back the status code rather than raising on it: a
      * code that has timed out is a 404, which core reads as expiry.
      */
-    suspend fun pairStatusCode(server: String, path: String): Pair<Int, String> =
+    suspend fun pairStatusCode(
+        server: String,
+        path: String,
+        token: String? = null,
+    ): Pair<Int, String> =
         withContext(Dispatchers.IO) {
             val response = try {
-                client.request("GET", "$server$path", null, null)
+                client.request("GET", "$server$path", null, token)
             } catch (t: Throwable) {
                 throw ApiError(t.message ?: "Request failed", 0)
             }
             response.status.toInt() to response.body
         }
 
-    suspend fun pairApprove(server: String, path: String, token: String, body: String): String =
+    /** One of the pairing steps core built a path and body for. */
+    suspend fun pairPost(server: String, path: String, token: String?, body: String): String =
         sendRaw("POST", "$server$path", body, token)
 
     /**

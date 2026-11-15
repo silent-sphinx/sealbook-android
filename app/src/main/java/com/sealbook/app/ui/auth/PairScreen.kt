@@ -33,12 +33,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.ui.theme.*
+import com.sealbook.app.ui.components.PairingQrCode
 import com.sealbook.app.viewmodel.PairState
-import uniffi.sealbook_core.formatConfirmation
 
 @Composable
 fun PairScreen(
@@ -52,7 +51,7 @@ fun PairScreen(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val copyWords = {
-        clipboardManager.setText(AnnotatedString(pairState.pairId))
+        clipboardManager.setText(AnnotatedString(pairState.pairCode))
         Toast.makeText(context, "Pairing words copied", Toast.LENGTH_SHORT).show()
     }
 
@@ -98,13 +97,20 @@ fun PairScreen(
             Row(modifier = Modifier.fillMaxWidth()) { StatusPill(approved = pairState.isReady) }
             Spacer(modifier = Modifier.height(14.dp))
 
-            StepCard(number = 1, title = "Enter these words there", done = pairState.isReady) {
+            StepCard(number = 1, title = "Scan or enter this code there", done = pairState.isReady) {
                 Text(
                     "On the signed-in device, choose Add device on the web, or Settings, Account, Authorize a new device in the app.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
+                if (pairState.qrText.isNotBlank()) {
+                    PairingQrCode(
+                        text = pairState.qrText,
+                        modifier = Modifier.width(180.dp).align(Alignment.CenterHorizontally),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -115,7 +121,7 @@ fun PairScreen(
                         .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
                 ) {
                     Text(
-                        text = pairState.pairId,
+                        text = pairState.pairCode,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 16.sp,
                         lineHeight = 22.sp,
@@ -130,33 +136,12 @@ fun PairScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            StepCard(number = 2, title = "Check the code matches", done = pairState.isReady) {
+            StepCard(number = 2, title = "Approve it there", done = pairState.isReady) {
                 Text(
-                    "Only approve if the other screen shows exactly this code.",
+                    "That device shows what is joining and asks before adding it. The code works once, so start again here if it was mistyped.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(AccentGlow)
-                        .padding(vertical = 12.dp)
-                ) {
-                    Text(
-                        text = formatConfirmation(pairState.confirm),
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 28.sp,
-                            letterSpacing = 6.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        ),
-                        color = TextPrimary,
-                        textAlign = TextAlign.Center,
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

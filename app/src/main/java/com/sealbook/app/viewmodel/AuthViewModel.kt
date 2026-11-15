@@ -12,8 +12,11 @@ import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
+import com.sealbook.app.data.api.JoinPairing
+import com.sealbook.app.data.api.PairJoinStep
 import com.sealbook.app.data.api.pairJoin
-import com.sealbook.app.data.api.pairPoll
+import com.sealbook.app.data.api.pairJoinStep
+import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.settings.AccountSettingsStore
@@ -38,21 +41,23 @@ import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.*
 import uniffi.sealbook_core.CoreDeviceSecrets
 import uniffi.sealbook_core.newDevice
-import uniffi.sealbook_core.PairPoll
+import uniffi.sealbook_core.CoreRosterPin
 import javax.crypto.Cipher
 
 data class PairState(
-    val pairId: String,
-    val confirm: String,
+    /** The eight words this device shows. */
+    val pairCode: String,
+    /** The same code, as the QR code holds it. */
+    val qrText: String,
     val username: String = "",
     val isReady: Boolean = false,
-    val pendingDevice: CoreDeviceSecrets? = null,
+    /** The pairing this device asked to join, with its secret half of the run. */
+    val joining: JoinPairing? = null,
     /**
-     * The roster the account was on when this pairing started, which the
-     * confirmation code commits to and this device anchors on.
+     * The roster pin the approving device sealed for this device. Set once
+     * approved, and this device's root of trust for the account's devices.
      */
-    val rosterSeq: ULong = 0uL,
-    val rosterTranscript: String = "",
+    val pin: CoreRosterPin? = null,
 )
 
 data class AuthUiState(
@@ -418,31 +423,25 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     // registering, recovering or pairing, so the three cannot
                     // drift apart again.
                     val newDevice = newDevice()
-                    // Core signs the enrollment, checks the anchor the account is
-                    // on, and computes the code to show. The code commits to that
-                    // anchor, so comparing the two codes also confirms the
-                    // approver's view of the device list; the anchor then becomes
-                    // this device's pin, so its first roster fetch is checked
-                    // against something the user vouched for rather than against a
-                    // MAC keyed from a collection key the same server supplies.
+                    // Core signs the enrollment and starts this device's half of
+                    // the pairing's CPace run, whose password is the code's last
+                    // five words. Only the first three reach the server.
                     val joined = pairJoin(api, server, cleanUsername, newDevice)
 
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             pairState = PairState(
-                                pairId = joined.pairCode,
-                                confirm = joined.confirm,
+                                pairCode = joined.code,
+                                qrText = joined.qrText,
                                 username = username,
                                 isReady = false,
-                                pendingDevice = newDevice,
-                                rosterSeq = joined.pin.rosterSeq,
-                                rosterTranscript = joined.pin.transcript,
+                                joining = joined,
                             )
                         )
                     }
 
-                    pollPairStatus(server, joined.pairCode)
+                    pollPairStatus(server, joined)
                 }
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Pairing request failed") }
@@ -450,23 +449,37 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun pollPairStatus(server: String, pairCode: String) {
+    private fun pollPairStatus(server: String, joining: JoinPairing) {
         viewModelScope.launch {
-            while (true) {
-                when (val next = withContext(Dispatchers.IO) { pairPoll(api, server, pairCode) }) {
-                    PairPoll.Ready -> {
-                        _uiState.update {
-                            it.copy(pairState = it.pairState?.copy(isReady = true))
-                        }
-                        break
+            try {
+                while (true) {
+                    val next = withContext(Dispatchers.IO) {
+                        pairJoinStep(api, server, joining, "Android on ${DeviceLabels.platform()}")
                     }
-                    PairPoll.Expired -> {
-                        _uiState.update {
-                            it.copy(errorMessage = "Pairing code expired", pairState = null)
+                    when (next) {
+                        is PairJoinStep.Ready -> {
+                            _uiState.update {
+                                it.copy(pairState = it.pairState?.copy(isReady = true, pin = next.pin))
+                            }
+                            break
                         }
-                        break
+                        PairJoinStep.Expired -> {
+                            _uiState.update {
+                                it.copy(
+                                    errorMessage = "That pairing code expired or was turned down. Start again.",
+                                    pairState = null,
+                                )
+                            }
+                            break
+                        }
+                        is PairJoinStep.Wait -> delay(next.afterMs)
                     }
-                    is PairPoll.Wait -> delay(next.afterMs.toLong())
+                }
+            } catch (t: Throwable) {
+                // Only core refuses here, and a refusal ends the pairing: the
+                // approving device's answer did not verify.
+                _uiState.update {
+                    it.copy(errorMessage = t.message ?: "Pairing failed", pairState = null)
                 }
             }
         }
@@ -474,7 +487,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun finishPairLogin(password: String) {
         val pairState = _uiState.value.pairState ?: return
-        val pendingDevice = pairState.pendingDevice ?: return
+        val pendingDevice = pairState.joining?.device ?: return
+        val pin = pairState.pin ?: return
         val username = pairState.username.ifBlank { _uiState.value.enrolledDevice?.username ?: "" }
 
         viewModelScope.launch {
@@ -492,8 +506,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         hpkeSk = pendingDevice.hpkeSk,
                         mldsaSeed = pendingDevice.mldsaSeed,
                         ed25519Sk = pendingDevice.ed25519Sk,
-                        rosterSeq = pairState.rosterSeq,
-                        rosterTranscript = pairState.rosterTranscript,
+                        rosterSeq = pin.rosterSeq,
+                        rosterTranscript = pin.transcript,
                     )
 
                     val session = persisting(auth.login(devState, password))

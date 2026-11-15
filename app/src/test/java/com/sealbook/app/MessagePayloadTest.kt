@@ -48,13 +48,12 @@ class MessagePayloadTest {
     }
 
     private fun pair(refusal: JSONObject): PairRefusal = when (refusal.getString("refusal")) {
-        "NoAnchor" -> PairRefusal.NoAnchor
-        "ServerCode" -> PairRefusal.ServerCode
+        "Code" -> PairRefusal.Code(refusal.getString("reason"))
         "Expired" -> PairRefusal.Expired
         "KeyRotated" -> PairRefusal.KeyRotated(refusal.getLong("held").toULong(), refusal.getLong("roster").toULong())
         "AlreadyEnrolled" -> PairRefusal.AlreadyEnrolled(refusal.getString("device"))
-        "RosterMoved" -> PairRefusal.RosterMoved(refusal.getLong("joined_at").toULong(), refusal.getLong("now").toULong())
-        else -> PairRefusal.TypedCode
+        "CodeMismatch" -> PairRefusal.CodeMismatch
+        else -> PairRefusal.Unverified
     }
 
     private fun auth(refusal: JSONObject): AuthRefusal = when (refusal.getString("refusal")) {

@@ -2,7 +2,8 @@ package com.sealbook.app.ui.settings
 
 import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.repository.VaultStore
-import uniffi.sealbook_core.formatConfirmation
+import com.sealbook.app.ui.components.PairingQrScanner
+import com.sealbook.app.ui.components.pairingWordsFromScan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -221,45 +222,87 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                if (uiState.pairPreview == null) {
-                    OutlinedTextField(
-                        value = pairCodeInput,
-                        onValueChange = { pairCodeInput = it },
-                        placeholder = { Text("Pairing code", color = TextMuted) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = formTextFieldColors()
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = { viewModel.previewPair(pairCodeInput) },
-                        enabled = pairCodeInput.isNotBlank() && !uiState.isPairingBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
-                    ) {
-                        Text("Verify pairing code")
+                var scanning by remember { mutableStateOf(false) }
+                val preview = uiState.pairPreview
+                when {
+                    preview != null -> {
+                        Text(
+                            "The new device matched the code. It says it is:",
+                            color = TextMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            preview.description.ifBlank { "A device that did not say what it is" },
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "Approving gives it your vault's encryption keys. Only approve if you are holding this device and started the pairing yourself.",
+                            color = TextMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { viewModel.cancelPair() }, modifier = Modifier.weight(1f)) {
+                                Text("Don't approve")
+                            }
+                            Button(
+                                onClick = { viewModel.approvePair() },
+                                enabled = !uiState.isPairingBusy,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
+                            ) {
+                                Text("Approve")
+                            }
+                        }
                     }
-                } else {
-                    Text("Confirmation code", color = TextMuted, style = MaterialTheme.typography.labelSmall)
-                    Text(
-                        // Grouped through core, so the user compares the same
-                        // thing on both screens.
-                        uiState.pairPreview?.confirm?.let(::formatConfirmation) ?: "",
-                        color = Accent,
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { viewModel.cancelPair() }, modifier = Modifier.weight(1f)) {
+                    uiState.pairResponse != null -> {
+                        Text("Waiting for the new device…", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(onClick = { viewModel.cancelPair() }, modifier = Modifier.fillMaxWidth()) {
                             Text("Cancel")
                         }
-                        Button(
-                            onClick = { viewModel.approvePair() },
-                            enabled = !uiState.isPairingBusy,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
-                        ) {
-                            Text("Approve")
+                    }
+                    scanning -> {
+                        PairingQrScanner(
+                            onScan = { text ->
+                                scanning = false
+                                pairCodeInput = pairingWordsFromScan(text)
+                                viewModel.respondToPairCode(pairCodeInput)
+                            },
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(onClick = { scanning = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Type the words instead")
+                        }
+                    }
+                    else -> {
+                        OutlinedTextField(
+                            value = pairCodeInput,
+                            onValueChange = { pairCodeInput = it },
+                            placeholder = { Text("The eight words on the new device", color = TextMuted) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = formTextFieldColors()
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { scanning = true },
+                                enabled = !uiState.isPairingBusy,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Scan QR code")
+                            }
+                            Button(
+                                onClick = { viewModel.respondToPairCode(pairCodeInput) },
+                                enabled = pairCodeInput.isNotBlank() && !uiState.isPairingBusy,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
+                            ) {
+                                Text("Connect")
+                            }
                         }
                     }
                 }

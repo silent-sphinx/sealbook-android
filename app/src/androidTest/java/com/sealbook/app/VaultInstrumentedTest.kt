@@ -1,6 +1,5 @@
 package com.sealbook.app
 
-import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sealbook.app.data.api.AuthClient
@@ -9,7 +8,6 @@ import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.api.rosterDevices
 import com.sealbook.app.data.api.syncRoster
-import uniffi.sealbook_android.pairConfirmationCode
 import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import kotlinx.coroutines.runBlocking
@@ -111,37 +109,6 @@ class VaultInstrumentedTest {
             reachable,
         )
     }
-
-    /**
-     * The pairing confirmation code, against a vector taken from the server's own
-     * `pair_confirmation`.
-     *
-     * The code is no longer derived in Kotlin: it comes from the same Rust the
-     * server uses, which is what stopped it drifting, twice on the domain string
-     * and once on the length. What this still pins is that the binding is wired to
-     * that function and that the code commits to the roster the two devices agree
-     * on, which is the part a client cannot leave out without the user confirming
-     * a device list nobody checked. Needs no server, because the point is that both
-     * sides derive the same code without talking to each other.
-     */
-    @Test
-    fun pairConfirmationMatchesTheServerVector() {
-        val code = pairConfirmationCode(
-            pairId = "11111111-2222-3333-4444-555555555555",
-            deviceId = "66666666-7777-8888-9999-aaaaaaaaaaaa",
-            mldsaPkB64 = b64url("mldsa-public-key-bytes"),
-            ed25519PkB64 = b64url("ed25519-public-key"),
-            hpkePkB64 = b64url("xwing-hpke-public-key"),
-            rosterSeq = 7uL,
-            rosterTranscriptB64 = b64url("roster-transcript-32-bytes-long!"),
-        )
-        assertEquals("DE335P9RB3L8YFUWPWY973YT3D", code)
-    }
-
-    private fun b64url(value: String): String = Base64.encodeToString(
-        value.toByteArray(Charsets.UTF_8),
-        Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
-    )
 
     @Test
     fun registerWriteAndReadBackThroughTheSignedManifest() {

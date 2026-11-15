@@ -135,5 +135,8 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    // Draws the pairing code as a QR and decodes one the camera sees. Pure Java,
+    // so it needs no Play services either.
+    implementation(libs.zxing.core)
 
 }

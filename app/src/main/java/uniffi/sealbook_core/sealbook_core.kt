@@ -991,27 +991,35 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_order_containers(
     ): Int
-    external fun uniffi_sealbook_core_checksum_func_confirmation_groups(
-    ): Int
-    external fun uniffi_sealbook_core_checksum_func_format_confirmation(
-    ): Int
-    external fun uniffi_sealbook_core_checksum_func_normalize_confirmation(
-    ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_approve(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_approve_path(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_approve_poll(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_cancel_path(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_confirm(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_confirm_path(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_finish(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_join_accept(
     ): Int
-    external fun uniffi_sealbook_core_checksum_func_pair_join_body(
+    external fun uniffi_sealbook_core_checksum_func_pair_join_poll(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_lookup_path(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_path(
     ): Int
-    external fun uniffi_sealbook_core_checksum_func_pair_poll(
-    ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_preview(
     ): Int
-    external fun uniffi_sealbook_core_checksum_func_pair_status(
+    external fun uniffi_sealbook_core_checksum_func_pair_respond(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_respond_path(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_pair_start(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_payload_kind(
     ): Int
@@ -1487,27 +1495,35 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_order_containers(`defaultId`: RustBuffer.ByValue,`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_confirmation_groups(`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_approve(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`response`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_format_confirmation(`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_approve_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_normalize_confirmation(`entered`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_approve_poll(`status`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_approve(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`typed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_cancel_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_approve_path(`pairKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_confirm(`state`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_join_accept(`device`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_confirm_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_join_body(`username`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_finish(`state`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_path(`pairKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_join_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_poll(`status`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_join_poll(`status`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_preview(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_lookup_path(`typed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_status(`status`: Short,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_pair_preview(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`response`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_pair_respond(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`typed`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_pair_respond_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_pair_start(`username`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_payload_kind(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2216,37 +2232,49 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_order_containers() and 0xFFFF) != 44074) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_confirmation_groups() and 0xFFFF) != 2836) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve() and 0xFFFF) != 32052) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_format_confirmation() and 0xFFFF) != 26192) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve_path() and 0xFFFF) != 42955) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_normalize_confirmation() and 0xFFFF) != 23466) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve_poll() and 0xFFFF) != 63240) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve() and 0xFFFF) != 49183) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_cancel_path() and 0xFFFF) != 62703) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve_path() and 0xFFFF) != 31412) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_confirm() and 0xFFFF) != 14606) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_join_accept() and 0xFFFF) != 14715) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_confirm_path() and 0xFFFF) != 58868) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_join_body() and 0xFFFF) != 42821) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_finish() and 0xFFFF) != 14446) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_path() and 0xFFFF) != 37066) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_join_accept() and 0xFFFF) != 17) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_poll() and 0xFFFF) != 19040) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_join_poll() and 0xFFFF) != 27930) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_preview() and 0xFFFF) != 64595) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_lookup_path() and 0xFFFF) != 10005) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_status() and 0xFFFF) != 14908) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_path() and 0xFFFF) != 30057) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_preview() and 0xFFFF) != 20958) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_respond() and 0xFFFF) != 59547) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_respond_path() and 0xFFFF) != 61084) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_start() and 0xFFFF) != 3392) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_payload_kind() and 0xFFFF) != 4706) {
@@ -7500,23 +7528,25 @@ public object FfiConverterTypeCoreOrderItem: FfiConverterRustBuffer<CoreOrderIte
 
 
 /**
- * A pairing request as the approving device sees it, checked against a roster
- * this device verified.
+ * A joining device, as the approving device shows it before the user agrees.
  */
 data class CorePairPreview (
     var `pairId`: Uuid
     , 
-    /**
-     * Computed here, not the server's copy. This is the code to display.
-     */
-    var `confirm`: kotlin.String
-    , 
     var `device`: CoreDevice
     , 
     /**
-     * The roster the approval extends, which the code above commits to.
+     * What the joining device says it is, such as "Firefox on macOS". Sealed
+     * under the run's keys, so the server cannot change it, but chosen by
+     * whoever holds the code.
      */
-    var `rosterSeq`: kotlin.ULong
+    var `description`: kotlin.String
+    , 
+    /**
+     * The sealed message this preview was opened from, which the approval
+     * opens again rather than trusting a preview a host hands back.
+     */
+    var `hello`: kotlin.String
     
 ){
     
@@ -7534,24 +7564,98 @@ public object FfiConverterTypeCorePairPreview: FfiConverterRustBuffer<CorePairPr
     override fun read(buf: ByteBuffer): CorePairPreview {
         return CorePairPreview(
             FfiConverterTypeUuid.read(buf),
-            FfiConverterString.read(buf),
             FfiConverterTypeCoreDevice.read(buf),
-            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: CorePairPreview) = (
             FfiConverterTypeUuid.allocationSize(value.`pairId`) +
-            FfiConverterString.allocationSize(value.`confirm`) +
             FfiConverterTypeCoreDevice.allocationSize(value.`device`) +
-            FfiConverterULong.allocationSize(value.`rosterSeq`)
+            FfiConverterString.allocationSize(value.`description`) +
+            FfiConverterString.allocationSize(value.`hello`)
     )
 
     override fun write(value: CorePairPreview, buf: ByteBuffer) {
             FfiConverterTypeUuid.write(value.`pairId`, buf)
-            FfiConverterString.write(value.`confirm`, buf)
             FfiConverterTypeCoreDevice.write(value.`device`, buf)
-            FfiConverterULong.write(value.`rosterSeq`, buf)
+            FfiConverterString.write(value.`description`, buf)
+            FfiConverterString.write(value.`hello`, buf)
+    }
+}
+
+
+
+/**
+ * The approving device's half of a pairing, kept from [`pair_respond`] to
+ * [`pair_approve`]. `keys` is secret: kept in memory only.
+ */
+data class CorePairResponse (
+    var `pairId`: Uuid
+    , 
+    /**
+     * What the approving device looks the pairing up by.
+     */
+    var `nameplate`: kotlin.String
+    , 
+    /**
+     * The keys the run was bound to. The approval wraps for these and only
+     * these, whatever a later fetch is served.
+     */
+    var `device`: CoreDevice
+    , 
+    var `sid`: kotlin.String
+    , 
+    var `joinerShare`: kotlin.String
+    , 
+    var `approverShare`: kotlin.String
+    , 
+    var `keys`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCorePairResponse: FfiConverterRustBuffer<CorePairResponse> {
+    override fun read(buf: ByteBuffer): CorePairResponse {
+        return CorePairResponse(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCoreDevice.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CorePairResponse) = (
+            FfiConverterTypeUuid.allocationSize(value.`pairId`) +
+            FfiConverterString.allocationSize(value.`nameplate`) +
+            FfiConverterTypeCoreDevice.allocationSize(value.`device`) +
+            FfiConverterString.allocationSize(value.`sid`) +
+            FfiConverterString.allocationSize(value.`joinerShare`) +
+            FfiConverterString.allocationSize(value.`approverShare`) +
+            FfiConverterString.allocationSize(value.`keys`)
+    )
+
+    override fun write(value: CorePairResponse, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`pairId`, buf)
+            FfiConverterString.write(value.`nameplate`, buf)
+            FfiConverterTypeCoreDevice.write(value.`device`, buf)
+            FfiConverterString.write(value.`sid`, buf)
+            FfiConverterString.write(value.`joinerShare`, buf)
+            FfiConverterString.write(value.`approverShare`, buf)
+            FfiConverterString.write(value.`keys`, buf)
     }
 }
 
@@ -10082,11 +10186,6 @@ data class PairApproval (
     var `body`: kotlin.String
     , 
     /**
-     * The canonical code that body carries.
-     */
-    var `confirm`: kotlin.String
-    , 
-    /**
      * The roster step this device signed. The account is on it once the server
      * accepts the approval, so the pin moves onto it rather than waiting to be
      * served it back.
@@ -10110,19 +10209,16 @@ public object FfiConverterTypePairApproval: FfiConverterRustBuffer<PairApproval>
         return PairApproval(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: PairApproval) = (
             FfiConverterString.allocationSize(value.`body`) +
-            FfiConverterString.allocationSize(value.`confirm`) +
             FfiConverterString.allocationSize(value.`rosterJson`)
     )
 
     override fun write(value: PairApproval, buf: ByteBuffer) {
             FfiConverterString.write(value.`body`, buf)
-            FfiConverterString.write(value.`confirm`, buf)
             FfiConverterString.write(value.`rosterJson`, buf)
     }
 }
@@ -10130,29 +10226,14 @@ public object FfiConverterTypePairApproval: FfiConverterRustBuffer<PairApproval>
 
 
 /**
- * What the joining device holds once the server has taken its join request.
+ * What the joining device learns from the server's answer to its join.
  */
 data class PairJoined (
+    /**
+     * What the joining device polls by. The server never shows it to anyone
+     * but the joining device and a device on the account.
+     */
     var `pairId`: Uuid
-    , 
-    /**
-     * The code the user carries to the approving device.
-     */
-    var `pairCode`: kotlin.String
-    , 
-    /**
-     * The code this device computed, which is the one to show. The server's
-     * copy has already been compared against it.
-     */
-    var `confirm`: kotlin.String
-    , 
-    /**
-     * The anchor the user is about to vouch for by comparing codes, to pin
-     * before the first roster fetch. Pinning it here is what makes that fetch
-     * a signed step from a roster the user confirmed, rather than one checked
-     * against a MAC keyed from a collection key the same server supplies.
-     */
-    var `pin`: CoreRosterPin
     
 ){
     
@@ -10170,24 +10251,123 @@ public object FfiConverterTypePairJoined: FfiConverterRustBuffer<PairJoined> {
     override fun read(buf: ByteBuffer): PairJoined {
         return PairJoined(
             FfiConverterTypeUuid.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeCoreRosterPin.read(buf),
         )
     }
 
     override fun allocationSize(value: PairJoined) = (
-            FfiConverterTypeUuid.allocationSize(value.`pairId`) +
-            FfiConverterString.allocationSize(value.`pairCode`) +
-            FfiConverterString.allocationSize(value.`confirm`) +
-            FfiConverterTypeCoreRosterPin.allocationSize(value.`pin`)
+            FfiConverterTypeUuid.allocationSize(value.`pairId`)
     )
 
     override fun write(value: PairJoined, buf: ByteBuffer) {
             FfiConverterTypeUuid.write(value.`pairId`, buf)
-            FfiConverterString.write(value.`pairCode`, buf)
-            FfiConverterString.write(value.`confirm`, buf)
-            FfiConverterTypeCoreRosterPin.write(value.`pin`, buf)
+    }
+}
+
+
+
+/**
+ * The approving device's answer to a pairing: what to post, and what to keep.
+ */
+data class PairResponded (
+    var `response`: CorePairResponse
+    , 
+    /**
+     * The respond request body, ready to post.
+     */
+    var `body`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairResponded: FfiConverterRustBuffer<PairResponded> {
+    override fun read(buf: ByteBuffer): PairResponded {
+        return PairResponded(
+            FfiConverterTypeCorePairResponse.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PairResponded) = (
+            FfiConverterTypeCorePairResponse.allocationSize(value.`response`) +
+            FfiConverterString.allocationSize(value.`body`)
+    )
+
+    override fun write(value: PairResponded, buf: ByteBuffer) {
+            FfiConverterTypeCorePairResponse.write(value.`response`, buf)
+            FfiConverterString.write(value.`body`, buf)
+    }
+}
+
+
+
+/**
+ * What the joining device holds once it has made its code.
+ */
+data class PairStarted (
+    /**
+     * The words to show, lowercase and space-separated.
+     */
+    var `code`: kotlin.String
+    , 
+    /**
+     * What to draw as a QR code.
+     */
+    var `qrText`: kotlin.String
+    , 
+    /**
+     * The join request body, ready to post.
+     */
+    var `body`: kotlin.String
+    , 
+    /**
+     * This device's half of the CPace run. Secret: kept in memory only, and
+     * handed back to [`pair_confirm`] and [`pair_finish`].
+     */
+    var `state`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairStarted: FfiConverterRustBuffer<PairStarted> {
+    override fun read(buf: ByteBuffer): PairStarted {
+        return PairStarted(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PairStarted) = (
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterString.allocationSize(value.`qrText`) +
+            FfiConverterString.allocationSize(value.`body`) +
+            FfiConverterString.allocationSize(value.`state`)
+    )
+
+    override fun write(value: PairStarted, buf: ByteBuffer) {
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterString.write(value.`qrText`, buf)
+            FfiConverterString.write(value.`body`, buf)
+            FfiConverterString.write(value.`state`, buf)
     }
 }
 
@@ -12875,27 +13055,27 @@ public object FfiConverterTypeMethod: FfiConverterRustBuffer<Method> {
 
 
 /**
- * What a joining device does after a poll.
+ * What an approving device does after a poll.
  */
-sealed class PairPoll {
+sealed class PairApprovePoll {
     
     /**
-     * The pairing was approved: stop polling and finish signing in.
+     * The joining device has answered: run [`pair_preview`] on this body.
      */
-    object Ready : PairPoll()
+    object Preview : PairApprovePoll()
     
     
     /**
      * The code is gone: stop polling and tell the user to start again.
      */
-    object Expired : PairPoll()
+    object Expired : PairApprovePoll()
     
     
     /**
      * Nothing to act on yet: ask again after this long.
      */
     data class Wait(
-        val `afterMs`: kotlin.UInt) : PairPoll()
+        val `afterMs`: kotlin.UInt) : PairApprovePoll()
         
     {
         
@@ -12916,32 +13096,32 @@ sealed class PairPoll {
 /**
  * @suppress
  */
-public object FfiConverterTypePairPoll : FfiConverterRustBuffer<PairPoll>{
-    override fun read(buf: ByteBuffer): PairPoll {
+public object FfiConverterTypePairApprovePoll : FfiConverterRustBuffer<PairApprovePoll>{
+    override fun read(buf: ByteBuffer): PairApprovePoll {
         return when(buf.getInt()) {
-            1 -> PairPoll.Ready
-            2 -> PairPoll.Expired
-            3 -> PairPoll.Wait(
+            1 -> PairApprovePoll.Preview
+            2 -> PairApprovePoll.Expired
+            3 -> PairApprovePoll.Wait(
                 FfiConverterUInt.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
 
-    override fun allocationSize(value: PairPoll): ULong = when(value) {
-        is PairPoll.Ready -> {
+    override fun allocationSize(value: PairApprovePoll): ULong = when(value) {
+        is PairApprovePoll.Preview -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
             )
         }
-        is PairPoll.Expired -> {
+        is PairApprovePoll.Expired -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
             )
         }
-        is PairPoll.Wait -> {
+        is PairApprovePoll.Wait -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
@@ -12950,18 +13130,135 @@ public object FfiConverterTypePairPoll : FfiConverterRustBuffer<PairPoll>{
         }
     }
 
-    override fun write(value: PairPoll, buf: ByteBuffer) {
+    override fun write(value: PairApprovePoll, buf: ByteBuffer) {
         when(value) {
-            is PairPoll.Ready -> {
+            is PairApprovePoll.Preview -> {
                 buf.putInt(1)
                 Unit
             }
-            is PairPoll.Expired -> {
+            is PairApprovePoll.Expired -> {
                 buf.putInt(2)
                 Unit
             }
-            is PairPoll.Wait -> {
+            is PairApprovePoll.Wait -> {
                 buf.putInt(3)
+                FfiConverterUInt.write(value.`afterMs`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What a joining device does after a poll.
+ */
+sealed class PairJoinPoll {
+    
+    /**
+     * The approving device has answered: run [`pair_confirm`] and post it,
+     * then keep polling.
+     */
+    object Confirm : PairJoinPoll()
+    
+    
+    /**
+     * The pairing was approved: stop polling and run [`pair_finish`].
+     */
+    object Ready : PairJoinPoll()
+    
+    
+    /**
+     * The code is gone: stop polling and tell the user to start again.
+     */
+    object Expired : PairJoinPoll()
+    
+    
+    /**
+     * Nothing to act on yet: ask again after this long.
+     */
+    data class Wait(
+        val `afterMs`: kotlin.UInt) : PairJoinPoll()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairJoinPoll : FfiConverterRustBuffer<PairJoinPoll>{
+    override fun read(buf: ByteBuffer): PairJoinPoll {
+        return when(buf.getInt()) {
+            1 -> PairJoinPoll.Confirm
+            2 -> PairJoinPoll.Ready
+            3 -> PairJoinPoll.Expired
+            4 -> PairJoinPoll.Wait(
+                FfiConverterUInt.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PairJoinPoll): ULong = when(value) {
+        is PairJoinPoll.Confirm -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PairJoinPoll.Ready -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PairJoinPoll.Expired -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PairJoinPoll.Wait -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`afterMs`)
+            )
+        }
+    }
+
+    override fun write(value: PairJoinPoll, buf: ByteBuffer) {
+        when(value) {
+            is PairJoinPoll.Confirm -> {
+                buf.putInt(1)
+                Unit
+            }
+            is PairJoinPoll.Ready -> {
+                buf.putInt(2)
+                Unit
+            }
+            is PairJoinPoll.Expired -> {
+                buf.putInt(3)
+                Unit
+            }
+            is PairJoinPoll.Wait -> {
+                buf.putInt(4)
                 FfiConverterUInt.write(value.`afterMs`, buf)
                 Unit
             }
@@ -12981,16 +13278,17 @@ public object FfiConverterTypePairPoll : FfiConverterRustBuffer<PairPoll>{
  */
 sealed class PairRefusal {
     
-    object NoAnchor : PairRefusal()
-    
-    
     /**
-     * The server's code is not the one computed here, so the two sides folded
-     * different things into it: either the roster moved under the pairing, or
-     * the keys on offer are not the ones the other device is holding.
+     * What was typed or scanned is not a pairing code. Nothing has been sent.
      */
-    object ServerCode : PairRefusal()
-    
+    data class Code(
+        val `reason`: kotlin.String) : PairRefusal()
+        
+    {
+        
+
+        companion object
+    }
     
     object Expired : PairRefusal()
     
@@ -13014,17 +13312,17 @@ sealed class PairRefusal {
         companion object
     }
     
-    data class RosterMoved(
-        val `joinedAt`: kotlin.ULong, 
-        val `now`: kotlin.ULong) : PairRefusal()
-        
-    {
-        
-
-        companion object
-    }
+    /**
+     * The new device's answer did not open: the code entered is not the one it
+     * shows, or the keys on offer are not the ones it holds. The code is spent.
+     */
+    object CodeMismatch : PairRefusal()
     
-    object TypedCode : PairRefusal()
+    
+    /**
+     * The approving device's answer did not open, on the joining side.
+     */
+    object Unverified : PairRefusal()
     
     
 
@@ -13043,36 +13341,29 @@ sealed class PairRefusal {
 public object FfiConverterTypePairRefusal : FfiConverterRustBuffer<PairRefusal>{
     override fun read(buf: ByteBuffer): PairRefusal {
         return when(buf.getInt()) {
-            1 -> PairRefusal.NoAnchor
-            2 -> PairRefusal.ServerCode
-            3 -> PairRefusal.Expired
-            4 -> PairRefusal.KeyRotated(
+            1 -> PairRefusal.Code(
+                FfiConverterString.read(buf),
+                )
+            2 -> PairRefusal.Expired
+            3 -> PairRefusal.KeyRotated(
                 FfiConverterULong.read(buf),
                 FfiConverterULong.read(buf),
                 )
-            5 -> PairRefusal.AlreadyEnrolled(
+            4 -> PairRefusal.AlreadyEnrolled(
                 FfiConverterTypeUuid.read(buf),
                 )
-            6 -> PairRefusal.RosterMoved(
-                FfiConverterULong.read(buf),
-                FfiConverterULong.read(buf),
-                )
-            7 -> PairRefusal.TypedCode
+            5 -> PairRefusal.CodeMismatch
+            6 -> PairRefusal.Unverified
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
 
     override fun allocationSize(value: PairRefusal): ULong = when(value) {
-        is PairRefusal.NoAnchor -> {
+        is PairRefusal.Code -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-            )
-        }
-        is PairRefusal.ServerCode -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
             )
         }
         is PairRefusal.Expired -> {
@@ -13096,15 +13387,13 @@ public object FfiConverterTypePairRefusal : FfiConverterRustBuffer<PairRefusal>{
                 + FfiConverterTypeUuid.allocationSize(value.`device`)
             )
         }
-        is PairRefusal.RosterMoved -> {
+        is PairRefusal.CodeMismatch -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterULong.allocationSize(value.`joinedAt`)
-                + FfiConverterULong.allocationSize(value.`now`)
             )
         }
-        is PairRefusal.TypedCode -> {
+        is PairRefusal.Unverified -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
@@ -13114,83 +13403,35 @@ public object FfiConverterTypePairRefusal : FfiConverterRustBuffer<PairRefusal>{
 
     override fun write(value: PairRefusal, buf: ByteBuffer) {
         when(value) {
-            is PairRefusal.NoAnchor -> {
+            is PairRefusal.Code -> {
                 buf.putInt(1)
-                Unit
-            }
-            is PairRefusal.ServerCode -> {
-                buf.putInt(2)
+                FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
             is PairRefusal.Expired -> {
-                buf.putInt(3)
+                buf.putInt(2)
                 Unit
             }
             is PairRefusal.KeyRotated -> {
-                buf.putInt(4)
+                buf.putInt(3)
                 FfiConverterULong.write(value.`held`, buf)
                 FfiConverterULong.write(value.`roster`, buf)
                 Unit
             }
             is PairRefusal.AlreadyEnrolled -> {
-                buf.putInt(5)
+                buf.putInt(4)
                 FfiConverterTypeUuid.write(value.`device`, buf)
                 Unit
             }
-            is PairRefusal.RosterMoved -> {
-                buf.putInt(6)
-                FfiConverterULong.write(value.`joinedAt`, buf)
-                FfiConverterULong.write(value.`now`, buf)
+            is PairRefusal.CodeMismatch -> {
+                buf.putInt(5)
                 Unit
             }
-            is PairRefusal.TypedCode -> {
-                buf.putInt(7)
+            is PairRefusal.Unverified -> {
+                buf.putInt(6)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Where a pairing has got to, from the joining side's poll.
- */
-
-enum class PairStatus {
-    
-    PENDING,
-    READY,
-    /**
-     * The code is gone: either it timed out or it was never valid. The server
-     * says so with a 404 rather than a status, so a host that only reads the
-     * body polls a dead pairing for ever.
-     */
-    EXPIRED;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePairStatus: FfiConverterRustBuffer<PairStatus> {
-    override fun read(buf: ByteBuffer) = try {
-        PairStatus.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PairStatus) = 4UL
-
-    override fun write(value: PairStatus, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -17830,41 +18071,8 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
- fun `confirmationGroups`(`code`: kotlin.String): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_confirmation_groups(
-    
-        
-        FfiConverterString.lower(`code`),_status)
-}
-    )
-    }
-    
- fun `formatConfirmation`(`code`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_format_confirmation(
-    
-        
-        FfiConverterString.lower(`code`),_status)
-}
-    )
-    }
-    
- fun `normalizeConfirmation`(`entered`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_normalize_confirmation(
-    
-        
-        FfiConverterString.lower(`entered`),_status)
-}
-    )
-    }
-    
 
-    @Throws(CoreException::class) fun `pairApprove`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `context`: RosterContext, `ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `verified`: VerifiedRoster, `preview`: CorePairPreview, `typed`: kotlin.String): PairApproval {
+    @Throws(CoreException::class) fun `pairApprove`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `context`: RosterContext, `ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `verified`: VerifiedRoster, `response`: CorePairResponse, `preview`: CorePairPreview): PairApproval {
             return FfiConverterTypePairApproval.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_pair_approve(
@@ -17876,66 +18084,104 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterOptionalString.lower(`ckB64`),
         FfiConverterULong.lower(`keyEpoch`),
         FfiConverterTypeVerifiedRoster.lower(`verified`),
-        FfiConverterTypeCorePairPreview.lower(`preview`),
-        FfiConverterString.lower(`typed`),_status)
+        FfiConverterTypeCorePairResponse.lower(`response`),
+        FfiConverterTypeCorePairPreview.lower(`preview`),_status)
 }
     )
     }
     
- fun `pairApprovePath`(`pairKey`: kotlin.String): kotlin.String {
+ fun `pairApprovePath`(`key`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_pair_approve_path(
     
         
-        FfiConverterString.lower(`pairKey`),_status)
+        FfiConverterString.lower(`key`),_status)
+}
+    )
+    }
+    
+ fun `pairApprovePoll`(`status`: kotlin.UShort?, `body`: kotlin.String): PairApprovePoll {
+            return FfiConverterTypePairApprovePoll.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_approve_poll(
+    
+        
+        FfiConverterOptionalUShort.lower(`status`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+ fun `pairCancelPath`(`key`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_cancel_path(
+    
+        
+        FfiConverterString.lower(`key`),_status)
 }
     )
     }
     
 
-    @Throws(CoreException::class) fun `pairJoinAccept`(`device`: CoreDevice, `body`: kotlin.String): PairJoined {
-            return FfiConverterTypePairJoined.lift(
+    @Throws(CoreException::class) fun `pairConfirm`(`state`: kotlin.String, `device`: CoreDevice, `pairId`: Uuid, `body`: kotlin.String, `description`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_pair_join_accept(
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_confirm(
     
         
+        FfiConverterString.lower(`state`),
         FfiConverterTypeCoreDevice.lower(`device`),
+        FfiConverterTypeUuid.lower(`pairId`),
+        FfiConverterString.lower(`body`),
+        FfiConverterString.lower(`description`),_status)
+}
+    )
+    }
+    
+ fun `pairConfirmPath`(`key`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_confirm_path(
+    
+        
+        FfiConverterString.lower(`key`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `pairFinish`(`state`: kotlin.String, `device`: CoreDevice, `pairId`: Uuid, `body`: kotlin.String): CoreRosterPin {
+            return FfiConverterTypeCoreRosterPin.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_finish(
+    
+        
+        FfiConverterString.lower(`state`),
+        FfiConverterTypeCoreDevice.lower(`device`),
+        FfiConverterTypeUuid.lower(`pairId`),
         FfiConverterString.lower(`body`),_status)
 }
     )
     }
     
 
-    @Throws(CoreException::class) fun `pairJoinBody`(`username`: kotlin.String, `device`: CoreDevice, `mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
+    @Throws(CoreException::class) fun `pairJoinAccept`(`body`: kotlin.String): PairJoined {
+            return FfiConverterTypePairJoined.lift(
     uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_pair_join_body(
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_join_accept(
     
         
-        FfiConverterString.lower(`username`),
-        FfiConverterTypeCoreDevice.lower(`device`),
-        FfiConverterString.lower(`mldsaSeedB64`),
-        FfiConverterString.lower(`ed25519SkB64`),_status)
+        FfiConverterString.lower(`body`),_status)
 }
     )
     }
     
- fun `pairPath`(`pairKey`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
+ fun `pairJoinPoll`(`status`: kotlin.UShort?, `body`: kotlin.String): PairJoinPoll {
+            return FfiConverterTypePairJoinPoll.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_pair_path(
-    
-        
-        FfiConverterString.lower(`pairKey`),_status)
-}
-    )
-    }
-    
- fun `pairPoll`(`status`: kotlin.UShort?, `body`: kotlin.String): PairPoll {
-            return FfiConverterTypePairPoll.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_pair_poll(
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_join_poll(
     
         
         FfiConverterOptionalUShort.lower(`status`),
@@ -17945,7 +18191,30 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `pairPreview`(`ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `verified`: VerifiedRoster, `body`: kotlin.String): CorePairPreview {
+    @Throws(CoreException::class) fun `pairLookupPath`(`typed`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_lookup_path(
+    
+        
+        FfiConverterString.lower(`typed`),_status)
+}
+    )
+    }
+    
+ fun `pairPath`(`key`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_path(
+    
+        
+        FfiConverterString.lower(`key`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `pairPreview`(`ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `verified`: VerifiedRoster, `response`: CorePairResponse, `body`: kotlin.String): CorePairPreview {
             return FfiConverterTypeCorePairPreview.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_pair_preview(
@@ -17954,20 +18223,51 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterOptionalString.lower(`ckB64`),
         FfiConverterULong.lower(`keyEpoch`),
         FfiConverterTypeVerifiedRoster.lower(`verified`),
+        FfiConverterTypeCorePairResponse.lower(`response`),
         FfiConverterString.lower(`body`),_status)
 }
     )
     }
     
 
-    @Throws(CoreException::class) fun `pairStatus`(`status`: kotlin.UShort, `body`: kotlin.String): PairStatus {
-            return FfiConverterTypePairStatus.lift(
+    @Throws(CoreException::class) fun `pairRespond`(`ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `verified`: VerifiedRoster, `username`: kotlin.String, `typed`: kotlin.String, `body`: kotlin.String): PairResponded {
+            return FfiConverterTypePairResponded.lift(
     uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_pair_status(
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_respond(
     
         
-        FfiConverterUShort.lower(`status`),
+        FfiConverterOptionalString.lower(`ckB64`),
+        FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterTypeVerifiedRoster.lower(`verified`),
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`typed`),
         FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+ fun `pairRespondPath`(`key`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_respond_path(
+    
+        
+        FfiConverterString.lower(`key`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `pairStart`(`username`: kotlin.String, `device`: CoreDevice, `mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String): PairStarted {
+            return FfiConverterTypePairStarted.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_pair_start(
+    
+        
+        FfiConverterString.lower(`username`),
+        FfiConverterTypeCoreDevice.lower(`device`),
+        FfiConverterString.lower(`mldsaSeedB64`),
+        FfiConverterString.lower(`ed25519SkB64`),_status)
 }
     )
     }
