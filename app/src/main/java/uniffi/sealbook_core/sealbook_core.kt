@@ -991,6 +991,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_outbox_write(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_order_bookmarks(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_order_by_name(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_order_by_recency(
@@ -1500,6 +1502,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_outbox_settle(`outbox`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_outbox_write(`outbox`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_order_bookmarks(`items`: RustBuffer.ByValue,`sort`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_order_by_name(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2242,6 +2246,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_outbox_write() and 0xFFFF) != 11087) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_order_bookmarks() and 0xFFFF) != 6803) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_order_by_name() and 0xFFFF) != 63493) {
@@ -4707,6 +4714,63 @@ public object FfiConverterTypeCoreBookmarkImportPlan: FfiConverterRustBuffer<Cor
             FfiConverterSequenceTypeCoreNewBookmarkCollection.write(value.`collections`, buf)
             FfiConverterSequenceTypeCoreBookmarkDraft.write(value.`bookmarks`, buf)
             FfiConverterUInt.write(value.`excluded`, buf)
+    }
+}
+
+
+
+/**
+ * What ordering one bookmark needs: the title as listed, the address, and the
+ * two dates the payload may carry.
+ */
+data class CoreBookmarkOrderItem (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `url`: kotlin.String
+    , 
+    var `createdAt`: kotlin.String?
+    , 
+    var `updatedAt`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreBookmarkOrderItem: FfiConverterRustBuffer<CoreBookmarkOrderItem> {
+    override fun read(buf: ByteBuffer): CoreBookmarkOrderItem {
+        return CoreBookmarkOrderItem(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreBookmarkOrderItem) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`url`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`)
+    )
+
+    override fun write(value: CoreBookmarkOrderItem, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`url`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
     }
 }
 
@@ -12141,6 +12205,53 @@ public object FfiConverterTypeBucketsOutcome : FfiConverterRustBuffer<BucketsOut
 
 
 
+/**
+ * What a bookmark list can be put in order by.
+ */
+
+enum class CoreBookmarkSort {
+    
+    /**
+     * Most recently edited first, the order a list opens in.
+     */
+    UPDATED,
+    ADDED_NEWEST,
+    ADDED_OLDEST,
+    TITLE_ASC,
+    TITLE_DESC,
+    /**
+     * By host, `www.` ignored.
+     */
+    SITE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreBookmarkSort: FfiConverterRustBuffer<CoreBookmarkSort> {
+    override fun read(buf: ByteBuffer) = try {
+        CoreBookmarkSort.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CoreBookmarkSort) = 4UL
+
+    override fun write(value: CoreBookmarkSort, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 enum class CoreChannelKind {
     
@@ -15042,6 +15153,34 @@ public object FfiConverterSequenceTypeCoreBookmarkDraft: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreBookmarkDraft.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreBookmarkOrderItem: FfiConverterRustBuffer<List<CoreBookmarkOrderItem>> {
+    override fun read(buf: ByteBuffer): List<CoreBookmarkOrderItem> {
+        val len = buf.getInt()
+        return List<CoreBookmarkOrderItem>(len) {
+            FfiConverterTypeCoreBookmarkOrderItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreBookmarkOrderItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreBookmarkOrderItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreBookmarkOrderItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreBookmarkOrderItem.write(it, buf)
         }
     }
 }
@@ -18585,6 +18724,18 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeOutbox.lower(`outbox`),_status)
+}
+    )
+    }
+    
+ fun `orderBookmarks`(`items`: List<CoreBookmarkOrderItem>, `sort`: CoreBookmarkSort): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_order_bookmarks(
+    
+        
+        FfiConverterSequenceTypeCoreBookmarkOrderItem.lower(`items`),
+        FfiConverterTypeCoreBookmarkSort.lower(`sort`),_status)
 }
     )
     }
