@@ -56,6 +56,7 @@ class TaskPayloadTest {
                         name = "edited",
                         parentId = null,
                         color = null,
+                        archived = false,
                         raw = """{"@type":"TaskList","version":"3.1","name":"x"}""",
                     ),
                 )

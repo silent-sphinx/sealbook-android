@@ -133,10 +133,10 @@ fun BookmarksScreen(
                     ScopeBar(
                         name = selected?.name ?: "All bookmarks",
                         tone = selected?.let { Color(BookmarkSerialization.collectionTone(uiState.collections, it.id)) },
-                        count = selected?.let { counts[it.id] ?: 0 } ?: uiState.bookmarks.size,
+                        count = selected?.let { counts[it.id] ?: 0 } ?: uiState.liveBookmarks.size,
                         onClick = { showCollectionSheet = true },
                     )
-                    val tags = remember(uiState.bookmarks) { uiState.tags }
+                    val tags = remember(uiState.bookmarks, uiState.collections) { uiState.tags }
                     if (tags.isNotEmpty()) {
                         TagFilterRow(
                             tags = tags,
@@ -198,6 +198,7 @@ fun BookmarksScreen(
             val topCollections = remember(uiState.collections, uiState.selectedCollectionId, uiState.searchQuery) {
                 if (uiState.selectedCollectionId == ALL_COLLECTIONS && uiState.searchQuery.isBlank()) {
                     CollectionTree.build(uiState.collections).map { it.collection }
+                        .filter { it.id !in uiState.archivedCollectionIds }
                 } else {
                     emptyList()
                 }
@@ -287,6 +288,7 @@ fun BookmarksScreen(
             onRename = viewModel::renameCollection,
             onColor = viewModel::setCollectionColor,
             onHideFromAll = viewModel::setCollectionHideFromAll,
+            onArchive = viewModel::setCollectionArchived,
             onMove = viewModel::moveCollection,
             onDelete = viewModel::deleteCollection,
         )

@@ -75,6 +75,7 @@ object BookmarkSerialization {
         previousRaw: String? = null,
         color: (String?) -> String? = { it },
         hideFromAll: Boolean? = null,
+        archived: Boolean? = null,
     ): String {
         val stored = previousRaw?.let { bookmarkCollectionParse("", it) }
         return bookmarkCollectionWrite(
@@ -83,6 +84,7 @@ object BookmarkSerialization {
                 parentId = parentId,
                 color = color(stored?.color),
                 hideFromAll = hideFromAll ?: stored?.hideFromAll ?: false,
+                archived = archived ?: stored?.archived ?: false,
                 raw = previousRaw,
             ),
         )
@@ -97,6 +99,7 @@ object BookmarkSerialization {
         parentId = parentId,
         color = color,
         hideFromAll = hideFromAll,
+        archived = archived,
         readable = readable,
         raw = raw,
     )
@@ -107,6 +110,7 @@ object BookmarkSerialization {
         parentId = parentId,
         color = color,
         hideFromAll = hideFromAll,
+        archived = archived,
         readable = readable,
         raw = raw,
     )

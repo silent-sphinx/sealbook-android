@@ -167,7 +167,7 @@ fun NotesScreen(
                         tone = selected?.let { Color(NoteSerialization.notebookTone(it)) },
                         count = selected?.let { nb ->
                             uiState.notes.count { NoteSerialization.resolveNotebookId(it.notebookId) == nb.id }
-                        } ?: uiState.notes.size,
+                        } ?: uiState.liveNotes.size,
                         onClick = { showNotebookSheet = true },
                     )
                 },
@@ -230,8 +230,8 @@ fun NotesScreen(
                 uiState.searchQuery.isBlank() && !uiState.pinnedOnly
             if (overview && !(uiState.isLoading && uiState.notes.isEmpty())) {
                 NotesOverview(
-                    notebooks = uiState.notebooks,
-                    notes = uiState.notes,
+                    notebooks = uiState.liveNotebooks,
+                    notes = uiState.liveNotes,
                     onOpenNotebook = viewModel::selectNotebook,
                     onOpenNote = viewModel::openNote,
                 )
@@ -276,6 +276,7 @@ fun NotesScreen(
             onCreate = viewModel::createNotebook,
             onRename = viewModel::renameNotebook,
             onColor = viewModel::setNotebookColor,
+            onArchive = viewModel::setNotebookArchived,
             onDelete = viewModel::deleteNotebook,
         )
     }
@@ -295,7 +296,7 @@ fun NotesScreen(
         MoveNoteDialog(
             note = note,
             notes = uiState.notes,
-            notebooks = uiState.notebooks,
+            notebooks = uiState.liveNotebooks,
             onMoveNotebook = { viewModel.moveToNotebook(note, it) },
             onReparent = { viewModel.reparent(note, it) },
             onDismiss = { moveTarget = null },

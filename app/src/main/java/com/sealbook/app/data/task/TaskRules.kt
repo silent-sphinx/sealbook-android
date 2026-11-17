@@ -55,7 +55,7 @@ object TaskRules {
     fun serializeList(draft: CoreTaskListDraft): String = taskListWrite(draft)
 
     fun newList(name: String, parentId: String? = null): CoreTaskListDraft =
-        CoreTaskListDraft(name = name, parentId = parentId, color = null, raw = null)
+        CoreTaskListDraft(name = name, parentId = parentId, color = null, archived = false, raw = null)
 
     fun emptyDraft(taskListId: String, parentId: String? = null): TaskDraft = CoreTaskDraft(
         title = "",

@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.ui.theme.*
 
 /** One row of a [CollectionSheet]. */
@@ -37,6 +40,8 @@ data class CollectionRow(
     val tag: String? = null,
     /** Shown at the row's end in place of [caption], as the web sidebar's count. */
     val count: Int? = null,
+    /** [ArchiveState.NESTED] rows are not drawn; [ArchiveState.ARCHIVED] ones sit in the archive group. */
+    val archive: ArchiveState = ArchiveState.LIVE,
 )
 
 /** A scope above the collections, such as "All notes" or a task smart view. */
@@ -67,6 +72,8 @@ fun CollectionSheet(
     onColor: ((id: String, color: String?) -> Unit)? = null,
     currentColor: (id: String) -> String? = { null },
     onHideFromAll: ((id: String, hide: Boolean) -> Unit)? = null,
+    /** Turns on archive and restore; the archived rows then fold under their own group. */
+    onArchive: ((id: String, archive: Boolean) -> Unit)? = null,
     hideFromAllLabel: String = "All",
     moveDialog: (@Composable (id: String, close: () -> Unit) -> Unit)? = null,
     selectedId: String? = null,
@@ -79,6 +86,9 @@ fun CollectionSheet(
     var coloring by remember { mutableStateOf<CollectionRow?>(null) }
     var moving by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
+    var archiveOpen by remember { mutableStateOf(false) }
+    val liveRows = remember(rows) { rows.filter { it.archive == ArchiveState.LIVE } }
+    val archivedRows = remember(rows) { rows.filter { it.archive == ArchiveState.ARCHIVED } }
     val names = remember(rows) { rows.associate { it.id to it.name } }
 
     ModalBottomSheet(
@@ -114,16 +124,24 @@ fun CollectionSheet(
                 ViewRow(view, selected = view.id == selectedId) { pick?.invoke(view.id) }
             }
             if (views.isNotEmpty()) HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = Line)
-            rows.forEach { row ->
+            val selectedArchived = archivedRows.any { it.id == selectedId }
+            val sheetRow: @Composable (CollectionRow) -> Unit = { row ->
+                val archived = row.archive == ArchiveState.ARCHIVED
                 SheetRow(
                     row = row,
                     selected = row.id == selectedId,
                     onClick = pick?.let { { it(row.id) } },
                     kind = kind,
-                    subKind = subKind,
-                    canColor = onColor != null && row.topLevel,
-                    canMove = moveDialog != null && !row.protected,
-                    hideFromAllLabel = hideFromAllLabel.takeIf { onHideFromAll != null },
+                    subKind = subKind.takeIf { !archived },
+                    canColor = onColor != null && row.topLevel && !archived,
+                    canMove = moveDialog != null && !row.protected && !archived,
+                    hideFromAllLabel = hideFromAllLabel.takeIf { onHideFromAll != null && !archived },
+                    archiveLabel = when {
+                        onArchive == null -> null
+                        archived -> "Restore $kind"
+                        row.protected -> null
+                        else -> "Archive $kind"
+                    },
                     onAddInside = {
                         creatingUnder = row.id
                         creating = true
@@ -132,9 +150,39 @@ fun CollectionSheet(
                     onColor = { coloring = row },
                     onMove = { moving = row.id },
                     onHideFromAll = { onHideFromAll?.invoke(row.id, !row.hiddenFromAll) },
+                    onArchive = { onArchive?.invoke(row.id, !archived) },
                     onDelete = { deleting = row.id },
                 )
                 if (pick == null) HorizontalDivider(thickness = 1.dp, color = Line)
+            }
+            liveRows.forEach { sheetRow(it) }
+            if (onArchive != null && archivedRows.isNotEmpty()) {
+                val open = archiveOpen || selectedArchived
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { archiveOpen = !archiveOpen }
+                        .padding(horizontal = 6.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Archived ${kind}s",
+                        color = TextMuted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text("${archivedRows.size}", color = TextMuted, fontSize = 11.sp)
+                    Icon(
+                        if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (open) "Hide archived ${kind}s" else "Show archived ${kind}s",
+                        tint = TextMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (open) archivedRows.forEach { sheetRow(it.copy(depth = 0)) }
             }
         }
     }
@@ -226,11 +274,13 @@ private fun SheetRow(
     canColor: Boolean,
     canMove: Boolean,
     hideFromAllLabel: String?,
+    archiveLabel: String?,
     onAddInside: () -> Unit,
     onRename: () -> Unit,
     onColor: () -> Unit,
     onMove: () -> Unit,
     onHideFromAll: () -> Unit,
+    onArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -292,6 +342,7 @@ private fun SheetRow(
                     val label = if (row.hiddenFromAll) "Show in $hideFromAllLabel" else "Hide from $hideFromAllLabel"
                     MenuItem(label) { close(); onHideFromAll() }
                 }
+                if (archiveLabel != null) MenuItem(archiveLabel) { close(); onArchive() }
                 if (!row.protected) MenuItem("Delete $kind", Danger) { close(); onDelete() }
             }
         }

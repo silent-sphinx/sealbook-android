@@ -64,13 +64,25 @@ object NoteSerialization {
         raw = raw,
     )
 
-    /** A rename passes the stored [color] back, or the write clears it. */
-    fun serializeNotebook(name: String, previousRaw: String? = null, color: String? = null): String =
-        notebookWrite(name, color, previousRaw)
+    /**
+     * A rename passes the stored [color] back, or the write clears it. Left out,
+     * [archived] is read from [previousRaw] so a rename never un-archives.
+     */
+    fun serializeNotebook(
+        name: String,
+        previousRaw: String? = null,
+        color: String? = null,
+        archived: Boolean? = null,
+    ): String = notebookWrite(
+        name,
+        color,
+        archived ?: previousRaw?.let { notebookParse("", it).archived } ?: false,
+        previousRaw,
+    )
 
     fun parseNotebook(id: String, raw: String): Notebook =
         notebookParse(id, raw).let {
-            Notebook(id = it.id, name = it.name, color = it.color, readable = it.readable, raw = it.raw)
+            Notebook(id = it.id, name = it.name, color = it.color, archived = it.archived, readable = it.readable, raw = it.raw)
         }
 
     fun resolveNotebookId(notebookId: String?): String = coreResolveNotebookId(notebookId)
@@ -80,7 +92,7 @@ object NoteSerialization {
 
     fun notebookNameById(notebooks: List<Notebook>, notebookId: String?): String =
         coreNotebookNameById(
-            notebooks.map { CoreNotebook(it.id, it.name, it.color, it.readable, it.raw) },
+            notebooks.map { CoreNotebook(it.id, it.name, it.color, it.archived, it.readable, it.raw) },
             notebookId,
         )
 

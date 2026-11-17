@@ -20,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.ArchiveRules
+import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.calendar.CalendarSerialization
 import com.sealbook.app.data.calendar.CalendarTime
@@ -459,9 +461,11 @@ fun TaskListSheet(
     onRename: (TaskList, String) -> Unit,
     onColor: (TaskList, String?) -> Unit,
     onMove: (TaskList, String?) -> Unit,
+    onArchive: (TaskList, Boolean) -> Unit,
     onDelete: (TaskList) -> Unit,
 ) {
     val byId = lists.associateBy { it.id }
+    val states = remember(lists) { ArchiveRules.states(lists, { it.id }, { it.parentId }, { it.archived }) }
     val rows = remember(lists, tasks) {
         TaskTree.flatten(TaskTree.lists(lists)).map { node ->
             val list = node.item
@@ -475,6 +479,7 @@ fun TaskListSheet(
                 topLevel = list.parentId == null,
                 protected = list.id == DEFAULT_TASK_LIST_ID,
                 count = open,
+                archive = states[list.id] ?: ArchiveState.LIVE,
             )
         }
     }
@@ -488,6 +493,7 @@ fun TaskListSheet(
         onRename = { id, name -> byId[id]?.let { onRename(it, name) } },
         onColor = { id, color -> byId[id]?.let { onColor(it, color) } },
         currentColor = { byId[it]?.color },
+        onArchive = { id, archive -> byId[id]?.let { onArchive(it, archive) } },
         moveDialog = { id, close -> byId[id]?.let { MoveListDialog(it, lists, onMove, close) } },
         deleteDialog = { id, close -> byId[id]?.let { DeleteListDialog(it, lists, tasks, onDelete, close) } },
         selectedId = selectedId,

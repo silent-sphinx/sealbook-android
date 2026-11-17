@@ -71,6 +71,8 @@ data class Notebook(
     val name: String,
     /** Explicit colour; null means one derived from the id. */
     val color: String? = null,
+    /** Put away on another client; this build keeps the flag but does not list by it yet. */
+    val archived: Boolean = false,
     /** As [Note.readable]. */
     val readable: Boolean = true,
     val raw: String = "",

@@ -25,6 +25,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.ArchiveRules
+import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
@@ -228,9 +230,13 @@ fun BookmarkCollectionSheet(
     onRename: (String, String) -> Unit,
     onColor: (String, String?) -> Unit,
     onHideFromAll: (String, Boolean) -> Unit,
+    onArchive: (String, Boolean) -> Unit,
     onMove: (String, String?) -> Unit,
     onDelete: (String) -> Unit,
 ) {
+    val states = remember(collections) {
+        ArchiveRules.states(collections, { it.id }, { it.parentId }, { it.archived })
+    }
     val counts = remember(bookmarks) {
         bookmarks.groupingBy { BookmarkSerialization.resolveCollectionId(it.collectionId) }.eachCount()
     }
@@ -248,10 +254,12 @@ fun BookmarkCollectionSheet(
                 protected = collection.id == DEFAULT_BOOKMARK_COLLECTION_ID,
                 hiddenFromAll = collection.hideFromAll,
                 count = count,
+                archive = states[collection.id] ?: ArchiveState.LIVE,
             )
         }
     }
     val byId = collections.associateBy { it.id }
+    val away = remember(states) { states.filterValues { it != ArchiveState.LIVE }.keys }
     CollectionSheet(
         title = "Collections",
         kind = "collection",
@@ -263,10 +271,17 @@ fun BookmarkCollectionSheet(
         onColor = onColor,
         currentColor = { byId[it]?.color },
         onHideFromAll = onHideFromAll,
+        onArchive = onArchive,
         hideFromAllLabel = "All bookmarks",
         selectedId = selectedId,
         onSelect = onSelect,
-        views = listOf(CollectionView(ALL_COLLECTIONS, "All bookmarks", bookmarks.size)),
+        views = listOf(
+            CollectionView(
+                ALL_COLLECTIONS,
+                "All bookmarks",
+                bookmarks.count { BookmarkSerialization.resolveCollectionId(it.collectionId) !in away },
+            ),
+        ),
         moveDialog = { id, close ->
             byId[id]?.let { collection ->
                 MoveCollectionDialog(

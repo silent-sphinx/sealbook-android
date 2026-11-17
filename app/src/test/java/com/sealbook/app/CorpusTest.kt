@@ -137,7 +137,7 @@ class CorpusTest {
         "note.write" to { a -> noteWrite(record<CoreNoteDraft>(a[0]), a[1] as String) },
         "note.parse" to { a -> noteParse(a[0] as String, a[1] as String) },
         "notebook.tone" to { a -> notebookTone(a[0] as String, text(a[1])) },
-        "notebook.write" to { a -> notebookWrite(a[0] as String, text(a[1]), text(a[2])) },
+        "notebook.write" to { a -> notebookWrite(a[0] as String, text(a[1]), a[2] as Boolean, text(a[3])) },
         "notebook.parse" to { a -> notebookParse(a[0] as String, a[1] as String) },
         "calendar.write" to { a -> calendarWrite(record<CoreCalendarDraft>(a[0])) },
         "calendar.parse" to { a -> calendarParse(a[0] as String, a[1] as String) },

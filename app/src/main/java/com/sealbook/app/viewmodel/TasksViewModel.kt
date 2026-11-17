@@ -3,6 +3,7 @@ package com.sealbook.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.ArchiveRules
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.model.*
@@ -56,7 +57,18 @@ data class TasksUiState(
     val successMessage: String? = null,
     val rollNotice: TaskRollNotice? = null,
     val importProgress: ImportProgress? = null,
-)
+) {
+    /** Archived lists and the lists nested under them. */
+    val awayListIds: Set<String>
+        get() = ArchiveRules.away(lists, { it.id }, { it.parentId }, { it.archived })
+
+    /**
+     * Tasks outside the archive: what the smart views, the agenda and every
+     * search read, so an archived list's tasks are never retrieved by them.
+     */
+    val liveTasks: List<Task>
+        get() = awayListIds.let { away -> tasks.filter { TaskRules.resolveListId(it.taskListId) !in away } }
+}
 
 /** A finished export, waiting for the file picker to say where it goes. */
 data class TaskExportFile(val filename: String, val data: String)
@@ -425,14 +437,32 @@ class TasksViewModel(
         val trimmed = name.trim()
         if (trimmed.isEmpty() || trimmed == list.name) return
         write("Failed to rename list") {
-            putList(list.id, CoreTaskListDraft(trimmed, list.parentId, list.color, list.raw))
+            putList(list.id, CoreTaskListDraft(trimmed, list.parentId, list.color, list.archived, list.raw))
         }
     }
 
     fun setListColor(list: TaskList, color: String?) {
         if (color == list.color) return
         write("Failed to change the list's colour") {
-            putList(list.id, CoreTaskListDraft(list.name, list.parentId, color, list.raw))
+            putList(list.id, CoreTaskListDraft(list.name, list.parentId, color, list.archived, list.raw))
+        }
+    }
+
+    fun setListArchived(list: TaskList, archived: Boolean) {
+        if (list.archived == archived || list.id == DEFAULT_TASK_LIST_ID) return
+        write(
+            "Failed to ${if (archived) "archive" else "restore"} the list",
+            after = {
+                _uiState.update {
+                    val away = it.awayListIds
+                    it.copy(
+                        scope = if (archived && it.scope in away) TaskScope.ALL.key else it.scope,
+                        successMessage = if (archived) "List archived" else "List restored",
+                    )
+                }
+            },
+        ) {
+            putList(list.id, CoreTaskListDraft(list.name, list.parentId, list.color, archived, list.raw))
         }
     }
 

@@ -96,12 +96,17 @@ fun TasksScreen(
     var moving by remember { mutableStateOf<Task?>(null) }
     var deleting by remember { mutableStateOf<Task?>(null) }
 
-    val rows = remember(uiState.tasks, uiState.scope, uiState.searchQuery, uiState.expanded, now) {
-        TaskTree.rows(uiState.tasks, uiState.scope, uiState.searchQuery, uiState.expanded, now, zone)
+    // A smart view or a search never reaches an archived list's tasks; an
+    // archived list opened from the archive still shows its own.
+    val liveTasks = remember(uiState.tasks, uiState.lists) { uiState.liveTasks }
+    val searching = uiState.searchQuery.isNotBlank()
+    val rows = remember(uiState.tasks, liveTasks, uiState.scope, uiState.searchQuery, uiState.expanded, now) {
+        val smart = TaskScope.from(uiState.scope) != null
+        TaskTree.rows(if (smart || searching) liveTasks else uiState.tasks, uiState.scope, uiState.searchQuery, uiState.expanded, now, zone)
     }
     val counts = remember(uiState.tasks) { TaskTree.childCounts(uiState.tasks) }
     val smartScope = TaskScope.from(uiState.scope) != null
-    val agenda = remember(uiState.tasks, now) { TaskTime.agenda(uiState.tasks, now, zone) }
+    val agenda = remember(liveTasks, now) { TaskTime.agenda(liveTasks, now, zone) }
     val showAgenda = uiState.scope == TaskScope.UP_NEXT.key && uiState.searchQuery.isBlank()
     val byId = remember(uiState.tasks) { uiState.tasks.associateBy { it.id } }
     var folded by remember { mutableStateOf(AgendaGroup.entries.filter { it.folded }.toSet()) }
@@ -126,7 +131,7 @@ fun TasksScreen(
         )
         HorizontalDivider(thickness = 1.dp, color = Line)
     }
-    val views = remember(uiState.tasks, now) { scopeViews(uiState.tasks, now, zone) }
+    val views = remember(liveTasks, now) { scopeViews(liveTasks, now, zone) }
 
     val pendingOpen by PendingTaskOpen.id.collectAsState()
     LaunchedEffect(pendingOpen, uiState.tasks) {
@@ -311,6 +316,7 @@ fun TasksScreen(
             onRename = viewModel::renameList,
             onColor = viewModel::setListColor,
             onMove = viewModel::moveList,
+            onArchive = viewModel::setListArchived,
             onDelete = viewModel::deleteList,
         )
     }

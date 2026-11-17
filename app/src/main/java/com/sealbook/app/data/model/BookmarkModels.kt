@@ -80,6 +80,8 @@ data class BookmarkCollection(
     val color: String? = null,
     /** Leaves the collection out of All bookmarks. */
     val hideFromAll: Boolean = false,
+    /** Put away on another client; this build keeps the flag but does not list by it yet. */
+    val archived: Boolean = false,
     val readable: Boolean = true,
     val raw: String = "",
 )

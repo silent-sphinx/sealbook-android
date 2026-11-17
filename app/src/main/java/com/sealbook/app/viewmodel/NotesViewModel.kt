@@ -56,13 +56,40 @@ data class NotesUiState(
     val importProgress: ImportProgress? = null,
     val uploadingPhoto: Boolean = false,
 ) {
-    /** The notes the list shows, after the notebook, search and pin filters. */
+    /** Archived notebooks: out of every overview and every search. */
+    val awayNotebookIds: Set<String>
+        get() = notebooks.filter { it.archived }.map { it.id }.toSet()
+
+    val liveNotebooks: List<Notebook>
+        get() = notebooks.filter { !it.archived }
+
+    /** Notes outside the archive, which "All notes" and the overview count. */
+    val liveNotes: List<Note>
+        get() = awayNotebookIds.let { away ->
+            notes.filter { NoteSerialization.resolveNotebookId(it.notebookId) !in away }
+        }
+
+    /**
+     * The notes the list shows, after the notebook, search and pin filters. An
+     * archived notebook can be opened from the archive, but a search never
+     * reaches into it.
+     */
     val visibleNotes: List<Note>
-        get() = notes.filter { note ->
-            (selectedNotebookId == ALL_NOTEBOOKS ||
-                NoteSerialization.resolveNotebookId(note.notebookId) == selectedNotebookId) &&
-                (!pinnedOnly || note.pinned) &&
-                NoteSerialization.noteMatches(note, searchQuery)
+        get() {
+            val away = awayNotebookIds
+            val searching = searchQuery.isNotBlank()
+            return notes.filter { note ->
+                val notebookId = NoteSerialization.resolveNotebookId(note.notebookId)
+                val inScope = if (selectedNotebookId == ALL_NOTEBOOKS) {
+                    notebookId !in away
+                } else {
+                    notebookId == selectedNotebookId
+                }
+                inScope &&
+                    !(searching && notebookId in away) &&
+                    (!pinnedOnly || note.pinned) &&
+                    NoteSerialization.noteMatches(note, searchQuery)
+            }
         }
 
     /**
@@ -586,6 +613,39 @@ class NotesViewModel(val session: Session) : ViewModel() {
             } catch (t: Throwable) {
                 _uiState.update {
                     it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to rename notebook"))
+                }
+            }
+        }
+    }
+
+    fun setNotebookArchived(notebookId: String, archived: Boolean) {
+        val previous = _uiState.value.notebooks.firstOrNull { it.id == notebookId } ?: return
+        if (previous.archived == archived || notebookId == DEFAULT_NOTEBOOK_ID) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.put(
+                        objectId = notebookId,
+                        contentType = NOTEBOOK_CONTENT_TYPE,
+                        plaintext = NoteSerialization.serializeNotebook(
+                            previous.name, previous.raw, previous.color, archived,
+                        ),
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        selectedNotebookId = if (archived && it.selectedNotebookId == notebookId) ALL_NOTEBOOKS else it.selectedNotebookId,
+                        successMessage = if (archived) "Notebook archived" else "Notebook restored",
+                    )
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = vaultErrorMessage(t, "Failed to ${if (archived) "archive" else "restore"} the notebook"),
+                    )
                 }
             }
         }

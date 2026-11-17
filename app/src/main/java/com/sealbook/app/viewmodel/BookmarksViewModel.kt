@@ -5,6 +5,7 @@ import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.ArchiveRules
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.bookmark.BookmarkExport
@@ -67,10 +68,13 @@ data class BookmarksUiState(
                 CollectionTree.subtree(collections, selectedCollectionId).toSet()
             }
             val hidden = if (scope == null) hiddenFromAll else emptySet()
+            // An archived collection can be opened from the archive, but a
+            // search never reaches into it.
+            val barred = if (searchQuery.isNotBlank()) archivedCollectionIds else emptySet()
             return BookmarkSerialization.sortBookmarksBy(
                 bookmarks.filter { bookmark ->
                     val id = BookmarkSerialization.resolveCollectionId(bookmark.collectionId)
-                    (scope == null || id in scope) && id !in hidden &&
+                    (scope == null || id in scope) && id !in hidden && id !in barred &&
                         (selectedTag == null ||
                             bookmark.tags.any { it.equals(selectedTag, ignoreCase = true) }) &&
                         BookmarkSerialization.bookmarkMatches(bookmark, searchQuery)
@@ -79,10 +83,20 @@ data class BookmarksUiState(
             )
         }
 
-    /** Collections flagged hide-from-all, and every one nested under them. */
+    /** Archived collections, and every one nested under them. */
+    val archivedCollectionIds: Set<String>
+        get() = ArchiveRules.away(collections, { it.id }, { it.parentId }, { it.archived })
+
+    /** Collections flagged hide-from-all, or archived, and every one nested under them. */
     val hiddenFromAll: Set<String>
         get() = collections.filter { it.hideFromAll }
-            .flatMapTo(mutableSetOf()) { CollectionTree.subtree(collections, it.id) }
+            .flatMapTo(mutableSetOf()) { CollectionTree.subtree(collections, it.id) } + archivedCollectionIds
+
+    /** Bookmarks outside the archive, which "All bookmarks" counts. */
+    val liveBookmarks: List<Bookmark>
+        get() = archivedCollectionIds.let { away ->
+            bookmarks.filter { BookmarkSerialization.resolveCollectionId(it.collectionId) !in away }
+        }
 
     /** Every tag in use, for the filter row. Most used first, then alphabetical. */
     val tags: List<String>
@@ -91,7 +105,7 @@ data class BookmarksUiState(
             // casing it was first typed in rather than lowercased.
             val counts = linkedMapOf<String, Int>()
             val labels = mutableMapOf<String, String>()
-            for (bookmark in bookmarks) {
+            for (bookmark in liveBookmarks) {
                 for (tag in bookmark.tags) {
                     val key = tag.lowercase()
                     counts[key] = (counts[key] ?: 0) + 1
@@ -503,6 +517,27 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
         if (existing.color == color) return
         writeCollection(existing, "Failed to change the collection's colour") {
             BookmarkSerialization.serializeCollection(existing.name, existing.parentId, existing.raw, color = { color })
+        }
+    }
+
+    fun setCollectionArchived(collectionId: String, archived: Boolean) {
+        val existing = _uiState.value.collections.firstOrNull { it.id == collectionId } ?: return
+        if (existing.archived == archived || collectionId == DEFAULT_BOOKMARK_COLLECTION_ID) return
+        writeCollection(existing, "Failed to ${if (archived) "archive" else "restore"} the collection") {
+            BookmarkSerialization.serializeCollection(
+                existing.name, existing.parentId, existing.raw, archived = archived,
+            )
+        }
+        if (archived) {
+            _uiState.update {
+                val away = ArchiveRules.away(
+                    it.collections.map { c -> if (c.id == collectionId) c.copy(archived = true) else c },
+                    { c -> c.id }, { c -> c.parentId }, { c -> c.archived },
+                )
+                it.copy(
+                    selectedCollectionId = if (it.selectedCollectionId in away) ALL_COLLECTIONS else it.selectedCollectionId,
+                )
+            }
         }
     }
 

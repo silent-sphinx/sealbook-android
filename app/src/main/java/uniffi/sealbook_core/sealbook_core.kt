@@ -1475,7 +1475,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_notebook_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`previousRaw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`archived`: Byte,`previousRaw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_resolve_notebook_id(`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2206,7 +2206,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_notebook_tone() and 0xFFFF) != 12949) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 47412) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 19162) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_resolve_notebook_id() and 0xFFFF) != 60073) {
@@ -4378,6 +4378,8 @@ data class CoreBookmarkCollection (
     , 
     var `hideFromAll`: kotlin.Boolean
     , 
+    var `archived`: kotlin.Boolean
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -4403,6 +4405,7 @@ public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<Cor
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -4413,6 +4416,7 @@ public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<Cor
             FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
+            FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -4423,6 +4427,7 @@ public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<Cor
             FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
+            FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -4451,6 +4456,11 @@ data class CoreBookmarkCollectionDraft (
      */
     var `hideFromAll`: kotlin.Boolean
     , 
+    /**
+     * Written only when true.
+     */
+    var `archived`: kotlin.Boolean
+    , 
     var `raw`: kotlin.String?
     
 ){
@@ -4472,6 +4482,7 @@ public object FfiConverterTypeCoreBookmarkCollectionDraft: FfiConverterRustBuffe
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
         )
     }
@@ -4481,6 +4492,7 @@ public object FfiConverterTypeCoreBookmarkCollectionDraft: FfiConverterRustBuffe
             FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
+            FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterOptionalString.allocationSize(value.`raw`)
     )
 
@@ -4489,6 +4501,7 @@ public object FfiConverterTypeCoreBookmarkCollectionDraft: FfiConverterRustBuffe
             FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
+            FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
@@ -7715,6 +7728,11 @@ data class CoreNotebook (
     , 
     var `color`: kotlin.String?
     , 
+    /**
+     * Put away: out of the notebook list, its notes left as they are.
+     */
+    var `archived`: kotlin.Boolean
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -7738,6 +7756,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -7746,6 +7765,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -7754,6 +7774,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -9390,6 +9411,8 @@ data class CoreTaskList (
     , 
     var `color`: kotlin.String?
     , 
+    var `archived`: kotlin.Boolean
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -9414,6 +9437,7 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -9423,6 +9447,7 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -9432,6 +9457,7 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -9455,6 +9481,11 @@ data class CoreTaskListDraft (
      */
     var `color`: kotlin.String?
     , 
+    /**
+     * Written only when true.
+     */
+    var `archived`: kotlin.Boolean
+    , 
     var `raw`: kotlin.String?
     
 ){
@@ -9475,6 +9506,7 @@ public object FfiConverterTypeCoreTaskListDraft: FfiConverterRustBuffer<CoreTask
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
         )
     }
@@ -9483,6 +9515,7 @@ public object FfiConverterTypeCoreTaskListDraft: FfiConverterRustBuffer<CoreTask
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterOptionalString.allocationSize(value.`raw`)
     )
 
@@ -9490,6 +9523,7 @@ public object FfiConverterTypeCoreTaskListDraft: FfiConverterRustBuffer<CoreTask
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
@@ -18556,7 +18590,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `notebookWrite`(`name`: kotlin.String, `color`: kotlin.String?, `previousRaw`: kotlin.String?): kotlin.String {
+    @Throws(CoreException::class) fun `notebookWrite`(`name`: kotlin.String, `color`: kotlin.String?, `archived`: kotlin.Boolean, `previousRaw`: kotlin.String?): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_notebook_write(
@@ -18564,6 +18598,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterString.lower(`name`),
         FfiConverterOptionalString.lower(`color`),
+        FfiConverterBoolean.lower(`archived`),
         FfiConverterOptionalString.lower(`previousRaw`),_status)
 }
     )

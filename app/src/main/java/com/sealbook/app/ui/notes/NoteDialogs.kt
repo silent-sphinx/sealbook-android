@@ -28,6 +28,7 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteExport
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
+import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.ui.components.CollectionRow
 import com.sealbook.app.ui.components.CollectionSheet
 import com.sealbook.app.ui.components.CollectionView
@@ -44,6 +45,7 @@ fun NotebookSheet(
     onCreate: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onColor: (String, String?) -> Unit,
+    onArchive: (String, Boolean) -> Unit,
     onDelete: (String, String?) -> Unit,
 ) {
     val counts = remember(notes) {
@@ -58,6 +60,7 @@ fun NotebookSheet(
             caption = "$count note${if (count == 1) "" else "s"}",
             protected = notebook.id == DEFAULT_NOTEBOOK_ID,
             count = count,
+            archive = if (notebook.archived) ArchiveState.ARCHIVED else ArchiveState.LIVE,
         )
     }
     CollectionSheet(
@@ -68,10 +71,17 @@ fun NotebookSheet(
         onCreate = { name, _ -> onCreate(name) },
         onRename = onRename,
         onColor = onColor,
+        onArchive = onArchive,
         currentColor = { id -> notebooks.firstOrNull { it.id == id }?.color },
         selectedId = selectedId,
         onSelect = onSelect,
-        views = listOf(CollectionView(ALL_NOTEBOOKS, "All notes", notes.size)),
+        views = listOf(
+            CollectionView(
+                ALL_NOTEBOOKS,
+                "All notes",
+                notes.count { note -> notebooks.none { it.archived && it.id == NoteSerialization.resolveNotebookId(note.notebookId) } },
+            ),
+        ),
         deleteDialog = { id, close ->
             notebooks.firstOrNull { it.id == id }?.let { notebook ->
                 DeleteNotebookDialog(
