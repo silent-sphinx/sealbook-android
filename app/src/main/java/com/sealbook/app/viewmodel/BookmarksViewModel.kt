@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.newUuid
+import uniffi.sealbook_core.CoreBookmarkImportOptions
 import uniffi.sealbook_core.recoveryPendingMessage
 
 data class BookmarksUiState(
@@ -44,6 +45,8 @@ data class BookmarksUiState(
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val importProgress: ImportProgress? = null,
+    /** A file with folders, waiting for the person to choose what becomes of each. */
+    val pendingImport: PendingBookmarkImport? = null,
 ) {
     /**
      * The bookmarks the list shows, after the collection, tag and search
@@ -636,7 +639,11 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
         )
     }
 
-    /** Writes a bookmark file into [collectionId], or into a new collection when [newCollectionName] is set. */
+    /**
+     * Reads a bookmark file to import into [collectionId], or into a new collection when
+     * [newCollectionName] is set. A file with folders waits in [BookmarksUiState.pendingImport]
+     * for the person to say what becomes of each; one without is written at once.
+     */
     fun importBookmarks(content: String, collectionId: String, newCollectionName: String?) {
         if (session.recoveryPending) {
             _uiState.update { it.copy(errorMessage = recoveryPendingMessage()) }
@@ -645,53 +652,91 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
         val read = try {
             BookmarkExport.read(content, collectionId)
         } catch (t: Throwable) {
-            _uiState.update { it.copy(errorMessage = "Failed to read file: ${t.message ?: "not valid JSON."}") }
+            _uiState.update { it.copy(errorMessage = "Failed to read file: ${t.message ?: "not a bookmarks file."}") }
             return
         }
         if (read.bookmarks.isEmpty()) {
             _uiState.update {
                 it.copy(
                     errorMessage = if (read.skipped > 0) {
-                        "Every entry in that file was missing a URL and title."
+                        "Nothing in that file could be imported: every entry was missing a URL or was not a web page."
                     } else {
-                        "No bookmarks could be read from that file. Expected a Sealbook export or a JSON array of bookmarks."
+                        "No bookmarks could be read from that file. Expected a browser bookmarks export, a Sealbook export or a JSON array of bookmarks."
                     },
                 )
             }
             return
         }
-        val total = read.bookmarks.size
+        val pending = PendingBookmarkImport(read, collectionId, newCollectionName?.trim().orEmpty())
+        if (BookmarkExport.hasFolders(read)) {
+            _uiState.update { it.copy(pendingImport = pending, errorMessage = null, successMessage = null) }
+        } else {
+            runImport(pending)
+        }
+    }
+
+    fun setImportOptions(options: CoreBookmarkImportOptions) {
+        _uiState.update { state -> state.copy(pendingImport = state.pendingImport?.copy(options = options)) }
+    }
+
+    fun cancelImport() {
+        _uiState.update { it.copy(pendingImport = null) }
+    }
+
+    fun confirmImport() {
+        val pending = _uiState.value.pendingImport ?: return
+        _uiState.update { it.copy(pendingImport = null) }
+        runImport(pending)
+    }
+
+    private fun runImport(pending: PendingBookmarkImport) {
+        val state = _uiState.value
+        val target = if (pending.newCollectionName.isNotEmpty()) newUuid() else pending.collectionId
+        val plan = BookmarkExport.plan(pending.read, state.collections, target, pending.options)
+        val total = plan.bookmarks.size
+        if (total == 0) {
+            _uiState.update { it.copy(errorMessage = "Every bookmark in that file is in a skipped folder, so nothing was imported.") }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(importProgress = ImportProgress(0, total), errorMessage = null, successMessage = null) }
             var written = 0
-            var targetName = BookmarkSerialization.collectionNameById(_uiState.value.collections, collectionId)
+            val targetName = pending.newCollectionName.ifEmpty {
+                BookmarkSerialization.collectionNameById(state.collections, pending.collectionId)
+            }
             try {
                 withContext(Dispatchers.IO) {
-                    var target = collectionId
-                    val name = newCollectionName?.trim().orEmpty()
-                    if (name.isNotEmpty()) {
-                        target = newUuid()
+                    if (pending.newCollectionName.isNotEmpty()) {
                         vault.put(
                             objectId = target,
                             contentType = BOOKMARK_COLLECTION_CONTENT_TYPE,
-                            plaintext = BookmarkSerialization.serializeCollection(name),
+                            plaintext = BookmarkSerialization.serializeCollection(pending.newCollectionName),
                         )
-                        targetName = name
                     }
-                    for (chunk in read.bookmarks.chunked(BULK_CHUNK)) {
+                    for (collection in plan.collections) {
+                        vault.put(
+                            objectId = collection.id,
+                            contentType = BOOKMARK_COLLECTION_CONTENT_TYPE,
+                            plaintext = BookmarkSerialization.serializeCollection(collection.name, collection.parentId),
+                        )
+                    }
+                    for (chunk in plan.bookmarks.chunked(BULK_CHUNK)) {
                         vault.putAll(chunk.map {
-                            Queued(newUuid(), BOOKMARK_CONTENT_TYPE, BookmarkSerialization.serializeBookmark(it.copy(collectionId = target)))
+                            Queued(newUuid(), BOOKMARK_CONTENT_TYPE, BookmarkSerialization.serializeBookmark(it))
                         })
                         written += chunk.size
                         _uiState.update { it.copy(importProgress = ImportProgress(written, total)) }
                     }
                 }
-                val skipped = read.skipped
+                val made = plan.collections.size
+                val skipped = pending.read.skipped
                 _uiState.update {
                     it.copy(
                         importProgress = null,
-                        successMessage = "Imported $written bookmark${if (written == 1) "" else "s"} into \"$targetName\"." +
-                            if (skipped > 0) " $skipped entr${if (skipped == 1) "y was" else "ies were"} missing a URL and skipped." else "",
+                        successMessage = "Imported $written bookmark${if (written == 1) "" else "s"} into " +
+                            (if (made > 0) "$made new collection${if (made == 1) "" else "s"}" else "\"$targetName\"") + "." +
+                            (if (skipped > 0) " $skipped entr${if (skipped == 1) "y was" else "ies were"} missing a URL or not a web page, and skipped." else "") +
+                            (if (plan.excluded > 0) " ${plan.excluded} in skipped folders ${if (plan.excluded == 1) "was" else "were"} left out." else ""),
                     )
                 }
             } catch (t: Throwable) {
@@ -706,6 +751,15 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
         }
     }
 }
+
+/** A read bookmark file and how its folders will be imported, until the person confirms. */
+data class PendingBookmarkImport(
+    val read: BookmarkExport.ImportResult,
+    val collectionId: String,
+    /** Empty when the bookmarks go in [collectionId]. */
+    val newCollectionName: String,
+    val options: CoreBookmarkImportOptions = BookmarkExport.NO_FOLDERS,
+)
 
 /** A finished export, waiting for the file picker to say where it goes. */
 data class BookmarkExportFile(val filename: String, val data: String)

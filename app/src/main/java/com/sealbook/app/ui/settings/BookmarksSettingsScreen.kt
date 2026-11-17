@@ -84,7 +84,7 @@ fun BookmarksSettingsScreen(
     }
 
     val exportCount = if (exportId == null) uiState.bookmarks.size else counts[exportId] ?: 0
-    val canImport = uiState.importProgress == null && (importId != NEW_COLLECTION || newName.isNotBlank())
+    val canImport = uiState.importProgress == null && uiState.pendingImport == null && (importId != NEW_COLLECTION || newName.isNotBlank())
 
     Scaffold(
         containerColor = Background,
@@ -120,9 +120,19 @@ fun BookmarksSettingsScreen(
                 VaultSettingsNotice(message = it, tone = Success, onDismiss = viewModel::clearMessages)
             }
 
+            uiState.pendingImport?.let { pending ->
+                BookmarkImportReview(
+                    pending = pending,
+                    collections = uiState.collections,
+                    onOptions = viewModel::setImportOptions,
+                    onCancel = viewModel::cancelImport,
+                    onImport = viewModel::confirmImport,
+                )
+            }
+
             VaultSettingsCard(
                 title = "Import bookmarks",
-                subtitle = "Restore a Sealbook bookmark export with its tags and notes, or bring in any JSON list of links.",
+                subtitle = "Bring in the bookmarks file your browser exports, restore a Sealbook bookmark export, or use any JSON list of links.",
             ) {
                 CollectionPicker(
                     label = "Target collection",
@@ -147,7 +157,7 @@ fun BookmarksSettingsScreen(
                     )
                 }
                 OutlinedButton(
-                    onClick = { openLauncher.launch(arrayOf("application/json", "*/*")) },
+                    onClick = { openLauncher.launch(arrayOf("text/html", "application/json", "*/*")) },
                     enabled = canImport,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),

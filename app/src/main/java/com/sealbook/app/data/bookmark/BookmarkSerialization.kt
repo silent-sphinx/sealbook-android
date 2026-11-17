@@ -109,6 +109,9 @@ object BookmarkSerialization {
         raw = raw,
     )
 
+    fun toCore(collections: List<BookmarkCollection>): List<CoreBookmarkCollection> =
+        collections.map { it.toCore() }
+
     fun resolveCollectionId(collectionId: String?): String = coreResolveCollectionId(collectionId)
 
     /** Trimmed, de-duplicated case-insensitively, and capped. */

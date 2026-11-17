@@ -785,6 +785,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_bookmark_import(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_import_folders(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_import_plan(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_bookmark_import_with_folder(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_bookmark_collection_keys(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_bookmark_collection_name_by_id(
@@ -1288,6 +1294,12 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_bookmark_export_html(`bookmarks`: RustBuffer.ByValue,`collections`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_bookmark_import(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_import_folders(`import`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_import_plan(`import`: RustBuffer.ByValue,`existing`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_bookmark_import_with_folder(`options`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_bookmark_collection_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1921,6 +1933,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import() and 0xFFFF) != 54451) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import_folders() and 0xFFFF) != 63788) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import_plan() and 0xFFFF) != 25273) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import_with_folder() and 0xFFFF) != 52543) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_keys() and 0xFFFF) != 34797) {
@@ -4591,6 +4612,107 @@ public object FfiConverterTypeCoreBookmarkImport: FfiConverterRustBuffer<CoreBoo
 
 
 /**
+ * How an import treats the folders of a file.
+ */
+data class CoreBookmarkImportOptions (
+    /**
+     * Folders this many levels down or fewer become collections unless a rule
+     * says otherwise, and deeper ones merge into the folder above. 0 imports
+     * everything flat; [`u32::MAX`] keeps every folder.
+     */
+    var `depth`: kotlin.UInt
+    , 
+    var `rules`: List<CoreFolderRule>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreBookmarkImportOptions: FfiConverterRustBuffer<CoreBookmarkImportOptions> {
+    override fun read(buf: ByteBuffer): CoreBookmarkImportOptions {
+        return CoreBookmarkImportOptions(
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypeCoreFolderRule.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreBookmarkImportOptions) = (
+            FfiConverterUInt.allocationSize(value.`depth`) +
+            FfiConverterSequenceTypeCoreFolderRule.allocationSize(value.`rules`)
+    )
+
+    override fun write(value: CoreBookmarkImportOptions, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`depth`, buf)
+            FfiConverterSequenceTypeCoreFolderRule.write(value.`rules`, buf)
+    }
+}
+
+
+
+/**
+ * Where an import's bookmarks go.
+ */
+data class CoreBookmarkImportPlan (
+    /**
+     * Parents before the collections nested in them.
+     */
+    var `collections`: List<CoreNewBookmarkCollection>
+    , 
+    /**
+     * In file order, each with its `collection_id` set.
+     */
+    var `bookmarks`: List<CoreBookmarkDraft>
+    , 
+    /**
+     * Bookmarks left out because their folder is skipped.
+     */
+    var `excluded`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreBookmarkImportPlan: FfiConverterRustBuffer<CoreBookmarkImportPlan> {
+    override fun read(buf: ByteBuffer): CoreBookmarkImportPlan {
+        return CoreBookmarkImportPlan(
+            FfiConverterSequenceTypeCoreNewBookmarkCollection.read(buf),
+            FfiConverterSequenceTypeCoreBookmarkDraft.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreBookmarkImportPlan) = (
+            FfiConverterSequenceTypeCoreNewBookmarkCollection.allocationSize(value.`collections`) +
+            FfiConverterSequenceTypeCoreBookmarkDraft.allocationSize(value.`bookmarks`) +
+            FfiConverterUInt.allocationSize(value.`excluded`)
+    )
+
+    override fun write(value: CoreBookmarkImportPlan, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreNewBookmarkCollection.write(value.`collections`, buf)
+            FfiConverterSequenceTypeCoreBookmarkDraft.write(value.`bookmarks`, buf)
+            FfiConverterUInt.write(value.`excluded`, buf)
+    }
+}
+
+
+
+/**
  * This core build, for the pinning check each client's build runs.
  *
  * Boundary types derive `Tsify` for their TypeScript declaration only. The
@@ -6477,6 +6599,47 @@ public object FfiConverterTypeCoreFeatureFlag: FfiConverterRustBuffer<CoreFeatur
 
 
 /**
+ * What to do with the folder at `path`, outermost first, matched ignoring case.
+ */
+data class CoreFolderRule (
+    var `path`: List<kotlin.String>
+    , 
+    var `action`: CoreFolderAction
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreFolderRule: FfiConverterRustBuffer<CoreFolderRule> {
+    override fun read(buf: ByteBuffer): CoreFolderRule {
+        return CoreFolderRule(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterTypeCoreFolderAction.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreFolderRule) = (
+            FfiConverterSequenceString.allocationSize(value.`path`) +
+            FfiConverterTypeCoreFolderAction.allocationSize(value.`action`)
+    )
+
+    override fun write(value: CoreFolderRule, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`path`, buf)
+            FfiConverterTypeCoreFolderAction.write(value.`action`, buf)
+    }
+}
+
+
+
+/**
  * One event read from a calendar file.
  *
  * `start` and `end` are each one of: a plain date (`2026-10-01`, an all-day
@@ -6692,6 +6855,77 @@ public object FfiConverterTypeCoreIcsSkipped: FfiConverterRustBuffer<CoreIcsSkip
 
 
 /**
+ * One folder of an imported file, as the options would treat it.
+ */
+data class CoreImportFolder (
+    /**
+     * Outermost first. A parent is listed before the folders in it.
+     */
+    var `path`: List<kotlin.String>
+    , 
+    /**
+     * Bookmarks filed directly in the folder.
+     */
+    var `direct`: kotlin.UInt
+    , 
+    /**
+     * Bookmarks in the folder and every folder below it.
+     */
+    var `total`: kotlin.UInt
+    , 
+    /**
+     * The rule for this folder, or the default for its depth.
+     */
+    var `action`: CoreFolderAction
+    , 
+    /**
+     * This folder or one above it is skipped, so nothing in it is imported.
+     */
+    var `excluded`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreImportFolder: FfiConverterRustBuffer<CoreImportFolder> {
+    override fun read(buf: ByteBuffer): CoreImportFolder {
+        return CoreImportFolder(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypeCoreFolderAction.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreImportFolder) = (
+            FfiConverterSequenceString.allocationSize(value.`path`) +
+            FfiConverterUInt.allocationSize(value.`direct`) +
+            FfiConverterUInt.allocationSize(value.`total`) +
+            FfiConverterTypeCoreFolderAction.allocationSize(value.`action`) +
+            FfiConverterBoolean.allocationSize(value.`excluded`)
+    )
+
+    override fun write(value: CoreImportFolder, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`path`, buf)
+            FfiConverterUInt.write(value.`direct`, buf)
+            FfiConverterUInt.write(value.`total`, buf)
+            FfiConverterTypeCoreFolderAction.write(value.`action`, buf)
+            FfiConverterBoolean.write(value.`excluded`, buf)
+    }
+}
+
+
+
+/**
  * One bookmark from a file, and the folder it was in.
  */
 data class CoreImportedBookmark (
@@ -6888,6 +7122,47 @@ public object FfiConverterTypeCoreManifestEntry: FfiConverterRustBuffer<CoreMani
             FfiConverterULong.write(value.`revision`, buf)
             FfiConverterBoolean.write(value.`tombstone`, buf)
             FfiConverterString.write(value.`contentDigest`, buf)
+    }
+}
+
+
+
+/**
+ * A collection an import has to make, with the id it will be written under.
+ */
+data class CoreNewBookmarkCollection (
+    var `id`: kotlin.String
+    , 
+    var `draft`: CoreBookmarkCollectionDraft
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreNewBookmarkCollection: FfiConverterRustBuffer<CoreNewBookmarkCollection> {
+    override fun read(buf: ByteBuffer): CoreNewBookmarkCollection {
+        return CoreNewBookmarkCollection(
+            FfiConverterString.read(buf),
+            FfiConverterTypeCoreBookmarkCollectionDraft.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreNewBookmarkCollection) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeCoreBookmarkCollectionDraft.allocationSize(value.`draft`)
+    )
+
+    override fun write(value: CoreNewBookmarkCollection, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeCoreBookmarkCollectionDraft.write(value.`draft`, buf)
     }
 }
 
@@ -12514,6 +12789,133 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
 
 
 
+/**
+ * What happens to one folder of an imported file.
+ */
+sealed class CoreFolderAction {
+    
+    /**
+     * The folder becomes a collection, named `name` or else as in the file.
+     * One that already exists under the same parent is reused.
+     */
+    data class Collection(
+        val `name`: kotlin.String?) : CoreFolderAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The folder's bookmarks go where its parent's go.
+     */
+    object Merge : CoreFolderAction()
+    
+    
+    /**
+     * The folder's bookmarks, and its subfolders', are not imported.
+     */
+    object Skip : CoreFolderAction()
+    
+    
+    /**
+     * The folder's bookmarks go in a collection that already exists.
+     */
+    data class Existing(
+        val `collectionId`: kotlin.String) : CoreFolderAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreFolderAction : FfiConverterRustBuffer<CoreFolderAction>{
+    override fun read(buf: ByteBuffer): CoreFolderAction {
+        return when(buf.getInt()) {
+            1 -> CoreFolderAction.Collection(
+                FfiConverterOptionalString.read(buf),
+                )
+            2 -> CoreFolderAction.Merge
+            3 -> CoreFolderAction.Skip
+            4 -> CoreFolderAction.Existing(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: CoreFolderAction): ULong = when(value) {
+        is CoreFolderAction.Collection -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalString.allocationSize(value.`name`)
+            )
+        }
+        is CoreFolderAction.Merge -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CoreFolderAction.Skip -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CoreFolderAction.Existing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`collectionId`)
+            )
+        }
+    }
+
+    override fun write(value: CoreFolderAction, buf: ByteBuffer) {
+        when(value) {
+            is CoreFolderAction.Collection -> {
+                buf.putInt(1)
+                FfiConverterOptionalString.write(value.`name`, buf)
+                Unit
+            }
+            is CoreFolderAction.Merge -> {
+                buf.putInt(2)
+                Unit
+            }
+            is CoreFolderAction.Skip -> {
+                buf.putInt(3)
+                Unit
+            }
+            is CoreFolderAction.Existing -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`collectionId`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 enum class CoreFoodPolarity {
     
@@ -14622,6 +15024,34 @@ public object FfiConverterSequenceTypeCoreBookmarkCollection: FfiConverterRustBu
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreBookmarkDraft: FfiConverterRustBuffer<List<CoreBookmarkDraft>> {
+    override fun read(buf: ByteBuffer): List<CoreBookmarkDraft> {
+        val len = buf.getInt()
+        return List<CoreBookmarkDraft>(len) {
+            FfiConverterTypeCoreBookmarkDraft.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreBookmarkDraft>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreBookmarkDraft.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreBookmarkDraft>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreBookmarkDraft.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreCalendar: FfiConverterRustBuffer<List<CoreCalendar>> {
     override fun read(buf: ByteBuffer): List<CoreCalendar> {
         val len = buf.getInt()
@@ -15042,6 +15472,34 @@ public object FfiConverterSequenceTypeCoreFeatureFlag: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreFolderRule: FfiConverterRustBuffer<List<CoreFolderRule>> {
+    override fun read(buf: ByteBuffer): List<CoreFolderRule> {
+        val len = buf.getInt()
+        return List<CoreFolderRule>(len) {
+            FfiConverterTypeCoreFolderRule.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreFolderRule>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreFolderRule.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreFolderRule>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreFolderRule.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreIcsEvent: FfiConverterRustBuffer<List<CoreIcsEvent>> {
     override fun read(buf: ByteBuffer): List<CoreIcsEvent> {
         val len = buf.getInt()
@@ -15116,6 +15574,34 @@ public object FfiConverterSequenceTypeCoreIcsSkipped: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreIcsSkipped.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreImportFolder: FfiConverterRustBuffer<List<CoreImportFolder>> {
+    override fun read(buf: ByteBuffer): List<CoreImportFolder> {
+        val len = buf.getInt()
+        return List<CoreImportFolder>(len) {
+            FfiConverterTypeCoreImportFolder.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreImportFolder>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreImportFolder.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreImportFolder>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreImportFolder.write(it, buf)
         }
     }
 }
@@ -15228,6 +15714,34 @@ public object FfiConverterSequenceTypeCoreManifestEntry: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreManifestEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreNewBookmarkCollection: FfiConverterRustBuffer<List<CoreNewBookmarkCollection>> {
+    override fun read(buf: ByteBuffer): List<CoreNewBookmarkCollection> {
+        val len = buf.getInt()
+        return List<CoreNewBookmarkCollection>(len) {
+            FfiConverterTypeCoreNewBookmarkCollection.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreNewBookmarkCollection>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreNewBookmarkCollection.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreNewBookmarkCollection>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreNewBookmarkCollection.write(it, buf)
         }
     }
 }
@@ -16842,6 +17356,45 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+ fun `bookmarkImportFolders`(`import`: CoreBookmarkImport, `options`: CoreBookmarkImportOptions): List<CoreImportFolder> {
+            return FfiConverterSequenceTypeCoreImportFolder.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_import_folders(
+    
+        
+        FfiConverterTypeCoreBookmarkImport.lower(`import`),
+        FfiConverterTypeCoreBookmarkImportOptions.lower(`options`),_status)
+}
+    )
+    }
+    
+ fun `bookmarkImportPlan`(`import`: CoreBookmarkImport, `existing`: List<CoreBookmarkCollection>, `target`: kotlin.String?, `options`: CoreBookmarkImportOptions): CoreBookmarkImportPlan {
+            return FfiConverterTypeCoreBookmarkImportPlan.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_import_plan(
+    
+        
+        FfiConverterTypeCoreBookmarkImport.lower(`import`),
+        FfiConverterSequenceTypeCoreBookmarkCollection.lower(`existing`),
+        FfiConverterOptionalString.lower(`target`),
+        FfiConverterTypeCoreBookmarkImportOptions.lower(`options`),_status)
+}
+    )
+    }
+    
+ fun `bookmarkImportWithFolder`(`options`: CoreBookmarkImportOptions, `path`: List<kotlin.String>, `action`: CoreFolderAction): CoreBookmarkImportOptions {
+            return FfiConverterTypeCoreBookmarkImportOptions.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_bookmark_import_with_folder(
+    
+        
+        FfiConverterTypeCoreBookmarkImportOptions.lower(`options`),
+        FfiConverterSequenceString.lower(`path`),
+        FfiConverterTypeCoreFolderAction.lower(`action`),_status)
 }
     )
     }
