@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.components.LegacyRosterBanner
 import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookLockButton
+import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
@@ -106,6 +108,7 @@ fun BookmarksScreen(
                             if (!showSearch) viewModel.setSearchQuery("")
                         },
                     )
+                    BookmarkSortAction(current = uiState.sort, onSelect = viewModel::setSort)
                     SealbookTopBarAction(
                         icon = Icons.Default.Folder,
                         contentDescription = "Collections",
@@ -188,6 +191,7 @@ fun BookmarksScreen(
                 uiState.selectedCollectionId,
                 uiState.selectedTag,
                 uiState.collections,
+                uiState.sort,
             ) { uiState.visibleBookmarks }
 
             // Hidden during a search, as on web: the grid is not filtered by it.
@@ -588,3 +592,24 @@ internal fun bookmarkFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Surface,
     unfocusedContainerColor = Surface,
 )
+
+/** The header's sort button, with the current order ticked in its menu. */
+@Composable
+private fun BookmarkSortAction(current: BookmarkSort, onSelect: (BookmarkSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SealbookTopBarAction(
+            icon = Icons.AutoMirrored.Filled.Sort,
+            contentDescription = "Sort bookmarks: ${current.label}",
+            onClick = { open = true },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Elevated) {
+            BookmarkSort.entries.forEach { sort ->
+                SealbookMenuItem(sort.label, checked = sort == current) {
+                    open = false
+                    onSelect(sort)
+                }
+            }
+        }
+    }
+}

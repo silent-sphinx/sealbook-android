@@ -16,6 +16,7 @@ object ViewSelectionStore {
     private const val PREFS = "sealbook_view_selection"
     private const val TAG = "ViewSelectionStore"
 
+    const val BOOKMARK_SORT = "bookmark_sort"
     const val CONTACT_BOOKS = "contact_books"
     const val HIDDEN_CALENDARS = "hidden_calendars"
     const val SHOWN_ARCHIVED_CALENDARS = "shown_archived_calendars"
@@ -45,6 +46,13 @@ object ViewSelectionStore {
         val store = prefs ?: return
         val key = keyOf(session, name)
         if (ids.isEmpty()) store.edit().remove(key).apply() else store.edit().putStringSet(key, ids).apply()
+    }
+
+    fun loadChoice(session: Session, name: String): String? =
+        prefs?.getString(keyOf(session, name), null)
+
+    fun saveChoice(session: Session, name: String, value: String) {
+        prefs?.edit()?.putString(keyOf(session, name), value)?.apply()
     }
 
     fun clear() {

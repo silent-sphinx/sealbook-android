@@ -1,5 +1,7 @@
 package com.sealbook.app.data.model
 
+import uniffi.sealbook_core.CoreBookmarkSort
+
 /**
  * One bookmark as it is drafted, before it has an object id.
  *
@@ -18,6 +20,23 @@ data class BookmarkDraft(
     val updatedAt: String? = null,
     val raw: String? = null,
 )
+
+/**
+ * The orders the bookmark list can be put in. [core] is the order core applies;
+ * [key] is what a device stores, and matches the web's.
+ */
+enum class BookmarkSort(val key: String, val label: String, val core: CoreBookmarkSort) {
+    UPDATED("updated", "Recently updated", CoreBookmarkSort.UPDATED),
+    ADDED_NEWEST("added-newest", "Newest added", CoreBookmarkSort.ADDED_NEWEST),
+    ADDED_OLDEST("added-oldest", "Oldest added", CoreBookmarkSort.ADDED_OLDEST),
+    TITLE_ASC("title-asc", "Title A to Z", CoreBookmarkSort.TITLE_ASC),
+    TITLE_DESC("title-desc", "Title Z to A", CoreBookmarkSort.TITLE_DESC),
+    SITE("site", "Site A to Z", CoreBookmarkSort.SITE);
+
+    companion object {
+        fun fromKey(key: String?): BookmarkSort = entries.firstOrNull { it.key == key } ?: UPDATED
+    }
+}
 
 data class Bookmark(
     val id: String,

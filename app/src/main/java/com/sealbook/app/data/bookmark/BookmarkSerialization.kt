@@ -8,6 +8,7 @@ import uniffi.sealbook_core.CoreBookmark
 import uniffi.sealbook_core.CoreBookmarkCollection
 import uniffi.sealbook_core.CoreBookmarkCollectionDraft
 import uniffi.sealbook_core.CoreBookmarkDraft
+import uniffi.sealbook_core.CoreBookmarkOrderItem
 import uniffi.sealbook_core.bookmarkCollectionNameById as coreCollectionNameById
 import uniffi.sealbook_core.bookmarkCollectionParse
 import uniffi.sealbook_core.bookmarkCollectionTone
@@ -15,6 +16,7 @@ import uniffi.sealbook_core.bookmarkCollectionWrite
 import uniffi.sealbook_core.bookmarkParse
 import uniffi.sealbook_core.bookmarkWrite
 import uniffi.sealbook_core.normalizeTags as coreNormalizeTags
+import uniffi.sealbook_core.orderBookmarks
 import uniffi.sealbook_core.normalizeUrl as coreNormalizeUrl
 import uniffi.sealbook_core.resolveCollectionId as coreResolveCollectionId
 import java.net.URI
@@ -154,6 +156,27 @@ object BookmarkSerialization {
     /** Most recently saved first, then by title so the order is total. */
     fun sortBookmarks(bookmarks: List<Bookmark>): List<Bookmark> =
         bookmarks.orderedByRecency({ it.title }, { it.updatedAt ?: it.createdAt })
+
+    /**
+     * The bookmarks in the chosen order. Core owns the comparison, so Android and
+     * the web list the same vault the same way.
+     */
+    fun sortBookmarksBy(bookmarks: List<Bookmark>, sort: BookmarkSort): List<Bookmark> {
+        if (sort == BookmarkSort.UPDATED) return sortBookmarks(bookmarks)
+        val ids = orderBookmarks(
+            bookmarks.mapIndexed { index, bookmark ->
+                CoreBookmarkOrderItem(
+                    index.toString(),
+                    bookmark.title,
+                    bookmark.url,
+                    bookmark.createdAt,
+                    bookmark.updatedAt,
+                )
+            },
+            sort.core,
+        )
+        return ids.map { bookmarks[it.toInt()] }
+    }
 
     fun sortCollections(collections: List<BookmarkCollection>): List<BookmarkCollection> =
         collections.orderedContainers(DEFAULT_BOOKMARK_COLLECTION_ID, { it.id }, { it.name })

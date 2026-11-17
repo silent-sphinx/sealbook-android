@@ -17,6 +17,7 @@ import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.settings.AccountSettingsCollector
+import com.sealbook.app.data.storage.ViewSelectionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,7 @@ data class BookmarksUiState(
     val searchQuery: String = "",
     /** The one tag the list is narrowed to, or null for all of them. */
     val selectedTag: String? = null,
+    val sort: BookmarkSort = BookmarkSort.UPDATED,
     /** The bookmark open in the form, by id, so a reload keeps the right one. */
     val editingId: String? = null,
     val draft: BookmarkDraft? = null,
@@ -65,14 +67,15 @@ data class BookmarksUiState(
                 CollectionTree.subtree(collections, selectedCollectionId).toSet()
             }
             val hidden = if (scope == null) hiddenFromAll else emptySet()
-            return BookmarkSerialization.sortBookmarks(
+            return BookmarkSerialization.sortBookmarksBy(
                 bookmarks.filter { bookmark ->
                     val id = BookmarkSerialization.resolveCollectionId(bookmark.collectionId)
                     (scope == null || id in scope) && id !in hidden &&
                         (selectedTag == null ||
                             bookmark.tags.any { it.equals(selectedTag, ignoreCase = true) }) &&
                         BookmarkSerialization.bookmarkMatches(bookmark, searchQuery)
-                }
+                },
+                sort,
             )
         }
 
@@ -112,7 +115,11 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
      */
     private val vault: VaultRepository = VaultStore.of(session)
 
-    private val _uiState = MutableStateFlow(BookmarksUiState())
+    private val _uiState = MutableStateFlow(
+        BookmarksUiState(
+            sort = BookmarkSort.fromKey(ViewSelectionStore.loadChoice(session, ViewSelectionStore.BOOKMARK_SORT)),
+        ),
+    )
     val uiState: StateFlow<BookmarksUiState> = _uiState.asStateFlow()
 
     /** Set on the first attempt, successful or not. See [ensureDefaultCollection]. */
@@ -132,6 +139,11 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
 
     fun selectCollection(collectionId: String) {
         _uiState.update { it.copy(selectedCollectionId = collectionId) }
+    }
+
+    fun setSort(sort: BookmarkSort) {
+        _uiState.update { it.copy(sort = sort) }
+        ViewSelectionStore.saveChoice(session, ViewSelectionStore.BOOKMARK_SORT, sort.key)
     }
 
     fun selectTag(tag: String?) {

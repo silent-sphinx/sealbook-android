@@ -142,6 +142,42 @@ class BookmarkSerializationTest {
         )
     }
 
+    private fun sortable(id: String, title: String, url: String, createdAt: String? = null) =
+        Bookmark(id = id, url = url, title = title, createdAt = createdAt)
+
+    private val sortables = listOf(
+        sortable("a", "Item 10", "https://www.zeta.com/x", "2024-01-01T00:00:00Z"),
+        sortable("b", "item 2", "https://alpha.org/y", "2025-01-01T00:00:00Z"),
+        sortable("c", "Banana", "https://alpha.org/z"),
+    )
+
+    private fun idsBy(sort: BookmarkSort) =
+        BookmarkSerialization.sortBookmarksBy(sortables, sort).map { it.id }
+
+    @Test
+    fun titlesSortNaturallyIgnoringCase() {
+        assertEquals(listOf("c", "b", "a"), idsBy(BookmarkSort.TITLE_ASC))
+        assertEquals(listOf("a", "b", "c"), idsBy(BookmarkSort.TITLE_DESC))
+    }
+
+    @Test
+    fun aBookmarkWithNoDateSortsLastEitherWay() {
+        assertEquals(listOf("b", "a", "c"), idsBy(BookmarkSort.ADDED_NEWEST))
+        assertEquals(listOf("a", "b", "c"), idsBy(BookmarkSort.ADDED_OLDEST))
+    }
+
+    @Test
+    fun siteSortDropsWwwAndKeepsTheDefaultOrderForTies() {
+        assertEquals(listOf("b", "c", "a"), idsBy(BookmarkSort.SITE))
+    }
+
+    @Test
+    fun anUnknownStoredSortFallsBackToTheDefault() {
+        assertEquals(BookmarkSort.UPDATED, BookmarkSort.fromKey("nonsense"))
+        assertEquals(BookmarkSort.UPDATED, BookmarkSort.fromKey(null))
+        assertEquals(BookmarkSort.SITE, BookmarkSort.fromKey("site"))
+    }
+
     @Test
     fun theMostRecentlySavedBookmarkSortsFirst() {
         val sorted = BookmarkSerialization.sortBookmarks(
