@@ -301,6 +301,8 @@ data class AddressBook(
     val name: String,
     /** Set by the web client. This app only carries it. */
     val archived: Boolean = false,
+    /** Left out of the all-contacts view; still listed and searchable. */
+    val hideFromAll: Boolean = false,
     /** Explicit colour; null means one derived from the id. */
     val color: String? = null,
     val raw: String = "",
@@ -398,6 +400,8 @@ data class Calendar(
      * worth keeping but not worth seeing every day.
      */
     val archived: Boolean = false,
+    /** Left off the grid; still listed and searchable. Stored, so every device agrees. */
+    val hideFromAll: Boolean = false,
     /** False for a payload from a schema major this build may read but not write. */
     val readable: Boolean = true,
     val raw: String = "",

@@ -73,6 +73,8 @@ data class Notebook(
     val color: String? = null,
     /** Put away on another client; this build keeps the flag but does not list by it yet. */
     val archived: Boolean = false,
+    /** Left out of the notes overview; still listed and searchable. */
+    val hideFromAll: Boolean = false,
     /** As [Note.readable]. */
     val readable: Boolean = true,
     val raw: String = "",

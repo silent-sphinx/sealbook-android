@@ -85,7 +85,7 @@ class NotePayloadTest {
         assertEquals(
             refusals.getJSONObject(1).getString("error"),
             refusalOf {
-                notebookWrite("edited", null, false, """{"@type":"Notebook","version":"3.1","name":"x"}""")
+                notebookWrite("edited", null, false, false, """{"@type":"Notebook","version":"3.1","name":"x"}""")
             },
         )
     }
@@ -147,5 +147,18 @@ class NotePayloadTest {
         val notebooks = listOf(notebookParse(DEFAULT_NOTEBOOK_ID, """{"name":"Mine"}"""))
         assertEquals("Mine", notebookNameById(notebooks, null))
         assertEquals(DEFAULT_NOTEBOOK_NAME, notebookNameById(notebooks, "gone"))
+    }
+
+    @Test
+    fun `a notebook keeps its hide flag through a rename and a recolour`() {
+        val hidden = NoteSerialization.serializeNotebook("Work", hideFromAll = true)
+        assertTrue(NoteSerialization.parseNotebook("n1", hidden).hideFromAll)
+
+        val renamed = NoteSerialization.serializeNotebook("Jobs", previousRaw = hidden)
+        assertTrue(NoteSerialization.parseNotebook("n1", renamed).hideFromAll)
+
+        val shown = NoteSerialization.serializeNotebook("Jobs", previousRaw = renamed, hideFromAll = false)
+        assertFalse(NoteSerialization.parseNotebook("n1", shown).hideFromAll)
+        assertFalse(JSONObject(shown).has("hideFromAll"))
     }
 }

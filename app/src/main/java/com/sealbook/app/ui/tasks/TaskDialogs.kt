@@ -462,6 +462,7 @@ fun TaskListSheet(
     onColor: (TaskList, String?) -> Unit,
     onMove: (TaskList, String?) -> Unit,
     onArchive: (TaskList, Boolean) -> Unit,
+    onHideFromAll: (TaskList, Boolean) -> Unit,
     onDelete: (TaskList) -> Unit,
 ) {
     val byId = lists.associateBy { it.id }
@@ -480,6 +481,7 @@ fun TaskListSheet(
                 protected = list.id == DEFAULT_TASK_LIST_ID,
                 count = open,
                 archive = states[list.id] ?: ArchiveState.LIVE,
+                hiddenFromAll = list.hideFromAll,
             )
         }
     }
@@ -494,6 +496,8 @@ fun TaskListSheet(
         onColor = { id, color -> byId[id]?.let { onColor(it, color) } },
         currentColor = { byId[it]?.color },
         onArchive = { id, archive -> byId[id]?.let { onArchive(it, archive) } },
+        onHideFromAll = { id, hide -> byId[id]?.let { onHideFromAll(it, hide) } },
+        hideFromAllLabel = "overview",
         moveDialog = { id, close -> byId[id]?.let { MoveListDialog(it, lists, onMove, close) } },
         deleteDialog = { id, close -> byId[id]?.let { DeleteListDialog(it, lists, tasks, onDelete, close) } },
         selectedId = selectedId,

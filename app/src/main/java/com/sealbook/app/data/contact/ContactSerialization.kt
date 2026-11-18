@@ -263,17 +263,22 @@ object ContactSerialization {
         extra = attachment.extra,
     )
 
-    /** Carries the stored archived flag, and the colour unless [color] replaces it. */
+    /**
+     * Carries the stored archived flag, and the colour unless [color] replaces
+     * it. [hideFromAll] left out keeps the stored one.
+     */
     fun serializeAddressBook(
         name: String,
         previousRaw: String? = null,
         color: (String?) -> String? = { it },
+        hideFromAll: Boolean? = null,
     ): String {
         val previous = previousRaw?.let { addressBookParse("", it) }
         return addressBookWrite(
             CoreAddressBookDraft(
                 name = name,
                 archived = previous?.archived ?: false,
+                hideFromAll = hideFromAll ?: previous?.hideFromAll ?: false,
                 color = color(previous?.color),
                 raw = previousRaw,
             ),
@@ -282,7 +287,14 @@ object ContactSerialization {
 
     fun parseAddressBook(id: String, raw: String): AddressBook {
         val book = addressBookParse(id, raw)
-        return AddressBook(id = book.id, name = book.name, archived = book.archived, color = book.color, raw = book.raw)
+        return AddressBook(
+            id = book.id,
+            name = book.name,
+            archived = book.archived,
+            hideFromAll = book.hideFromAll,
+            color = book.color,
+            raw = book.raw,
+        )
     }
 
     fun addressBookTone(book: AddressBook): Long =

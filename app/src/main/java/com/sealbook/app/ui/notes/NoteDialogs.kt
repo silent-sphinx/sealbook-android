@@ -46,6 +46,7 @@ fun NotebookSheet(
     onRename: (String, String) -> Unit,
     onColor: (String, String?) -> Unit,
     onArchive: (String, Boolean) -> Unit,
+    onHideFromAll: (String, Boolean) -> Unit,
     onDelete: (String, String?) -> Unit,
 ) {
     val counts = remember(notes) {
@@ -61,6 +62,7 @@ fun NotebookSheet(
             protected = notebook.id == DEFAULT_NOTEBOOK_ID,
             count = count,
             archive = if (notebook.archived) ArchiveState.ARCHIVED else ArchiveState.LIVE,
+            hiddenFromAll = notebook.hideFromAll,
         )
     }
     CollectionSheet(
@@ -72,6 +74,8 @@ fun NotebookSheet(
         onRename = onRename,
         onColor = onColor,
         onArchive = onArchive,
+        onHideFromAll = onHideFromAll,
+        hideFromAllLabel = "overview",
         currentColor = { id -> notebooks.firstOrNull { it.id == id }?.color },
         selectedId = selectedId,
         onSelect = onSelect,
@@ -79,7 +83,7 @@ fun NotebookSheet(
             CollectionView(
                 ALL_NOTEBOOKS,
                 "All notes",
-                notes.count { note -> notebooks.none { it.archived && it.id == NoteSerialization.resolveNotebookId(note.notebookId) } },
+                notes.count { note -> notebooks.none { (it.archived || it.hideFromAll) && it.id == NoteSerialization.resolveNotebookId(note.notebookId) } },
             ),
         ),
         deleteDialog = { id, close ->

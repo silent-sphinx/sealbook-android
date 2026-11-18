@@ -420,6 +420,7 @@ fun SettingsScreen(
             onCreateBook = { viewModel.createAddressBook(it) },
             onRenameBook = { id, name -> viewModel.renameAddressBook(id, name) },
             onColorBook = viewModel::setAddressBookColor,
+            onHideBook = viewModel::setAddressBookHideFromAll,
             onDeleteBook = { id, destination -> viewModel.deleteAddressBook(id, destination) }
         )
     }

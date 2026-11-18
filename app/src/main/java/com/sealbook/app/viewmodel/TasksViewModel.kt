@@ -62,12 +62,22 @@ data class TasksUiState(
     val awayListIds: Set<String>
         get() = ArchiveRules.away(lists, { it.id }, { it.parentId }, { it.archived })
 
+    /** Hidden lists and the lists nested under them. */
+    val hiddenListIds: Set<String>
+        get() = ArchiveRules.away(lists, { it.id }, { it.parentId }, { it.hideFromAll })
+
     /**
-     * Tasks outside the archive: what the smart views, the agenda and every
-     * search read, so an archived list's tasks are never retrieved by them.
+     * Tasks outside the archive: what every search reads, so an archived list's
+     * tasks are never retrieved by one. A hidden list's tasks are still here.
      */
     val liveTasks: List<Task>
         get() = awayListIds.let { away -> tasks.filter { TaskRules.resolveListId(it.taskListId) !in away } }
+
+    /** Tasks the smart views and the agenda read: outside the archive and not hidden. */
+    val overviewTasks: List<Task>
+        get() = (awayListIds + hiddenListIds).let { away ->
+            tasks.filter { TaskRules.resolveListId(it.taskListId) !in away }
+        }
 }
 
 /** A finished export, waiting for the file picker to say where it goes. */
@@ -437,14 +447,21 @@ class TasksViewModel(
         val trimmed = name.trim()
         if (trimmed.isEmpty() || trimmed == list.name) return
         write("Failed to rename list") {
-            putList(list.id, CoreTaskListDraft(trimmed, list.parentId, list.color, list.archived, list.raw))
+            putList(list.id, CoreTaskListDraft(trimmed, list.parentId, list.color, list.archived, list.hideFromAll, list.raw))
         }
     }
 
     fun setListColor(list: TaskList, color: String?) {
         if (color == list.color) return
         write("Failed to change the list's colour") {
-            putList(list.id, CoreTaskListDraft(list.name, list.parentId, color, list.archived, list.raw))
+            putList(list.id, CoreTaskListDraft(list.name, list.parentId, color, list.archived, list.hideFromAll, list.raw))
+        }
+    }
+
+    fun setListHideFromAll(list: TaskList, hide: Boolean) {
+        if (list.hideFromAll == hide) return
+        write("Failed to ${if (hide) "hide" else "show"} the list") {
+            putList(list.id, CoreTaskListDraft(list.name, list.parentId, list.color, list.archived, hide, list.raw))
         }
     }
 
@@ -462,7 +479,7 @@ class TasksViewModel(
                 }
             },
         ) {
-            putList(list.id, CoreTaskListDraft(list.name, list.parentId, list.color, archived, list.raw))
+            putList(list.id, CoreTaskListDraft(list.name, list.parentId, list.color, archived, list.hideFromAll, list.raw))
         }
     }
 

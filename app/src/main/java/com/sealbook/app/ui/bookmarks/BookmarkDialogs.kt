@@ -272,7 +272,7 @@ fun BookmarkCollectionSheet(
         currentColor = { byId[it]?.color },
         onHideFromAll = onHideFromAll,
         onArchive = onArchive,
-        hideFromAllLabel = "All bookmarks",
+        hideFromAllLabel = "overview",
         selectedId = selectedId,
         onSelect = onSelect,
         views = listOf(

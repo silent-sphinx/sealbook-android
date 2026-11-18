@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
+import android.util.Log
 import com.sealbook.app.data.offline.Queued
 import com.sealbook.app.data.repository.BULK_CHUNK
 import com.sealbook.app.data.repository.VaultRepository
@@ -65,14 +66,11 @@ data class CalendarUiState(
     val participantContacts: List<ParticipantContact> = emptyList(),
     /** The web's "Show tasks with a due date"; in memory only. */
     val showTasks: Boolean = true,
-    /** Calendars in play that have been switched off on the grid. Remembered per device. */
-    val hiddenCalendarIds: Set<String> = emptySet(),
     /**
-     * Archived calendars that have been switched back on on the grid.
-     *
-     * The two sets are each the exception to their group's default, which is
-     * what lets one toggle serve both: a calendar in play shows unless it is in
-     * [hiddenCalendarIds], and an archived one hides unless it is in here.
+     * Archived calendars that have been switched back on on the grid, kept on
+     * this device. A calendar in play shows unless it is marked hidden, which is
+     * stored on the calendar so every device agrees; an archived one hides
+     * unless it is in here.
      */
     val shownArchivedCalendarIds: Set<String> = emptySet(),
     val isLoading: Boolean = false,
@@ -86,7 +84,7 @@ data class CalendarUiState(
         if (calendar.archived) {
             shownArchivedCalendarIds.contains(calendar.id)
         } else {
-            !hiddenCalendarIds.contains(calendar.id)
+            !calendar.hideFromAll
         }
 
     /** The calendars drawn on the grid right now. */
@@ -154,7 +152,6 @@ class CalendarViewModel(val session: Session) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         CalendarUiState(
-            hiddenCalendarIds = ViewSelectionStore.load(session, ViewSelectionStore.HIDDEN_CALENDARS),
             shownArchivedCalendarIds = ViewSelectionStore.load(session, ViewSelectionStore.SHOWN_ARCHIVED_CALENDARS),
         )
     )
@@ -166,11 +163,10 @@ class CalendarViewModel(val session: Session) : ViewModel() {
     init {
         observeVault()
         viewModelScope.launch {
-            _uiState.map { it.hiddenCalendarIds to it.shownArchivedCalendarIds }
+            _uiState.map { it.shownArchivedCalendarIds }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { (hidden, shownArchived) ->
-                    ViewSelectionStore.save(session, ViewSelectionStore.HIDDEN_CALENDARS, hidden)
+                .collect { shownArchived ->
                     ViewSelectionStore.save(session, ViewSelectionStore.SHOWN_ARCHIVED_CALENDARS, shownArchived)
                 }
         }
@@ -199,7 +195,10 @@ class CalendarViewModel(val session: Session) : ViewModel() {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
-                if (vs.loaded && vs.error == null) ensureDefaultCalendar()
+                if (vs.loaded && vs.error == null) {
+                    ensureDefaultCalendar()
+                    migrateHiddenCalendars(loaded.calendars)
+                }
             }
         }
         vault.start()
@@ -219,20 +218,12 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                 events = loaded.events,
                 tasks = loaded.tasks,
                 participantContacts = loaded.contacts,
-                // Each set is narrowed to the group it is the exception for, so
-                // a calendar deleted elsewhere cannot keep a slot that would
-                // suppress a later one reusing its id, and a calendar that
-                // crosses between the groups starts at its new group's default:
-                // archiving one hides it, and restoring one shows it. Waits for
-                // a successful read so remembered toggles survive the empty
+                // The set is narrowed to archived calendars, so a calendar
+                // deleted elsewhere cannot keep a slot that would suppress a
+                // later one reusing its id, and a calendar that leaves the
+                // archive starts at its group's default. Waits for a
+                // successful read so remembered toggles survive the empty
                 // state before it.
-                hiddenCalendarIds = if (vs.loaded && vs.error == null) {
-                    it.hiddenCalendarIds.intersect(
-                        loaded.calendars.filter { c -> !c.archived }.map { c -> c.id }.toSet(),
-                    )
-                } else {
-                    it.hiddenCalendarIds
-                },
                 shownArchivedCalendarIds = if (vs.loaded && vs.error == null) {
                     it.shownArchivedCalendarIds.intersect(
                         loaded.calendars.filter { c -> c.archived }.map { c -> c.id }.toSet(),
@@ -242,6 +233,46 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                 },
             )
         }
+    }
+
+    private var migratedHiddenCalendars = false
+
+    /**
+     * Hiding a calendar used to be a set this device kept. It is now a flag on
+     * the calendar, so the first read since moves the old set onto the
+     * calendars and drops it. Only ever adds a flag, and the old set is kept
+     * until every write has landed. Waits while offline, as the default does.
+     */
+    private suspend fun migrateHiddenCalendars(calendars: List<Calendar>) {
+        if (migratedHiddenCalendars || session.offline || session.recoveryPending || calendars.isEmpty()) return
+        migratedHiddenCalendars = true
+        val local = ViewSelectionStore.load(session, ViewSelectionStore.HIDDEN_CALENDARS)
+        if (local.isEmpty()) return
+        val targets = calendars.filter { it.id in local && !it.archived && !it.hideFromAll }
+        try {
+            withContext(Dispatchers.IO) {
+                for (calendar in targets) putCalendarHidden(calendar, true)
+            }
+            ViewSelectionStore.save(session, ViewSelectionStore.HIDDEN_CALENDARS, emptySet())
+            if (targets.isNotEmpty()) vault.refresh()
+        } catch (t: Throwable) {
+            Log.w("CalendarViewModel", "the hidden calendars could not be moved into the vault", t)
+        }
+    }
+
+    private suspend fun putCalendarHidden(calendar: Calendar, hide: Boolean) {
+        vault.put(
+            objectId = calendar.id,
+            contentType = CALENDAR_CONTENT_TYPE,
+            plaintext = CalendarSerialization.serializeCalendar(
+                calendar.name,
+                calendar.color,
+                calendar.favorite,
+                calendar.archived,
+                calendar.raw.ifEmpty { null },
+                hideFromAll = hide,
+            ),
+        )
     }
 
     /**
@@ -439,6 +470,7 @@ class CalendarViewModel(val session: Session) : ViewModel() {
         archived: Boolean,
         existingId: String? = null,
         message: String? = null,
+        hideFromAll: Boolean? = null,
     ) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
@@ -453,7 +485,7 @@ class CalendarViewModel(val session: Session) : ViewModel() {
                         objectId = existingId ?: newUuid(),
                         contentType = CALENDAR_CONTENT_TYPE,
                         plaintext = CalendarSerialization.serializeCalendar(
-                            trimmed, color, favorite, archived, previousRaw,
+                            trimmed, color, favorite, archived, previousRaw, hideFromAll,
                         ),
                     )
                 }
@@ -560,26 +592,45 @@ class CalendarViewModel(val session: Session) : ViewModel() {
     /**
      * Switches one calendar on or off on the grid.
      *
-     * Which set the id moves in and out of depends on the calendar's own
-     * default, so an archived calendar can be switched on without being
-     * restored.
+     * A calendar in play is hidden or shown by a flag stored on it, so the
+     * choice follows the account and needs a write. An archived one is switched
+     * on for a look on this device only, without being restored.
      */
     fun toggleCalendarVisibility(calendarId: String) {
-        _uiState.update { state ->
-            val archived = state.calendars.any { it.id == calendarId && it.archived }
-            val ids = (if (archived) state.shownArchivedCalendarIds else state.hiddenCalendarIds).toMutableSet()
-            if (!ids.remove(calendarId)) ids.add(calendarId)
-            if (archived) state.copy(shownArchivedCalendarIds = ids) else state.copy(hiddenCalendarIds = ids)
+        val calendar = _uiState.value.calendars.firstOrNull { it.id == calendarId } ?: return
+        if (calendar.archived) {
+            _uiState.update { state ->
+                val ids = state.shownArchivedCalendarIds.toMutableSet()
+                if (!ids.remove(calendarId)) ids.add(calendarId)
+                state.copy(shownArchivedCalendarIds = ids)
+            }
+            return
         }
+        writeHidden(listOf(calendar), !calendar.hideFromAll)
     }
 
     fun toggleShowTasks() {
         _uiState.update { it.copy(showTasks = !it.showTasks) }
     }
 
-    /** Clears the switched-off calendars in play. The archive is left as it is. */
+    /** Shows the calendars in play that are hidden. The archive is left as it is. */
     fun showAllCalendars() {
-        _uiState.update { it.copy(hiddenCalendarIds = emptySet()) }
+        writeHidden(_uiState.value.calendars.filter { !it.archived && it.hideFromAll }, false)
+    }
+
+    private fun writeHidden(calendars: List<Calendar>, hide: Boolean) {
+        if (calendars.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) { for (calendar in calendars) putCalendarHidden(calendar, hide) }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(errorMessage = vaultErrorMessage(t, "Failed to ${if (hide) "hide" else "show"} the calendar"))
+                }
+            }
+        }
     }
 
     // --- Import and export --------------------------------------------------

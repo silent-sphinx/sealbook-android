@@ -650,6 +650,32 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         }
     }
 
+    /**
+     * Leaves a book's contacts out of "All contacts", or puts them back. The book
+     * stays listed and can be picked, and its contacts are still searched.
+     */
+    fun setAddressBookHideFromAll(bookId: String, hide: Boolean) {
+        val book = _uiState.value.addressBooks.firstOrNull { it.id == bookId } ?: return
+        if (book.hideFromAll == hide) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.put(
+                        objectId = bookId,
+                        contentType = ADDRESS_BOOK_CONTENT_TYPE,
+                        plaintext = ContactSerialization.serializeAddressBook(book.name, book.raw, hideFromAll = hide),
+                    )
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = t.message ?: "Failed to ${if (hide) "hide" else "show"} the address book")
+                }
+            }
+        }
+    }
+
     fun deleteAddressBook(bookId: String, destinationBookId: String?) {
         if (bookId == DEFAULT_ADDRESS_BOOK_ID) {
             _uiState.update { it.copy(errorMessage = "Default address book cannot be deleted") }

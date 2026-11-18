@@ -41,12 +41,15 @@ object CalendarSerialization {
         favorite: Boolean,
         archived: Boolean = false,
         previousRaw: String? = null,
+        hideFromAll: Boolean? = null,
     ): String = calendarWrite(
         CoreCalendarDraft(
             name = name,
             color = color,
             favorite = favorite,
             archived = archived,
+            // Left out, the stored flag is kept, so a rename never un-hides.
+            hideFromAll = hideFromAll ?: previousRaw?.let { calendarParse("", it).hideFromAll } ?: false,
             raw = previousRaw,
         ),
     )
@@ -59,6 +62,7 @@ object CalendarSerialization {
         color = color.ifEmpty { DEFAULT_CALENDAR_COLOR },
         favorite = favorite,
         archived = archived,
+        hideFromAll = hideFromAll,
         readable = readable,
         raw = raw,
     )
@@ -113,7 +117,7 @@ object CalendarSerialization {
     fun calendarNameById(calendars: List<Calendar>, calendarId: String?): String? =
         coreCalendarNameById(
             calendars.map {
-                CoreCalendar(it.id, it.name, it.color, it.favorite, it.archived, it.readable, it.raw)
+                CoreCalendar(it.id, it.name, it.color, it.favorite, it.archived, it.hideFromAll, it.readable, it.raw)
             },
             calendarId,
         )

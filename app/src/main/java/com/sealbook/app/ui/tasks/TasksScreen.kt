@@ -98,15 +98,23 @@ fun TasksScreen(
 
     // A smart view or a search never reaches an archived list's tasks; an
     // archived list opened from the archive still shows its own.
+    // A hidden list is left out of the smart views and the agenda too, but a
+    // search still reaches it.
     val liveTasks = remember(uiState.tasks, uiState.lists) { uiState.liveTasks }
+    val overviewTasks = remember(uiState.tasks, uiState.lists) { uiState.overviewTasks }
     val searching = uiState.searchQuery.isNotBlank()
-    val rows = remember(uiState.tasks, liveTasks, uiState.scope, uiState.searchQuery, uiState.expanded, now) {
+    val rows = remember(uiState.tasks, liveTasks, overviewTasks, uiState.scope, uiState.searchQuery, uiState.expanded, now) {
         val smart = TaskScope.from(uiState.scope) != null
-        TaskTree.rows(if (smart || searching) liveTasks else uiState.tasks, uiState.scope, uiState.searchQuery, uiState.expanded, now, zone)
+        val source = when {
+            searching -> liveTasks
+            smart -> overviewTasks
+            else -> uiState.tasks
+        }
+        TaskTree.rows(source, uiState.scope, uiState.searchQuery, uiState.expanded, now, zone)
     }
     val counts = remember(uiState.tasks) { TaskTree.childCounts(uiState.tasks) }
     val smartScope = TaskScope.from(uiState.scope) != null
-    val agenda = remember(liveTasks, now) { TaskTime.agenda(liveTasks, now, zone) }
+    val agenda = remember(overviewTasks, now) { TaskTime.agenda(overviewTasks, now, zone) }
     val showAgenda = uiState.scope == TaskScope.UP_NEXT.key && uiState.searchQuery.isBlank()
     val byId = remember(uiState.tasks) { uiState.tasks.associateBy { it.id } }
     var folded by remember { mutableStateOf(AgendaGroup.entries.filter { it.folded }.toSet()) }
@@ -131,7 +139,7 @@ fun TasksScreen(
         )
         HorizontalDivider(thickness = 1.dp, color = Line)
     }
-    val views = remember(liveTasks, now) { scopeViews(liveTasks, now, zone) }
+    val views = remember(overviewTasks, now) { scopeViews(overviewTasks, now, zone) }
 
     val pendingOpen by PendingTaskOpen.id.collectAsState()
     LaunchedEffect(pendingOpen, uiState.tasks) {
@@ -317,6 +325,7 @@ fun TasksScreen(
             onColor = viewModel::setListColor,
             onMove = viewModel::moveList,
             onArchive = viewModel::setListArchived,
+            onHideFromAll = viewModel::setListHideFromAll,
             onDelete = viewModel::deleteList,
         )
     }

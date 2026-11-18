@@ -1475,7 +1475,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_notebook_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`archived`: Byte,`previousRaw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`archived`: Byte,`hideFromAll`: Byte,`previousRaw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_resolve_notebook_id(`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2206,7 +2206,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_notebook_tone() and 0xFFFF) != 12949) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 19162) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 53500) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_resolve_notebook_id() and 0xFFFF) != 60073) {
@@ -4122,6 +4122,8 @@ data class CoreAddressBook (
     , 
     var `archived`: kotlin.Boolean
     , 
+    var `hideFromAll`: kotlin.Boolean
+    , 
     var `color`: kotlin.String?
     , 
     var `readable`: kotlin.Boolean
@@ -4146,6 +4148,7 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
@@ -4156,6 +4159,7 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
@@ -4165,6 +4169,7 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
@@ -4181,6 +4186,11 @@ data class CoreAddressBookDraft (
      * from a build predating the field.
      */
     var `archived`: kotlin.Boolean
+    , 
+    /**
+     * Left out of the "All" contacts list, still listed. Written only when set.
+     */
+    var `hideFromAll`: kotlin.Boolean
     , 
     /**
      * Owned: a rename passes the stored colour back, and `None` clears it.
@@ -4206,6 +4216,7 @@ public object FfiConverterTypeCoreAddressBookDraft: FfiConverterRustBuffer<CoreA
         return CoreAddressBookDraft(
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
         )
@@ -4214,6 +4225,7 @@ public object FfiConverterTypeCoreAddressBookDraft: FfiConverterRustBuffer<CoreA
     override fun allocationSize(value: CoreAddressBookDraft) = (
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterOptionalString.allocationSize(value.`raw`)
     )
@@ -4221,6 +4233,7 @@ public object FfiConverterTypeCoreAddressBookDraft: FfiConverterRustBuffer<CoreA
     override fun write(value: CoreAddressBookDraft, buf: ByteBuffer) {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
     }
@@ -4854,6 +4867,8 @@ data class CoreCalendar (
     , 
     var `archived`: kotlin.Boolean
     , 
+    var `hideFromAll`: kotlin.Boolean
+    , 
     /**
      * Whether this build reads the schema major the payload declares. False
      * means the fields above were still read, because a lenient parse beats a
@@ -4884,6 +4899,7 @@ public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar>
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -4894,6 +4910,7 @@ public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar>
             FfiConverterString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`favorite`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -4904,6 +4921,7 @@ public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar>
             FfiConverterString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`favorite`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -4937,6 +4955,11 @@ data class CoreCalendarDraft (
     var `archived`: kotlin.Boolean
     , 
     /**
+     * Left out of the combined calendar, still listed. Written only when set.
+     */
+    var `hideFromAll`: kotlin.Boolean
+    , 
+    /**
      * The payload this draft came from, when it came from one. The write merges
      * onto it. `None` for a calendar written from scratch.
      */
@@ -4961,6 +4984,7 @@ public object FfiConverterTypeCoreCalendarDraft: FfiConverterRustBuffer<CoreCale
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
         )
     }
@@ -4970,6 +4994,7 @@ public object FfiConverterTypeCoreCalendarDraft: FfiConverterRustBuffer<CoreCale
             FfiConverterString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`favorite`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterOptionalString.allocationSize(value.`raw`)
     )
 
@@ -4978,6 +5003,7 @@ public object FfiConverterTypeCoreCalendarDraft: FfiConverterRustBuffer<CoreCale
             FfiConverterString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`favorite`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
@@ -7733,6 +7759,11 @@ data class CoreNotebook (
      */
     var `archived`: kotlin.Boolean
     , 
+    /**
+     * Left out of the notes overview, still listed and searchable.
+     */
+    var `hideFromAll`: kotlin.Boolean
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -7757,6 +7788,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -7766,6 +7798,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -7775,6 +7808,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -9413,6 +9447,8 @@ data class CoreTaskList (
     , 
     var `archived`: kotlin.Boolean
     , 
+    var `hideFromAll`: kotlin.Boolean
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -9438,6 +9474,7 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -9448,6 +9485,7 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -9458,6 +9496,7 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -9486,6 +9525,11 @@ data class CoreTaskListDraft (
      */
     var `archived`: kotlin.Boolean
     , 
+    /**
+     * Written only when true.
+     */
+    var `hideFromAll`: kotlin.Boolean
+    , 
     var `raw`: kotlin.String?
     
 ){
@@ -9507,6 +9551,7 @@ public object FfiConverterTypeCoreTaskListDraft: FfiConverterRustBuffer<CoreTask
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
         )
     }
@@ -9516,6 +9561,7 @@ public object FfiConverterTypeCoreTaskListDraft: FfiConverterRustBuffer<CoreTask
             FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterOptionalString.allocationSize(value.`raw`)
     )
 
@@ -9524,6 +9570,7 @@ public object FfiConverterTypeCoreTaskListDraft: FfiConverterRustBuffer<CoreTask
             FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
@@ -18590,7 +18637,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `notebookWrite`(`name`: kotlin.String, `color`: kotlin.String?, `archived`: kotlin.Boolean, `previousRaw`: kotlin.String?): kotlin.String {
+    @Throws(CoreException::class) fun `notebookWrite`(`name`: kotlin.String, `color`: kotlin.String?, `archived`: kotlin.Boolean, `hideFromAll`: kotlin.Boolean, `previousRaw`: kotlin.String?): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_notebook_write(
@@ -18599,6 +18646,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterString.lower(`name`),
         FfiConverterOptionalString.lower(`color`),
         FfiConverterBoolean.lower(`archived`),
+        FfiConverterBoolean.lower(`hideFromAll`),
         FfiConverterOptionalString.lower(`previousRaw`),_status)
 }
     )

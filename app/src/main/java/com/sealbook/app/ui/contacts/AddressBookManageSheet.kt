@@ -32,6 +32,7 @@ fun AddressBookManageSheet(
     onCreateBook: (name: String) -> Unit,
     onRenameBook: (id: String, newName: String) -> Unit,
     onColorBook: (id: String, color: String?) -> Unit,
+    onHideBook: (id: String, hide: Boolean) -> Unit,
     onDeleteBook: (id: String, destinationId: String?) -> Unit,
 ) {
     val counts = remember(contacts) { contacts.groupingBy { it.addressBookId }.eachCount() }
@@ -44,6 +45,7 @@ fun AddressBookManageSheet(
             caption = "$count contact${if (count == 1) "" else "s"}",
             protected = book.id == DEFAULT_ADDRESS_BOOK_ID,
             tag = "Default".takeIf { book.id == DEFAULT_ADDRESS_BOOK_ID },
+            hiddenFromAll = book.hideFromAll,
         )
     }
     CollectionSheet(
@@ -54,6 +56,8 @@ fun AddressBookManageSheet(
         onCreate = { name, _ -> onCreateBook(name) },
         onRename = onRenameBook,
         onColor = onColorBook,
+        onHideFromAll = onHideBook,
+        hideFromAllLabel = "All contacts",
         currentColor = { id -> addressBooks.firstOrNull { it.id == id }?.color },
         deleteDialog = { id, close ->
             addressBooks.firstOrNull { it.id == id }?.let { DeleteAddressBookDialog(it, addressBooks, onDeleteBook, close) }

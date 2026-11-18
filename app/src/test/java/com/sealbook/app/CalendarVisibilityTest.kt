@@ -9,26 +9,25 @@ import org.junit.Test
 /**
  * Which calendars the grid draws.
  *
- * The two toggle sets are each the exception to their group's default, so the
- * cases that matter are the defaults themselves and a calendar crossing between
- * the groups while an exception is recorded against it.
+ * A calendar in play is drawn unless its synced hideFromAll flag is set; an
+ * archived one is drawn only while it is in the device-local shown set.
  */
 class CalendarVisibilityTest {
 
     private val work = Calendar(id = "work", name = "Work")
+    private val hiddenWork = work.copy(hideFromAll = true)
     private val old = Calendar(id = "old", name = "Old Team", archived = true)
 
     private fun state(
         hidden: Set<String> = emptySet(),
         shownArchived: Set<String> = emptySet(),
     ) = CalendarUiState(
-        calendars = listOf(work, old),
+        calendars = listOf(if (hidden.contains("work")) hiddenWork else work, old),
         events = listOf(
             CalendarEvent(id = "e1", title = "Standup", start = "2026-10-01T09:00:00Z", calendarId = "work"),
             CalendarEvent(id = "e2", title = "Retro", start = "2026-10-02T09:00:00Z", calendarId = "old"),
             CalendarEvent(id = "e3", title = "Loose", start = "2026-10-03T09:00:00Z"),
         ),
-        hiddenCalendarIds = hidden,
         shownArchivedCalendarIds = shownArchived,
     )
 
@@ -56,7 +55,7 @@ class CalendarVisibilityTest {
     fun `hiding a calendar in play takes its events off the grid`() {
         val state = state(hidden = setOf("work"))
 
-        assertFalse(state.isCalendarVisible(work))
+        assertFalse(state.isCalendarVisible(hiddenWork))
         assertEquals(listOf("e3"), state.visibleEvents.map { it.id })
     }
 

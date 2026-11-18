@@ -63,25 +63,37 @@ data class NotesUiState(
     val liveNotebooks: List<Notebook>
         get() = notebooks.filter { !it.archived }
 
-    /** Notes outside the archive, which "All notes" and the overview count. */
+    /** Archived or hidden notebooks: out of the overview, though a hidden one is still searched. */
+    val overviewAwayNotebookIds: Set<String>
+        get() = notebooks.filter { it.archived || it.hideFromAll }.map { it.id }.toSet()
+
+    /** Notes outside the archive, which a search reads. */
     val liveNotes: List<Note>
         get() = awayNotebookIds.let { away ->
+            notes.filter { NoteSerialization.resolveNotebookId(it.notebookId) !in away }
+        }
+
+    /** Notes in the overview, which "All notes" counts: outside the archive and not hidden. */
+    val overviewNotes: List<Note>
+        get() = overviewAwayNotebookIds.let { away ->
             notes.filter { NoteSerialization.resolveNotebookId(it.notebookId) !in away }
         }
 
     /**
      * The notes the list shows, after the notebook, search and pin filters. An
      * archived notebook can be opened from the archive, but a search never
-     * reaches into it.
+     * reaches into it. A hidden notebook is left out of "All notes" but a search
+     * still reaches it.
      */
     val visibleNotes: List<Note>
         get() {
             val away = awayNotebookIds
             val searching = searchQuery.isNotBlank()
+            val overviewAway = if (searching) away else overviewAwayNotebookIds
             return notes.filter { note ->
                 val notebookId = NoteSerialization.resolveNotebookId(note.notebookId)
                 val inScope = if (selectedNotebookId == ALL_NOTEBOOKS) {
-                    notebookId !in away
+                    notebookId !in overviewAway
                 } else {
                     notebookId == selectedNotebookId
                 }
@@ -613,6 +625,34 @@ class NotesViewModel(val session: Session) : ViewModel() {
             } catch (t: Throwable) {
                 _uiState.update {
                     it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to rename notebook"))
+                }
+            }
+        }
+    }
+
+    fun setNotebookHideFromAll(notebookId: String, hide: Boolean) {
+        val previous = _uiState.value.notebooks.firstOrNull { it.id == notebookId } ?: return
+        if (previous.hideFromAll == hide) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.put(
+                        objectId = notebookId,
+                        contentType = NOTEBOOK_CONTENT_TYPE,
+                        plaintext = NoteSerialization.serializeNotebook(
+                            previous.name, previous.raw, previous.color, hideFromAll = hide,
+                        ),
+                    )
+                }
+                _uiState.update { it.copy(successMessage = if (hide) "Notebook hidden" else "Notebook shown") }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = vaultErrorMessage(t, "Failed to ${if (hide) "hide" else "show"} the notebook"),
+                    )
                 }
             }
         }

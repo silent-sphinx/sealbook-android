@@ -105,7 +105,6 @@ fun CalendarScreen(
     val visibleEvents = remember(
         uiState.events,
         uiState.calendars,
-        uiState.hiddenCalendarIds,
         uiState.shownArchivedCalendarIds,
     ) {
         uiState.visibleEvents

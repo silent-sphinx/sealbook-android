@@ -67,7 +67,8 @@ data class BookmarksUiState(
             } else {
                 CollectionTree.subtree(collections, selectedCollectionId).toSet()
             }
-            val hidden = if (scope == null) hiddenFromAll else emptySet()
+            // "All bookmarks" leaves hidden collections out, but a search reaches them.
+            val hidden = if (scope == null && searchQuery.isBlank()) hiddenFromAll else emptySet()
             // An archived collection can be opened from the archive, but a
             // search never reaches into it.
             val barred = if (searchQuery.isNotBlank()) archivedCollectionIds else emptySet()

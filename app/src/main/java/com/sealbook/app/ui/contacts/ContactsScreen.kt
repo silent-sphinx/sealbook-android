@@ -141,10 +141,17 @@ fun ContactsScreen(
     val showArchive = uiState.showArchive
     val filtered = books.isNotEmpty() || showArchive
 
-    val inBook = remember(live, archived, books, showArchive) {
+    // A hidden book's contacts are left out of "All contacts" but not out of a
+    // search, and picking the book shows them.
+    val hiddenBookIds = remember(uiState.addressBooks) {
+        uiState.addressBooks.filter { it.hideFromAll }.map { it.id }.toSet()
+    }
+    val overview = remember(live, hiddenBookIds) { live.filter { it.addressBookId !in hiddenBookIds } }
+
+    val inBook = remember(live, overview, archived, books, showArchive, searching) {
         when {
             showArchive -> archived
-            books.isEmpty() -> live
+            books.isEmpty() -> if (searching) live else overview
             else -> live.filter { books.contains(it.addressBookId) }
         }
     }
@@ -331,7 +338,7 @@ fun ContactsScreen(
             addressBooks = uiState.addressBooks,
             selectedBookIds = books,
             contactCounts = contactCounts,
-            totalContacts = live.size,
+            totalContacts = overview.size,
             archivedCount = archived.size,
             archiveSelected = showArchive,
             onDismiss = { showBookSheet = false },
@@ -357,6 +364,7 @@ fun ContactsScreen(
             onCreateBook = { name -> viewModel.createAddressBook(name) },
             onRenameBook = { id, name -> viewModel.renameAddressBook(id, name) },
             onColorBook = viewModel::setAddressBookColor,
+            onHideBook = viewModel::setAddressBookHideFromAll,
             onDeleteBook = { id, destination -> viewModel.deleteAddressBook(id, destination) }
         )
     }

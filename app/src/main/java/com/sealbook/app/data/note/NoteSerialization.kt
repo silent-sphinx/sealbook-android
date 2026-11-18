@@ -66,23 +66,37 @@ object NoteSerialization {
 
     /**
      * A rename passes the stored [color] back, or the write clears it. Left out,
-     * [archived] is read from [previousRaw] so a rename never un-archives.
+     * [archived] and [hideFromAll] are read from [previousRaw] so a rename never
+     * un-archives or un-hides.
      */
     fun serializeNotebook(
         name: String,
         previousRaw: String? = null,
         color: String? = null,
         archived: Boolean? = null,
-    ): String = notebookWrite(
-        name,
-        color,
-        archived ?: previousRaw?.let { notebookParse("", it).archived } ?: false,
-        previousRaw,
-    )
+        hideFromAll: Boolean? = null,
+    ): String {
+        val stored = previousRaw?.let { notebookParse("", it) }
+        return notebookWrite(
+            name,
+            color,
+            archived ?: stored?.archived ?: false,
+            hideFromAll ?: stored?.hideFromAll ?: false,
+            previousRaw,
+        )
+    }
 
     fun parseNotebook(id: String, raw: String): Notebook =
         notebookParse(id, raw).let {
-            Notebook(id = it.id, name = it.name, color = it.color, archived = it.archived, readable = it.readable, raw = it.raw)
+            Notebook(
+                id = it.id,
+                name = it.name,
+                color = it.color,
+                archived = it.archived,
+                hideFromAll = it.hideFromAll,
+                readable = it.readable,
+                raw = it.raw,
+            )
         }
 
     fun resolveNotebookId(notebookId: String?): String = coreResolveNotebookId(notebookId)
@@ -92,7 +106,7 @@ object NoteSerialization {
 
     fun notebookNameById(notebooks: List<Notebook>, notebookId: String?): String =
         coreNotebookNameById(
-            notebooks.map { CoreNotebook(it.id, it.name, it.color, it.archived, it.readable, it.raw) },
+            notebooks.map { CoreNotebook(it.id, it.name, it.color, it.archived, it.hideFromAll, it.readable, it.raw) },
             notebookId,
         )
 
