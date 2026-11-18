@@ -1139,6 +1139,24 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_task_write(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_trash_expired(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_trash_hidden(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_trash_node(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_trash_purge_plan(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_trash_restore_plan(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_trash_restore_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_trash_retention_days(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_trash_roots(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_trash_write(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_vcard_import(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_vcard_write(
@@ -1650,6 +1668,24 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_task_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_task_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_trash_expired(`nodes`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_trash_hidden(`nodes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_trash_node(`id`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_trash_purge_plan(`nodes`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_trash_restore_plan(`nodes`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_trash_restore_write(`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,`rehome`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_trash_retention_days(uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_sealbook_core_fn_func_trash_roots(`nodes`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_trash_write(`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_vcard_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2468,6 +2504,33 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_task_write() and 0xFFFF) != 44499) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_expired() and 0xFFFF) != 60466) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_hidden() and 0xFFFF) != 39704) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_node() and 0xFFFF) != 33061) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_purge_plan() and 0xFFFF) != 11498) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_restore_plan() and 0xFFFF) != 7994) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_restore_write() and 0xFFFF) != 20425) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_retention_days() and 0xFFFF) != 62707) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_roots() and 0xFFFF) != 16832) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_write() and 0xFFFF) != 57715) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_vcard_import() and 0xFFFF) != 25176) {
@@ -4126,6 +4189,11 @@ data class CoreAddressBook (
     , 
     var `color`: kotlin.String?
     , 
+    /**
+     * When it went into the trash: see `crate::trash`.
+     */
+    var `trashedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -4150,6 +4218,7 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -4161,6 +4230,7 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -4171,6 +4241,7 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -4315,7 +4386,10 @@ data class CoreBookmark (
     /**
      * Whether this build reads the schema major the payload declares. False
      * means the fields above were still read, but [`bookmark_write`] refuses.
+     * When it went into the trash: see `crate::trash`.
      */
+    var `trashedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -4344,6 +4418,7 @@ public object FfiConverterTypeCoreBookmark: FfiConverterRustBuffer<CoreBookmark>
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -4359,6 +4434,7 @@ public object FfiConverterTypeCoreBookmark: FfiConverterRustBuffer<CoreBookmark>
             FfiConverterString.allocationSize(value.`collectionId`) +
             FfiConverterOptionalString.allocationSize(value.`createdAt`) +
             FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -4373,6 +4449,7 @@ public object FfiConverterTypeCoreBookmark: FfiConverterRustBuffer<CoreBookmark>
             FfiConverterString.write(value.`collectionId`, buf)
             FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -4392,6 +4469,11 @@ data class CoreBookmarkCollection (
     var `hideFromAll`: kotlin.Boolean
     , 
     var `archived`: kotlin.Boolean
+    , 
+    /**
+     * When it went into the trash: see `crate::trash`.
+     */
+    var `trashedAt`: kotlin.String?
     , 
     var `readable`: kotlin.Boolean
     , 
@@ -4418,6 +4500,7 @@ public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<Cor
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -4430,6 +4513,7 @@ public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<Cor
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -4441,6 +4525,7 @@ public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<Cor
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -4873,7 +4958,10 @@ data class CoreCalendar (
      * Whether this build reads the schema major the payload declares. False
      * means the fields above were still read, because a lenient parse beats a
      * blank row, but [`calendar_write`] will refuse to write over it.
+     * When it went into the trash: see `crate::trash`.
      */
+    var `trashedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -4899,6 +4987,7 @@ public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar>
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -4911,6 +5000,7 @@ public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar>
             FfiConverterBoolean.allocationSize(value.`favorite`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -4922,6 +5012,7 @@ public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar>
             FfiConverterBoolean.write(value.`favorite`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -5054,6 +5145,11 @@ data class CoreCalendarEvent (
     , 
     var `unreadableAlerts`: List<kotlin.String>
     , 
+    /**
+     * When it went into the trash: see `crate::trash`.
+     */
+    var `trashedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -5086,6 +5182,7 @@ public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCale
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeCoreEventAlert.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -5105,6 +5202,7 @@ public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCale
             FfiConverterOptionalString.allocationSize(value.`unreadableRecurrence`) +
             FfiConverterSequenceTypeCoreEventAlert.allocationSize(value.`alerts`) +
             FfiConverterSequenceString.allocationSize(value.`unreadableAlerts`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -5123,6 +5221,7 @@ public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCale
             FfiConverterOptionalString.write(value.`unreadableRecurrence`, buf)
             FfiConverterSequenceTypeCoreEventAlert.write(value.`alerts`, buf)
             FfiConverterSequenceString.write(value.`unreadableAlerts`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -5305,7 +5404,10 @@ data class CoreContact (
      * Whether this build reads the schema major the payload declares. False
      * means the fields above were still read, because a lenient parse beats a
      * blank row, but [`contact_write`] will refuse to write over it.
+     * When it went into the trash: see `crate::trash`.
      */
+    var `trashedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -5344,6 +5446,7 @@ public object FfiConverterTypeCoreContact: FfiConverterRustBuffer<CoreContact> {
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -5369,6 +5472,7 @@ public object FfiConverterTypeCoreContact: FfiConverterRustBuffer<CoreContact> {
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterOptionalString.allocationSize(value.`createdAt`) +
             FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -5393,6 +5497,7 @@ public object FfiConverterTypeCoreContact: FfiConverterRustBuffer<CoreContact> {
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -7300,7 +7405,10 @@ data class CoreNote (
      * is optional and a lenient parse is better than a blank row, but a field
      * this build understands may have changed meaning. [`note_write`] refuses
      * such a payload, so a host that offers an editor should show it read-only.
+     * When it went into the trash: see `crate::trash`.
      */
+    var `trashedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -7329,6 +7437,7 @@ public object FfiConverterTypeCoreNote: FfiConverterRustBuffer<CoreNote> {
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -7344,6 +7453,7 @@ public object FfiConverterTypeCoreNote: FfiConverterRustBuffer<CoreNote> {
             FfiConverterOptionalString.allocationSize(value.`createdAt`) +
             FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
             FfiConverterOptionalBoolean.allocationSize(value.`pinned`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -7358,6 +7468,7 @@ public object FfiConverterTypeCoreNote: FfiConverterRustBuffer<CoreNote> {
             FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterOptionalBoolean.write(value.`pinned`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -7764,6 +7875,11 @@ data class CoreNotebook (
      */
     var `hideFromAll`: kotlin.Boolean
     , 
+    /**
+     * When it went into the trash: see `crate::trash`.
+     */
+    var `trashedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -7788,6 +7904,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -7799,6 +7916,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -7809,6 +7927,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -8909,7 +9028,10 @@ data class CoreTask (
     /**
      * Whether this build reads the schema major the payload declares. False
      * means the fields above were still read, but [`task_write`] refuses.
+     * When it went into the trash: see `crate::trash`.
      */
+    var `trashedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -8946,6 +9068,7 @@ public object FfiConverterTypeCoreTask: FfiConverterRustBuffer<CoreTask> {
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -8969,6 +9092,7 @@ public object FfiConverterTypeCoreTask: FfiConverterRustBuffer<CoreTask> {
             FfiConverterOptionalString.allocationSize(value.`recurrenceAnchor`) +
             FfiConverterOptionalString.allocationSize(value.`createdAt`) +
             FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -8991,6 +9115,7 @@ public object FfiConverterTypeCoreTask: FfiConverterRustBuffer<CoreTask> {
             FfiConverterOptionalString.write(value.`recurrenceAnchor`, buf)
             FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -9449,6 +9574,11 @@ data class CoreTaskList (
     , 
     var `hideFromAll`: kotlin.Boolean
     , 
+    /**
+     * When it went into the trash: see `crate::trash`.
+     */
+    var `trashedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -9474,6 +9604,7 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -9486,6 +9617,7 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -9497,6 +9629,7 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -11618,6 +11751,182 @@ public object FfiConverterTypeSweepPage: FfiConverterRustBuffer<SweepPage> {
     override fun write(value: SweepPage, buf: ByteBuffer) {
             FfiConverterSequenceTypeAttachmentRow.write(value.`rows`, buf)
             FfiConverterOptionalTypeSweepCursor.write(value.`next`, buf)
+    }
+}
+
+
+
+/**
+ * One item, as the trash rules need to see it.
+ */
+data class TrashNode (
+    var `id`: kotlin.String
+    , 
+    var `kind`: CorePayloadKind
+    , 
+    /**
+     * The item of the same kind this one sits under: a note's parent note, a
+     * task's parent task, a nested list or collection's parent.
+     */
+    var `parentId`: kotlin.String?
+    , 
+    /**
+     * The container an item is filed in. `None` on an item reads as the
+     * kind's default container, and is ignored on a container.
+     */
+    var `containerId`: kotlin.String?
+    , 
+    var `trashedAt`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTrashNode: FfiConverterRustBuffer<TrashNode> {
+    override fun read(buf: ByteBuffer): TrashNode {
+        return TrashNode(
+            FfiConverterString.read(buf),
+            FfiConverterTypeCorePayloadKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TrashNode) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeCorePayloadKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterOptionalString.allocationSize(value.`containerId`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`)
+    )
+
+    override fun write(value: TrashNode, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeCorePayloadKind.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterOptionalString.write(value.`containerId`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
+    }
+}
+
+
+
+/**
+ * What restoring one item writes, besides clearing its stamp.
+ */
+data class TrashRehome (
+    /**
+     * The parent is still in the trash, so the item comes back at the top
+     * level instead.
+     */
+    var `clearParent`: kotlin.Boolean
+    , 
+    /**
+     * The container is still in the trash, so the item comes back in this one,
+     * the kind's default.
+     */
+    var `containerId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTrashRehome: FfiConverterRustBuffer<TrashRehome> {
+    override fun read(buf: ByteBuffer): TrashRehome {
+        return TrashRehome(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TrashRehome) = (
+            FfiConverterBoolean.allocationSize(value.`clearParent`) +
+            FfiConverterOptionalString.allocationSize(value.`containerId`)
+    )
+
+    override fun write(value: TrashRehome, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`clearParent`, buf)
+            FfiConverterOptionalString.write(value.`containerId`, buf)
+    }
+}
+
+
+
+/**
+ * An item the trash lists: trashed itself, and not inside anything trashed.
+ */
+data class TrashRoot (
+    var `id`: kotlin.String
+    , 
+    var `kind`: CorePayloadKind
+    , 
+    var `trashedAt`: kotlin.String
+    , 
+    /**
+     * Whole days until a client deletes it for good, never below zero. `None`
+     * when the stamp cannot be read, which no client purges.
+     */
+    var `daysLeft`: kotlin.Long?
+    , 
+    /**
+     * How many items went into the trash with it.
+     */
+    var `contained`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTrashRoot: FfiConverterRustBuffer<TrashRoot> {
+    override fun read(buf: ByteBuffer): TrashRoot {
+        return TrashRoot(
+            FfiConverterString.read(buf),
+            FfiConverterTypeCorePayloadKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TrashRoot) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeCorePayloadKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`trashedAt`) +
+            FfiConverterOptionalLong.allocationSize(value.`daysLeft`) +
+            FfiConverterUInt.allocationSize(value.`contained`)
+    )
+
+    override fun write(value: TrashRoot, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeCorePayloadKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`trashedAt`, buf)
+            FfiConverterOptionalLong.write(value.`daysLeft`, buf)
+            FfiConverterUInt.write(value.`contained`, buf)
     }
 }
 
@@ -14552,6 +14861,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?> {
     override fun read(buf: ByteBuffer): kotlin.Double? {
         if (buf.get().toInt() == 0) {
@@ -14894,6 +15235,70 @@ public object FfiConverterOptionalTypeSweepCursor: FfiConverterRustBuffer<SweepC
         } else {
             buf.put(1)
             FfiConverterTypeSweepCursor.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTrashNode: FfiConverterRustBuffer<TrashNode?> {
+    override fun read(buf: ByteBuffer): TrashNode? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTrashNode.read(buf)
+    }
+
+    override fun allocationSize(value: TrashNode?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTrashNode.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TrashNode?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTrashNode.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTrashRehome: FfiConverterRustBuffer<TrashRehome?> {
+    override fun read(buf: ByteBuffer): TrashRehome? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTrashRehome.read(buf)
+    }
+
+    override fun allocationSize(value: TrashRehome?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTrashRehome.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TrashRehome?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTrashRehome.write(value, buf)
         }
     }
 }
@@ -16802,6 +17207,62 @@ public object FfiConverterSequenceTypeRowRef: FfiConverterRustBuffer<List<RowRef
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRowRef.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTrashNode: FfiConverterRustBuffer<List<TrashNode>> {
+    override fun read(buf: ByteBuffer): List<TrashNode> {
+        val len = buf.getInt()
+        return List<TrashNode>(len) {
+            FfiConverterTypeTrashNode.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TrashNode>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTrashNode.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TrashNode>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTrashNode.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTrashRoot: FfiConverterRustBuffer<List<TrashRoot>> {
+    override fun read(buf: ByteBuffer): List<TrashRoot> {
+        val len = buf.getInt()
+        return List<TrashRoot>(len) {
+            FfiConverterTypeTrashRoot.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TrashRoot>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTrashRoot.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TrashRoot>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTrashRoot.write(it, buf)
         }
     }
 }
@@ -19739,6 +20200,116 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeCoreTaskDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
+}
+    )
+    }
+    
+ fun `trashExpired`(`nodes`: List<TrashNode>, `nowSecs`: kotlin.Long): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_trash_expired(
+    
+        
+        FfiConverterSequenceTypeTrashNode.lower(`nodes`),
+        FfiConverterLong.lower(`nowSecs`),_status)
+}
+    )
+    }
+    
+ fun `trashHidden`(`nodes`: List<TrashNode>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_trash_hidden(
+    
+        
+        FfiConverterSequenceTypeTrashNode.lower(`nodes`),_status)
+}
+    )
+    }
+    
+ fun `trashNode`(`id`: kotlin.String, `kind`: CorePayloadKind, `raw`: kotlin.String): TrashNode? {
+            return FfiConverterOptionalTypeTrashNode.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_trash_node(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeCorePayloadKind.lower(`kind`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `trashPurgePlan`(`nodes`: List<TrashNode>, `ids`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_trash_purge_plan(
+    
+        
+        FfiConverterSequenceTypeTrashNode.lower(`nodes`),
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    )
+    }
+    
+ fun `trashRestorePlan`(`nodes`: List<TrashNode>, `id`: kotlin.String): TrashRehome? {
+            return FfiConverterOptionalTypeTrashRehome.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_trash_restore_plan(
+    
+        
+        FfiConverterSequenceTypeTrashNode.lower(`nodes`),
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `trashRestoreWrite`(`kind`: CorePayloadKind, `raw`: kotlin.String, `rehome`: TrashRehome?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_trash_restore_write(
+    
+        
+        FfiConverterTypeCorePayloadKind.lower(`kind`),
+        FfiConverterString.lower(`raw`),
+        FfiConverterOptionalTypeTrashRehome.lower(`rehome`),_status)
+}
+    )
+    }
+    
+ fun `trashRetentionDays`(): kotlin.Long {
+            return FfiConverterLong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_trash_retention_days(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `trashRoots`(`nodes`: List<TrashNode>, `nowSecs`: kotlin.Long): List<TrashRoot> {
+            return FfiConverterSequenceTypeTrashRoot.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_trash_roots(
+    
+        
+        FfiConverterSequenceTypeTrashNode.lower(`nodes`),
+        FfiConverterLong.lower(`nowSecs`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `trashWrite`(`kind`: CorePayloadKind, `raw`: kotlin.String, `now`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_trash_write(
+    
+        
+        FfiConverterTypeCorePayloadKind.lower(`kind`),
+        FfiConverterString.lower(`raw`),
         FfiConverterString.lower(`now`),_status)
 }
     )

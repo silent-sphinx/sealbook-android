@@ -469,8 +469,7 @@ fun EventDialog(
             title = { Text("Delete event", color = TextPrimary) },
             text = {
                 Text(
-                    "This permanently removes the event from your encrypted vault across all paired devices. " +
-                        "This cannot be undone.",
+                    "The event moves to the trash, where it can be restored for 30 days.",
                     color = TextMuted,
                     fontSize = 13.sp,
                 )

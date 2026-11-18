@@ -106,7 +106,7 @@ object NoteSerialization {
 
     fun notebookNameById(notebooks: List<Notebook>, notebookId: String?): String =
         coreNotebookNameById(
-            notebooks.map { CoreNotebook(it.id, it.name, it.color, it.archived, it.hideFromAll, it.readable, it.raw) },
+            notebooks.map { CoreNotebook(it.id, it.name, it.color, it.archived, it.hideFromAll, null, it.readable, it.raw) },
             notebookId,
         )
 

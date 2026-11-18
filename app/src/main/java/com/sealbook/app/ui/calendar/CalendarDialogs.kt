@@ -506,12 +506,10 @@ fun CalendarEditDialog(
             text = {
                 Text(
                     text = if (eventCount == 0) {
-                        "“${editing.name}” will be permanently removed from your encrypted vault across all " +
-                            "paired devices. This cannot be undone."
+                        "“${editing.name}” moves to the trash, where it can be restored for 30 days."
                     } else {
-                        "This permanently deletes “${editing.name}” and its $eventCount " +
-                            "event${if (eventCount == 1) "" else "s"} from your encrypted vault across all " +
-                            "paired devices. This cannot be undone."
+                        "“${editing.name}” and its $eventCount event${if (eventCount == 1) "" else "s"} " +
+                            "move to the trash, where they can be restored for 30 days."
                     },
                     color = TextMuted,
                     fontSize = 13.sp,

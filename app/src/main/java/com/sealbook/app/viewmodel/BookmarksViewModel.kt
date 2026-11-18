@@ -1,6 +1,7 @@
 package com.sealbook.app.viewmodel
 
 import uniffi.sealbook_core.CorePayloadKind
+import com.sealbook.app.data.trashIds
 import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -421,19 +422,12 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                withContext(Dispatchers.IO) {
-                    vault.put(
-                        objectId = bookmark.id,
-                        contentType = BOOKMARK_CONTENT_TYPE,
-                        plaintext = "",
-                        tombstone = true,
-                    )
-                }
+                withContext(Dispatchers.IO) { vault.trashIds(listOf(bookmark.id)) }
                 _uiState.update {
                     it.copy(
                         editingId = it.editingId?.takeIf { id -> id != bookmark.id },
                         draft = if (it.editingId == bookmark.id) null else it.draft,
-                        successMessage = "Bookmark deleted",
+                        successMessage = "Bookmark moved to the trash",
                     )
                 }
                 loadVault()
@@ -626,38 +620,16 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(errorMessage = "The default collection cannot be deleted.") }
             return
         }
-        val state = _uiState.value
-        val parentId = CollectionTree.parentOf(state.collections, collectionId)
-        val children = state.collections.filter { it.parentId == collectionId }
-        val affected = state.bookmarks.filter {
-            BookmarkSerialization.resolveCollectionId(it.collectionId) == collectionId
-        }
+        val parentId = CollectionTree.parentOf(_uiState.value.collections, collectionId)
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                withContext(Dispatchers.IO) {
-                    vault.putAll(
-                        children.map {
-                            Queued(
-                                it.id,
-                                BOOKMARK_COLLECTION_CONTENT_TYPE,
-                                BookmarkSerialization.serializeCollection(it.name, parentId, it.raw),
-                            )
-                        } + affected.map {
-                            Queued(
-                                it.id,
-                                BOOKMARK_CONTENT_TYPE,
-                                BookmarkSerialization.serializeBookmark(
-                                    it.toDraft().copy(collectionId = parentId ?: DEFAULT_BOOKMARK_COLLECTION_ID),
-                                ),
-                            )
-                        } + Queued(collectionId, BOOKMARK_COLLECTION_CONTENT_TYPE, "", tombstone = true)
-                    )
-                }
+                // Its bookmarks and nested collections go with it, and come back with it.
+                withContext(Dispatchers.IO) { vault.trashIds(listOf(collectionId)) }
                 _uiState.update {
                     it.copy(
                         selectedCollectionId = parentId ?: ALL_COLLECTIONS,
-                        successMessage = "Collection deleted",
+                        successMessage = "Collection moved to the trash",
                     )
                 }
                 loadVault()

@@ -2,6 +2,16 @@ package com.sealbook.app
 
 import com.sealbook.app.data.offline.emptyOutbox
 import org.json.JSONArray
+import uniffi.sealbook_core.CorePayloadKind
+import uniffi.sealbook_core.TrashNode
+import uniffi.sealbook_core.TrashRehome
+import uniffi.sealbook_core.trashExpired
+import uniffi.sealbook_core.trashHidden
+import uniffi.sealbook_core.trashPurgePlan
+import uniffi.sealbook_core.trashRestorePlan
+import uniffi.sealbook_core.trashRestoreWrite
+import uniffi.sealbook_core.trashRoots
+import uniffi.sealbook_core.trashWrite
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -155,6 +165,15 @@ class CorpusTest {
             merged(mergePayload(a[0] as String, text(a[1]), a[2] as String, a[3] as String, a[4] as String))
         },
         "offline.flush_plan" to { a -> flushPlan(record<Outbox>(a[0]), record<LocalVault>(a[1]), a[2] as String) },
+        "trash.write" to { a -> trashWrite(record<CorePayloadKind>(a[0]), a[1] as String, a[2] as String) },
+        "trash.restore_write" to { a ->
+            trashRestoreWrite(record<CorePayloadKind>(a[0]), a[1] as String, a[2].takeIf { it != JSONObject.NULL }?.let { record<TrashRehome>(it) })
+        },
+        "trash.hidden" to { a -> trashHidden(records<TrashNode>(a[0])) },
+        "trash.roots" to { a -> trashRoots(records<TrashNode>(a[0]), (a[1] as Number).toLong()) },
+        "trash.restore_plan" to { a -> trashRestorePlan(records<TrashNode>(a[0]), a[1] as String) },
+        "trash.purge_plan" to { a -> trashPurgePlan(records<TrashNode>(a[0]), records<String>(a[1])) },
+        "trash.expired" to { a -> trashExpired(records<TrashNode>(a[0]), (a[1] as Number).toLong()) },
     )
 
     @Test

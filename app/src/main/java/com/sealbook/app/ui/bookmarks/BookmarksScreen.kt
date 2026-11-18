@@ -79,6 +79,7 @@ fun BookmarksScreen(
     session: Session,
     onLock: () -> Unit,
     onSettings: () -> Unit,
+    onTrash: (() -> Unit)? = null,
     onNavigateTab: (SealbookTab) -> Unit,
     viewModel: BookmarksViewModel = viewModel(factory = BookmarksViewModelFactory(session)),
 ) {
@@ -115,7 +116,7 @@ fun BookmarksScreen(
                         onClick = { showCollectionSheet = true },
                     )
                     SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
-                    SealbookMoreAction(onSettings = onSettings)
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash)
                     SealbookLockButton(onClick = onLock)
                 },
                 content = {

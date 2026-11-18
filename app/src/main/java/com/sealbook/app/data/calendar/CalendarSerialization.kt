@@ -117,7 +117,7 @@ object CalendarSerialization {
     fun calendarNameById(calendars: List<Calendar>, calendarId: String?): String? =
         coreCalendarNameById(
             calendars.map {
-                CoreCalendar(it.id, it.name, it.color, it.favorite, it.archived, it.hideFromAll, it.readable, it.raw)
+                CoreCalendar(it.id, it.name, it.color, it.favorite, it.archived, it.hideFromAll, null, it.readable, it.raw)
             },
             calendarId,
         )

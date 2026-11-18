@@ -301,9 +301,6 @@ fun BookmarkCollectionSheet(
                     collection = collection,
                     bookmarkCount = counts[collection.id] ?: 0,
                     childCount = collections.count { it.parentId == collection.id },
-                    parentName = CollectionTree.parentOf(collections, collection.id)?.let {
-                        BookmarkSerialization.collectionNameById(collections, it)
-                    } ?: DEFAULT_BOOKMARK_COLLECTION_NAME,
                     onConfirm = {
                         onDelete(collection.id)
                         close()
@@ -442,7 +439,6 @@ private fun DeleteCollectionDialog(
     collection: BookmarkCollection,
     bookmarkCount: Int,
     childCount: Int,
-    parentName: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -454,12 +450,10 @@ private fun DeleteCollectionDialog(
         text = {
             Text(
                 text = if (bookmarkCount == 0 && childCount == 0) {
-                    "\"${collection.name}\" is empty."
+                    "\"${collection.name}\" moves to the trash, where it can be restored for 30 days."
                 } else {
-                    // What it holds is kept rather than deleted with it, so the
-                    // dialog says where it all goes.
                     buildString {
-                        append("\"${collection.name}\" holds ")
+                        append("\"${collection.name}\" and its ")
                         if (bookmarkCount > 0) {
                             append("$bookmarkCount bookmark${if (bookmarkCount == 1) "" else "s"}")
                         }
@@ -467,7 +461,7 @@ private fun DeleteCollectionDialog(
                         if (childCount > 0) {
                             append("$childCount collection${if (childCount == 1) "" else "s"}")
                         }
-                        append(". They move to $parentName.")
+                        append(" move to the trash, where they can be restored for 30 days.")
                     }
                 },
                 color = TextMuted,

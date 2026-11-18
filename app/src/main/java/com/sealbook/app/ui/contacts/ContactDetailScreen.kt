@@ -447,9 +447,9 @@ fun ContactDetailScreen(
 
     if (showDeleteConfirm) {
         ConfirmDialog(
-            heading = "Delete \u201c${contact.name}\u201d?",
-            body = "This contact will be permanently deleted from your encrypted vault across all paired devices. This action cannot be undone.",
-            confirmLabel = "Delete contact",
+            heading = "Move \u201c${contact.name}\u201d to the trash?",
+            body = "It can be restored from the trash for 30 days, then it is deleted for good on every device.",
+            confirmLabel = "Move to trash",
             onConfirm = {
                 showDeleteConfirm = false
                 onDelete()

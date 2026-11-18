@@ -77,6 +77,7 @@ fun TasksScreen(
     session: Session,
     onLock: () -> Unit,
     onSettings: () -> Unit,
+    onTrash: (() -> Unit)? = null,
     onNavigateTab: (SealbookTab) -> Unit,
     viewModel: TasksViewModel = viewModel(factory = TasksViewModelFactory(session)),
 ) {
@@ -169,7 +170,7 @@ fun TasksScreen(
                         onClick = { showLists = true },
                     )
                     SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
-                    SealbookMoreAction(onSettings = onSettings)
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash)
                     SealbookLockButton(onClick = onLock)
                 },
                 content = {

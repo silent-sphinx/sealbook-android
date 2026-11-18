@@ -3,6 +3,7 @@ package com.sealbook.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.trashIds
 import com.sealbook.app.data.ArchiveRules
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
@@ -402,17 +403,19 @@ class TasksViewModel(
         _uiState.update { it.copy(rollNotice = null) }
     }
 
-    /** Deletes a task. Its subtasks move up a level rather than going with it. */
+    /** Moves a task to the trash; its subtasks go with it, and come back with it. */
     fun deleteTask(task: Task) {
-        runPlan(TaskRules.removePlan(_uiState.value.tasks, task.id), "Failed to delete task") {
+        write("Failed to delete task", after = {
             _uiState.update {
                 val open = it.editingId == task.id
                 it.copy(
                     editingId = if (open) null else it.editingId,
                     draft = if (open) null else it.draft,
-                    successMessage = "Task deleted",
+                    successMessage = "Task moved to the trash",
                 )
             }
+        }) {
+            vault.trashIds(listOf(task.id))
         }
     }
 
@@ -487,16 +490,17 @@ class TasksViewModel(
         runPlan(TaskRules.listMovePlan(_uiState.value.lists, list.id, parentId), "Failed to move list")
     }
 
-    /** Deletes a list. Its lists and tasks move up to its parent, or to the default list. */
+    /** Moves a list to the trash, with the tasks and lists inside it. */
     fun deleteList(list: TaskList) {
-        val state = _uiState.value
-        runPlan(TaskRules.listRemovePlan(state.lists, state.tasks, list.id), "Failed to delete list") {
+        write("Failed to delete list", after = {
             _uiState.update {
                 it.copy(
                     scope = if (it.scope == list.id) list.parentId ?: TaskScope.ALL.key else it.scope,
-                    successMessage = "List deleted",
+                    successMessage = "List moved to the trash",
                 )
             }
+        }) {
+            vault.trashIds(listOf(list.id))
         }
     }
 

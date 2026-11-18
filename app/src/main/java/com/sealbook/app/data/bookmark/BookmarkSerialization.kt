@@ -111,6 +111,7 @@ object BookmarkSerialization {
         color = color,
         hideFromAll = hideFromAll,
         archived = archived,
+        trashedAt = null,
         readable = readable,
         raw = raw,
     )

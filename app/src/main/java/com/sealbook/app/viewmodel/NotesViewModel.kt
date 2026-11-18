@@ -1,6 +1,7 @@
 package com.sealbook.app.viewmodel
 
 import uniffi.sealbook_core.CorePayloadKind
+import com.sealbook.app.data.trashIds
 import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -546,11 +547,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
     }
 
     /**
-     * Deletes a note and everything under it.
-     *
-     * The children go too rather than being promoted: a note deleted on another
-     * device already reads as no parent, so leaving them would scatter a deleted
-     * outline across the notebook's top level with no way to tell what happened.
+     * Moves a note to the trash with everything under it, in one write: the
+     * children are hidden through it and come back with it.
      */
     fun deleteNote(note: Note) {
         val ids = NoteTree.subtree(_uiState.value.notes, note.id)
@@ -558,17 +556,15 @@ class NotesViewModel(val session: Session) : ViewModel() {
             autosave?.cancel()
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                withContext(Dispatchers.IO) {
-                    vault.putAll(ids.map { Queued(it, NOTE_CONTENT_TYPE, "", tombstone = true) })
-                }
+                withContext(Dispatchers.IO) { vault.trashIds(listOf(note.id)) }
                 _uiState.update {
                     it.copy(
                         openNoteId = null,
                         draft = null,
                         successMessage = if (ids.size > 1) {
-                            "Note and ${ids.size - 1} below it deleted"
+                            "Note and ${ids.size - 1} below it moved to the trash"
                         } else {
-                            "Note deleted"
+                            "Note moved to the trash"
                         },
                     )
                 }
@@ -714,8 +710,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
     }
 
     /**
-     * Deletes a notebook, moving its notes to [destinationNotebookId] or
-     * deleting them with it.
+     * Moves a notebook to the trash, first moving its notes to
+     * [destinationNotebookId] if one is given; otherwise they go with it.
      *
      * The default notebook cannot go: it is the id every client falls back to,
      * so a note written by one that has never seen this notebook would land in
@@ -733,31 +729,31 @@ class NotesViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    val noteWrites = affected.map { note ->
-                        if (destinationNotebookId != null) {
-                            Queued(
-                                note.id,
-                                NOTE_CONTENT_TYPE,
-                                NoteSerialization.serializeNote(
-                                    note.toDraft().copy(
-                                        notebookId = destinationNotebookId,
-                                        // The tree does not survive the move:
-                                        // its parents are in the notebook being
-                                        // deleted.
-                                        parentId = null,
-                                    )
-                                ),
-                            )
-                        } else {
-                            Queued(note.id, NOTE_CONTENT_TYPE, "", tombstone = true)
-                        }
+                    if (destinationNotebookId != null) {
+                        vault.putAll(
+                            affected.map { note ->
+                                Queued(
+                                    note.id,
+                                    NOTE_CONTENT_TYPE,
+                                    NoteSerialization.serializeNote(
+                                        note.toDraft().copy(
+                                            notebookId = destinationNotebookId,
+                                            // The tree does not survive the move:
+                                            // its parents are in the notebook being
+                                            // deleted.
+                                            parentId = null,
+                                        )
+                                    ),
+                                )
+                            }
+                        )
                     }
-                    vault.putAll(noteWrites + Queued(notebookId, NOTEBOOK_CONTENT_TYPE, "", tombstone = true))
+                    vault.trashIds(listOf(notebookId))
                 }
                 _uiState.update {
                     it.copy(
                         selectedNotebookId = ALL_NOTEBOOKS,
-                        successMessage = "Notebook deleted",
+                        successMessage = "Notebook moved to the trash",
                     )
                 }
                 loadVault()

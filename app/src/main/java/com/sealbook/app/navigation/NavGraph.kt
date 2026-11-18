@@ -33,6 +33,8 @@ import com.sealbook.app.ui.settings.SettingsSection
 import com.sealbook.app.ui.settings.TasksSettingsScreen
 import com.sealbook.app.ui.settings.BookmarksSettingsScreen
 import com.sealbook.app.ui.tasks.TasksScreen
+import com.sealbook.app.data.TrashTab
+import com.sealbook.app.ui.trash.TrashScreen
 import com.sealbook.app.viewmodel.AuthViewModel
 
 object Routes {
@@ -57,6 +59,9 @@ object Routes {
     const val NOTES_SETTINGS = "notes-settings"
     const val TASKS_SETTINGS = "tasks-settings"
     const val BOOKMARKS_SETTINGS = "bookmarks-settings"
+    const val TRASH = "trash/{tab}"
+
+    fun trash(tab: TrashTab) = "trash/${tab.name}"
 }
 
 /** Routes that need no open session. */
@@ -227,6 +232,7 @@ fun SealbookNavGraph(
             if (session != null) {
                 ContactsScreen(
                     session = session,
+                    onTrash = { navController.navigate(Routes.trash(TrashTab.CONTACTS)) },
                     onLock = {
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) {
@@ -244,6 +250,7 @@ fun SealbookNavGraph(
             if (session != null) {
                 CalendarScreen(
                     session = session,
+                    onTrash = { navController.navigate(Routes.trash(TrashTab.CALENDAR)) },
                     onLock = {
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) {
@@ -261,6 +268,7 @@ fun SealbookNavGraph(
             if (session != null) {
                 NotesScreen(
                     session = session,
+                    onTrash = { navController.navigate(Routes.trash(TrashTab.NOTES)) },
                     onLock = {
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) {
@@ -278,6 +286,7 @@ fun SealbookNavGraph(
             if (session != null) {
                 BookmarksScreen(
                     session = session,
+                    onTrash = { navController.navigate(Routes.trash(TrashTab.BOOKMARKS)) },
                     onLock = {
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) {
@@ -295,6 +304,7 @@ fun SealbookNavGraph(
             if (session != null) {
                 TasksScreen(
                     session = session,
+                    onTrash = { navController.navigate(Routes.trash(TrashTab.TASKS)) },
                     onLock = {
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) {
@@ -304,6 +314,14 @@ fun SealbookNavGraph(
                     onSettings = { navController.navigate(Routes.SETTINGS) },
                     onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
                 )
+            }
+        }
+
+        composable(Routes.TRASH) { entry ->
+            val session = uiState.currentSession
+            val tab = entry.arguments?.getString("tab")?.let { name -> TrashTab.entries.firstOrNull { it.name == name } }
+            if (session != null && tab != null) {
+                TrashScreen(session = session, tab = tab, onBack = { navController.popBackStack() })
             }
         }
 

@@ -26,7 +26,6 @@ import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.calendar.CalendarSerialization
 import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.model.DEFAULT_TASK_LIST_ID
-import com.sealbook.app.data.model.DEFAULT_TASK_LIST_NAME
 import com.sealbook.app.data.model.RecurrenceFrequency
 import com.sealbook.app.data.model.Task
 import com.sealbook.app.data.model.TaskDraft
@@ -437,8 +436,9 @@ fun DeleteTaskDialog(task: Task, subtaskCount: Int, onConfirm: () -> Unit, onDis
         title = { Text("Delete task", color = TextPrimary, fontSize = 16.sp) },
         text = {
             Text(
-                text = "\"${task.title}\" will be removed from every device." +
-                    if (subtaskCount > 0) " Its subtasks are kept and move up one level." else "",
+                text = "\"${task.title}\"" +
+                    (if (subtaskCount > 0) " and its subtasks move" else " moves") +
+                    " to the trash, where it can be restored for 30 days.",
                 color = TextMuted,
                 fontSize = 13.sp,
             )
@@ -554,7 +554,6 @@ private fun DeleteListDialog(
 ) {
     val taskCount = tasks.count { TaskRules.resolveListId(it.taskListId) == list.id }
     val childCount = lists.count { it.parentId == list.id }
-    val home = list.parentId?.let { TaskRules.listName(lists, it) } ?: DEFAULT_TASK_LIST_NAME
     AlertDialog(
         onDismissRequest = close,
         containerColor = Panel,
@@ -563,14 +562,14 @@ private fun DeleteListDialog(
         text = {
             Text(
                 text = if (taskCount == 0 && childCount == 0) {
-                    "\"${list.name}\" is empty."
+                    "\"${list.name}\" moves to the trash, where it can be restored for 30 days."
                 } else {
                     buildString {
-                        append("\"${list.name}\" holds ")
+                        append("\"${list.name}\" and its ")
                         if (taskCount > 0) append("$taskCount task${if (taskCount == 1) "" else "s"}")
                         if (taskCount > 0 && childCount > 0) append(" and ")
                         if (childCount > 0) append("$childCount list${if (childCount == 1) "" else "s"}")
-                        append(". They move to $home.")
+                        append(" move to the trash, where they can be restored for 30 days.")
                     }
                 },
                 color = TextMuted,

@@ -1,6 +1,9 @@
 package com.sealbook.app.data.repository
 
 import android.util.Log
+import com.sealbook.app.data.TrashRules
+import com.sealbook.app.data.TrashState
+import com.sealbook.app.data.TrashSweep
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AttachmentSweep
 import com.sealbook.app.data.api.FlushStop
@@ -61,6 +64,8 @@ data class VaultState(
     val failed: List<FailedWrite> = emptyList(),
     /** Set when a flush was refused for an expired session. */
     val signInNeeded: Boolean = false,
+    /** What is in the trash, left out of [objects]. */
+    val trash: TrashState = TrashState(),
 )
 
 /**
@@ -138,11 +143,15 @@ class VaultRepository(val session: Session) {
     }
 
     private fun showLocal(loaded: Boolean = true) {
-        val objects = queue.view().map { it.toVaultObject() }
-        if (objects != _state.value.objects) parsed.retain(objects)
+        val listed = queue.view().map { it.toVaultObject() }
+        parsed.retain(listed)
+        // Every screen, the reminders and search read `objects`, so the trash
+        // is left out here once rather than by each of them.
+        val (objects, trash) = TrashRules.split(listed, parsed)
         _state.update { current ->
             current.copy(
                 objects = if (objects == current.objects) current.objects else objects,
+                trash = if (trash == current.trash) current.trash else trash,
                 loaded = current.loaded || loaded,
                 offline = session.offline,
             )
@@ -177,7 +186,10 @@ class VaultRepository(val session: Session) {
                 if (!session.offline) {
                     labelThisDevice()
                     // A row this device could not open may reference a photo.
-                    if (unreadable == 0) sweepAttachments()
+                    if (unreadable == 0) {
+                        sweepAttachments()
+                        sweepTrash()
+                    }
                 }
             } catch (t: Throwable) {
                 // The objects already shown are the better copy, so an errored
@@ -211,6 +223,16 @@ class VaultRepository(val session: Session) {
                 AttachmentSweep.sweepIfDue(session, queue.vault.objects + queue.view())
             } catch (t: Throwable) {
                 Log.w("SealbookVault", "the attachment sweep failed", t)
+            }
+        }
+    }
+
+    private fun sweepTrash() {
+        scope.launch {
+            try {
+                TrashSweep.sweepIfDue(this@VaultRepository)
+            } catch (t: Throwable) {
+                Log.w("SealbookVault", "the trash sweep failed", t)
             }
         }
     }

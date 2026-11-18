@@ -78,6 +78,7 @@ fun ContactsScreen(
     session: Session,
     onLock: () -> Unit,
     onSettings: () -> Unit,
+    onTrash: (() -> Unit)? = null,
     onNavigateTab: (SealbookTab) -> Unit,
     viewModel: ContactsViewModel = viewModel(factory = ContactsViewModelFactory(session))
 ) {
@@ -213,7 +214,7 @@ fun ContactsScreen(
                         viewModel.loadVault()
                         SealbookContactSources.syncNow(context, session)
                     }
-                    SealbookMoreAction(onSettings = onSettings)
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash)
                     SealbookLockButton(onClick = onLock)
                 },
             ) {

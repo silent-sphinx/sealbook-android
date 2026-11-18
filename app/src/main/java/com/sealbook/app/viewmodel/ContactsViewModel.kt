@@ -1,5 +1,6 @@
 package com.sealbook.app.viewmodel
 
+import com.sealbook.app.data.trashIds
 import com.sealbook.app.data.orderedByName
 import com.sealbook.app.data.orderedContainers
 import uniffi.sealbook_core.CorePayloadKind
@@ -562,20 +563,13 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                withContext(Dispatchers.IO) {
-                    vault.put(
-                        objectId = contactId,
-                        contentType = JSCONTACT_CONTENT_TYPE,
-                        plaintext = "",
-                        tombstone = true,
-                    )
-                }
+                withContext(Dispatchers.IO) { vault.trashIds(listOf(contactId)) }
 
                 _uiState.update {
                     it.copy(
                         selectedContact = null,
                         isEditingContact = false,
-                        successMessage = "Contact deleted"
+                        successMessage = "Contact moved to the trash"
                     )
                 }
                 loadVault()
@@ -685,25 +679,23 @@ class ContactsViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) {
-                    // Each write carries its own manifest, so these run one at a time
-                    // rather than in parallel: the second would otherwise present a
-                    // stale sequence and be rejected.
-                    val containedContacts = _uiState.value.contacts.filter { it.addressBookId == bookId }
-                    val contactWrites = containedContacts.map { contact ->
-                        if (destinationBookId != null) {
-                            val moved = contact.toDraft().copy(addressBookId = destinationBookId)
-                            Queued(contact.id, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(moved))
-                        } else {
-                            Queued(contact.id, JSCONTACT_CONTENT_TYPE, "", tombstone = true)
-                        }
+                    if (destinationBookId != null) {
+                        val containedContacts = _uiState.value.contacts.filter { it.addressBookId == bookId }
+                        vault.putAll(
+                            containedContacts.map { contact ->
+                                val moved = contact.toDraft().copy(addressBookId = destinationBookId)
+                                Queued(contact.id, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(moved))
+                            }
+                        )
                     }
-                    vault.putAll(contactWrites + Queued(bookId, ADDRESS_BOOK_CONTENT_TYPE, "", tombstone = true))
+                    // Contacts left in the book go to the trash with it.
+                    vault.trashIds(listOf(bookId))
                 }
 
                 _uiState.update {
                     it.copy(
                         selectedBookIds = it.selectedBookIds - bookId,
-                        successMessage = "Address book deleted"
+                        successMessage = "Address book moved to the trash"
                     )
                 }
                 loadVault()

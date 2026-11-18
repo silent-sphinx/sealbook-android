@@ -101,7 +101,7 @@ private fun DeleteAddressBookDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                addressBooks.firstOrNull { it.id == moveDestinationId }?.name ?: "Delete contacts",
+                                addressBooks.firstOrNull { it.id == moveDestinationId }?.name ?: "Move contacts to the trash with it",
                                 color = TextPrimary
                             )
                             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextMuted)
@@ -122,7 +122,7 @@ private fun DeleteAddressBookDialog(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Delete contacts", color = Danger) },
+                            text = { Text("Move contacts to the trash with it", color = Danger) },
                             onClick = {
                                 moveDestinationId = null
                                 moveMenuExpanded = false

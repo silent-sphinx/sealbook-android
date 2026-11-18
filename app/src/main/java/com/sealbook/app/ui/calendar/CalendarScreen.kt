@@ -76,6 +76,7 @@ fun CalendarScreen(
     session: Session,
     onLock: () -> Unit,
     onSettings: () -> Unit,
+    onTrash: (() -> Unit)? = null,
     onNavigateTab: (SealbookTab) -> Unit,
     viewModel: CalendarViewModel = viewModel(factory = CalendarViewModelFactory(session)),
 ) {
@@ -212,7 +213,7 @@ fun CalendarScreen(
                     ) { showSearch = !showSearch }
                     SealbookTopBarAction(Icons.Default.Layers, "Calendars") { showCalendarSheet = true }
                     SealbookRefreshAction(busy = uiState.isLoading) { viewModel.loadVault() }
-                    SealbookMoreAction(onSettings = onSettings)
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash)
                     SealbookLockButton(onClick = onLock)
                 },
             ) {
@@ -426,15 +427,6 @@ fun CalendarScreen(
                     eventComposer = null
                 }
             },
-        )
-    }
-
-    uiState.deleteProgress?.let { progress ->
-        CalendarProgressDialog(
-            title = "Deleting calendar",
-            description = "Removing events and calendar data. Keep the app open.",
-            current = progress.current,
-            total = progress.total,
         )
     }
 

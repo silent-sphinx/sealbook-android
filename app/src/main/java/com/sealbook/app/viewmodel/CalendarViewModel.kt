@@ -1,5 +1,6 @@
 package com.sealbook.app.viewmodel
 
+import com.sealbook.app.data.trashIds
 import com.sealbook.app.data.orderedContainers
 import uniffi.sealbook_core.CorePayloadKind
 import com.sealbook.app.data.payload.kindOf
@@ -55,8 +56,6 @@ import org.json.JSONObject
 import uniffi.sealbook_android.newUuid
 import java.time.LocalDate
 
-data class DeleteProgress(val current: Int, val total: Int)
-
 data class CalendarUiState(
     val calendars: List<Calendar> = emptyList(),
     val events: List<CalendarEvent> = emptyList(),
@@ -77,7 +76,6 @@ data class CalendarUiState(
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val importProgress: ImportProgress? = null,
-    val deleteProgress: DeleteProgress? = null,
 ) {
     /** Whether [calendar] is drawn on the grid, archived or not. */
     fun isCalendarVisible(calendar: Calendar): Boolean =
@@ -443,22 +441,13 @@ class CalendarViewModel(val session: Session) : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                withContext(Dispatchers.IO) { tombstoneEvent(eventId) }
-                _uiState.update { it.copy(successMessage = "Event deleted") }
+                withContext(Dispatchers.IO) { vault.trashIds(listOf(eventId)) }
+                _uiState.update { it.copy(successMessage = "Event moved to the trash") }
                 loadVault()
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to delete event") }
             }
         }
-    }
-
-    private suspend fun tombstoneEvent(eventId: String) {
-        vault.put(
-            objectId = eventId,
-            contentType = CALENDAR_EVENT_CONTENT_TYPE,
-            plaintext = "",
-            tombstone = true,
-        )
     }
 
     // --- Calendars ----------------------------------------------------------
@@ -540,50 +529,17 @@ class CalendarViewModel(val session: Session) : ViewModel() {
         )
     }
 
-    /**
-     * Deletes a calendar and everything on it.
-     *
-     * Each write carries its own manifest, so these run one at a time rather
-     * than in parallel: the second would otherwise present a stale sequence and
-     * be rejected. The calendar itself goes last, so an interrupted delete
-     * leaves events that still have a calendar to belong to.
-     */
+    /** Moves a calendar to the trash; its events go with it, and come back with it. */
     fun deleteCalendar(calendarId: String) {
         viewModelScope.launch {
-            val doomed = _uiState.value.events.filter { it.calendarId == calendarId }
-            _uiState.update {
-                it.copy(
-                    isLoading = true,
-                    errorMessage = null,
-                    deleteProgress = DeleteProgress(0, doomed.size + 1),
-                )
-            }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                withContext(Dispatchers.IO) {
-                    var done = 0
-                    for (chunk in doomed.chunked(BULK_CHUNK)) {
-                        vault.putAll(chunk.map { Queued(it.id, CALENDAR_EVENT_CONTENT_TYPE, "", tombstone = true) })
-                        done += chunk.size
-                        _uiState.update { it.copy(deleteProgress = DeleteProgress(done, doomed.size + 1)) }
-                    }
-                    vault.put(
-                        objectId = calendarId,
-                        contentType = CALENDAR_CONTENT_TYPE,
-                        plaintext = "",
-                        tombstone = true,
-                    )
-                }
-                _uiState.update {
-                    it.copy(deleteProgress = null, successMessage = "Calendar deleted")
-                }
+                withContext(Dispatchers.IO) { vault.trashIds(listOf(calendarId)) }
+                _uiState.update { it.copy(successMessage = "Calendar moved to the trash") }
                 loadVault()
             } catch (t: Throwable) {
                 _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        deleteProgress = null,
-                        errorMessage = t.message ?: "Failed to delete calendar",
-                    )
+                    it.copy(isLoading = false, errorMessage = t.message ?: "Failed to delete calendar")
                 }
             }
         }

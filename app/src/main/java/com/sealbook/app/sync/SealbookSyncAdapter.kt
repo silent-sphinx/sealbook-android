@@ -11,6 +11,7 @@ import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds
 import android.util.Base64
 import android.util.Log
+import com.sealbook.app.data.TrashRules
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
@@ -158,9 +159,12 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
     private suspend fun fetchContacts(session: Session): VaultContacts {
         val client = vaultClient ?: VaultClient(SealbookApi(), session).also { vaultClient = it }
         val export = client.readAll()
+        // A contact in the trash, or in a book that is, leaves the phone too.
+        val trashed = TrashRules.hidden(export.objects)
         val contacts = mutableListOf<SyncedContact>()
         for (objectValue in export.objects) {
             if (objectValue.contentType != JSCONTACT_CONTENT_TYPE) continue
+            if (objectValue.id in trashed) continue
             try {
                 val plain = objectValue.payload
                 if (kindOf(objectValue.contentType, plain) != CorePayloadKind.CONTACT) continue

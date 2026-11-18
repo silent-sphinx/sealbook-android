@@ -129,6 +129,8 @@ fun SealbookTopBarAction(
 fun SealbookMoreAction(
     onSettings: () -> Unit,
     highlighted: Boolean = false,
+    /** Adds a Trash entry above Settings, opening this tab's trash. */
+    onTrash: (() -> Unit)? = null,
     items: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
@@ -143,6 +145,12 @@ fun SealbookMoreAction(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Elevated) {
             items { open = false }
+            if (onTrash != null) {
+                SealbookMenuItem("Trash") {
+                    open = false
+                    onTrash()
+                }
+            }
             SealbookMenuItem("Settings") {
                 open = false
                 onSettings()

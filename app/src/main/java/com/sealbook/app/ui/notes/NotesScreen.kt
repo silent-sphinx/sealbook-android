@@ -70,6 +70,7 @@ fun NotesScreen(
     session: Session,
     onLock: () -> Unit,
     onSettings: () -> Unit,
+    onTrash: (() -> Unit)? = null,
     onNavigateTab: (SealbookTab) -> Unit,
     viewModel: NotesViewModel = viewModel(factory = NotesViewModelFactory(session)),
 ) {
@@ -138,7 +139,7 @@ fun NotesScreen(
                         onClick = { showNotebookSheet = true },
                     )
                     SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
-                    SealbookMoreAction(onSettings = onSettings, highlighted = uiState.pinnedOnly) { dismiss ->
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, highlighted = uiState.pinnedOnly) { dismiss ->
                         SealbookMenuItem("Pinned only", checked = uiState.pinnedOnly) {
                             dismiss()
                             viewModel.togglePinnedOnly()

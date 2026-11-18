@@ -2,6 +2,7 @@ package com.sealbook.app
 
 import android.app.Application
 import com.sealbook.app.data.api.AttachmentSweep
+import com.sealbook.app.data.TrashSweep
 import com.sealbook.app.data.api.SealbookHttp
 import com.sealbook.app.data.storage.ViewSelectionStore
 import com.sealbook.app.reminders.ReminderScheduler
@@ -21,5 +22,6 @@ class SealbookApplication : Application() {
         ReminderScheduler.init(this)
         ViewSelectionStore.init(this)
         AttachmentSweep.init(this)
+        TrashSweep.init(this)
     }
 }

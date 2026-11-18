@@ -160,7 +160,7 @@ private fun DeleteNotebookDialog(
                             onClick = { destination = null },
                             colors = RadioButtonDefaults.colors(selectedColor = Danger, unselectedColor = TextMuted),
                         )
-                        Text("Delete them too", color = Danger, fontSize = 13.sp)
+                        Text("Move them to the trash with it", color = Danger, fontSize = 13.sp)
                     }
                 }
             }
@@ -190,9 +190,9 @@ fun DeleteNoteDialog(
             Text(
                 text = if (descendants > 0) {
                     "\"${note.title}\" and the $descendants note${if (descendants == 1) "" else "s"} " +
-                        "under it will be deleted. This cannot be undone."
+                        "under it move to the trash, where they can be restored for 30 days."
                 } else {
-                    "\"${note.title}\" will be deleted. This cannot be undone."
+                    "\"${note.title}\" moves to the trash, where it can be restored for 30 days."
                 },
                 color = TextMuted,
                 fontSize = 13.sp,
