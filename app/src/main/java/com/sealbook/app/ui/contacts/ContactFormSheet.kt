@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -763,7 +765,11 @@ private fun PeriodFields(
                 .clip(RoundedCornerShape(8.dp))
                 .border(1.dp, if (period.current) AccentDim else Line, RoundedCornerShape(8.dp))
                 .background(if (period.current) Accent.copy(alpha = 0.1f) else Background)
-                .clickable { onChange(period.start, null, !period.current) }
+                .toggleable(
+                    value = period.current,
+                    role = Role.Checkbox,
+                    onValueChange = { onChange(period.start, null, it) },
+                )
                 .height(36.dp)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

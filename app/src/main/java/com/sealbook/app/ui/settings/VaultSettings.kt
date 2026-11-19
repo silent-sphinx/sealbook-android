@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,15 +88,24 @@ fun FeaturesSettingsScreen(
                     "in it is deleted.",
             ) {
                 FeatureKey.entries.forEach { feature ->
+                    val featureEnabled = !settings.isEnabled(feature) || settings.canDisable(feature)
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = settings.isEnabled(feature),
+                                enabled = featureEnabled,
+                                role = Role.Switch,
+                                onValueChange = { viewModel.setFeature(feature, it) },
+                            )
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(feature.label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         Switch(
                             checked = settings.isEnabled(feature),
-                            onCheckedChange = { viewModel.setFeature(feature, it) },
-                            enabled = !settings.isEnabled(feature) || settings.canDisable(feature),
+                            onCheckedChange = null,
+                            enabled = featureEnabled,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Background,
                                 checkedTrackColor = Accent,
@@ -257,12 +269,17 @@ fun AccountRestoreSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !uiState.restoring) { overwrite = !overwrite },
+                    .toggleable(
+                        value = overwrite,
+                        enabled = !uiState.restoring,
+                        role = Role.Checkbox,
+                        onValueChange = { overwrite = it },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(
                     checked = overwrite,
-                    onCheckedChange = { overwrite = it },
+                    onCheckedChange = null,
                     enabled = !uiState.restoring,
                     colors = CheckboxDefaults.colors(checkedColor = Accent, uncheckedColor = TextMuted),
                 )
@@ -328,13 +345,17 @@ fun ContactDetailSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { viewModel.setContactMode(mode) }
+                    .selectable(
+                        selected = settings.contactMode == mode,
+                        role = Role.RadioButton,
+                        onClick = { viewModel.setContactMode(mode) },
+                    )
                     .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(
                     selected = settings.contactMode == mode,
-                    onClick = { viewModel.setContactMode(mode) },
+                    onClick = null,
                     colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                 )
                 Text(mode.label, color = TextPrimary, fontSize = 14.sp)

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -334,14 +336,14 @@ fun MoveBookmarkDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { destination = node.collection.id }
+                            .selectable(selected = destination == node.collection.id, role = Role.RadioButton) { destination = node.collection.id }
                             .padding(start = (node.depth * 14).dp)
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = destination == node.collection.id,
-                            onClick = { destination = node.collection.id },
+                            onClick = null,
                             colors = RadioButtonDefaults.colors(
                                 selectedColor = Accent,
                                 unselectedColor = TextMuted,
@@ -386,13 +388,13 @@ private fun MoveCollectionDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { destination = null }
+                        .selectable(selected = destination == null, role = Role.RadioButton) { destination = null }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
                         selected = destination == null,
-                        onClick = { destination = null },
+                        onClick = null,
                         colors = RadioButtonDefaults.colors(
                             selectedColor = Accent,
                             unselectedColor = TextMuted,
@@ -404,14 +406,14 @@ private fun MoveCollectionDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { destination = node.collection.id }
+                            .selectable(selected = destination == node.collection.id, role = Role.RadioButton) { destination = node.collection.id }
                             .padding(start = (node.depth * 14).dp)
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = destination == node.collection.id,
-                            onClick = { destination = node.collection.id },
+                            onClick = null,
                             colors = RadioButtonDefaults.colors(
                                 selectedColor = Accent,
                                 unselectedColor = TextMuted,

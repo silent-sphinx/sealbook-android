@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -16,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,15 +88,23 @@ fun WelcomeScreen(
                 subtitle = "A section you switch off loses its tab. Nothing in it is deleted.",
             ) {
                 FeatureKey.entries.forEach { feature ->
+                    val featureEnabled = !settings.isEnabled(feature) || settings.canDisable(feature)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = settings.isEnabled(feature),
+                                enabled = featureEnabled,
+                                role = Role.Switch,
+                                onValueChange = { viewModel.setFeature(feature, it) },
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(feature.label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         Switch(
                             checked = settings.isEnabled(feature),
-                            onCheckedChange = { viewModel.setFeature(feature, it) },
-                            enabled = !settings.isEnabled(feature) || settings.canDisable(feature),
+                            onCheckedChange = null,
+                            enabled = featureEnabled,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Background,
                                 checkedTrackColor = Accent,
@@ -115,12 +126,16 @@ fun WelcomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { viewModel.setContactMode(mode) },
+                                .selectable(
+                                    selected = settings.contactMode == mode,
+                                    role = Role.RadioButton,
+                                    onClick = { viewModel.setContactMode(mode) },
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
                                 selected = settings.contactMode == mode,
-                                onClick = { viewModel.setContactMode(mode) },
+                                onClick = null,
                                 colors = RadioButtonDefaults.colors(
                                     selectedColor = Accent,
                                     unselectedColor = TextMuted,

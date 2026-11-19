@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,14 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteExport
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
-import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.ui.components.CollectionRow
 import com.sealbook.app.ui.components.CollectionSheet
 import com.sealbook.app.ui.components.CollectionView
@@ -136,13 +138,13 @@ private fun DeleteNotebookDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { destination = other.id }
+                                .selectable(selected = destination == other.id, role = Role.RadioButton) { destination = other.id }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
                                 selected = destination == other.id,
-                                onClick = { destination = other.id },
+                                onClick = null,
                                 colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                             )
                             Text("Move to ${other.name}", color = TextPrimary, fontSize = 13.sp)
@@ -151,13 +153,13 @@ private fun DeleteNotebookDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { destination = null }
+                            .selectable(selected = destination == null, role = Role.RadioButton) { destination = null }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = destination == null,
-                            onClick = { destination = null },
+                            onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Danger, unselectedColor = TextMuted),
                         )
                         Text("Move them to the trash with it", color = Danger, fontSize = 13.sp)
@@ -234,7 +236,7 @@ fun MoveNoteDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .selectable(selected = NoteSerialization.resolveNotebookId(note.notebookId) == notebook.id, role = Role.RadioButton) {
                                 onMoveNotebook(notebook.id)
                                 onDismiss()
                             }
@@ -243,10 +245,7 @@ fun MoveNoteDialog(
                     ) {
                         RadioButton(
                             selected = NoteSerialization.resolveNotebookId(note.notebookId) == notebook.id,
-                            onClick = {
-                                onMoveNotebook(notebook.id)
-                                onDismiss()
-                            },
+                            onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                         )
                         Text(notebook.name, color = TextPrimary, fontSize = 13.sp)
@@ -258,7 +257,7 @@ fun MoveNoteDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .selectable(selected = note.parentId == null, role = Role.RadioButton) {
                             onReparent(null)
                             onDismiss()
                         }
@@ -267,10 +266,7 @@ fun MoveNoteDialog(
                 ) {
                     RadioButton(
                         selected = note.parentId == null,
-                        onClick = {
-                            onReparent(null)
-                            onDismiss()
-                        },
+                        onClick = null,
                         colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                     )
                     Text("Top level", color = TextPrimary, fontSize = 13.sp)
@@ -279,7 +275,7 @@ fun MoveNoteDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .selectable(selected = note.parentId == candidate.id, role = Role.RadioButton) {
                                 onReparent(candidate.id)
                                 onDismiss()
                             }
@@ -288,10 +284,7 @@ fun MoveNoteDialog(
                     ) {
                         RadioButton(
                             selected = note.parentId == candidate.id,
-                            onClick = {
-                                onReparent(candidate.id)
-                                onDismiss()
-                            },
+                            onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                         )
                         Text(candidate.title, color = TextPrimary, fontSize = 13.sp, maxLines = 1)
@@ -395,13 +388,13 @@ fun NotesImportExportDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { target = notebook.id }
+                            .selectable(selected = target == notebook.id, role = Role.RadioButton) { target = notebook.id }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = target == notebook.id,
-                            onClick = { target = notebook.id },
+                            onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                         )
                         Text(notebook.name, color = TextPrimary, fontSize = 13.sp)

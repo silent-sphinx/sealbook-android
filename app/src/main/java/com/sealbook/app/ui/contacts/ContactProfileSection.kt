@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -28,6 +29,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -762,12 +764,15 @@ private fun RelationshipRowsEditor(
                             .clip(RoundedCornerShape(8.dp))
                             .border(1.dp, Line, RoundedCornerShape(8.dp))
                             .background(Background)
-                            .clickable {
-                                val nowCurrent = row.current != true
-                                onChange(rows.updateAt(index) {
-                                    copy(current = if (nowCurrent) true else null, end = if (nowCurrent) null else end)
-                                })
-                            }
+                            .toggleable(
+                                value = row.current == true,
+                                role = Role.Checkbox,
+                                onValueChange = { checked ->
+                                    onChange(rows.updateAt(index) {
+                                        copy(current = if (checked) true else null, end = if (checked) null else end)
+                                    })
+                                },
+                            )
                             .height(40.dp)
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -775,11 +780,7 @@ private fun RelationshipRowsEditor(
                     ) {
                         Checkbox(
                             checked = row.current == true,
-                            onCheckedChange = { checked ->
-                                onChange(rows.updateAt(index) {
-                                    copy(current = if (checked) true else null, end = if (checked) null else end)
-                                })
-                            },
+                            onCheckedChange = null,
                             colors = CheckboxDefaults.colors(checkedColor = Accent),
                             modifier = Modifier.size(20.dp),
                         )

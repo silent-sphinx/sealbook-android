@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.Session
@@ -359,7 +363,7 @@ private fun BookRow(
                     Icon(Icons.Default.Sync, contentDescription = "Sync ${row.book.name}", tint = TextMuted)
                 }
             }
-            Switch(checked = row.selected, onCheckedChange = { onToggle() })
+            Switch(checked = row.selected, onCheckedChange = { onToggle() }, modifier = Modifier.semantics { contentDescription = "Sync ${row.book.name}" })
         }
         if (row.selected && (row.syncing || row.pending)) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -383,12 +387,15 @@ private fun BookRow(
 
 @Composable
 private fun FieldRow(field: ContactSyncField, checked: Boolean, onToggle: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle() }),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(field.label, color = TextPrimary, style = MaterialTheme.typography.titleSmall)
             field.hint?.let { Text(it, color = TextMuted, style = MaterialTheme.typography.bodySmall) }
         }
-        Switch(checked = checked, onCheckedChange = { onToggle() })
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

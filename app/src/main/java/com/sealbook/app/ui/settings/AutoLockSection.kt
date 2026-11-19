@@ -1,6 +1,5 @@
 package com.sealbook.app.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.storage.AutoLockStore
@@ -52,13 +53,17 @@ fun AutoLockSection(authViewModel: AuthViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { authViewModel.setAutoLockMinutes(minutes) }
+                        .selectable(
+                            selected = uiState.autoLockMinutes == minutes,
+                            role = Role.RadioButton,
+                            onClick = { authViewModel.setAutoLockMinutes(minutes) },
+                        )
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
                         selected = uiState.autoLockMinutes == minutes,
-                        onClick = { authViewModel.setAutoLockMinutes(minutes) },
+                        onClick = null,
                         colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                     )
                     Text(AutoLockStore.label(minutes), color = TextPrimary, fontSize = 14.sp)

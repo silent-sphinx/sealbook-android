@@ -1,8 +1,8 @@
 package com.sealbook.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,13 +70,13 @@ fun SealbookTabBar(current: SealbookTab, onSelect: (SealbookTab) -> Unit) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(enabled = !active) { onSelect(tab) }
+                        .selectable(selected = active, role = Role.Tab) { if (!active) onSelect(tab) }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
                         imageVector = tab.icon,
-                        contentDescription = tab.label,
+                        contentDescription = null,
                         tint = if (active) Accent else TextMuted,
                         modifier = Modifier.size(21.dp),
                     )

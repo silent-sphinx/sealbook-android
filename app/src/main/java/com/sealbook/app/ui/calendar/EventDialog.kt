@@ -5,8 +5,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -15,8 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -305,14 +307,18 @@ fun EventDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { draft = draft.withAllDay(!draft.allDay) }
+                                .toggleable(
+                                    value = draft.allDay,
+                                    role = Role.Switch,
+                                    onValueChange = { draft = draft.withAllDay(it) },
+                                )
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("All day", color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                             Switch(
                                 checked = draft.allDay,
-                                onCheckedChange = { draft = draft.withAllDay(it) },
+                                onCheckedChange = null,
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Background,
                                     checkedTrackColor = Accent,
