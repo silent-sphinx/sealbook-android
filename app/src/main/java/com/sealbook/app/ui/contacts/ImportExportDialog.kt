@@ -116,7 +116,7 @@ fun ImportExportDialog(
                     Text("Import & Export", color = TextPrimary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge)
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                TabRow(
+                SecondaryTabRow(
                     selectedTabIndex = activeTab,
                     containerColor = Surface,
                     contentColor = Accent

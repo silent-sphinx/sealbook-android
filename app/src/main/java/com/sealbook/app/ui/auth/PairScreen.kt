@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.auth
 
+import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
@@ -27,9 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.ui.components.PairingQrCode
 import com.sealbook.app.viewmodel.PairState
+import kotlinx.coroutines.launch
 
 @Composable
 fun PairScreen(
@@ -48,11 +50,14 @@ fun PairScreen(
     onCancel: () -> Unit
 ) {
     var password by remember { mutableStateOf("") }
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val context = LocalContext.current
-    val copyWords = {
-        clipboardManager.setText(AnnotatedString(pairState.pairCode))
-        Toast.makeText(context, "Pairing words copied", Toast.LENGTH_SHORT).show()
+    val scope = rememberCoroutineScope()
+    val copyWords: () -> Unit = {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Pairing words", pairState.pairCode)))
+            Toast.makeText(context, "Pairing words copied", Toast.LENGTH_SHORT).show()
+        }
     }
 
     Box(
