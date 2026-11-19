@@ -41,8 +41,9 @@ import java.util.Base64
  */
 class AttachmentClient(
     private val session: Session,
-    private val client: HttpClient = SealbookHttp.attachmentClient(),
+    private val injected: HttpClient? = null,
 ) {
+    private val client: HttpClient get() = injected ?: SealbookHttp.attachmentClient()
 
     /** What one upload produced, before the caller adds a preview. */
     data class Uploaded(val plan: AttachmentPlan, val contentHash: String)

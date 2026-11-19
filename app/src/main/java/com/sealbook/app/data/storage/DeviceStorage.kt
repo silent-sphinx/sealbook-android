@@ -103,6 +103,20 @@ class DeviceStorage(context: Context) {
         prefs.edit().putString("cert:$server", fingerprint).apply()
     }
 
+    /**
+     * The PEM of the certificate the user chose to trust for a server, keyed by
+     * server like [loadCert] so it is never trusted for a different one.
+     */
+    fun loadCa(server: String): String? =
+        prefs.getString("ca:$server", null)?.takeIf { it.isNotBlank() }
+
+    fun saveCa(server: String, pem: String?) {
+        prefs.edit().apply { if (pem == null) remove("ca:$server") else putString("ca:$server", pem) }.apply()
+    }
+
+    /** The server this device talks to, enrolled or not. */
+    fun currentServer(): String? = load()?.server ?: loadServer()
+
     fun clear() {
         prefs.edit().remove("device").apply()
     }

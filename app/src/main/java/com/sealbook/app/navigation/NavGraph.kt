@@ -213,14 +213,16 @@ fun SealbookNavGraph(
                 ServerSetupScreen(
                     serverUrl = uiState.serverUrl,
                     checkState = uiState.serverCheck,
-                    onCheckAndSave = { url -> authViewModel.checkAndSaveServerUrl(url) },
+                    savedCa = uiState.customCa,
+                    onCheckAndSave = { url, ca -> authViewModel.checkAndSaveServerUrl(url, ca) },
                     onClearCheck = { authViewModel.clearServerCheck() },
                 )
             } else {
                 ServerSettingsScreen(
                     serverUrl = uiState.serverUrl,
                     checkState = uiState.serverCheck,
-                    onCheckAndSave = { url -> authViewModel.checkAndSaveServerUrl(url) },
+                    savedCa = uiState.customCa,
+                    onCheckAndSave = { url, ca -> authViewModel.checkAndSaveServerUrl(url, ca) },
                     onClearCheck = { authViewModel.clearServerCheck() },
                     onBack = { navController.popBackStack() },
                 )

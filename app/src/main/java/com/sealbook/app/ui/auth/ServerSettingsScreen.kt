@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.api.CustomCa
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ServerCheckState
 
@@ -22,11 +23,13 @@ import com.sealbook.app.viewmodel.ServerCheckState
 fun ServerSettingsScreen(
     serverUrl: String,
     checkState: ServerCheckState,
-    onCheckAndSave: (String) -> Unit,
+    savedCa: CustomCa?,
+    onCheckAndSave: (String, CustomCa?) -> Unit,
     onClearCheck: () -> Unit,
     onBack: () -> Unit,
 ) {
     var draft by remember(serverUrl) { mutableStateOf(serverUrl) }
+    var ca by remember(savedCa) { mutableStateOf(savedCa) }
 
     Column(
         modifier = Modifier
@@ -81,6 +84,12 @@ fun ServerSettingsScreen(
                             unfocusedLabelColor = TextMuted,
                         ),
                     )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    CustomCaField(
+                        ca = ca,
+                        onChange = { ca = it; onClearCheck() },
+                        enabled = !checkState.isChecking,
+                    )
                     if (checkState.message != null) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -93,7 +102,7 @@ fun ServerSettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(18.dp))
                     Button(
-                        onClick = { onCheckAndSave(draft) },
+                        onClick = { onCheckAndSave(draft, ca) },
                         enabled = !checkState.isChecking,
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
                         shape = RoundedCornerShape(8.dp),

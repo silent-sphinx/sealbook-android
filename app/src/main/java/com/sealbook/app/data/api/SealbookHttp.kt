@@ -1,6 +1,7 @@
 package com.sealbook.app.data.api
 
 import android.content.Context
+import com.sealbook.app.data.storage.DeviceStorage
 import java.security.KeyStore
 import java.security.cert.X509Certificate
 import uniffi.sealbook_android.HttpClient
@@ -19,8 +20,9 @@ import uniffi.sealbook_android.HttpClient
  * One consequence worth knowing: `network_security_config.xml` no longer governs
  * the app's own traffic, because that file configures the platform stack. The
  * trust anchors are set here instead: the bundled public roots, the device's
- * system CAs only, and the debug build's development certificate. User-installed
- * and MDM CAs are left out, so one cannot intercept the sync connection.
+ * system CAs only, the debug build's development certificate, and a [CustomCa]
+ * the user chose in the app for the current server. CAs installed in the device's
+ * user or MDM store are left out, so one cannot intercept the sync connection.
  */
 object SealbookHttp {
 
@@ -38,6 +40,9 @@ object SealbookHttp {
     @Volatile
     private var debugPem: String? = null
 
+    @Volatile
+    private var customCa: CustomCa? = null
+
     /**
      * Picks up `res/raw/cert.pem` when the build variant ships one.
      *
@@ -50,19 +55,41 @@ object SealbookHttp {
         debugPem = if (id == 0) null else runCatching {
             context.resources.openRawResource(id).use { it.readBytes().decodeToString() }
         }.getOrNull()
+        val storage = DeviceStorage(context)
+        // Validated when it was saved, so a failure here is a corrupted store; the
+        // server then fails its handshake and the user can choose the CA again.
+        customCa = storage.currentServer()?.let(storage::loadCa)?.let {
+            runCatching { CustomCa.parse(it.toByteArray()) }.getOrNull()
+        }
+    }
+
+    /**
+     * Trusts [ca] from the next request on, in place of any CA trusted before.
+     * Requests already under way finish on the client they started with.
+     */
+    fun trust(ca: CustomCa?) {
+        synchronized(this) {
+            customCa = ca
+            client = null
+            attachmentClient = null
+        }
     }
 
     /** Built on first use, since reading the device trust store is slow. */
     fun client(): HttpClient =
         client ?: synchronized(this) {
-            client ?: HttpClient(debugPem, deviceRoots(), TIMEOUT_SECONDS).also { client = it }
+            client ?: HttpClient(debugPem, roots(), TIMEOUT_SECONDS).also { client = it }
         }
 
     /** As [client], with the web's two-minute timeout for 4 MiB attachment chunks. */
     fun attachmentClient(): HttpClient =
         attachmentClient ?: synchronized(this) {
-            attachmentClient ?: HttpClient(debugPem, deviceRoots(), ATTACHMENT_TIMEOUT_SECONDS).also { attachmentClient = it }
+            attachmentClient ?: HttpClient(debugPem, roots(), ATTACHMENT_TIMEOUT_SECONDS).also { attachmentClient = it }
         }
+
+    // The custom CA rides with the device roots rather than in the native client's
+    // single extra-PEM slot, which the debug build's certificate already holds.
+    private fun roots(): List<ByteArray> = deviceRoots() + customCa?.der.orEmpty()
 
     private fun deviceRoots(): List<ByteArray> = runCatching {
         val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }

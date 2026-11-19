@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.data.api.CustomCa
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ServerCheckState
 
@@ -33,10 +34,12 @@ import com.sealbook.app.viewmodel.ServerCheckState
 fun ServerSetupScreen(
     serverUrl: String,
     checkState: ServerCheckState,
-    onCheckAndSave: (String) -> Unit,
+    savedCa: CustomCa?,
+    onCheckAndSave: (String, CustomCa?) -> Unit,
     onClearCheck: () -> Unit,
 ) {
     var draft by remember(serverUrl) { mutableStateOf(serverUrl) }
+    var ca by remember(savedCa) { mutableStateOf(savedCa) }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
 
@@ -113,7 +116,7 @@ fun ServerSetupScreen(
                                 leadingIcon = { Icon(Icons.Default.Dns, contentDescription = null, tint = TextMuted) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                                keyboardActions = KeyboardActions(onGo = { if (!checkState.isChecking) onCheckAndSave(draft) }),
+                                keyboardActions = KeyboardActions(onGo = { if (!checkState.isChecking) onCheckAndSave(draft, ca) }),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -126,6 +129,13 @@ fun ServerSetupScreen(
                                     focusedLabelColor = Accent,
                                     unfocusedLabelColor = TextMuted,
                                 ),
+                            )
+
+                            Spacer(modifier = Modifier.height(18.dp))
+                            CustomCaField(
+                                ca = ca,
+                                onChange = { ca = it; onClearCheck() },
+                                enabled = !checkState.isChecking,
                             )
 
                             if (checkState.message != null) {
@@ -145,7 +155,7 @@ fun ServerSetupScreen(
 
                             Spacer(modifier = Modifier.height(18.dp))
                             Button(
-                                onClick = { onCheckAndSave(draft) },
+                                onClick = { onCheckAndSave(draft, ca) },
                                 enabled = !checkState.isChecking && draft.isNotBlank(),
                                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
                                 shape = RoundedCornerShape(10.dp),

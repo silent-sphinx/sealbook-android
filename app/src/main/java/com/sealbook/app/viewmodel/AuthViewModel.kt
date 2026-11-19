@@ -10,7 +10,9 @@ import com.sealbook.app.reminders.ReminderScheduler
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AuthClient
+import com.sealbook.app.data.api.CustomCa
 import com.sealbook.app.data.api.SealbookApi
+import com.sealbook.app.data.api.SealbookHttp
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.api.JoinPairing
 import com.sealbook.app.data.api.PairJoinStep
@@ -69,6 +71,8 @@ data class AuthUiState(
     val recoveryPhrase: String? = null,
     val pairState: PairState? = null,
     val serverCheck: ServerCheckState = ServerCheckState(),
+    /** The certificate trusted for [serverUrl] besides the public roots, if the user chose one. */
+    val customCa: CustomCa? = null,
     val biometric: BiometricUnlockState = BiometricUnlockState(),
     /** Set when the session was opened from this device's vault copy. */
     val offlineNotice: String? = null,
@@ -234,6 +238,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         AuthUiState(
             serverUrl = storedDevice?.server ?: storage.loadServer() ?: "",
             enrolledDevice = storedDevice,
+            customCa = savedCa(storedDevice?.server ?: storage.loadServer()),
             biometric = BiometricUnlockState(isEnrolled = biometrics.isEnrolled),
             queuedChanges = queuedChanges(),
             autoLockMinutes = autoLock.load(),
@@ -300,7 +305,15 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun checkAndSaveServerUrl(url: String) {
+    private fun savedCa(server: String?): CustomCa? =
+        server?.let(storage::loadCa)?.let { runCatching { CustomCa.parse(it.toByteArray()) }.getOrNull() }
+
+    /**
+     * Saves [url] once its health endpoint answers, trusting [ca] for it. The
+     * check itself runs with [ca] trusted, since a self-signed server cannot be
+     * reached without it; a failed check puts back the CA saved before.
+     */
+    fun checkAndSaveServerUrl(url: String, ca: CustomCa?) {
         val normalized = url.trim().removeSuffix("/")
         val parsed = runCatching { Uri.parse(normalized) }.getOrNull()
         if (normalized.isBlank() || parsed?.scheme !in setOf("http", "https") || parsed?.host.isNullOrBlank()) {
@@ -320,13 +333,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _uiState.update { it.copy(serverCheck = ServerCheckState(isChecking = true)) }
+            SealbookHttp.trust(ca)
             try {
                 api.checkHealth(normalized)
+                storage.saveCa(normalized, ca?.pem)
                 updateServerUrl(normalized)
                 _uiState.update {
-                    it.copy(serverCheck = ServerCheckState(isReachable = true, message = "Connection verified."))
+                    it.copy(
+                        serverCheck = ServerCheckState(isReachable = true, message = "Connection verified."),
+                        customCa = ca,
+                    )
                 }
             } catch (t: Throwable) {
+                SealbookHttp.trust(_uiState.value.customCa)
                 _uiState.update {
                     it.copy(serverCheck = ServerCheckState(isReachable = false, message = networkErrorMessage(t)))
                 }
