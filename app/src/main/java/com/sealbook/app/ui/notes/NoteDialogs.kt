@@ -229,7 +229,7 @@ fun MoveNoteDialog(
         title = { Text("Move \"${note.title}\"", color = TextPrimary, fontSize = 16.sp) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("Notebook", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Notebook", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 notebooks.forEach { notebook ->
                     Row(
                         modifier = Modifier
@@ -254,7 +254,7 @@ fun MoveNoteDialog(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("Place under", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Place under", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -390,7 +390,7 @@ fun NotesImportExportDialog(
                 HorizontalDivider(thickness = 1.dp, color = Line)
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text("Import into", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Import into", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 notebooks.forEach { notebook ->
                     Row(
                         modifier = Modifier

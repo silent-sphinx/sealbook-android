@@ -255,7 +255,7 @@ fun EventDialog(
                             value = selectedCalendar?.name ?: "Select a calendar",
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Calendar", fontSize = 11.sp) },
+                            label = { Text("Calendar", fontSize = 12.sp) },
                             leadingIcon = {
                                 Box(
                                     modifier = Modifier
@@ -363,7 +363,7 @@ fun EventDialog(
                     OutlinedTextField(
                         value = draft.location,
                         onValueChange = { draft = draft.copy(location = it) },
-                        label = { Text("Location", fontSize = 11.sp) },
+                        label = { Text("Location", fontSize = 12.sp) },
                         placeholder = { Text("Optional", color = TextMuted, fontSize = 13.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
@@ -381,7 +381,7 @@ fun EventDialog(
                     OutlinedTextField(
                         value = draft.notes,
                         onValueChange = { draft = draft.copy(notes = it) },
-                        label = { Text("Notes", fontSize = 11.sp) },
+                        label = { Text("Notes", fontSize = 12.sp) },
                         placeholder = { Text("Optional", color = TextMuted, fontSize = 13.sp) },
                         minLines = 2,
                         maxLines = 5,
@@ -395,14 +395,14 @@ fun EventDialog(
                         Text(
                             text = "Create a calendar before adding events.",
                             color = Danger,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                         )
                     }
 
                     Text(
                         text = "Times are stored in ${zone.id}.",
                         color = TextMuted,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                     )
                 }
 
@@ -551,7 +551,7 @@ private fun WhenRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = TextMuted, fontSize = 11.sp, modifier = Modifier.width(48.dp))
+        Text(label, color = TextMuted, fontSize = 12.sp, modifier = Modifier.width(48.dp))
         Text(
             text = dateLabel,
             color = TextPrimary,
@@ -666,7 +666,7 @@ private fun ParticipantField(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(name, color = TextPrimary, fontSize = 12.sp)
-                        IconButton(onClick = { onChange(participants - name) }, modifier = Modifier.size(22.dp)) {
+                        IconButton(onClick = { onChange(participants - name) }) {
                             Icon(Icons.Default.Close, contentDescription = "Remove $name", tint = TextMuted, modifier = Modifier.size(12.dp))
                         }
                     }
@@ -678,7 +678,7 @@ private fun ParticipantField(
             onValueChange = { value ->
                 if (value.endsWith(",")) add(value.dropLast(1)) else query = value
             },
-            label = { Text("Participants", fontSize = 11.sp) },
+            label = { Text("Participants", fontSize = 12.sp) },
             placeholder = { Text("Search contacts or type a name", color = TextMuted, fontSize = 12.sp) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -714,7 +714,7 @@ private fun ParticipantField(
                         )
                         contact.email?.let {
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(it, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(it, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

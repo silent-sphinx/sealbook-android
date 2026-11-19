@@ -192,13 +192,13 @@ fun RecoverScreen(
                                 Text(
                                     text = "Invalid word: ${v.invalidWords.first()}",
                                     color = Danger,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 )
                             } else if (v.isValid) {
                                 Text(
                                     text = "Valid BIP-39 phrase",
                                     color = Accent,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                             }

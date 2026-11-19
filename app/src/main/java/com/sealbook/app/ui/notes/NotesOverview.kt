@@ -115,7 +115,7 @@ private fun NotebookCover(notebook: Notebook, count: Int, onOpen: () -> Unit, mo
                         .border(1.dp, Line, RoundedCornerShape(2.dp))
                         .padding(6.dp),
                 )
-                Text(text = "$count note${if (count == 1) "" else "s"}", color = TextMuted, fontSize = 10.sp)
+                Text(text = "$count note${if (count == 1) "" else "s"}", color = TextMuted, fontSize = 12.sp)
             }
         }
         Box(
@@ -149,8 +149,8 @@ private fun RecentRow(note: Note, notebookName: String, onOpen: () -> Unit) {
         }
         Spacer(modifier = Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text(shortDate(note.updatedAt ?: note.createdAt), color = TextMuted, fontSize = 10.sp)
-            Text(notebookName, color = TextMuted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.widthIn(max = 110.dp), overflow = TextOverflow.Ellipsis)
+            Text(shortDate(note.updatedAt ?: note.createdAt), color = TextMuted, fontSize = 12.sp)
+            Text(notebookName, color = TextMuted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.widthIn(max = 110.dp), overflow = TextOverflow.Ellipsis)
         }
     }
 }

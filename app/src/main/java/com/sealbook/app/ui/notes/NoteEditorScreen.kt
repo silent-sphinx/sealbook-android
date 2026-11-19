@@ -242,7 +242,7 @@ fun NoteEditorScreen(
                     modifier = Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
+                    IconButton(onClick = onClose) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back to notes",
@@ -288,7 +288,7 @@ fun NoteEditorScreen(
                         Text(
                             text = NoteSerialization.notebookNameById(notebooks, draft.notebookId),
                             color = TextMuted,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 84.dp),
@@ -330,7 +330,7 @@ fun NoteEditorScreen(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onDelete) {
                         Icon(
                             Icons.Default.Delete,
                             contentDescription = "Delete note",
@@ -380,7 +380,7 @@ fun NoteEditorScreen(
                     Text(
                         text = editedLabel(lastEdited),
                         color = TextMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -388,7 +388,7 @@ fun NoteEditorScreen(
                     Text(
                         text = "$words word${if (words == 1) "" else "s"}",
                         color = TextMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -397,7 +397,7 @@ fun NoteEditorScreen(
                     Text(
                         text = noteSaveLabel(saveState, queuedLocally, refusal),
                         color = if (failed) Danger else TextMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 150.dp),

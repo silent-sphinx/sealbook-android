@@ -47,13 +47,13 @@ fun LegacyRosterBanner(session: Session) {
         modifier = Modifier
             .fillMaxWidth()
             .background(Danger.copy(alpha = 0.12f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = legacyRosterMessage(), color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        IconButton(onClick = { LegacyRosterNotice.dismissed = true }, modifier = Modifier.size(28.dp)) {
+        Text(text = legacyRosterMessage(), color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        IconButton(onClick = { LegacyRosterNotice.dismissed = true }) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(15.dp))
         }
     }

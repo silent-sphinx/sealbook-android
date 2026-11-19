@@ -73,11 +73,11 @@ fun ReminderField(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(Surface)
-                            .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                            .padding(start = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(label, color = TextPrimary, fontSize = 12.sp)
-                        IconButton(onClick = { onChange(alerts - alert) }, modifier = Modifier.size(22.dp)) {
+                        IconButton(onClick = { onChange(alerts - alert) }) {
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = "Remove reminder $label",
@@ -95,7 +95,7 @@ fun ReminderField(
                     value = if (alerts.isEmpty()) "No reminders" else "Add another",
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Reminders", fontSize = 11.sp) },
+                    label = { Text("Reminders", fontSize = 12.sp) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menu) },
                     singleLine = true,
                     textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
@@ -125,7 +125,7 @@ fun ReminderField(
             Text(
                 text = "Notifications are off for Sealbook, so these reminders will not show on this phone.",
                 color = TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
     }

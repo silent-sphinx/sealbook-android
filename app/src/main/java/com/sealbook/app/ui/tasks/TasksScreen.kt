@@ -407,13 +407,13 @@ private fun TaskRow(
                 },
                 onLongClickLabel = "Task actions",
             )
-            .padding(start = (row.depth * 18).dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = (row.depth * 18).dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (canFold) {
-            Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 if (row.hasChildren) {
-                    IconButton(onClick = onFold, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = onFold) {
                         Icon(
                             if (row.expanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
                             contentDescription = if (row.expanded) "Hide subtasks" else "Show subtasks",
@@ -426,7 +426,7 @@ private fun TaskRow(
         } else {
             Spacer(modifier = Modifier.width(4.dp))
         }
-        IconButton(onClick = onToggle, enabled = enabled && task.readable, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = onToggle, enabled = enabled && task.readable) {
             Icon(
                 if (task.done) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
                 contentDescription = if (task.done) "Mark as not done" else "Mark as done",
@@ -435,7 +435,7 @@ private fun TaskRow(
             )
         }
         Spacer(modifier = Modifier.width(4.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(
                 text = task.title,
                 color = if (task.done) TextMuted else TextPrimary,
@@ -461,7 +461,7 @@ private fun TaskRow(
                         Text(
                             text = details.joinToString("  ·  "),
                             color = dueTone(task, now, zone),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -510,14 +510,14 @@ private fun RollBanner(message: String, onUndo: () -> Unit, onDismiss: () -> Uni
         modifier = Modifier
             .fillMaxWidth()
             .background(Accent.copy(alpha = 0.12f))
-            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.Repeat, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(text = message, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
         TextButton(onClick = onUndo) { Text("Undo", color = Accent, fontSize = 12.sp) }
-        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+        IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(15.dp))
         }
     }
@@ -601,17 +601,17 @@ private fun AgendaHeader(group: AgendaGroup, count: Int, closed: Boolean, onTogg
         Text(
             text = group.label.uppercase(),
             color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.6.sp,
         )
         if (count > 0) {
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = count.toString(), color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted, fontSize = 11.sp)
+            Text(text = count.toString(), color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted, fontSize = 12.sp)
         }
         Spacer(modifier = Modifier.weight(1f))
         if (onAdd != null) {
-            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onAdd) {
                 Icon(
                     Icons.Default.Add,
                     contentDescription = "Add a task due ${group.label.lowercase()}",

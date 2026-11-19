@@ -174,7 +174,7 @@ fun CollectionSheet(
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )
-                    Text("${archivedRows.size}", color = TextMuted, fontSize = 11.sp)
+                    Text("${archivedRows.size}", color = TextMuted, fontSize = 12.sp)
                     Icon(
                         if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = if (open) "Hide archived ${kind}s" else "Show archived ${kind}s",
@@ -260,7 +260,7 @@ private fun ViewRow(view: CollectionView, selected: Boolean, onClick: () -> Unit
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
-        Text("${view.count}", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp))
+        Text("${view.count}", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
     }
 }
 
@@ -311,7 +311,7 @@ private fun SheetRow(
                 row.tag?.let {
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(color = Surface, shape = RoundedCornerShape(4.dp)) {
-                        Text(it, color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                        Text(it, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
                     }
                 }
             }
@@ -321,11 +321,11 @@ private fun SheetRow(
                 row.hiddenFromAll -> "Hidden from $hideFromAllLabel"
                 else -> null
             }
-            caption?.let { Text(text = it, color = TextMuted, fontSize = 11.sp) }
+            caption?.let { Text(text = it, color = TextMuted, fontSize = 12.sp) }
         }
-        row.count?.let { Text("$it", color = TextMuted, fontSize = 11.sp) }
+        row.count?.let { Text("$it", color = TextMuted, fontSize = 12.sp) }
         Box {
-            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = { menuOpen = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Actions for ${row.name}", tint = TextMuted, modifier = Modifier.size(18.dp))
             }
             DropdownMenu(

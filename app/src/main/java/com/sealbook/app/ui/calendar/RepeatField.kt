@@ -99,7 +99,7 @@ fun RepeatField(
                 value = choice.label,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Repeat", fontSize = 11.sp) },
+                label = { Text("Repeat", fontSize = 12.sp) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = repeatMenu) },
                 singleLine = true,
                 textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
@@ -132,7 +132,7 @@ fun RepeatField(
                     onValueChange = { value ->
                         onCustom(customFrequency, value.filter { it.isDigit() }.take(2).toIntOrNull() ?: 1)
                     },
-                    label = { Text("Every", fontSize = 11.sp) },
+                    label = { Text("Every", fontSize = 12.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = formTextFieldColors(),
@@ -148,7 +148,7 @@ fun RepeatField(
                         value = periodLabel(customFrequency),
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Period", fontSize = 11.sp) },
+                        label = { Text("Period", fontSize = 12.sp) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = frequencyMenu) },
                         singleLine = true,
                         textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),

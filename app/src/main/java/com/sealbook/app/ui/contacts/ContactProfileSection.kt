@@ -198,7 +198,7 @@ private fun ProfileSectionHeader(
         Text(
             text = title.uppercase(),
             color = TextMuted,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.sp,
             modifier = Modifier.weight(1f),
@@ -259,7 +259,7 @@ private fun ActionPill(
         Text(
             text = label,
             color = color.copy(alpha = if (enabled) 1f else 0.4f),
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
         )
     }
@@ -287,7 +287,7 @@ internal fun PillInput(
         Text(
             text = label.uppercase(),
             color = TextMuted.copy(alpha = 0.8f),
-            fontSize = 9.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.6.sp,
             modifier = Modifier
@@ -402,7 +402,7 @@ private fun ProfileField(
 
 @Composable
 private fun RowRemoveButton(label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+    IconButton(onClick = onClick) {
         Icon(Icons.Default.Close, contentDescription = label, tint = Danger, modifier = Modifier.size(16.dp))
     }
 }
@@ -502,12 +502,12 @@ private fun TagChip(text: String, modifier: Modifier = Modifier, onRemove: () ->
             .clip(RoundedCornerShape(6.dp))
             .border(1.dp, Line, RoundedCornerShape(6.dp))
             .background(Surface.copy(alpha = 0.5f))
-            .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(text = text, color = TextPrimary, fontSize = 12.sp)
-        IconButton(onClick = onRemove, modifier = Modifier.size(22.dp)) {
+        IconButton(onClick = onRemove) {
             Icon(
                 Icons.Default.Close,
                 contentDescription = "Remove $text",
@@ -587,7 +587,7 @@ private fun FoodPolarityGroup(
         Text(
             text = label.uppercase(),
             color = TextMuted.copy(alpha = 0.8f),
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.sp,
         )
@@ -662,12 +662,12 @@ private fun FoodChip(text: String, color: Color, modifier: Modifier = Modifier, 
             .clip(RoundedCornerShape(6.dp))
             .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
             .background(color.copy(alpha = 0.1f))
-            .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(text = text, color = color, fontSize = 12.sp)
-        IconButton(onClick = onRemove, modifier = Modifier.size(22.dp)) {
+        IconButton(onClick = onRemove) {
             Icon(
                 Icons.Default.Close,
                 contentDescription = "Remove $text",
@@ -1024,7 +1024,7 @@ private fun ProfileViewSection(
         Text(
             text = title.uppercase(),
             color = TextMuted,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.5.sp,
         )
@@ -1082,7 +1082,7 @@ private fun ProfileEntryRow(
                             Text(
                                 text = badge.uppercase(),
                                 color = Accent,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 letterSpacing = 1.sp,
                                 modifier = Modifier
@@ -1101,7 +1101,7 @@ private fun ProfileEntryRow(
                 Text(
                     text = trailingMeta.uppercase(),
                     color = TextMuted.copy(alpha = 0.8f),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     letterSpacing = 1.sp,
                     textAlign = TextAlign.End,
                     modifier = Modifier.widthIn(max = 120.dp),
@@ -1176,7 +1176,7 @@ private fun ProfileLine(text: String, lead: String? = null, note: String? = null
                 Text(
                     text = lead,
                     color = Accent,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(5.dp))
                         .background(AccentGlow)

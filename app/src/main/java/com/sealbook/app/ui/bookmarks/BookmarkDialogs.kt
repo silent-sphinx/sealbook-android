@@ -84,7 +84,7 @@ fun BookmarkFormSheet(
                 singleLine = true,
                 isError = !urlValid,
                 supportingText = if (!urlValid) {
-                    { Text("That does not look like a web address.", color = Danger, fontSize = 11.sp) }
+                    { Text("That does not look like a web address.", color = Danger, fontSize = 12.sp) }
                 } else {
                     null
                 },

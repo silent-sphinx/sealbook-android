@@ -122,7 +122,7 @@ fun BookmarksSettingsScreen(
                         OutlinedTextField(
                             value = newName,
                             onValueChange = { newName = it },
-                            label = { Text("Collection name", fontSize = 11.sp) },
+                            label = { Text("Collection name", fontSize = 12.sp) },
                             placeholder = { Text("e.g. Imported, Work, Reading list", fontSize = 13.sp) },
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),
@@ -210,7 +210,7 @@ private fun CollectionPicker(
             value = current,
             onValueChange = {},
             readOnly = true,
-            label = { Text(label, fontSize = 11.sp) },
+            label = { Text(label, fontSize = 12.sp) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),

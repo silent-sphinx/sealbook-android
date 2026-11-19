@@ -85,7 +85,7 @@ internal fun PartialDateField(
         Text(
             text = label.uppercase(),
             color = TextMuted.copy(alpha = 0.8f),
-            fontSize = 9.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.6.sp,
             maxLines = 1,

@@ -86,7 +86,7 @@ fun SealbookTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -114,7 +114,7 @@ fun SealbookTopBarAction(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(38.dp)) {
+    IconButton(onClick = onClick) {
         Icon(icon, contentDescription = contentDescription, tint = TextMuted, modifier = Modifier.size(19.dp))
     }
 }
@@ -135,7 +135,7 @@ fun SealbookMoreAction(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = { open = true }) {
             Icon(
                 Icons.Default.MoreVert,
                 contentDescription = "More",
@@ -179,7 +179,7 @@ fun SealbookMenuItem(label: String, checked: Boolean? = null, onClick: () -> Uni
  */
 @Composable
 fun SealbookRefreshAction(busy: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(38.dp)) {
+    IconButton(onClick = onClick) {
         if (busy) {
             CircularProgressIndicator(modifier = Modifier.size(17.dp), color = Accent, strokeWidth = 2.dp)
         } else {
@@ -203,7 +203,7 @@ fun SealbookLockButton(onClick: () -> Unit) {
         contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
         modifier = Modifier.height(32.dp),
     ) {
-        Text("Lock", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text("Lock", fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 

@@ -153,7 +153,7 @@ fun CalendarSettingsScreen(
                         OutlinedTextField(
                             value = newCalendarName,
                             onValueChange = { newCalendarName = it },
-                            label = { Text("New calendar name", fontSize = 11.sp) },
+                            label = { Text("New calendar name", fontSize = 12.sp) },
                             placeholder = { Text("Imported", color = TextMuted, fontSize = 13.sp) },
                             singleLine = true,
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
@@ -164,7 +164,7 @@ fun CalendarSettingsScreen(
                         Text(
                             "You have no calendar in use, so one will be created for these events.",
                             color = TextMuted,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                         )
                     } else {
                         SettingsDropdown<String?>(

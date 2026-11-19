@@ -149,7 +149,7 @@ internal fun ExportCard(
             Text("Export & save", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
         if (available == 0) {
-            Text("Nothing to export here yet.", color = TextMuted, fontSize = 11.sp)
+            Text("Nothing to export here yet.", color = TextMuted, fontSize = 12.sp)
         }
         notice?.let { (message, isError) ->
             VaultSettingsNotice(message = message, tone = if (isError) Danger else Success, onDismiss = { notice = null })
@@ -226,7 +226,7 @@ internal fun <T> SettingsDropdown(
             value = options.firstOrNull { it.value == selected }?.label ?: placeholder,
             onValueChange = {},
             readOnly = true,
-            label = { Text(label, fontSize = 11.sp) },
+            label = { Text(label, fontSize = 12.sp) },
             trailingIcon = if (choosable) {
                 { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) }
             } else {

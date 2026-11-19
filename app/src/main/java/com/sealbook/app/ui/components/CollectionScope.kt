@@ -30,7 +30,7 @@ fun TonePill(text: String, tone: Color?, modifier: Modifier = Modifier, maxWidth
     Text(
         text = text,
         color = tone?.let { lerp(TextMuted, it, 0.55f) } ?: TextMuted,
-        fontSize = 10.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -66,7 +66,7 @@ fun ScopeBar(name: String, tone: Color?, count: Int, onClick: () -> Unit) {
                 modifier = Modifier.weight(1f, fill = false),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "$count", color = TextMuted, fontSize = 11.sp)
+            Text(text = "$count", color = TextMuted, fontSize = 12.sp)
         }
         Icon(Icons.Default.ExpandMore, contentDescription = "Change", tint = TextMuted, modifier = Modifier.size(18.dp))
     }
@@ -78,7 +78,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text.uppercase(),
         color = TextMuted,
-        fontSize = 10.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 1.6.sp,
         modifier = modifier,

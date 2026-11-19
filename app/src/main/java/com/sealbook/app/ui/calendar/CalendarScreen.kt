@@ -489,7 +489,7 @@ private fun CalendarPeriodBar(
                     Text(
                         text = "Today",
                         color = if (showingToday) TextMuted else Accent,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -527,7 +527,7 @@ private fun CalendarPeriodBar(
                     Text(
                         text = entry.label,
                         color = if (active) Accent else TextMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
@@ -544,7 +544,7 @@ private fun StepButton(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(30.dp)) {
+    IconButton(onClick = onClick) {
         Icon(icon, contentDescription = contentDescription, tint = TextMuted, modifier = Modifier.size(20.dp))
     }
 }
@@ -578,13 +578,13 @@ private fun Banner(
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(Surface)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(start = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = if (tint == Danger) Danger else Accent, modifier = Modifier.size(17.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = text, color = tint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        IconButton(onClick = onDismiss, modifier = Modifier.size(22.dp)) {
+        Text(text = text, color = tint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(13.dp))
         }
     }
@@ -734,7 +734,7 @@ private fun EventSearchPanel(
                                         result.event.location?.takeIf { it.isNotBlank() },
                                     ).joinToString(" · "),
                                     color = TextMuted,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -743,7 +743,7 @@ private fun EventSearchPanel(
                                 Text(
                                     text = it,
                                     color = TextMuted.copy(alpha = 0.7f),
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.widthIn(max = 80.dp),

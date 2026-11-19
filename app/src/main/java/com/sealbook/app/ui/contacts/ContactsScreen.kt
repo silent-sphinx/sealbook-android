@@ -425,7 +425,7 @@ private fun ContactsFilterBar(
                     Text(
                         text = entry.label,
                         color = if (active) Accent else TextMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
@@ -498,16 +498,16 @@ private fun ContactSearchPanel(
                         "$matchesElsewhere more matches in other address books"
                     },
                     color = TextMuted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.weight(1f),
                 )
-                Text("Search all", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text("Search all", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         } else if (query.isNotBlank()) {
             Text(
                 text = if (resultCount == 1) "1 contact" else "$resultCount contacts",
                 color = TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
@@ -534,13 +534,13 @@ private fun SectionHeader(label: String) {
                     .border(1.dp, Line, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(label, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         } else {
             Text(
                 text = label,
                 color = Accent,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -593,7 +593,7 @@ private fun AlphabetRail(available: Set<String>, onPick: (String) -> Unit) {
                 Text(
                     text = label,
                     color = if (enabled) Accent else TextMuted.copy(alpha = 0.3f),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
@@ -703,13 +703,13 @@ private fun Banner(text: String, tint: Color, icon: ImageVector, onDismiss: () -
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(Surface)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(start = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = if (tint == Danger) Danger else Accent, modifier = Modifier.size(17.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = text, color = tint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        IconButton(onClick = onDismiss, modifier = Modifier.size(22.dp)) {
+        Text(text = text, color = tint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(13.dp))
         }
     }
@@ -752,7 +752,7 @@ fun ContactRow(contact: Contact, book: AddressBook? = null, showDivider: Boolean
                         Text(
                             text = "\"${contact.nickname}\"",
                             color = TextMuted,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

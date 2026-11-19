@@ -386,7 +386,7 @@ private fun TagFilterRow(tags: List<String>, selected: String?, onSelect: (Strin
             Text(
                 text = "#$tag",
                 color = if (active) Accent else TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
@@ -420,7 +420,7 @@ private fun CollectionCard(name: String, tone: Color, count: Int, onClick: () ->
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (count > 0) Text("$count", color = TextMuted, fontSize = 10.sp)
+        if (count > 0) Text("$count", color = TextMuted, fontSize = 12.sp)
     }
 }
 
@@ -480,7 +480,7 @@ private fun BookmarkRow(
                     Text(
                         text = bookmark.tags.joinToString(" ") { "#$it" },
                         color = AccentDim,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -573,13 +573,13 @@ internal fun BookmarkBanner(
         modifier = Modifier
             .fillMaxWidth()
             .background(tone.copy(alpha = 0.12f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = tone, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = message, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+        Text(text = message, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(15.dp))
         }
     }

@@ -368,11 +368,11 @@ private fun NoteRow(
             .clickable(onClick = onOpen)
             // Indented by depth, which is how the tree reads without a second
             // pane to draw it in.
-            .padding(start = (12 + node.depth * 14).dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = (12 + node.depth * 14).dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (node.children.isNotEmpty()) {
-            IconButton(onClick = onToggleCollapsed, modifier = Modifier.size(26.dp)) {
+            IconButton(onClick = onToggleCollapsed) {
                 Icon(
                     Icons.Default.ExpandMore,
                     contentDescription = if (collapsed) "Expand" else "Collapse",
@@ -417,11 +417,11 @@ private fun NoteRow(
         }
 
         rowDate(note.updatedAt ?: note.createdAt)?.let {
-            Text(text = it, color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(text = it, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
         }
 
         Box {
-            IconButton(onClick = { showActions = true }, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = { showActions = true }) {
                 Icon(
                     Icons.Default.ChevronRight,
                     contentDescription = "Note actions",
@@ -504,13 +504,13 @@ internal fun NoteBanner(
         modifier = Modifier
             .fillMaxWidth()
             .background(tone.copy(alpha = 0.12f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = tone, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = message, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+        Text(text = message, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(15.dp))
         }
     }

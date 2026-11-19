@@ -417,10 +417,10 @@ private fun NotesCounter(length: Int, detailed: Boolean) {
         Text(
             if (over && !detailed) "Keeping history on people? Turn on detailed contacts in Settings." else "",
             color = TextMuted,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             modifier = Modifier.weight(1f),
         )
-        Text("%,d / %,d".format(length, max), color = if (over) Danger else TextMuted, fontSize = 11.sp)
+        Text("%,d / %,d".format(length, max), color = if (over) Danger else TextMuted, fontSize = 12.sp)
     }
 }
 
@@ -451,7 +451,7 @@ private fun FormSection(
             Text(
                 text = title.uppercase(),
                 color = TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.5.sp,
                 modifier = Modifier.weight(1f),

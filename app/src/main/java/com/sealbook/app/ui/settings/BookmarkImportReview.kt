@@ -125,7 +125,7 @@ private fun FolderRow(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${folder.total} bookmark${if (folder.total == 1u) "" else "s"}", color = TextMuted, fontSize = 11.sp)
+                Text("${folder.total} bookmark${if (folder.total == 1u) "" else "s"}", color = TextMuted, fontSize = 12.sp)
             }
             ChoiceMenu(
                 current = action.kind().label,
@@ -150,7 +150,7 @@ private fun FolderRow(
                     value = action.name.orEmpty(),
                     onValueChange = { onAction(CoreFolderAction.Collection(name = it)) },
                     placeholder = { Text(name, fontSize = 12.sp) },
-                    label = { Text("Collection name", fontSize = 10.sp) },
+                    label = { Text("Collection name", fontSize = 12.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = formTextFieldColors(),

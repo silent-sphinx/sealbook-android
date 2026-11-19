@@ -83,7 +83,7 @@ fun SealbookTabBar(current: SealbookTab, onSelect: (SealbookTab) -> Unit) {
                     Text(
                         text = tab.label,
                         color = if (active) Accent else TextMuted,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }

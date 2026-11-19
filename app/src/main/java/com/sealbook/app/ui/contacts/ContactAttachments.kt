@@ -91,7 +91,7 @@ internal fun ContactAttachmentsSection(
         action = if (readOnly) null else {
             {
                 Box {
-                    IconButton(onClick = { menuOpen = true }, enabled = !busy, modifier = Modifier.size(24.dp)) {
+                    IconButton(onClick = { menuOpen = true }, enabled = !busy) {
                         Icon(Icons.Default.Add, contentDescription = "Add attachments", tint = TextMuted, modifier = Modifier.size(18.dp))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = Elevated) {
@@ -200,8 +200,8 @@ private fun AttachmentTile(attachment: ContactAttachment, modifier: Modifier, on
                 Text(
                     attachment.filename,
                     color = TextMuted.copy(alpha = 0.7f),
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,

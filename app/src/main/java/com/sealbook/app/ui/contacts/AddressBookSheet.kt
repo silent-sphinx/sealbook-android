@@ -87,7 +87,7 @@ fun AddressBookSheet(
                     Text(
                         "Tap books to show them. Pick as many as you like.",
                         color = TextMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                     )
                 }
                 IconButton(onClick = onCreate) {
@@ -235,7 +235,7 @@ private fun BookRow(
                         Text(
                             text = tag,
                             color = TextMuted,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                         )
                     }
@@ -244,12 +244,12 @@ private fun BookRow(
             Text(
                 text = caption,
                 color = TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
 
         if (onEdit != null) {
-            IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onEdit) {
                 Icon(
                     Icons.Default.Edit,
                     contentDescription = "Manage $name",

@@ -155,7 +155,7 @@ private fun DeviceRow(device: CoreDeviceEntry, enabled: Boolean, onRename: () ->
                     append(device.detail)
                 },
                 color = TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -399,11 +399,11 @@ private fun NewPhraseCard(phrase: String) {
         Text(
             "NEW RECOVERY PHRASE",
             color = Accent,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.5.sp,
         )
-        Text("Save it now. The previous phrase no longer works.", color = TextMuted, fontSize = 11.sp)
+        Text("Save it now. The previous phrase no longer works.", color = TextMuted, fontSize = 12.sp)
         words.chunked(2).forEachIndexed { row, pair ->
             Row(modifier = Modifier.fillMaxWidth()) {
                 pair.forEachIndexed { column, word ->
@@ -411,7 +411,7 @@ private fun NewPhraseCard(phrase: String) {
                         Text(
                             "${row * 2 + column + 1}",
                             color = TextMuted,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.width(22.dp),
                         )

@@ -255,7 +255,7 @@ fun TaskFormSheet(
                 Text(
                     "A subtask moved to another list leaves its parent and takes its own subtasks along.",
                     color = TextMuted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
             }
 
@@ -389,7 +389,7 @@ fun MoveTaskDialog(
         title = { Text("Move \"${task.title}\"", color = TextPrimary, fontSize = 16.sp) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("To the top of a list", color = TextMuted, fontSize = 11.sp)
+                Text("To the top of a list", color = TextMuted, fontSize = 12.sp)
                 otherLists.forEach { node ->
                     MoveOption(node.item.name, node.depth, Color(TaskRules.listTone(lists, node.item.id))) {
                         onToList(node.item.id)
@@ -397,7 +397,7 @@ fun MoveTaskDialog(
                 }
                 if (parents.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Under a task in ${TaskRules.listName(lists, listId)}", color = TextMuted, fontSize = 11.sp)
+                    Text("Under a task in ${TaskRules.listName(lists, listId)}", color = TextMuted, fontSize = 12.sp)
                     parents.forEach { node ->
                         MoveOption(node.item.title, node.depth, null) { onUnder(node.item.id) }
                     }

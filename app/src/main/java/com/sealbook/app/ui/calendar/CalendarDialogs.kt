@@ -84,7 +84,7 @@ fun CalendarListSheet(
                     Text(
                         "Tap a colour to show or hide a calendar on the grid.",
                         color = TextMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                     )
                 }
                 IconButton(onClick = onCreate) {
@@ -136,7 +136,7 @@ fun CalendarListSheet(
                         Text(
                             text = "Archived (${archivedCalendars.size})",
                             color = TextMuted,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
@@ -232,10 +232,10 @@ private fun ArchivedCalendarRow(
                     append(if (shown) ", showing" else ", archived")
                 },
                 color = TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
-        IconButton(onClick = onRestore, modifier = Modifier.size(34.dp)) {
+        IconButton(onClick = onRestore) {
             Icon(
                 Icons.Default.Unarchive,
                 contentDescription = "Restore ${calendar.name}",
@@ -243,7 +243,7 @@ private fun ArchivedCalendarRow(
                 modifier = Modifier.size(17.dp),
             )
         }
-        IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+        IconButton(onClick = onEdit) {
             Icon(
                 Icons.Default.Edit,
                 contentDescription = "Edit ${calendar.name}",
@@ -285,10 +285,10 @@ private fun CalendarRow(
             Text(
                 text = if (eventCount == 1) "1 event" else "$eventCount events",
                 color = TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
-        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
+        IconButton(onClick = onToggleFavorite) {
             Icon(
                 imageVector = if (calendar.favorite) Icons.Default.Star else Icons.Default.StarBorder,
                 contentDescription = if (calendar.favorite) "Remove from favourites" else "Add to favourites",
@@ -296,7 +296,7 @@ private fun CalendarRow(
                 modifier = Modifier.size(17.dp),
             )
         }
-        IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+        IconButton(onClick = onEdit) {
             Icon(
                 Icons.Default.Edit,
                 contentDescription = "Edit ${calendar.name}",
@@ -383,7 +383,7 @@ fun CalendarEditDialog(
                     value = name,
                     onValueChange = { name = it },
                     placeholder = { Text("Personal", color = TextMuted, fontSize = 13.sp) },
-                    label = { Text("Name", fontSize = 11.sp) },
+                    label = { Text("Name", fontSize = 12.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = formTextFieldColors(),
@@ -392,7 +392,7 @@ fun CalendarEditDialog(
                 )
 
                 Column {
-                    Text("Colour", color = TextMuted, fontSize = 11.sp)
+                    Text("Colour", color = TextMuted, fontSize = 12.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     PaletteGrid(selected = color) { color = it }
                 }
@@ -407,7 +407,7 @@ fun CalendarEditDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Favourite", color = TextPrimary, fontSize = 13.sp)
-                        Text("Sorted to the top of the list.", color = TextMuted, fontSize = 11.sp)
+                        Text("Sorted to the top of the list.", color = TextMuted, fontSize = 12.sp)
                     }
                     Switch(
                         checked = favorite,
@@ -454,7 +454,7 @@ fun CalendarEditDialog(
                                             "event${if (eventCount == 1) "" else "s"} stay in your vault."
                                 },
                                 color = TextMuted,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                             )
                         }
                         Switch(
@@ -559,7 +559,7 @@ fun CalendarProgressDialog(title: String, description: String, current: Int, tot
                 Text(
                     text = if (total > 0) "$current of $total" else "Preparing…",
                     color = TextMuted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
             }
         },

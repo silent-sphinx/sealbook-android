@@ -90,8 +90,8 @@ fun CustomCaField(
                         ca.fingerprint,
                         color = TextMuted,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
                     )
                     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(ca.notAfter)
                     Text(

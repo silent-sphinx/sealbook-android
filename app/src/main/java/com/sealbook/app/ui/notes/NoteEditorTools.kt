@@ -99,7 +99,7 @@ internal fun FormatToolbar(
 
 @Composable
 private fun ToolButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+    IconButton(onClick = onClick) {
         Icon(icon, contentDescription = label, tint = TextMuted, modifier = Modifier.size(20.dp))
     }
 }

@@ -353,7 +353,7 @@ fun ContactDetailScreen(
                                     Text(
                                         kindLabel.uppercase(),
                                         color = TextMuted.copy(alpha = 0.7f),
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                     )
                                     if (detailed && addr.current) CurrentBadge()
@@ -415,14 +415,14 @@ fun ContactDetailScreen(
                 ) {
                     if (createdAt != null) {
                         Column {
-                            Text("Created", color = TextMuted.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
-                            Text(formatTimestamp(createdAt), color = TextMuted, fontSize = 11.sp)
+                            Text("Created", color = TextMuted.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+                            Text(formatTimestamp(createdAt), color = TextMuted, fontSize = 12.sp)
                         }
                     }
                     if (updatedAt != null) {
                         Column {
-                            Text("Modified", color = TextMuted.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
-                            Text(formatTimestamp(updatedAt), color = TextMuted, fontSize = 11.sp)
+                            Text("Modified", color = TextMuted.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+                            Text(formatTimestamp(updatedAt), color = TextMuted, fontSize = 12.sp)
                         }
                     }
                 }
@@ -728,7 +728,7 @@ private fun CurrentBadge() {
     Text(
         "Current",
         color = Accent,
-        fontSize = 10.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .padding(start = 6.dp)
@@ -756,7 +756,7 @@ internal fun DetailSection(
             Text(
                 text = title.uppercase(),
                 color = TextMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.5.sp,
                 modifier = Modifier.weight(1f),
@@ -787,7 +787,7 @@ private fun DetailRow(
         Text(
             text = label.uppercase(),
             color = TextMuted.copy(alpha = 0.7f),
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.8.sp,
             modifier = Modifier.width(72.dp),
