@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.sync.ContactSyncField
 import com.sealbook.app.sync.ContactSyncPhase
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.BookSyncRow
@@ -168,6 +169,26 @@ fun ContactSyncScreen(
                             now = now,
                             onToggle = { syncViewModel.toggleBook(row.book.id) },
                             onSync = { syncViewModel.syncNow(row.book.id) },
+                        )
+                    }
+                }
+            }
+
+            if (state.enabled) {
+                Text(
+                    "Details on this phone",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                )
+                SettingsSection {
+                    Text("Names are always included.", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                    ContactSyncField.entries.forEach { field ->
+                        HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 12.dp))
+                        FieldRow(
+                            field = field,
+                            checked = field in state.fields,
+                            onToggle = { syncViewModel.toggleField(field) },
                         )
                     }
                 }
@@ -357,6 +378,17 @@ private fun BookRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FieldRow(field: ContactSyncField, checked: Boolean, onToggle: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(field.label, color = TextPrimary, style = MaterialTheme.typography.titleSmall)
+            field.hint?.let { Text(it, color = TextMuted, style = MaterialTheme.typography.bodySmall) }
+        }
+        Switch(checked = checked, onCheckedChange = { onToggle() })
     }
 }
 

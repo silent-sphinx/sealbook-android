@@ -16,8 +16,11 @@ import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.data.contact.socialUrl
 import com.sealbook.app.data.model.ChannelKind
 import com.sealbook.app.data.model.Contact
+import com.sealbook.app.data.model.ContactChannel
+import com.sealbook.app.data.model.ContactDateKind
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.UNNAMED_CONTACT_NAME
@@ -161,6 +164,8 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
         val export = client.readAll()
         // A contact in the trash, or in a book that is, leaves the phone too.
         val trashed = TrashRules.hidden(export.objects)
+        val fields = ContactSyncFields.load(context)
+        val fieldsKey = encodeSyncFields(fields)
         val contacts = mutableListOf<SyncedContact>()
         for (objectValue in export.objects) {
             if (objectValue.contentType != JSCONTACT_CONTENT_TYPE) continue
@@ -177,7 +182,7 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
                 // An archived contact is out of its book here too, so it does
                 // not linger in the phone's address book after being put away.
                 if (!contact.archived && contact.name != UNNAMED_CONTACT_NAME) {
-                    contacts += SyncedContact(contact, contactFingerprint(plain))
+                    contacts += SyncedContact(contact.forPhone(fields), contactFingerprint(plain, fieldsKey))
                 }
             } catch (_: Throwable) {
                 // Ignore malformed records during a read-only sync.
@@ -306,13 +311,13 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
         contact.emails.filter { it.value.isNotBlank() }.forEach { email ->
             row(CommonDataKinds.Email.CONTENT_ITEM_TYPE) {
                 put(CommonDataKinds.Email.ADDRESS, email.value)
-                put(CommonDataKinds.Email.TYPE, CommonDataKinds.Email.TYPE_OTHER)
+                putChannelType(CommonDataKinds.Email.TYPE, CommonDataKinds.Email.LABEL, email, emailTypes)
             }
         }
         contact.phones.filter { it.value.isNotBlank() }.forEach { phone ->
             row(CommonDataKinds.Phone.CONTENT_ITEM_TYPE) {
                 put(CommonDataKinds.Phone.NUMBER, phone.value)
-                put(CommonDataKinds.Phone.TYPE, CommonDataKinds.Phone.TYPE_OTHER)
+                putChannelType(CommonDataKinds.Phone.TYPE, CommonDataKinds.Phone.LABEL, phone, phoneTypes)
             }
         }
         avatarBytes(contact.avatar)?.let { photoBytes ->
@@ -341,6 +346,33 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
                 put(CommonDataKinds.StructuredPostal.REGION, address.region)
                 put(CommonDataKinds.StructuredPostal.POSTCODE, address.postcode)
                 put(CommonDataKinds.StructuredPostal.COUNTRY, address.country)
+            }
+        }
+        contact.nickname?.takeIf { it.isNotBlank() }?.let { nickname ->
+            row(CommonDataKinds.Nickname.CONTENT_ITEM_TYPE) {
+                put(CommonDataKinds.Nickname.NAME, nickname)
+                put(CommonDataKinds.Nickname.TYPE, CommonDataKinds.Nickname.TYPE_DEFAULT)
+            }
+        }
+        contact.dates.forEach { date ->
+            val eventDate = phoneEventDate(date.date) ?: return@forEach
+            row(CommonDataKinds.Event.CONTENT_ITEM_TYPE) {
+                put(CommonDataKinds.Event.START_DATE, eventDate)
+                when (date.kind) {
+                    ContactDateKind.BIRTHDAY -> put(CommonDataKinds.Event.TYPE, CommonDataKinds.Event.TYPE_BIRTHDAY)
+                    ContactDateKind.ANNIVERSARY -> put(CommonDataKinds.Event.TYPE, CommonDataKinds.Event.TYPE_ANNIVERSARY)
+                    ContactDateKind.CUSTOM -> {
+                        put(CommonDataKinds.Event.TYPE, CommonDataKinds.Event.TYPE_CUSTOM)
+                        put(CommonDataKinds.Event.LABEL, date.label?.ifBlank { null } ?: "Other")
+                    }
+                }
+            }
+        }
+        contact.socials.forEach { social ->
+            val url = socialUrl(social.platform, social.handle) ?: return@forEach
+            row(CommonDataKinds.Website.CONTENT_ITEM_TYPE) {
+                put(CommonDataKinds.Website.URL, url)
+                put(CommonDataKinds.Website.TYPE, CommonDataKinds.Website.TYPE_PROFILE)
             }
         }
         contact.notes?.let { note ->
@@ -397,3 +429,33 @@ private const val DELETE_BATCH_CHUNK_SIZE = 200
 private const val RECENT_SYNC_WINDOW_MS = 2 * 60 * 1000L
 
 private const val TAG = "SealbookSync"
+
+internal class ChannelTypes(val work: Int, val home: Int, val mobile: Int, val custom: Int)
+
+internal val emailTypes = ChannelTypes(
+    CommonDataKinds.Email.TYPE_WORK,
+    CommonDataKinds.Email.TYPE_HOME,
+    CommonDataKinds.Email.TYPE_MOBILE,
+    CommonDataKinds.Email.TYPE_CUSTOM,
+)
+
+internal val phoneTypes = ChannelTypes(
+    CommonDataKinds.Phone.TYPE_WORK,
+    CommonDataKinds.Phone.TYPE_HOME,
+    CommonDataKinds.Phone.TYPE_MOBILE,
+    CommonDataKinds.Phone.TYPE_CUSTOM,
+)
+
+internal fun channelType(kind: ChannelKind, types: ChannelTypes): Int = when (kind) {
+    ChannelKind.WORK -> types.work
+    ChannelKind.HOME -> types.home
+    ChannelKind.MOBILE -> types.mobile
+    ChannelKind.CUSTOM -> types.custom
+}
+
+private fun ContentValues.putChannelType(typeColumn: String, labelColumn: String, channel: ContactChannel, types: ChannelTypes) {
+    put(typeColumn, channelType(channel.kind, types))
+    if (channel.kind == ChannelKind.CUSTOM) {
+        put(labelColumn, channel.label?.ifBlank { null } ?: "Other")
+    }
+}

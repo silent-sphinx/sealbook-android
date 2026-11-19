@@ -106,8 +106,13 @@ class ContactSyncPlanTest {
 
     @Test
     fun fingerprintTracksPayload() {
-        assertEquals(contactFingerprint("{\"a\":1}"), contactFingerprint("{\"a\":1}"))
-        assertNotEquals(contactFingerprint("{\"a\":1}"), contactFingerprint("{\"a\":2}"))
-        assertEquals(64, contactFingerprint("").length)
+        assertEquals(contactFingerprint("{\"a\":1}", ""), contactFingerprint("{\"a\":1}", ""))
+        assertNotEquals(contactFingerprint("{\"a\":1}", ""), contactFingerprint("{\"a\":2}", ""))
+        assertEquals(64, contactFingerprint("", "").length)
+    }
+
+    @Test
+    fun fingerprintChangesWithTheFieldSelection() {
+        assertNotEquals(contactFingerprint("{}", "EMAILS"), contactFingerprint("{}", "EMAILS,PHONES"))
     }
 }

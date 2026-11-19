@@ -12,6 +12,8 @@ import com.sealbook.app.data.model.Contact
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.UNNAMED_CONTACT_NAME
 import com.sealbook.app.sync.BookSyncStatus
+import com.sealbook.app.sync.ContactSyncField
+import com.sealbook.app.sync.ContactSyncFields
 import com.sealbook.app.sync.ContactSyncPhase
 import com.sealbook.app.sync.ContactSyncStatus
 import com.sealbook.app.sync.SealbookContactSources
@@ -44,6 +46,7 @@ data class ContactSyncUiState(
     val autoSyncOn: Boolean = true,
     val booksLoaded: Boolean = false,
     val books: List<BookSyncRow> = emptyList(),
+    val fields: Set<ContactSyncField> = ContactSyncFields.fields.value,
     val message: String? = null,
 ) {
     val selected: List<BookSyncRow> get() = books.filter { it.selected }
@@ -93,8 +96,8 @@ class ContactSyncViewModel(
     }
 
     val uiState: StateFlow<ContactSyncUiState> = combine(
-        device, vault, ContactSyncStatus.books, message
-    ) { device, vault, statuses, message ->
+        device, vault, ContactSyncStatus.books, message, ContactSyncFields.fields
+    ) { device, vault, statuses, message, fields ->
         ContactSyncUiState(
             enabled = device.enabled,
             hasPermission = device.hasPermission,
@@ -110,6 +113,7 @@ class ContactSyncViewModel(
                     phoneCount = device.phoneCounts[book.id],
                 )
             },
+            fields = fields,
             message = message,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ContactSyncUiState())
@@ -122,6 +126,7 @@ class ContactSyncViewModel(
 
     init {
         ContactSyncStatus.init(context)
+        ContactSyncFields.init(context)
         refresh()
     }
 
@@ -179,6 +184,15 @@ class ContactSyncViewModel(
             disable()
         } else {
             apply(updated, if (bookId in updated) "Adding address book to phone Contacts." else "Address book removed from phone Contacts.")
+        }
+    }
+
+    fun toggleField(field: ContactSyncField) {
+        val current = ContactSyncFields.fields.value
+        ContactSyncFields.set(context, if (field in current) current - field else current + field)
+        if (device.value.enabled) {
+            message.value = "Updating phone Contacts with your choices."
+            syncNow()
         }
     }
 

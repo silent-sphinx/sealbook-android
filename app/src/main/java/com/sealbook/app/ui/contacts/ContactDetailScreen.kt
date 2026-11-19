@@ -1,6 +1,7 @@
 package com.sealbook.app.ui.contacts
 
 import android.content.Intent
+import com.sealbook.app.data.contact.socialUrl
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -89,21 +90,6 @@ fun ContactDetailScreen(
         addressBooks.find { it.id == contact.addressBookId }
     }
     val bookName = book?.name ?: DEFAULT_ADDRESS_BOOK_NAME
-
-    fun socialUrl(platform: String, handle: String): String? {
-        val value = handle.trim()
-        if (value.startsWith("http://") || value.startsWith("https://")) return value
-        val clean = value.removePrefix("@").trim()
-        return when {
-            platform.contains("github", ignoreCase = true) -> "https://github.com/$clean"
-            platform.contains("twitter", ignoreCase = true) || platform.equals("x", ignoreCase = true) -> "https://x.com/$clean"
-            platform.contains("linkedin", ignoreCase = true) -> "https://linkedin.com/in/$clean"
-            platform.contains("instagram", ignoreCase = true) -> "https://instagram.com/$clean"
-            platform.contains("bluesky", ignoreCase = true) || platform.contains("bsky", ignoreCase = true) -> "https://bsky.app/profile/$clean"
-            platform.contains("telegram", ignoreCase = true) || platform.equals("tg", ignoreCase = true) -> "https://t.me/$clean"
-            else -> null
-        }
-    }
 
     fun openExternal(uri: Uri) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }

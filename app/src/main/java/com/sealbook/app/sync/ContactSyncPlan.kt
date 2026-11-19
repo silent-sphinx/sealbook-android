@@ -68,10 +68,11 @@ fun <T> planContactSync(
 }
 
 /** Bump when the phone-side mapping changes, so every contact is rewritten once. */
-private const val CONTACT_MAPPING_VERSION = 1
+private const val CONTACT_MAPPING_VERSION = 3
 
-fun contactFingerprint(payload: String): String {
+/** [fieldsKey] is part of the hash so changing which fields sync rewrites every contact once. */
+fun contactFingerprint(payload: String, fieldsKey: String): String {
     val digest = MessageDigest.getInstance("SHA-256")
-        .digest("$CONTACT_MAPPING_VERSION:$payload".toByteArray(Charsets.UTF_8))
+        .digest("$CONTACT_MAPPING_VERSION:$fieldsKey:$payload".toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { "%02x".format(it) }
 }
