@@ -1,47 +1,116 @@
 package com.sealbook.app.ui.notes
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.RemoveRedEye
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.window.PopupProperties
+import com.sealbook.app.data.model.Note
+import com.sealbook.app.data.model.NoteDraft
+import com.sealbook.app.data.model.Notebook
+import com.sealbook.app.data.note.Markdown
 import com.sealbook.app.data.note.MarkdownEditing
+import com.sealbook.app.data.note.MarkdownEditing.LinePrefix
+import com.sealbook.app.data.note.MarkdownHighlight
+import com.sealbook.app.data.note.NoteExport
+import com.sealbook.app.data.note.NoteSaveState
+import com.sealbook.app.data.note.NoteSegments
+import com.sealbook.app.data.note.NoteSerialization
+import com.sealbook.app.data.note.NoteTables
+import com.sealbook.app.data.note.NoteTree
+import com.sealbook.app.data.note.noteSaveLabel
+import com.sealbook.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_core.CoreNoteAttachment
-import com.sealbook.app.data.model.Note
-import com.sealbook.app.data.model.NoteDraft
-import com.sealbook.app.data.model.Notebook
-import com.sealbook.app.data.note.NoteExport
-import com.sealbook.app.data.note.NoteSerialization
-import com.sealbook.app.ui.theme.*
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlin.math.roundToInt
+
+private val EDITED_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+
+private fun editedLabel(iso: String?): String =
+    iso?.let {
+        runCatching { OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault()).format(EDITED_FORMAT) }.getOrNull()
+    } ?: "Not saved yet"
+
+/** The block menu a `/` on an empty line opens, as the web editor's slash menu does. */
+private enum class SlashBlock(val label: String) {
+    TEXT("Text"),
+    HEADING1("Heading 1"),
+    HEADING2("Heading 2"),
+    HEADING3("Heading 3"),
+    BULLETS("Bulleted list"),
+    NUMBERS("Numbered list"),
+    TASKS("Task list"),
+    QUOTE("Quote"),
+    CODE("Code block"),
+    TABLE("Table"),
+    DIVIDER("Divider"),
+    PHOTO("Photo"),
+    ;
+
+    /** The edit this block makes on the emptied line; the photo block is a picker instead. */
+    fun apply(edit: MarkdownEditing.Edit): MarkdownEditing.Edit = when (this) {
+        TEXT, PHOTO -> edit
+        HEADING1 -> MarkdownEditing.setHeading(edit, 1)
+        HEADING2 -> MarkdownEditing.setHeading(edit, 2)
+        HEADING3 -> MarkdownEditing.setHeading(edit, 3)
+        BULLETS -> MarkdownEditing.linePrefix(edit, LinePrefix.BULLET)
+        NUMBERS -> MarkdownEditing.linePrefix(edit, LinePrefix.NUMBERED)
+        TASKS -> MarkdownEditing.linePrefix(edit, LinePrefix.TASK)
+        QUOTE -> MarkdownEditing.linePrefix(edit, LinePrefix.QUOTE)
+        CODE -> MarkdownEditing.codeBlock(edit)
+        TABLE -> MarkdownEditing.table(edit)
+        DIVIDER -> MarkdownEditing.rule(edit)
+    }
+}
 
 /**
  * One note, open.
@@ -49,6 +118,9 @@ import com.sealbook.app.ui.theme.*
  * There is no save button: the view model writes a moment after the typing
  * stops and again on the way out, which is how the web client behaves and what
  * keeps a note from being lost to a back gesture.
+ *
+ * The body is edited as markdown, styled as it is typed rather than switched to
+ * a separate preview.
  */
 @Composable
 fun NoteEditorScreen(
@@ -56,13 +128,16 @@ fun NoteEditorScreen(
     noteId: String,
     notebooks: List<Notebook>,
     notes: List<Note>,
-    saving: Boolean,
+    saveState: NoteSaveState,
+    queuedLocally: Boolean,
+    refusal: String?,
     errorMessage: String?,
     onEdit: ((NoteDraft) -> NoteDraft) -> Unit,
     onClose: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onDismissError: () -> Unit,
+    onOpenNote: (Note) -> Unit = {},
     uploadingPhoto: Boolean = false,
     onToggleTask: (Int) -> Unit = {},
     onAddPhoto: (ByteArray, String, String, (String, String) -> Unit) -> Unit = { _, _, _, _ -> },
@@ -70,24 +145,64 @@ fun NoteEditorScreen(
     onPhotoTooLarge: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    var preview by remember { mutableStateOf(false) }
     var showNotebookPicker by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<CoreNoteAttachment?>(null) }
-    var field by remember(noteId) { mutableStateOf(TextFieldValue(draft.body)) }
+    val bodyFocus = remember { FocusRequester() }
 
-    LaunchedEffect(draft.body) {
-        if (draft.body != field.text) {
-            val end = draft.body.length
-            field = TextFieldValue(draft.body, TextRange(field.selection.start.coerceAtMost(end), field.selection.end.coerceAtMost(end)))
+    // The body as runs of text with each table lifted out; a text run keeps its own
+    // cursor, and the one last touched is where the toolbar and slash menu act.
+    val segments = remember(draft.body) { NoteSegments.split(draft.body) }
+    val fields = remember(noteId) { mutableStateMapOf<Int, TextFieldValue>() }
+    var activeText by remember(noteId) { mutableIntStateOf(0) }
+    var focusTable by remember(noteId) { mutableStateOf<Int?>(null) }
+    var awaitingTable by remember(noteId) { mutableStateOf(false) }
+
+    fun textAt(index: Int): String? = (segments.getOrNull(index) as? NoteSegments.Segment.Text)?.text
+
+    fun valueAt(index: Int): TextFieldValue {
+        val text = textAt(index).orEmpty()
+        val stored = fields[index]
+        return if (stored != null && stored.text == text) {
+            stored
+        } else {
+            val selection = stored?.selection
+            TextFieldValue(text, TextRange((selection?.start ?: 0).coerceAtMost(text.length), (selection?.end ?: 0).coerceAtMost(text.length)))
         }
     }
 
+    fun commitText(index: Int, value: TextFieldValue) {
+        val replacement = NoteSegments.replaceText(segments, index, value.text)
+        fields[index] = if (replacement.text == value.text && replacement.caretShift == 0) {
+            value
+        } else {
+            TextFieldValue(
+                replacement.text,
+                TextRange(
+                    (value.selection.start + replacement.caretShift).coerceAtMost(replacement.text.length),
+                    (value.selection.end + replacement.caretShift).coerceAtMost(replacement.text.length),
+                ),
+            )
+        }
+        if (replacement.body != draft.body) onEdit { it.copy(body = replacement.body) }
+    }
+
     fun apply(change: (MarkdownEditing.Edit) -> MarkdownEditing.Edit) {
-        val current = field
+        val index = if (textAt(activeText) != null) activeText else segments.indexOfLast { it is NoteSegments.Segment.Text }
+        val current = valueAt(index)
         val result = change(MarkdownEditing.Edit(current.text, current.selection.min, current.selection.max))
-        field = TextFieldValue(result.text, TextRange(result.start, result.end))
-        onEdit { it.copy(body = result.text) }
+        commitText(index, TextFieldValue(result.text, TextRange(result.start, result.end)))
+    }
+
+    // A table just inserted takes the cursor into its first cell, as the web's does.
+    LaunchedEffect(segments, awaitingTable) {
+        if (!awaitingTable) return@LaunchedEffect
+        val index = segments.indexOfFirst { it is NoteSegments.Segment.Table && it.text == NoteTables.TEMPLATE }
+        if (index >= 0) {
+            focusTable = index
+            awaitingTable = false
+        }
     }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -100,58 +215,89 @@ fun NoteEditorScreen(
             onAddPhoto(bytes, picked.name, picked.mime) { id, alt -> apply { MarkdownEditing.photo(it, alt, id) } }
         }
     }
+    fun pickPhoto() = photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
     val words = remember(draft.body) { NoteSerialization.noteWordCount(draft.body) }
-    val parent = remember(draft.parentId, notes) {
-        draft.parentId?.let { id -> notes.firstOrNull { it.id == id } }
+    val ancestors = remember(draft.parentId, notes) { NoteTree.ancestors(notes, draft.parentId) }
+    val lastEdited = remember(noteId, notes, draft.updatedAt, draft.createdAt) {
+        val stored = notes.firstOrNull { it.id == noteId }
+        (stored?.updatedAt ?: stored?.createdAt) ?: (draft.updatedAt ?: draft.createdAt)
     }
+    val palette = MarkdownPalette(
+        accent = Accent,
+        accentDim = AccentDim,
+        muted = TextMuted,
+        text = TextPrimary,
+        surface = Surface,
+        line = Line,
+        checked = NoteGreen,
+    )
+    val activeSelected = fields[activeText]?.selection?.collapsed == false
 
     Scaffold(
         containerColor = Background,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth().background(Background).statusBarsPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onClose) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back to notes",
                             tint = TextPrimary,
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ancestors.forEach { ancestor ->
+                            Text(
+                                text = ancestor.title.ifBlank { "Untitled note" },
+                                color = TextMuted,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .widthIn(max = 96.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable { onOpenNote(ancestor) },
+                            )
+                            Text(" / ", color = TextMuted, fontSize = 13.sp)
+                        }
+                        Text(
+                            text = draft.title.ifBlank { "Untitled note" },
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Surface)
+                            .clickable { showNotebookPicker = true }
+                            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = NoteSerialization.notebookNameById(notebooks, draft.notebookId),
                             color = TextMuted,
                             fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 84.dp),
                         )
-                        parent?.let {
-                            Text(
-                                text = "in ${it.title}",
-                                color = TextMuted,
-                                fontSize = 10.sp,
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = { onEdit { it.copy(pinned = !it.pinned) } },
-                        modifier = Modifier.size(38.dp),
-                    ) {
                         Icon(
-                            Icons.Default.PushPin,
-                            contentDescription = if (draft.pinned) "Unpin note" else "Pin note",
-                            tint = if (draft.pinned) Accent else TextMuted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(onClick = { preview = !preview }, modifier = Modifier.size(38.dp)) {
-                        Icon(
-                            Icons.Default.RemoveRedEye,
-                            contentDescription = if (preview) "Edit note" else "Preview note",
-                            tint = if (preview) Accent else TextMuted,
-                            modifier = Modifier.size(18.dp),
+                            Icons.Default.ExpandMore,
+                            contentDescription = "Move to notebook",
+                            tint = TextMuted,
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                     IconButton(
@@ -175,7 +321,7 @@ fun NoteEditorScreen(
                                 )
                             )
                         },
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
                             Icons.Default.Share,
@@ -184,11 +330,11 @@ fun NoteEditorScreen(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(38.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
                         Icon(
                             Icons.Default.Delete,
                             contentDescription = "Delete note",
-                            tint = Danger,
+                            tint = TextMuted,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -204,46 +350,58 @@ fun NoteEditorScreen(
                     .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
             ) {
                 HorizontalDivider(thickness = 1.dp, color = Line)
-                if (!preview) {
-                    FormatToolbar(
-                        uploadingPhoto = uploadingPhoto,
-                        onHeading = { apply(MarkdownEditing::heading) },
-                        onWrap = { marker -> apply { MarkdownEditing.wrap(it, marker) } },
-                        onPrefix = { prefix -> apply { MarkdownEditing.linePrefix(it, prefix) } },
-                        onCodeBlock = { apply(MarkdownEditing::codeBlock) },
-                        onLink = { apply(MarkdownEditing::link) },
-                        onTable = { apply(MarkdownEditing::table) },
-                        onPhoto = {
-                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                    )
-                    HorizontalDivider(thickness = 1.dp, color = Line)
+                FormatToolbar(
+                    uploadingPhoto = uploadingPhoto,
+                    hasSelection = activeSelected,
+                    onHeading = { apply(MarkdownEditing::heading) },
+                    onWrap = { marker -> apply { MarkdownEditing.wrap(it, marker) } },
+                    onPrefix = { prefix -> apply { MarkdownEditing.linePrefix(it, prefix) } },
+                    onCodeBlock = { apply(MarkdownEditing::codeBlock) },
+                    onLink = { apply(MarkdownEditing::link) },
+                    onTable = {
+                        awaitingTable = true
+                        apply(MarkdownEditing::table)
+                    },
+                    onPhoto = ::pickPhoto,
+                )
+                HorizontalDivider(thickness = 1.dp, color = Line)
+                val failed = saveState is NoteSaveState.Failed || refusal != null
+                val dot = when {
+                    failed -> Danger
+                    saveState == NoteSaveState.Clean -> NoteGreen
+                    else -> NoteGold
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text(
+                        text = editedLabel(lastEdited),
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                     Text(
                         text = "$words word${if (words == 1) "" else "s"}",
                         color = TextMuted,
                         fontSize = 11.sp,
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = buildString {
-                            append(if (saving) "Saving..." else "Saved")
-                            shortDate(draft.createdAt).takeIf { it.isNotEmpty() }?.let { append(" · Created $it") }
-                        },
-                        color = TextMuted,
-                        fontSize = 11.sp,
                         maxLines = 1,
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    TextButton(onClick = { showNotebookPicker = true }) {
-                        Text("Notebook", color = Accent, fontSize = 12.sp)
-                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(dot))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = noteSaveLabel(saveState, queuedLocally, refusal),
+                        color = if (failed) Danger else TextMuted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 150.dp),
+                    )
                 }
             }
         },
@@ -253,68 +411,82 @@ fun NoteEditorScreen(
                 NoteBanner(message = it, tone = Danger, icon = Icons.Default.ErrorOutline, onDismiss = onDismissError)
             }
 
-            BasicTextField(
-                value = draft.title,
-                onValueChange = { title -> onEdit { it.copy(title = title) } },
-                textStyle = TextStyle(
-                    color = TextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                cursorBrush = SolidColor(Accent),
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
-                decorationBox = { field ->
-                    if (draft.title.isEmpty()) {
-                        Text("Untitled note", color = TextMuted, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    field()
-                },
-            )
-            HorizontalDivider(thickness = 1.dp, color = Line)
+            // Title and body scroll together, as the web's note column does.
+            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 768.dp)
+                        .fillMaxWidth()
+                        .align(Alignment.CenterHorizontally)
+                        .padding(horizontal = 20.dp),
+                ) {
+                    BasicTextField(
+                        value = draft.title,
+                        onValueChange = { title -> onEdit { it.copy(title = title.replace("\n", " ")) } },
+                        textStyle = TextStyle(
+                            color = TextPrimary,
+                            fontSize = 28.sp,
+                            lineHeight = 34.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        cursorBrush = SolidColor(Accent),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = {
+                            bodyFocus.requestFocus()
+                            fields[0] = valueAt(0).copy(selection = TextRange(0))
+                        }),
+                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
+                        decorationBox = { inner ->
+                            if (draft.title.isEmpty()) {
+                                Text("Untitled note", color = TextMuted, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            inner()
+                        },
+                    )
 
-            if (preview) {
-                MarkdownBody(
-                    source = draft.body,
-                    attachments = draft.attachments,
-                    onToggleTask = onToggleTask,
-                    onOpenPhoto = { viewing = it },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                )
-            } else {
-                BasicTextField(
-                    value = field,
-                    onValueChange = { value ->
-                        field = value
-                        if (value.text != draft.body) onEdit { it.copy(body = value.text) }
-                    },
-                    textStyle = TextStyle(
-                        color = TextPrimary,
-                        fontSize = 15.sp,
-                        lineHeight = 23.sp,
-                        fontFamily = FontFamily.Monospace,
-                    ),
-                    cursorBrush = SolidColor(Accent),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    decorationBox = { field ->
-                        if (draft.body.isEmpty()) {
-                            Text(
-                                "Write in Markdown. Headings, lists, tables and links all render in preview.",
-                                color = TextMuted,
-                                fontSize = 14.sp,
+                    val lastIndex = segments.lastIndex
+                    segments.forEachIndexed { index, segment ->
+                        when (segment) {
+                            is NoteSegments.Segment.Text -> NoteTextBlock(
+                                value = valueAt(index),
+                                onValueChange = { value ->
+                                    fields[index] = value
+                                    if (value.text != segment.text) commitText(index, value)
+                                },
+                                palette = palette,
+                                showPlaceholder = draft.body.isEmpty() && index == 0,
+                                focusRequester = bodyFocus.takeIf { index == 0 },
+                                onFocused = { activeText = index },
+                                minHeight = if (index == lastIndex) 320.dp else 0.dp,
+                                lastBlock = index == lastIndex,
+                                onSlash = { block ->
+                                    if (block == SlashBlock.TABLE) awaitingTable = true
+                                    activeText = index
+                                    apply { block.apply(MarkdownEditing.removeSlashCommand(it)) }
+                                    if (block == SlashBlock.PHOTO) pickPhoto()
+                                },
+                                onToggleTask = { line -> onToggleTask(NoteSegments.lineOffset(segments, index) + line) },
+                                onOpenPhoto = { id -> draft.attachments.firstOrNull { it.id == id }?.let { viewing = it } },
+                            )
+
+                            is NoteSegments.Segment.Table -> NoteTableBlock(
+                                source = segment.text,
+                                palette = palette,
+                                onChange = { source ->
+                                    val body = NoteSegments.replaceTable(segments, index, source)
+                                    if (body != draft.body) onEdit { it.copy(body = body) }
+                                },
+                                onDelete = {
+                                    val body = NoteSegments.removeTable(segments, index)
+                                    onEdit { it.copy(body = body) }
+                                },
+                                focusFirstCell = focusTable == index,
+                                onFocusedFirstCell = { focusTable = null },
                             )
                         }
-                        field()
-                    },
-                )
+                    }
+                }
             }
         }
     }
@@ -334,6 +506,142 @@ fun NoteEditorScreen(
             },
             onDismiss = { showNotebookPicker = false },
         )
+    }
+}
+
+/**
+ * One run of the note's text, edited as markdown and drawn as the web sets it.
+ *
+ * Syntax characters show only on the lines the cursor is on; elsewhere they are
+ * shrunk away, and the quote bar, code box, rule, bullets and checkboxes are
+ * drawn behind the text.
+ */
+@Composable
+private fun NoteTextBlock(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    palette: MarkdownPalette,
+    showPlaceholder: Boolean,
+    focusRequester: FocusRequester?,
+    onFocused: () -> Unit,
+    minHeight: androidx.compose.ui.unit.Dp,
+    lastBlock: Boolean,
+    onSlash: (SlashBlock) -> Unit,
+    onToggleTask: (Int) -> Unit,
+    onOpenPhoto: (String) -> Unit,
+) {
+    val density = LocalDensity.current
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    var slashDismissed by remember { mutableStateOf(false) }
+    val cache = remember { MarkdownSpanCache() }
+
+    val text = value.text
+    val active = if (focused) {
+        val from = text.lastIndexOf('\n', (value.selection.min - 1).coerceAtLeast(-1)) + 1
+        val to = text.indexOf('\n', value.selection.max).let { if (it == -1) text.length else it }
+        from..to
+    } else {
+        null
+    }
+    val transformation = remember(palette, active) { MarkdownVisualTransformation(palette, cache, active) }
+
+    val slashQuery = if (focused && value.selection.collapsed) MarkdownEditing.slashQuery(text, value.selection.start) else null
+    LaunchedEffect(slashQuery == null) { if (slashQuery == null) slashDismissed = false }
+    val slashItems = remember(slashQuery) {
+        slashQuery?.let { query -> SlashBlock.entries.filter { it.label.contains(query.trim(), ignoreCase = true) } }.orEmpty()
+    }
+
+    val currentText = rememberUpdatedState(text)
+    val currentToggle = rememberUpdatedState(onToggleTask)
+    val currentPhoto = rememberUpdatedState(onOpenPhoto)
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = TextStyle(
+                color = TextPrimary,
+                fontSize = 15.sp,
+                lineHeight = 26.sp,
+            ),
+            cursorBrush = SolidColor(Accent),
+            visualTransformation = transformation,
+            onTextLayout = { layout = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = minHeight)
+                .padding(bottom = if (lastBlock) 48.dp else 0.dp)
+                .noteBlockDecor(layout = { layout }, spans = { cache.spans(text) }, palette = palette)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (it.isFocused) onFocused()
+                }
+                .pointerInput(Unit) {
+                    // Watched on the initial pass and never consumed, so a tap on a
+                    // task box or photo still places the cursor.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val up = waitForUpOrCancellation(pass = PointerEventPass.Initial) ?: return@awaitEachGesture
+                        if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                        val result = layout ?: return@awaitEachGesture
+                        val source = currentText.value
+                        val offset = result.getOffsetForPosition(up.position).coerceIn(0, source.length)
+                        val hit = MarkdownHighlight.spans(source).firstOrNull {
+                            (it.kind == MarkdownHighlight.Kind.TASK_BOX ||
+                                it.kind == MarkdownHighlight.Kind.TASK_DONE ||
+                                it.kind == MarkdownHighlight.Kind.IMAGE) &&
+                                offset >= it.start && offset <= it.end
+                        } ?: return@awaitEachGesture
+                        if (hit.kind == MarkdownHighlight.Kind.IMAGE) {
+                            val id = source.substring(hit.start, hit.end)
+                                .substringAfter("(${Markdown.ATTACHMENT_SCHEME}", "")
+                                .substringBefore(")")
+                                .trim()
+                            if (id.isNotEmpty()) currentPhoto.value(id)
+                        } else {
+                            currentToggle.value(source.take(hit.start).count { it == '\n' })
+                        }
+                    }
+                },
+            decorationBox = { inner ->
+                if (showPlaceholder) {
+                    Text(
+                        "Write something. Press / for blocks, or type markdown.",
+                        color = TextMuted,
+                        fontSize = 15.sp,
+                        lineHeight = 26.sp,
+                    )
+                }
+                inner()
+            },
+        )
+
+        val result = layout
+        if (slashQuery != null && slashItems.isNotEmpty() && !slashDismissed && result != null) {
+            val caret = result.getCursorRect(value.selection.start.coerceIn(0, result.layoutInput.text.length))
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(caret.left.roundToInt(), caret.top.roundToInt()) }
+                    .size(1.dp, with(density) { caret.height.toDp() }),
+            ) {
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { slashDismissed = true },
+                    containerColor = Elevated,
+                    // Not focusable, so the keyboard and cursor stay in the note.
+                    properties = PopupProperties(focusable = false),
+                ) {
+                    slashItems.forEach { block ->
+                        DropdownMenuItem(
+                            text = { Text(block.label, color = TextPrimary, fontSize = 13.sp) },
+                            onClick = { onSlash(block) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

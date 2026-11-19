@@ -75,6 +75,37 @@ object MarkdownEditing {
         return replaceSpan(edit, from, to, next)
     }
 
+    /** Gives the cursor's line a heading of exactly [level], replacing any it has. */
+    fun setHeading(edit: Edit, level: Int): Edit {
+        val (from, to) = lineSpan(edit.copy(end = edit.start))
+        val rest = edit.text.substring(from, to).replaceFirst(HEADING_PREFIX, "")
+        return replaceSpan(edit, from, to, "#".repeat(level.coerceIn(1, 3)) + " " + rest)
+    }
+
+    /** A thematic break on its own line, with the cursor on the empty line after it. */
+    fun rule(edit: Edit): Edit = insertBlock(edit, "---\n", 4, 4)
+
+    private val SLASH_COMMAND = Regex("^/([A-Za-z0-9 ]{0,20})$")
+
+    /**
+     * The text typed after a `/` that opens an otherwise empty line, when the
+     * cursor sits at the end of it; null anywhere else, so a slash in the middle
+     * of a sentence or a path never opens the block menu.
+     */
+    fun slashQuery(text: String, cursor: Int): String? {
+        if (cursor !in 0..text.length) return null
+        val lineStart = text.lastIndexOf('\n', cursor - 1) + 1
+        val lineEnd = text.indexOf('\n', cursor).let { if (it == -1) text.length else it }
+        if (lineEnd != cursor) return null
+        return SLASH_COMMAND.find(text.substring(lineStart, cursor))?.groupValues?.get(1)
+    }
+
+    /** Removes the `/query` the cursor's line holds, leaving the cursor on the emptied line. */
+    fun removeSlashCommand(edit: Edit): Edit {
+        val lineStart = edit.text.lastIndexOf('\n', edit.start - 1) + 1
+        return Edit(edit.text.removeRange(lineStart, edit.start), lineStart, lineStart)
+    }
+
     /** Fences the selected lines as a code block, or unfences a block the selection sits in. */
     fun codeBlock(edit: Edit): Edit {
         val (from, to) = lineSpan(edit)
@@ -98,7 +129,7 @@ object MarkdownEditing {
     }
 
     /** A two-column table on lines of its own, with the first header cell selected. */
-    fun table(edit: Edit): Edit = insertBlock(edit, "| Column | Column |\n| --- | --- |\n|  |  |", 2, 8)
+    fun table(edit: Edit): Edit = insertBlock(edit, NoteTables.TEMPLATE, 2, 8)
 
     /** A photo reference on a line of its own, after the cursor. */
     fun photo(edit: Edit, alt: String, attachmentId: String): Edit {

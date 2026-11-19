@@ -16,6 +16,17 @@ class NoteTreeTest {
         Note(id = id, title = id, parentId = parent, notebookId = notebook)
 
     @Test
+    fun ancestorsRunOutermostFirstAndStopAtGapsAndCycles() {
+        val notes = listOf(note("a"), note("b", parent = "a"), note("c", parent = "b"))
+        assertEquals(listOf("a", "b"), NoteTree.ancestors(notes, "b").map { it.id })
+        assertEquals(emptyList<String>(), NoteTree.ancestors(notes, null))
+        assertEquals(emptyList<String>(), NoteTree.ancestors(notes, "gone"))
+
+        val loop = listOf(note("x", parent = "y"), note("y", parent = "x"))
+        assertEquals(2, NoteTree.ancestors(loop, "y").size)
+    }
+
+    @Test
     fun childrenNestUnderTheirParent() {
         val notes = listOf(note("a"), note("b", parent = "a"), note("c", parent = "b"))
         val tree = NoteTree.build(notes, DEFAULT_NOTEBOOK_ID)

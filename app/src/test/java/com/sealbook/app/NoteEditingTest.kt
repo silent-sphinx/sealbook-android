@@ -56,6 +56,35 @@ class NoteEditingTest {
     }
 
     @Test
+    fun aHeadingLevelIsSetNotCycled() {
+        assertEquals("## Title", MarkdownEditing.setHeading(Edit("Title", 0, 0), 2).text)
+        assertEquals("### Title", MarkdownEditing.setHeading(Edit("# Title", 3, 3), 3).text)
+    }
+
+    @Test
+    fun aDividerLeavesTheCursorOnTheNextLine() {
+        val rule = MarkdownEditing.rule(Edit("above", 5, 5))
+        assertEquals("above\n\n---\n", rule.text)
+        assertEquals(rule.text.length, rule.start)
+    }
+
+    @Test
+    fun theSlashMenuOpensOnlyForASlashThatStartsAnEmptyLine() {
+        assertEquals("", MarkdownEditing.slashQuery("/", 1))
+        assertEquals("head", MarkdownEditing.slashQuery("text\n/head", 10))
+        assertEquals(null, MarkdownEditing.slashQuery("and/or", 6))
+        assertEquals(null, MarkdownEditing.slashQuery("see /path", 9))
+        assertEquals(null, MarkdownEditing.slashQuery("/head tail", 5))
+    }
+
+    @Test
+    fun theSlashCommandIsRemovedBeforeTheBlockIsApplied() {
+        val cleared = MarkdownEditing.removeSlashCommand(Edit("one\n/ta", 7, 7))
+        assertEquals(Edit("one\n", 4, 4), cleared)
+        assertEquals("one\n- [ ] ", MarkdownEditing.linePrefix(cleared, LinePrefix.TASK).text)
+    }
+
+    @Test
     fun aLinkSelectsItsAddress() {
         val link = MarkdownEditing.link(Edit("see docs", 4, 8))
         assertEquals("see [docs](https://)", link.text)

@@ -48,10 +48,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_core.CoreNoteAttachment
 
-/** The formatting row above the keyboard, in place of the web's slash and bubble menus. */
+/**
+ * The formatting row above the keyboard. With text selected it offers the inline
+ * marks, as the web's selection bubble does; otherwise the block actions, which
+ * the slash menu also reaches.
+ */
 @Composable
 internal fun FormatToolbar(
     uploadingPhoto: Boolean,
+    hasSelection: Boolean,
     onHeading: () -> Unit,
     onWrap: (String) -> Unit,
     onPrefix: (LinePrefix) -> Unit,
@@ -67,24 +72,27 @@ internal fun FormatToolbar(
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolButton(Icons.Default.Title, "Heading", onHeading)
-        ToolButton(Icons.Default.FormatBold, "Bold") { onWrap("**") }
-        ToolButton(Icons.Default.FormatItalic, "Italic") { onWrap("*") }
-        ToolButton(Icons.Default.FormatStrikethrough, "Strikethrough") { onWrap("~~") }
-        ToolButton(Icons.Default.Code, "Inline code") { onWrap("`") }
-        ToolButton(Icons.AutoMirrored.Filled.FormatListBulleted, "Bulleted list") { onPrefix(LinePrefix.BULLET) }
-        ToolButton(Icons.Default.FormatListNumbered, "Numbered list") { onPrefix(LinePrefix.NUMBERED) }
-        ToolButton(Icons.Default.CheckBox, "Task list") { onPrefix(LinePrefix.TASK) }
-        ToolButton(Icons.Default.FormatQuote, "Quote") { onPrefix(LinePrefix.QUOTE) }
-        ToolButton(Icons.Default.DataObject, "Code block", onCodeBlock)
-        ToolButton(Icons.Default.Link, "Link", onLink)
-        ToolButton(Icons.Default.TableChart, "Table", onTable)
-        if (uploadingPhoto) {
-            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-            }
+        if (hasSelection) {
+            ToolButton(Icons.Default.FormatBold, "Bold") { onWrap("**") }
+            ToolButton(Icons.Default.FormatItalic, "Italic") { onWrap("*") }
+            ToolButton(Icons.Default.FormatStrikethrough, "Strikethrough") { onWrap("~~") }
+            ToolButton(Icons.Default.Code, "Inline code") { onWrap("`") }
+            ToolButton(Icons.Default.Link, "Link", onLink)
         } else {
-            ToolButton(Icons.Default.AddPhotoAlternate, "Add photo", onPhoto)
+            ToolButton(Icons.Default.Title, "Heading", onHeading)
+            ToolButton(Icons.AutoMirrored.Filled.FormatListBulleted, "Bulleted list") { onPrefix(LinePrefix.BULLET) }
+            ToolButton(Icons.Default.FormatListNumbered, "Numbered list") { onPrefix(LinePrefix.NUMBERED) }
+            ToolButton(Icons.Default.CheckBox, "Task list") { onPrefix(LinePrefix.TASK) }
+            ToolButton(Icons.Default.FormatQuote, "Quote") { onPrefix(LinePrefix.QUOTE) }
+            ToolButton(Icons.Default.DataObject, "Code block", onCodeBlock)
+            ToolButton(Icons.Default.TableChart, "Table", onTable)
+            if (uploadingPhoto) {
+                Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                }
+            } else {
+                ToolButton(Icons.Default.AddPhotoAlternate, "Add photo", onPhoto)
+            }
         }
     }
 }

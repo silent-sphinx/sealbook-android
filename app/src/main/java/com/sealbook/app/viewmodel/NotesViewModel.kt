@@ -17,7 +17,9 @@ import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.note.Markdown
+import com.sealbook.app.data.note.NoteAutosave
 import com.sealbook.app.data.note.NoteExport
+import com.sealbook.app.data.note.NoteSaveState
 import com.sealbook.app.data.note.PhotoPreview
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
@@ -42,11 +44,14 @@ data class NotesUiState(
     /** The notebook in view, or [ALL_NOTEBOOKS] for every note at once. */
     val selectedNotebookId: String = ALL_NOTEBOOKS,
     val searchQuery: String = "",
-    val pinnedOnly: Boolean = false,
     /** The note open in the editor, by id, so a reload keeps the right one. */
     val openNoteId: String? = null,
     val draft: NoteDraft? = null,
-    val savingDraft: Boolean = false,
+    val saveState: NoteSaveState = NoteSaveState.Clean,
+    /** A write for the open note is queued on this device, not yet sent. */
+    val queuedLocally: Boolean = false,
+    /** Why the server refused the open note's write, while it is still refused. */
+    val refusal: String? = null,
     /** Collapsed subtrees in the list, by note id. */
     val collapsed: Set<String> = emptySet(),
     val isLoading: Boolean = false,
@@ -100,7 +105,6 @@ data class NotesUiState(
                 }
                 inScope &&
                     !(searching && notebookId in away) &&
-                    (!pinnedOnly || note.pinned) &&
                     NoteSerialization.noteMatches(note, searchQuery)
             }
         }
@@ -108,12 +112,12 @@ data class NotesUiState(
     /**
      * The rows to draw.
      *
-     * A search or a pin filter flattens the tree: a match whose parent does not
+     * A search flattens the tree: a match whose parent does not
      * match would otherwise be hidden by its own ancestor being filtered out.
      */
     val rows: List<NoteTree.Node>
         get() {
-            val filtered = searchQuery.isNotBlank() || pinnedOnly
+            val filtered = searchQuery.isNotBlank()
             if (filtered || selectedNotebookId == ALL_NOTEBOOKS) {
                 return NoteSerialization.sortNotes(visibleNotes).map {
                     NoteTree.Node(note = it, depth = 0, children = emptyList())
@@ -153,6 +157,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
 
     private var autosave: Job? = null
 
+    /** When the open note first went unsaved, for the typing cap on autosave. */
+    private var dirtySince: Long? = null
+
     init {
         observeVault()
     }
@@ -165,9 +172,6 @@ class NotesViewModel(val session: Session) : ViewModel() {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
-    fun togglePinnedOnly() {
-        _uiState.update { it.copy(pinnedOnly = !it.pinnedOnly) }
-    }
 
     fun selectNotebook(notebookId: String) {
         _uiState.update { it.copy(selectedNotebookId = notebookId) }
@@ -266,6 +270,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 },
                 notes = loaded.notes,
                 notebooks = loaded.notebooks,
+                queuedLocally = vs.pending > 0,
+                refusal = vs.failed.firstOrNull { it.write.id == state.openNoteId }?.reason,
                 // A notebook deleted on another device must not keep the filter
                 // pointed at an id that is gone, which would show no notes with
                 // no row left to switch off.
@@ -347,13 +353,29 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 openNoteId = newUuid(),
                 draft = NoteSerialization.emptyNoteDraft(notebookId).copy(parentId = parentId),
                 errorMessage = null,
+                saveState = NoteSaveState.Clean,
             )
         }
     }
 
     fun openNote(note: Note) {
         autosave?.cancel()
-        _uiState.update { it.copy(openNoteId = note.id, draft = note.toDraft(), errorMessage = null) }
+        dirtySince = null
+        _uiState.update {
+            it.copy(openNoteId = note.id, draft = note.toDraft(), errorMessage = null, saveState = NoteSaveState.Clean)
+        }
+    }
+
+    /** Opens another note from inside the editor, saving this one first. */
+    fun openNoteFromEditor(note: Note) {
+        autosave?.cancel()
+        val state = _uiState.value
+        val draft = state.draft?.let(::withoutUnshownPhotos)
+        val id = state.openNoteId
+        if (draft != null && id != null && isWorthSaving(draft)) {
+            saveNow(id, draft, announce = false)
+        }
+        openNote(note)
     }
 
     fun closeNote() {
@@ -366,7 +388,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
         if (draft != null && id != null && isWorthSaving(draft)) {
             saveNow(id, draft, announce = false)
         }
-        _uiState.update { it.copy(openNoteId = null, draft = null) }
+        dirtySince = null
+        _uiState.update { it.copy(openNoteId = null, draft = null, saveState = NoteSaveState.Clean) }
     }
 
     fun editDraft(update: (NoteDraft) -> NoteDraft) {
@@ -374,6 +397,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
         val draft = state.draft ?: return
         val next = update(draft)
         _uiState.update { it.copy(draft = next) }
+        _uiState.update { it.copy(saveState = NoteSaveState.Pending) }
         scheduleAutosave()
     }
 
@@ -386,12 +410,18 @@ class NotesViewModel(val session: Session) : ViewModel() {
      */
     private fun scheduleAutosave() {
         autosave?.cancel()
+        val now = System.currentTimeMillis()
+        val since = dirtySince ?: now.also { dirtySince = it }
         autosave = viewModelScope.launch {
-            delay(AUTOSAVE_DELAY_MS)
+            delay(NoteAutosave.delayMs(since, now))
             val state = _uiState.value
             val draft = state.draft ?: return@launch
             val id = state.openNoteId ?: return@launch
-            if (!isWorthSaving(draft)) return@launch
+            if (!isWorthSaving(draft)) {
+                dirtySince = null
+                _uiState.update { it.copy(saveState = NoteSaveState.Clean) }
+                return@launch
+            }
             saveNow(id, draft, announce = false)
         }
     }
@@ -485,7 +515,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(savingDraft = true) }
+            dirtySince = null
+            _uiState.update { it.copy(saveState = NoteSaveState.Saving) }
             try {
                 withContext(Dispatchers.IO) {
                     vault.put(
@@ -495,23 +526,21 @@ class NotesViewModel(val session: Session) : ViewModel() {
                     )
                 }
                 _uiState.update {
-                    it.copy(savingDraft = false, successMessage = if (announce) "Note saved" else null)
+                    it.copy(
+                        // An edit made while this write was in flight is still unsaved.
+                        saveState = if (dirtySince != null) NoteSaveState.Pending else NoteSaveState.Clean,
+                        successMessage = if (announce) "Note saved" else null,
+                    )
                 }
                 // The collector's applyLoaded keeps the open draft, so a reload
                 // here does not discard keystrokes made while the save was in flight.
                 vault.refresh()
             } catch (t: Throwable) {
+                val message = vaultErrorMessage(t, "Failed to save note")
                 _uiState.update {
-                    it.copy(savingDraft = false, errorMessage = vaultErrorMessage(t, "Failed to save note"))
+                    it.copy(saveState = NoteSaveState.Failed(message), errorMessage = message)
                 }
             }
-        }
-    }
-
-    fun togglePinned(note: Note) {
-        saveNow(note.id, note.toDraft().copy(pinned = !note.pinned), announce = false)
-        if (_uiState.value.openNoteId == note.id) {
-            _uiState.update { it.copy(draft = it.draft?.copy(pinned = !note.pinned)) }
         }
     }
 
@@ -842,9 +871,6 @@ class NotesViewModel(val session: Session) : ViewModel() {
         }
     }
 
-    private companion object {
-        const val AUTOSAVE_DELAY_MS = 900L
-    }
 }
 
 class NotesViewModelFactory(private val session: Session) : ViewModelProvider.Factory {

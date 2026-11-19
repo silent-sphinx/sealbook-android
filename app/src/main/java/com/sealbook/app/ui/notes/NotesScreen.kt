@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -90,10 +89,13 @@ fun NotesScreen(
             noteId = openId,
             notebooks = uiState.notebooks,
             notes = uiState.notes,
-            saving = uiState.savingDraft,
+            saveState = uiState.saveState,
+            queuedLocally = uiState.queuedLocally,
+            refusal = uiState.refusal,
             errorMessage = uiState.errorMessage,
             onEdit = viewModel::editDraft,
             onClose = viewModel::closeNote,
+            onOpenNote = viewModel::openNoteFromEditor,
             onSave = { viewModel.saveNow(openId, draft) },
             onDelete = { uiState.openNote?.let { noteToDelete = it } },
             onDismissError = viewModel::clearMessages,
@@ -139,11 +141,7 @@ fun NotesScreen(
                         onClick = { showNotebookSheet = true },
                     )
                     SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, highlighted = uiState.pinnedOnly) { dismiss ->
-                        SealbookMenuItem("Pinned only", checked = uiState.pinnedOnly) {
-                            dismiss()
-                            viewModel.togglePinnedOnly()
-                        }
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash) { dismiss ->
                         SealbookMenuItem("Import and export") {
                             dismiss()
                             viewModel.openImportExportDialog()
@@ -223,12 +221,11 @@ fun NotesScreen(
             val rows = remember(
                 uiState.notes,
                 uiState.searchQuery,
-                uiState.pinnedOnly,
                 uiState.selectedNotebookId,
                 uiState.collapsed,
             ) { uiState.rows }
             val overview = uiState.selectedNotebookId == ALL_NOTEBOOKS &&
-                uiState.searchQuery.isBlank() && !uiState.pinnedOnly
+                uiState.searchQuery.isBlank()
             if (overview && !(uiState.isLoading && uiState.notes.isEmpty())) {
                 NotesOverview(
                     notebooks = uiState.liveNotebooks.filter { !it.hideFromAll },
@@ -239,7 +236,6 @@ fun NotesScreen(
             } else if (rows.isEmpty()) {
                 NotesEmptyState(
                     searching = uiState.searchQuery.isNotBlank(),
-                    pinnedOnly = uiState.pinnedOnly,
                     loading = uiState.isLoading,
                 )
             } else {
@@ -254,7 +250,6 @@ fun NotesScreen(
                             showNotebook = uiState.selectedNotebookId == ALL_NOTEBOOKS,
                             collapsed = node.note.id in uiState.collapsed,
                             onOpen = { viewModel.openNote(node.note) },
-                            onTogglePin = { viewModel.togglePinned(node.note) },
                             onToggleCollapsed = { viewModel.toggleCollapsed(node.note.id) },
                             onAddChild = { viewModel.newNote(parentId = node.note.id) },
                             onMove = { moveTarget = node.note },
@@ -358,7 +353,6 @@ private fun NoteRow(
     showNotebook: Boolean,
     collapsed: Boolean,
     onOpen: () -> Unit,
-    onTogglePin: () -> Unit,
     onToggleCollapsed: () -> Unit,
     onAddChild: () -> Unit,
     onMove: () -> Unit,
@@ -394,15 +388,6 @@ private fun NoteRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (note.pinned) {
-                    Icon(
-                        Icons.Default.PushPin,
-                        contentDescription = "Pinned",
-                        tint = Accent,
-                        modifier = Modifier.size(13.dp).padding(end = 1.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
                 Text(
                     text = note.title,
                     color = TextPrimary,
@@ -418,7 +403,7 @@ private fun NoteRow(
                     text = preview,
                     color = TextMuted,
                     fontSize = 12.sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -431,14 +416,10 @@ private fun NoteRow(
             }
         }
 
-        IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
-            Icon(
-                Icons.Default.PushPin,
-                contentDescription = if (note.pinned) "Unpin note" else "Pin note",
-                tint = if (note.pinned) Accent else TextMuted,
-                modifier = Modifier.size(16.dp),
-            )
+        rowDate(note.updatedAt ?: note.createdAt)?.let {
+            Text(text = it, color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp))
         }
+
         Box {
             IconButton(onClick = { showActions = true }, modifier = Modifier.size(34.dp)) {
                 Icon(
@@ -480,7 +461,7 @@ private fun NoteRow(
 }
 
 @Composable
-private fun NotesEmptyState(searching: Boolean, pinnedOnly: Boolean, loading: Boolean) {
+private fun NotesEmptyState(searching: Boolean, loading: Boolean) {
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -500,13 +481,12 @@ private fun NotesEmptyState(searching: Boolean, pinnedOnly: Boolean, loading: Bo
         Text(
             text = when {
                 searching -> "No notes match that search."
-                pinnedOnly -> "No pinned notes."
                 else -> "No notes yet."
             },
             color = TextMuted,
             fontSize = 14.sp,
         )
-        if (!searching && !pinnedOnly) {
+        if (!searching) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = "Tap the plus to write one.", color = TextMuted, fontSize = 12.sp)
         }
@@ -546,3 +526,12 @@ internal fun noteFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Surface,
     unfocusedContainerColor = Surface,
 )
+
+private val ROW_DATE_FORMAT: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+
+private fun rowDate(iso: String?): String? = iso?.let {
+    runCatching {
+        java.time.OffsetDateTime.parse(it).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(ROW_DATE_FORMAT)
+    }.getOrNull()
+}

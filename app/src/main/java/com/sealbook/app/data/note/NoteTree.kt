@@ -56,6 +56,23 @@ object NoteTree {
         return walk(null, 0)
     }
 
+    /**
+     * The notes above [parentId], outermost first, for a breadcrumb. Stops at a
+     * missing parent or a cycle rather than walking forever.
+     */
+    fun ancestors(notes: List<Note>, parentId: String?): List<Note> {
+        val byId = notes.associateBy { it.id }
+        val chain = ArrayDeque<Note>()
+        val seen = mutableSetOf<String>()
+        var cursor = parentId
+        while (cursor != null && seen.add(cursor)) {
+            val note = byId[cursor] ?: break
+            chain.addFirst(note)
+            cursor = note.parentId?.takeIf { it.isNotEmpty() }
+        }
+        return chain.toList()
+    }
+
     /** The note and everything under it, the note itself first. */
     fun subtree(notes: List<Note>, id: String): List<String> {
         val byId = notes.associateBy { it.id }

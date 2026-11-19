@@ -73,13 +73,13 @@ class NoteSerializationTest {
     }
 
     @Test
-    fun notesSortPinnedThenMostRecentlyEdited() {
+    fun notesSortMostRecentlyEditedFirstAndIgnorePins() {
         val notes = listOf(
             Note(id = "a", title = "Older", updatedAt = "2026-01-01T00:00:00Z"),
             Note(id = "b", title = "Newer", updatedAt = "2026-02-01T00:00:00Z"),
             Note(id = "c", title = "Pinned", updatedAt = "2025-01-01T00:00:00Z", pinned = true),
         )
-        assertEquals(listOf("c", "b", "a"), NoteSerialization.sortNotes(notes).map { it.id })
+        assertEquals(listOf("b", "a", "c"), NoteSerialization.sortNotes(notes).map { it.id })
     }
 
     @Test
@@ -107,6 +107,7 @@ class NoteSerializationTest {
     fun theWordCountIgnoresMarkdownPunctuation() {
         assertEquals(3, NoteSerialization.noteWordCount("**one** two, three!"))
         assertEquals(0, NoteSerialization.noteWordCount("--- *** ###"))
+        assertEquals(2, NoteSerialization.noteWordCount("| a | b |\n| --- | --- |\n<!-- sealbook:table h=1:72 bg=1.0:red -->"))
     }
 
     @Test

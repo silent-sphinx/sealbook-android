@@ -19,6 +19,10 @@ val TextMuted = Color(0xFF8F8F8F)
 val Danger = Color(0xFFD27A7A)
 val Success = Color(0xFF73DACA)
 
+// The notes tokens (`--color-note`, `--color-note-new`): pending saves and the clean-save dot.
+val NoteGold = Color(0xFFE0AF68)
+val NoteGreen = Color(0xFF9ECE6A)
+
 /**
  * The four accent tints, which the account's chosen accent resolves to.
  *

@@ -110,9 +110,12 @@ object NoteSerialization {
             notebookId,
         )
 
-    /** Pinned first, then most recently edited, then by title so the order is total. */
+    /**
+     * Most recently edited first, then by title so the order is total. A pin set
+     * on another device is kept in the note but does not reorder it, as on web.
+     */
     fun sortNotes(notes: List<Note>): List<Note> =
-        notes.orderedByRecency({ it.title }, { it.updatedAt ?: it.createdAt }, { it.pinned })
+        notes.orderedByRecency({ it.title }, { it.updatedAt ?: it.createdAt })
 
     /**
      * One line of plain text for a list row. The body is sliced before the
@@ -163,8 +166,13 @@ object NoteSerialization {
 
     private val WORD = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}'’_-]*")
 
-    /** Runs beginning with a letter or digit, so markdown punctuation does not count. */
-    fun noteWordCount(body: String): Int = WORD.findAll(body).count()
+    private val TABLE_LAYOUT_LINE = Regex("^<!-- sealbook:table .*-->\\s*$", RegexOption.MULTILINE)
+
+    /**
+     * Runs beginning with a letter or digit, so markdown punctuation does not
+     * count. A table's layout comment is bookkeeping, not text.
+     */
+    fun noteWordCount(body: String): Int = WORD.findAll(TABLE_LAYOUT_LINE.replace(body, "")).count()
 
     /** The core tone as the opaque ARGB value Compose's `Color` takes. */
     fun notebookTone(id: String, color: String? = null): Long =
