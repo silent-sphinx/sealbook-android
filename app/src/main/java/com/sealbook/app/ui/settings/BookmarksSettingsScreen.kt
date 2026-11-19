@@ -1,7 +1,5 @@
 package com.sealbook.app.ui.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,14 +7,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -27,7 +22,6 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.calendar.CalendarProgressDialog
 import com.sealbook.app.ui.contacts.formTextFieldColors
 import com.sealbook.app.ui.theme.*
-import com.sealbook.app.viewmodel.BookmarkExportFile
 import com.sealbook.app.viewmodel.BookmarksViewModel
 import com.sealbook.app.viewmodel.BookmarksViewModelFactory
 
@@ -46,7 +40,6 @@ fun BookmarksSettingsScreen(
     var exportId by remember { mutableStateOf<String?>(null) }
     var importId by remember { mutableStateOf(DEFAULT_BOOKMARK_COLLECTION_ID) }
     var newName by remember { mutableStateOf("") }
-    var pendingExport by remember { mutableStateOf<BookmarkExportFile?>(null) }
     val rows = uiState.rows
     val counts = remember(uiState.bookmarks) {
         uiState.bookmarks.groupingBy { BookmarkSerialization.resolveCollectionId(it.collectionId) }.eachCount()
@@ -55,31 +48,6 @@ fun BookmarksSettingsScreen(
     LaunchedEffect(uiState.collections) {
         if (importId != NEW_COLLECTION && uiState.collections.none { it.id == importId }) {
             importId = uiState.collections.firstOrNull()?.id ?: NEW_COLLECTION
-        }
-    }
-
-    val saveLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        val data = pendingExport
-        if (uri != null && data != null) {
-            context.contentResolver.openOutputStream(uri)?.use { it.write(data.data.toByteArray(Charsets.UTF_8)) }
-        }
-        pendingExport = null
-    }
-
-    val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val content = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-            if (content != null) {
-                val creating = importId == NEW_COLLECTION
-                viewModel.importBookmarks(
-                    content = content,
-                    collectionId = if (creating) DEFAULT_BOOKMARK_COLLECTION_ID else importId,
-                    newCollectionName = newName.takeIf { creating },
-                )
-                if (creating) newName = ""
-            }
         }
     }
 
@@ -120,92 +88,88 @@ fun BookmarksSettingsScreen(
                 VaultSettingsNotice(message = it, tone = Success, onDismiss = viewModel::clearMessages)
             }
 
-            uiState.pendingImport?.let { pending ->
-                BookmarkImportReview(
-                    pending = pending,
-                    collections = uiState.collections,
-                    onOptions = viewModel::setImportOptions,
-                    onCancel = viewModel::cancelImport,
-                    onImport = viewModel::confirmImport,
-                )
-            }
-
-            VaultSettingsCard(
-                title = "Import bookmarks",
-                subtitle = "Bring in the bookmarks file your browser exports, restore a Sealbook bookmark export, or use any JSON list of links.",
-            ) {
-                CollectionPicker(
-                    label = "Target collection",
-                    rows = rows,
-                    counts = null,
-                    allOption = null,
-                    newOption = "New collection",
-                    selected = importId,
-                    onSelect = { importId = it ?: NEW_COLLECTION },
-                )
-                if (importId == NEW_COLLECTION) {
-                    OutlinedTextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        label = { Text("Collection name", fontSize = 11.sp) },
-                        placeholder = { Text("e.g. Imported, Work, Reading list", fontSize = 13.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = formTextFieldColors(),
-                        textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                        modifier = Modifier.fillMaxWidth(),
+            ImportCard(
+                noun = "bookmarks",
+                sources = "your browser's bookmarks file (.html), a Sealbook bookmark export or any JSON list of links (.json)",
+                mimeTypes = arrayOf("text/html", "application/json", "*/*"),
+                enabled = canImport,
+                onFile = { uri ->
+                    val content = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    if (content == null) {
+                        "The file could not be opened."
+                    } else {
+                        val creating = importId == NEW_COLLECTION
+                        viewModel.importBookmarks(
+                            content = content,
+                            collectionId = if (creating) DEFAULT_BOOKMARK_COLLECTION_ID else importId,
+                            newCollectionName = newName.takeIf { creating },
+                        )
+                        if (creating) newName = ""
+                        null
+                    }
+                },
+                targets = {
+                    CollectionPicker(
+                        label = "Import into",
+                        rows = rows,
+                        counts = null,
+                        allOption = null,
+                        newOption = "New collection",
+                        selected = importId,
+                        onSelect = { importId = it ?: NEW_COLLECTION },
                     )
-                }
-                OutlinedButton(
-                    onClick = { openLauncher.launch(arrayOf("text/html", "application/json", "*/*")) },
-                    enabled = canImport,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                ) {
-                    Icon(Icons.Default.FileUpload, contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Choose a file", color = TextPrimary, fontSize = 13.sp)
-                }
-            }
+                    if (importId == NEW_COLLECTION) {
+                        OutlinedTextField(
+                            value = newName,
+                            onValueChange = { newName = it },
+                            label = { Text("Collection name", fontSize = 11.sp) },
+                            placeholder = { Text("e.g. Imported, Work, Reading list", fontSize = 13.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = formTextFieldColors(),
+                            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                review = {
+                    uiState.pendingImport?.let { pending ->
+                        BookmarkImportReview(
+                            pending = pending,
+                            collections = uiState.collections,
+                            onOptions = viewModel::setImportOptions,
+                            onCancel = viewModel::cancelImport,
+                            onImport = viewModel::confirmImport,
+                        )
+                    }
+                },
+            )
 
-            VaultSettingsCard(
-                title = "Export bookmarks",
-                subtitle = "A JSON backup that keeps collections, tags and notes, which you can restore here or on the web. " +
-                    "The file leaves the vault unencrypted, so keep it somewhere you trust.",
-            ) {
-                CollectionPicker(
-                    label = "Source collection",
-                    rows = rows,
-                    counts = counts,
-                    allOption = "All collections (${uiState.bookmarks.size})",
-                    newOption = null,
-                    selected = exportId,
-                    onSelect = { exportId = it },
-                )
-                Button(
-                    onClick = {
-                        val data = viewModel.exportBookmarks(exportId)
-                        pendingExport = data
-                        saveLauncher.launch(data.filename)
-                    },
-                    enabled = exportCount > 0,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                ) {
-                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        "Export $exportCount bookmark${if (exportCount == 1) "" else "s"}",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
+            ExportCard(
+                noun = "bookmarks",
+                available = exportCount,
+                onExport = {
+                    val data = viewModel.exportBookmarks(exportId)
+                    ExportFile(data.filename, "application/json", data.data)
+                },
+                choices = {
+                    CollectionPicker(
+                        label = "Export from",
+                        rows = rows,
+                        counts = counts,
+                        allOption = "All collections (${uiState.bookmarks.size})",
+                        newOption = null,
+                        selected = exportId,
+                        onSelect = { exportId = it },
                     )
-                }
-                if (exportCount == 0) {
-                    Text("No bookmarks to export in the selected collection.", color = TextMuted, fontSize = 11.sp)
-                }
-            }
+                    SettingsDropdown(
+                        label = "Format",
+                        options = listOf(DropdownOption(Unit, "Sealbook JSON (.json)")),
+                        selected = Unit,
+                        onSelect = {},
+                    )
+                },
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
         }

@@ -34,6 +34,7 @@ import com.sealbook.app.ui.settings.TasksSettingsScreen
 import com.sealbook.app.ui.settings.BookmarksSettingsScreen
 import com.sealbook.app.ui.tasks.TasksScreen
 import com.sealbook.app.data.TrashTab
+import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.trash.TrashScreen
 import com.sealbook.app.viewmodel.AuthViewModel
 
@@ -59,9 +60,11 @@ object Routes {
     const val NOTES_SETTINGS = "notes-settings"
     const val TASKS_SETTINGS = "tasks-settings"
     const val BOOKMARKS_SETTINGS = "bookmarks-settings"
+    const val ACCOUNT_PAGE = "account-settings/{page}"
     const val TRASH = "trash/{tab}"
 
     fun trash(tab: TrashTab) = "trash/${tab.name}"
+    fun accountPage(page: SettingsSection) = "account-settings/${page.name}"
 }
 
 /** Routes that need no open session. */
@@ -331,6 +334,8 @@ fun SealbookNavGraph(
             val session = uiState.currentSession
             if (session != null) {
                 SettingsMenuScreen(
+                    username = session.state.username,
+                    server = session.state.server,
                     onBack = { navController.popBackStack() },
                     onAccountSettings = { navController.navigate(Routes.ACCOUNT_SETTINGS) },
                     onFeaturesSettings = { navController.navigate(Routes.FEATURES_SETTINGS) },
@@ -345,36 +350,15 @@ fun SealbookNavGraph(
         }
 
         composable(Routes.ACCOUNT_SETTINGS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                SettingsScreen(
-                    session = session,
-                    section = SettingsSection.ACCOUNT,
-                    onBack = { navController.popBackStack() },
-                    onLock = {
-                        authViewModel.lock()
-                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-                    },
-                    onSignOut = {
-                        authViewModel.signOut()
-                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-                    },
-                    onPasswordChanged = { authViewModel.persistPasswordChange(it) },
-                    onUsernameChanged = {
-                        authViewModel.persistUsernameChange(it)
-                        authViewModel.lock()
-                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-                    },
-                    onAccountDeleted = {
-                        authViewModel.signOut()
-                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-                    },
-                    unlockSection = {
-                        FingerprintUnlockSection(authViewModel)
-                        AutoLockSection(authViewModel)
-                    }
-                )
+            uiState.currentSession?.let { AccountSettingsRoute(SettingsSection.ACCOUNT, it, navController, authViewModel) }
+        }
+
+        composable(Routes.ACCOUNT_PAGE) { entry ->
+            val page = entry.arguments?.getString("page")?.let { name ->
+                SettingsSection.entries.firstOrNull { it.name == name && it != SettingsSection.CONTACTS }
             }
+            val session = uiState.currentSession
+            if (page != null && session != null) AccountSettingsRoute(page, session, navController, authViewModel)
         }
 
         composable(Routes.FEATURES_SETTINGS) {
@@ -463,4 +447,42 @@ fun SealbookNavGraph(
             }
         }
     }
+}
+
+/** The account menu and each of its pages, which share these callbacks. */
+@Composable
+private fun AccountSettingsRoute(
+    page: SettingsSection,
+    session: Session,
+    navController: NavHostController,
+    authViewModel: AuthViewModel,
+) {
+    SettingsScreen(
+        session = session,
+        section = page,
+        onOpenPage = { navController.navigate(Routes.accountPage(it)) },
+        onBack = { navController.popBackStack() },
+        onLock = {
+            authViewModel.lock()
+            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+        },
+        onSignOut = {
+            authViewModel.signOut()
+            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+        },
+        onPasswordChanged = { authViewModel.persistPasswordChange(it) },
+        onUsernameChanged = {
+            authViewModel.persistUsernameChange(it)
+            authViewModel.lock()
+            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+        },
+        onAccountDeleted = {
+            authViewModel.signOut()
+            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+        },
+        unlockSection = {
+            FingerprintUnlockSection(authViewModel)
+            AutoLockSection(authViewModel)
+        }
+    )
 }

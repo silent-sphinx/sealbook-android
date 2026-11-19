@@ -63,7 +63,7 @@ internal fun BookmarkImportReview(
     }
     val preset = if (options.rules.isEmpty()) PRESETS.firstOrNull { it.second == options.depth } else null
 
-    VaultSettingsCard(
+    ImportReview(
         title = "Review import",
         subtitle = "Choose what becomes of each folder in the file.",
     ) {
@@ -98,20 +98,12 @@ internal fun BookmarkImportReview(
             color = TextMuted,
             fontSize = 12.sp,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-                Text("Cancel", color = TextPrimary, fontSize = 13.sp)
-            }
-            Button(
-                onClick = onImport,
-                enabled = plan.bookmarks.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text("Import ${plan.bookmarks.size}", fontSize = 13.sp)
-            }
-        }
+        ImportReviewActions(
+            confirmLabel = "Import ${plan.bookmarks.size} bookmark${if (plan.bookmarks.size == 1) "" else "s"}",
+            confirmEnabled = plan.bookmarks.isNotEmpty(),
+            onCancel = onCancel,
+            onConfirm = onImport,
+        )
     }
 }
 

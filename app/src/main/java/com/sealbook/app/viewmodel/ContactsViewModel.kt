@@ -88,7 +88,6 @@ data class ContactsUiState(
     val isEditingContact: Boolean = false,
     val selectedContact: Contact? = null,
     val showAddressBookDialog: Boolean = false,
-    val showImportExportDialog: Boolean = false,
     val showSettingsDialog: Boolean = false,
     /**
      * This device's answer to a pairing code, holding the run's keys until the
@@ -229,14 +228,6 @@ class ContactsViewModel(val session: Session) : ViewModel() {
 
     fun closeAddressBookDialog() {
         _uiState.update { it.copy(showAddressBookDialog = false) }
-    }
-
-    fun openImportExportDialog() {
-        _uiState.update { it.copy(showImportExportDialog = true) }
-    }
-
-    fun closeImportExportDialog() {
-        _uiState.update { it.copy(showImportExportDialog = false) }
     }
 
     fun openSettingsDialog() {
@@ -724,7 +715,6 @@ class ContactsViewModel(val session: Session) : ViewModel() {
 
                 _uiState.update {
                     it.copy(
-                        showImportExportDialog = false,
                         successMessage = "Successfully imported ${drafts.size} contacts",
                         importProgress = null
                     )

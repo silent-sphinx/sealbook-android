@@ -2,16 +2,17 @@ package com.sealbook.app.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -19,6 +20,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.model.FeatureKey
 import com.sealbook.app.data.settings.AccountSettingsStore
@@ -31,6 +35,8 @@ import com.sealbook.app.ui.theme.*
  */
 @Composable
 fun SettingsMenuScreen(
+    username: String,
+    server: String,
     onBack: () -> Unit,
     onAccountSettings: () -> Unit,
     onFeaturesSettings: () -> Unit,
@@ -64,96 +70,88 @@ fun SettingsMenuScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SettingsMenuButton(
-                icon = Icons.Default.Person,
-                title = "Account",
-                description = "Password, paired devices, fingerprint unlock, and account backup.",
-                onClick = onAccountSettings
+            AccountHeader(
+                username = username,
+                server = server,
+                caption = "Password, devices, unlock and backup",
+                onClick = onAccountSettings,
             )
-            SettingsMenuButton(
-                icon = Icons.Default.Tune,
-                title = "Features",
-                description = "Turn contacts, calendar, notes, bookmarks or tasks on or off.",
-                onClick = onFeaturesSettings
-            )
-            SettingsMenuButton(
-                icon = Icons.Default.Palette,
-                title = "Appearance",
-                description = "The accent colour this app and the web client use.",
-                onClick = onAppearanceSettings
-            )
-            if (settings.isEnabled(FeatureKey.CONTACTS)) {
-                SettingsMenuButton(
-                    icon = Icons.Default.Contacts,
-                    title = "Contacts",
-                    description = "Detail level, import and export, address books, and phone sync.",
-                    onClick = onContactsSettings
+
+            MenuGroupLabel("General")
+            MenuGroup {
+                MenuRow(
+                    icon = Icons.Default.Tune,
+                    title = "Features",
+                    description = "Choose which sections appear",
+                    trailing = {
+                        TrailingText("${settings.enabled.size} of ${FeatureKey.entries.size} on")
+                    },
+                    onClick = onFeaturesSettings,
+                )
+                MenuDivider()
+                MenuRow(
+                    icon = Icons.Default.Palette,
+                    title = "Appearance",
+                    description = "Accent colour, shared with the web client",
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TrailingText(settings.accent.label)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(settings.accent.base))
+                            )
+                        }
+                    },
+                    onClick = onAppearanceSettings,
                 )
             }
-            if (settings.isEnabled(FeatureKey.CALENDAR)) {
-                SettingsMenuButton(
-                    icon = Icons.Default.CalendarMonth,
-                    title = "Calendar",
-                    description = "Time zone, and importing or exporting events.",
-                    onClick = onCalendarSettings
+
+            val sections = buildList {
+                if (settings.isEnabled(FeatureKey.CONTACTS)) add(
+                    MenuEntry(Icons.Default.Contacts, "Contacts", "Address books, phone sync, import and export", onContactsSettings)
+                )
+                if (settings.isEnabled(FeatureKey.CALENDAR)) add(
+                    MenuEntry(Icons.Default.CalendarMonth, "Calendar", "Time zone, import and export", onCalendarSettings)
+                )
+                if (settings.isEnabled(FeatureKey.NOTES)) add(
+                    MenuEntry(Icons.AutoMirrored.Filled.StickyNote2, "Notes", "Import and export", onNotesSettings)
+                )
+                if (settings.isEnabled(FeatureKey.BOOKMARKS)) add(
+                    MenuEntry(Icons.Default.Bookmarks, "Bookmarks", "Import and export", onBookmarksSettings)
+                )
+                if (settings.isEnabled(FeatureKey.TASKS)) add(
+                    MenuEntry(Icons.Default.Checklist, "Tasks", "Import and export", onTasksSettings)
                 )
             }
-            if (settings.isEnabled(FeatureKey.NOTES)) {
-                SettingsMenuButton(
-                    icon = Icons.AutoMirrored.Filled.StickyNote2,
-                    title = "Notes",
-                    description = "Import and export notes as Markdown or a JSON backup.",
-                    onClick = onNotesSettings
-                )
+            if (sections.isNotEmpty()) {
+                MenuGroupLabel("Sections")
+                MenuGroup {
+                    sections.forEachIndexed { index, entry ->
+                        if (index > 0) MenuDivider()
+                        MenuRow(
+                            icon = entry.icon,
+                            title = entry.title,
+                            description = entry.description,
+                            onClick = entry.onClick,
+                        )
+                    }
+                }
             }
-            if (settings.isEnabled(FeatureKey.BOOKMARKS)) {
-                SettingsMenuButton(
-                    icon = Icons.Default.Bookmarks,
-                    title = "Bookmarks",
-                    description = "Import and export bookmarks as a JSON backup.",
-                    onClick = onBookmarksSettings
-                )
-            }
-            if (settings.isEnabled(FeatureKey.TASKS)) {
-                SettingsMenuButton(
-                    icon = Icons.Default.Checklist,
-                    title = "Tasks",
-                    description = "Import and export tasks as a Sealbook task file.",
-                    onClick = onTasksSettings
-                )
-            }
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
-@Composable
-private fun SettingsMenuButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    description: String,
-    onClick: () -> Unit
-) {
-    OutlinedCard(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.outlinedCardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null, tint = Accent)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(title, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
-                Text(description, color = TextMuted, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}
+private data class MenuEntry(
+    val icon: ImageVector,
+    val title: String,
+    val description: String,
+    val onClick: () -> Unit,
+)
