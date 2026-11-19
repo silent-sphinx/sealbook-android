@@ -3,6 +3,7 @@ package com.sealbook.app.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.PersistableBundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -378,7 +379,12 @@ private fun NewPhraseCard(phrase: String) {
         if (copied) {
             delay(2500)
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.clearPrimaryClip()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                clipboard.clearPrimaryClip()
+            } else {
+                // clearPrimaryClip arrived in API 28; overwriting is the only way to drop the phrase before that.
+                clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+            }
             copied = false
         }
     }

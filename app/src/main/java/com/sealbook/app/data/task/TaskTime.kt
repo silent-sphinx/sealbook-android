@@ -50,7 +50,7 @@ object TaskTime {
 
     fun clock(task: Task, now: Instant, zone: ZoneId): CoreTaskClock = CoreTaskClock(
         now = stamp(now),
-        today = LocalDate.ofInstant(now, zone).toString(),
+        today = now.atZone(zone).toLocalDate().toString(),
         dueLocal = localValue(task.dueDate, zone),
         anchorLocal = localValue(task.recurrenceAnchor, zone),
     )
@@ -74,7 +74,7 @@ object TaskTime {
         val due = task.dueDate?.let { normalizeDueDate(it) } ?: return false
         if (!isAllDay(due)) return CalendarTime.parseInstant(due)?.isBefore(now) == true
         val day = CalendarTime.parseDate(due) ?: return false
-        return day.isBefore(LocalDate.ofInstant(now, zone))
+        return day.isBefore(now.atZone(zone).toLocalDate())
     }
 
     fun inScope(task: Task, scope: TaskScope, now: Instant, zone: ZoneId): Boolean = when (scope) {
@@ -103,7 +103,7 @@ object TaskTime {
     fun dueLabel(task: Task, now: Instant, zone: ZoneId): String? {
         val due = task.dueDate?.let { normalizeDueDate(it) } ?: return null
         val day = CalendarTime.localDateOf(due, zone) ?: return null
-        val today = LocalDate.ofInstant(now, zone)
+        val today = now.atZone(zone).toLocalDate()
         val label = when (ChronoUnit.DAYS.between(today, day)) {
             0L -> "Today"
             1L -> "Tomorrow"

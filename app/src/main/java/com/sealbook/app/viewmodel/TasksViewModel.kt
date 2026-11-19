@@ -290,7 +290,7 @@ class TasksViewModel(
             ?: DEFAULT_TASK_LIST_ID
         var draft = TaskRules.emptyDraft(listId, parent?.id)
         if (parent == null && dueInDays != null) {
-            val day = java.time.LocalDate.ofInstant(clock(), zone()).plusDays(dueInDays)
+            val day = clock().atZone(zone()).toLocalDate().plusDays(dueInDays)
             draft = draft.copy(dueDate = day.toString())
         }
         _uiState.update {
@@ -512,7 +512,7 @@ class TasksViewModel(
         val tasks = state.tasks.filter { listId == null || TaskRules.resolveListId(it.taskListId) == listId }
         val now = clock()
         return TaskExportFile(
-            filename = "sealbook-tasks-${java.time.LocalDate.ofInstant(now, zone())}.json",
+            filename = "sealbook-tasks-${now.atZone(zone()).toLocalDate()}.json",
             data = TaskRules.exportFile(TaskRules.sort(tasks, zone()), state.lists, TaskTime.stamp(now)),
         )
     }
