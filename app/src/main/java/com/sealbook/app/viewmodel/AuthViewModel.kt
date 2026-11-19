@@ -453,7 +453,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             pairState = PairState(
                                 pairCode = joined.code,
                                 qrText = joined.qrText,
-                                username = username,
+                                username = cleanUsername,
                                 isReady = false,
                                 joining = joined,
                             )

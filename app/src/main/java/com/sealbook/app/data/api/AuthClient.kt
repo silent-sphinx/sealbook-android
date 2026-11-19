@@ -9,6 +9,7 @@ import uniffi.sealbook_android.serverSafetyCheck
 import uniffi.sealbook_core.PasswordChange
 import uniffi.sealbook_core.accountChallengeRequest
 import uniffi.sealbook_core.changePasswordRequest
+import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.changeUsernameRequest
 import uniffi.sealbook_core.deleteAccountRequest
 import uniffi.sealbook_core.loginAccept
@@ -162,12 +163,12 @@ class AuthClient(
         val startedBody = api.authPost(server, starting.request)
 
         // Step 3: finish OPAQUE, binding the finalization to this device.
-        val finished = api.authPost(
-            server,
-            account {
-                loginFinishRequest(core, opaque.state, password, starting.challenge, startedBody)
-            },
-        )
+        val finishing = try {
+            loginFinishRequest(core, opaque.state, password, starting.challenge, startedBody)
+        } catch (error: CoreException) {
+            throw loginFinishFailure(error)
+        }
+        val finished = api.authPost(server, finishing)
         val logged = account { loginAccept(core, password, finished) }
         // No key until the roster has vouched for it, below.
         val session = Session(

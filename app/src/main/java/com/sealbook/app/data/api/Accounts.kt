@@ -21,6 +21,18 @@ internal fun accountFailure(error: CoreException): Exception = when (error) {
     else -> coreFailure(error)
 }
 
+/**
+ * As [accountFailure], for OPAQUE's last step. The server only runs OPAQUE
+ * after this device has signed for the username, so a credential response that
+ * will not open means the password is not the account's.
+ */
+internal fun loginFinishFailure(error: CoreException): Exception =
+    if (error is CoreException.Crypto && error.detail.contains("validating credentials")) {
+        AccountException("Wrong password.")
+    } else {
+        accountFailure(error)
+    }
+
 internal inline fun <T> account(call: () -> T): T = try {
     call()
 } catch (error: CoreException) {
