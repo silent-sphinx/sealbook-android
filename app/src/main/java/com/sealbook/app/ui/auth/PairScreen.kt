@@ -36,8 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sealbook.app.ui.theme.*
 import com.sealbook.app.ui.components.PairingQrCode
+import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PairState
 import kotlinx.coroutines.launch
 
@@ -252,7 +252,7 @@ private fun StepCard(
                         .background(if (done) Success.copy(alpha = 0.15f) else AccentGlow)
                 ) {
                     if (done) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = Success, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.Check, contentDescription = "Done", tint = Success, modifier = Modifier.size(15.dp))
                     } else {
                         Text("$number", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }

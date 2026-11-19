@@ -171,7 +171,7 @@ fun CalendarListSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onToggleTasks)
+                        .toggleable(value = showTasks == true, role = Role.Checkbox, onValueChange = { onToggleTasks() })
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -213,7 +213,7 @@ private fun ArchivedCalendarRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggleVisibility)
+            .toggleable(value = shown, role = Role.Checkbox, onValueChange = { onToggleVisibility() })
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -269,7 +269,7 @@ private fun CalendarRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggleVisibility)
+            .toggleable(value = !hidden, role = Role.Checkbox, onValueChange = { onToggleVisibility() })
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
