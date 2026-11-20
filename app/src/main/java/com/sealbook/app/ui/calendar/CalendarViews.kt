@@ -1,9 +1,15 @@
 package com.sealbook.app.ui.calendar
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,12 +23,16 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.PlatformTextStyle
@@ -79,6 +89,72 @@ internal fun segmentEnds(span: EventSpan?, day: LocalDate): SegmentEnds {
     return SegmentEnds(startsRun = span.startDate == day, endsRun = span.endDate == day)
 }
 
+/**
+ * What the all-day strip above a timeline draws: bars only. A timed event is
+ * already a block in the timeline below, so drawing it here as well shows it twice.
+ */
+internal fun allDayOccurrences(
+    occurrences: List<CalendarEvent>,
+    spans: Map<String, EventSpan>,
+): List<CalendarEvent> = occurrences.filter { spans[it.id]?.bar == true }
+
+internal enum class MonthTap { PREVIEW, OPEN_DAY }
+
+/**
+ * A first tap on a day lists what is on it, and a second opens its timeline.
+ * An empty day opens at once, since a bubble with nothing in it is a wasted tap.
+ */
+internal fun monthTapAction(day: LocalDate, previewed: LocalDate?, hasItems: Boolean): MonthTap =
+    if (day == previewed || !hasItems) MonthTap.OPEN_DAY else MonthTap.PREVIEW
+
+/** One day's events as the preview bubble lists them: all-day first, then by start time. */
+internal fun dayPreviewEvents(
+    slots: List<CalendarEvent?>,
+    spans: Map<String, EventSpan>,
+): List<CalendarEvent> = slots
+    .filterNotNull()
+    .sortedWith(
+        compareBy<CalendarEvent> { spans[it.id]?.bar != true }
+            .thenBy { spans[it.id]?.startTime ?: LocalTime.MIDNIGHT },
+    )
+
+/**
+ * Where the day preview sits over the month grid.
+ *
+ * It gets the whole band of rows above or below the tapped one, whichever is
+ * taller, and hugs the tapped row's edge within it, so it can never cover the
+ * day it describes.
+ */
+internal data class MonthBubblePlacement(
+    val below: Boolean,
+    val regionTop: Dp,
+    val regionHeight: Dp,
+    val left: Dp,
+)
+
+private val MONTH_BUBBLE_EDGE = 8.dp
+
+internal fun monthBubblePlacement(
+    row: Int,
+    rows: Int,
+    column: Int,
+    rowPitch: Dp,
+    gridWidth: Dp,
+    bubbleWidth: Dp,
+): MonthBubblePlacement {
+    val rowsBelow = rows - row - 1
+    val below = rowsBelow >= row
+    val columnWidth = gridWidth / 7
+    val centred = columnWidth * column + columnWidth / 2 - bubbleWidth / 2
+    val maxLeft = maxOf(MONTH_BUBBLE_EDGE, gridWidth - bubbleWidth - MONTH_BUBBLE_EDGE)
+    return MonthBubblePlacement(
+        below = below,
+        regionTop = if (below) rowPitch * (row + 1) else 0.dp,
+        regionHeight = rowPitch * (if (below) rowsBelow else row),
+        left = centred.coerceIn(MONTH_BUBBLE_EDGE, maxLeft),
+    )
+}
+
 private fun colorFor(event: CalendarEvent, calendars: List<Calendar>): Color =
     parseCalendarColor(calendars.firstOrNull { it.id == event.calendarId }?.color)
 
@@ -129,7 +205,7 @@ private fun DayNumberBadge(
  * put the same event on different rows from one day to the next, and a run then
  * reads as a staircase instead of a line.
  */
-private val MONTH_CHIP_HEIGHT = 13.dp
+private val MONTH_CHIP_HEIGHT = 16.dp
 private const val MAX_MONTH_TASK_MARKS = 2
 private val MONTH_CHIP_GAP = 2.dp
 private val MONTH_CHIP_RADIUS = 2.dp
@@ -154,6 +230,13 @@ private val MONTH_DATE_GAP = 6.dp
  * of this, which is what makes consecutive days join into one line.
  */
 private val MONTH_CHIP_INSET = 2.dp
+
+/** The rule under each week of the month grid. */
+private val MONTH_ROW_RULE = 1.dp
+
+/** The day preview: its width, and its clearance from the row it describes. */
+private val MONTH_BUBBLE_WIDTH = 248.dp
+private val MONTH_BUBBLE_GAP = 4.dp
 
 /** One all-day band above a timeline, the gap under it, and the strip's own inset. */
 private val ALL_DAY_CHIP_HEIGHT = 16.dp
@@ -198,8 +281,12 @@ private fun segmentShape(ends: SegmentEnds, radius: androidx.compose.ui.unit.Dp)
  * carries its events as filled chips with their titles, rather than as unlabelled
  * marks explained by a list underneath. How many chips fit is measured once from
  * the real row height and applied to every cell, so the capacity follows the
- * device instead of being guessed at, and a day with more than fits says so with
- * an ellipsis rather than dropping them silently.
+ * device instead of being guessed at, and a day with more than fits says how
+ * many are left over rather than dropping them silently.
+ *
+ * The chips are too small to tap one by one, so the whole cell is the target:
+ * the first tap lists the day's events in a bubble beside it, and a second tap
+ * on the same day opens its timeline.
  */
 @Composable
 fun MonthView(
@@ -211,6 +298,7 @@ fun MonthView(
     spans: Map<String, EventSpan>,
     calendars: List<Calendar>,
     onSelectDay: (LocalDate) -> Unit,
+    onOpenDay: (LocalDate) -> Unit,
     onEditEvent: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
     taskMarks: Map<LocalDate, List<TaskMark>> = emptyMap(),
@@ -218,6 +306,23 @@ fun MonthView(
 ) {
     val slots = remember(days, occurrences, spans) { buildDaySlots(days, occurrences, spans) }
     val headings = remember { weekdayInitials() }
+    var previewDay by remember(month) { mutableStateOf<LocalDate?>(null) }
+
+    BackHandler(enabled = previewDay != null) { previewDay = null }
+
+    fun tap(day: LocalDate) {
+        val hasItems = slots[day].orEmpty().any { it != null } || taskMarks[day].orEmpty().isNotEmpty()
+        when (monthTapAction(day, previewDay, hasItems)) {
+            MonthTap.PREVIEW -> {
+                previewDay = day
+                onSelectDay(day)
+            }
+            MonthTap.OPEN_DAY -> {
+                previewDay = null
+                onOpenDay(day)
+            }
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
@@ -240,7 +345,11 @@ fun MonthView(
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val weeks = days.chunked(7)
-            val rowHeight = maxHeight / weeks.size
+            // The rule under each week is part of its pitch, so the rows and
+            // their rules together fill the height exactly and the bubble can
+            // be placed against a row's real edge.
+            val rowHeight = (maxHeight - MONTH_ROW_RULE * weeks.size) / weeks.size
+            val rowPitch = rowHeight + MONTH_ROW_RULE
             // Measured once here rather than per cell: every cell has to agree
             // about how many chips it shows, or a run would be truncated on one
             // day and not the next.
@@ -258,23 +367,164 @@ fun MonthView(
                                 inMonth = day.month == month.month && day.year == month.year,
                                 isToday = day == today,
                                 isSelected = day == selected,
+                                isPreviewed = day == previewDay,
                                 slots = slots[day] ?: emptyList(),
                                 spans = spans,
                                 calendars = calendars,
                                 chipCapacity = chipCapacity,
                                 marks = taskMarks[day].orEmpty(),
-                                onClick = { onSelectDay(day) },
-                                onEditEvent = onEditEvent,
-                                onOpenTask = onOpenTask,
+                                onClick = { tap(day) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
                     }
-                    HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
+                    HorizontalDivider(thickness = MONTH_ROW_RULE, color = Line.copy(alpha = 0.6f))
+                }
+            }
+
+            previewDay?.let { day ->
+                val index = days.indexOf(day)
+                if (index >= 0) {
+                    val bubbleWidth = minOf(MONTH_BUBBLE_WIDTH, maxWidth - MONTH_BUBBLE_EDGE * 2)
+                    val placement = monthBubblePlacement(
+                        row = index / 7,
+                        rows = weeks.size,
+                        column = index % 7,
+                        rowPitch = rowPitch,
+                        gridWidth = maxWidth,
+                        bubbleWidth = bubbleWidth,
+                    )
+                    // The band around the bubble takes no input, so a tap
+                    // anywhere outside the bubble still reaches the cell below.
+                    Box(
+                        modifier = Modifier
+                            .offset(y = placement.regionTop)
+                            .fillMaxWidth()
+                            .height(placement.regionHeight)
+                            .padding(vertical = MONTH_BUBBLE_GAP),
+                        contentAlignment = if (placement.below) Alignment.TopStart else Alignment.BottomStart,
+                    ) {
+                        MonthDayBubble(
+                            day = day,
+                            events = dayPreviewEvents(slots[day].orEmpty(), spans),
+                            marks = taskMarks[day].orEmpty(),
+                            spans = spans,
+                            calendars = calendars,
+                            onEditEvent = onEditEvent,
+                            onOpenTask = onOpenTask,
+                            modifier = Modifier.offset(x = placement.left).width(bubbleWidth),
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * The day's events and tasks, listed in full where the grid can only fit a few
+ * truncated chips. Each row opens what it lists.
+ */
+@Composable
+private fun MonthDayBubble(
+    day: LocalDate,
+    events: List<CalendarEvent>,
+    marks: List<TaskMark>,
+    spans: Map<String, EventSpan>,
+    calendars: List<Calendar>,
+    onEditEvent: (CalendarEvent) -> Unit,
+    onOpenTask: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .shadow(8.dp, Radius.Md)
+            .clip(Radius.Md)
+            .background(Surface)
+            .border(1.dp, LineLight, Radius.Md)
+            // Swallows taps on the bubble's own padding, which would otherwise
+            // fall through to whichever cell is underneath it.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .padding(vertical = 6.dp),
+    ) {
+        Text(
+            text = formatFullDate(day),
+            color = TextMuted,
+            fontSize = FontSize.Label,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            events.forEach { event ->
+                BubbleRow(
+                    title = event.title.ifBlank { "Untitled" },
+                    detail = bubbleTimeLabel(spans[event.id]),
+                    onClick = { onEditEvent(event) },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(colorFor(event, calendars)),
+                    )
+                }
+            }
+            marks.forEach { mark ->
+                val tint = if (mark.overdue) Danger else TextMuted
+                BubbleRow(
+                    title = mark.title,
+                    detail = mark.timeLabel ?: if (mark.overdue) "Overdue task" else "Task",
+                    onClick = { onOpenTask(mark.id) },
+                ) {
+                    Icon(
+                        Icons.Default.CheckBoxOutlineBlank,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BubbleRow(
+    title: String,
+    detail: String,
+    onClick: () -> Unit,
+    marker: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.width(14.dp), contentAlignment = Alignment.CenterStart) { marker() }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = TextPrimary,
+                fontSize = FontSize.Body,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(text = detail, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1)
+        }
+    }
+}
+
+/** "All day", or the start and end of a timed event. */
+private fun bubbleTimeLabel(span: EventSpan?): String {
+    if (span == null || span.bar) return "All day"
+    val start = span.startTime ?: return "All day"
+    val end = span.endTime
+    return if (end == null) formatTime(start) else "${formatTime(start)} – ${formatTime(end)}"
 }
 
 @Composable
@@ -283,14 +533,13 @@ private fun MonthCell(
     inMonth: Boolean,
     isToday: Boolean,
     isSelected: Boolean,
+    isPreviewed: Boolean,
     slots: List<CalendarEvent?>,
     spans: Map<String, EventSpan>,
     calendars: List<Calendar>,
     chipCapacity: Int,
     marks: List<TaskMark>,
     onClick: () -> Unit,
-    onEditEvent: (CalendarEvent) -> Unit,
-    onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val visible = slots.take(chipCapacity)
@@ -303,7 +552,8 @@ private fun MonthCell(
     // Anything that needs insetting does it itself.
     Column(
         modifier = modifier
-            .background(if (isSelected) AccentFaint else Color.Transparent)
+            // Only the day the bubble describes is tinted, to tie the two together.
+            .background(if (isPreviewed) AccentFaint else Color.Transparent)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -344,23 +594,24 @@ private fun MonthCell(
                     span = spans[event.id],
                     day = day,
                     color = colorFor(event, calendars),
-                    onClick = { onEditEvent(event) },
                 )
             }
             Spacer(modifier = Modifier.height(MONTH_CHIP_GAP))
         }
         shownMarks.forEach { mark ->
-            TaskMarkRow(mark, MONTH_CHIP_HEIGHT, 8.sp, compact = true) { onOpenTask(mark.id) }
+            TaskMarkRow(mark, MONTH_CHIP_HEIGHT, 9.sp, compact = true, onClick = null)
             Spacer(modifier = Modifier.height(MONTH_CHIP_GAP))
         }
 
         if (hidden > 0) {
             Text(
-                text = "•••",
+                text = "+$hidden",
                 color = TextMuted,
                 fontSize = FontSize.Label,
-                lineHeight = 9.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = GRID_LABEL_LINE,
                 maxLines = 1,
+                style = GRID_LABEL_STYLE,
             )
         }
     }
@@ -380,7 +631,6 @@ private fun MonthChip(
     span: EventSpan?,
     day: LocalDate,
     color: Color,
-    onClick: () -> Unit,
 ) {
     val ends = segmentEnds(span, day)
     val labelled = ends.startsRun || isFirstDayOfWeek(day)
@@ -393,8 +643,7 @@ private fun MonthChip(
             )
             .height(MONTH_CHIP_HEIGHT)
             .clip(segmentShape(ends, MONTH_CHIP_RADIUS))
-            .background(color)
-            .clickable(onClick = onClick),
+            .background(color),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (labelled) {
@@ -404,7 +653,7 @@ private fun MonthChip(
                 // of the two theme extremes the fill can actually carry.
                 color = if (isLegibleOnDark(color)) Background else TextPrimary,
                 fontSize = FontSize.Label,
-                lineHeight = 9.sp,
+                lineHeight = GRID_LABEL_LINE,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -524,7 +773,9 @@ private fun AllDayStrip(
     taskMarks: Map<LocalDate, List<TaskMark>>,
     onOpenTask: (String) -> Unit,
 ) {
-    val slots = remember(days, occurrences, spans) { buildDaySlots(days, occurrences, spans) }
+    val slots = remember(days, occurrences, spans) {
+        buildDaySlots(days, allDayOccurrences(occurrences, spans), spans)
+    }
     val eventRows = days.maxOfOrNull { day -> slots[day]?.count { it != null } ?: 0 } ?: 0
     val markRows = days.maxOfOrNull { day -> taskMarks[day]?.size ?: 0 } ?: 0
     val rows = eventRows + markRows
@@ -612,9 +863,12 @@ private fun AllDayStrip(
     HorizontalDivider(thickness = 1.dp, color = Line)
 }
 
-/** The web's `TaskChip`: a due task on the grid, red when overdue; tapping opens it. */
+/**
+ * The web's `TaskChip`: a due task on the grid, red when overdue. Tapping opens
+ * it, except in the month grid, where the tap belongs to the whole cell.
+ */
 @Composable
-private fun TaskMarkRow(mark: TaskMark, height: Dp, fontSize: TextUnit, compact: Boolean, onClick: () -> Unit) {
+private fun TaskMarkRow(mark: TaskMark, height: Dp, fontSize: TextUnit, compact: Boolean, onClick: (() -> Unit)?) {
     val tint = if (mark.overdue) Danger else TextMuted
     Row(
         modifier = Modifier
@@ -622,7 +876,7 @@ private fun TaskMarkRow(mark: TaskMark, height: Dp, fontSize: TextUnit, compact:
             .height(height)
             .padding(horizontal = if (compact) 1.dp else 3.dp)
             .clip(RoundedCornerShape(3.dp))
-            .clickable(onClick = onClick),
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -663,11 +917,7 @@ private fun DayColumn(
 ) {
     val blocks = remember(day, occurrences, spans) { timedBlocksFor(occurrences, spans, day) }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .height((HOUR_HEIGHT_DP * 24).dp)
-            .background(if (isToday) AccentGlow else Color.Transparent),
-    ) {
+    BoxWithConstraints(modifier = modifier.height((HOUR_HEIGHT_DP * 24).dp)) {
         val columnWidth = maxWidth
         Column(modifier = Modifier.fillMaxSize()) {
             (0 until 24).forEach { hour ->
@@ -750,8 +1000,12 @@ private fun rememberTimelineScroll(scrollKey: Any, targetMinutes: () -> Int): an
     val target by rememberUpdatedState(targetMinutes)
     LaunchedEffect(scrollKey) {
         // One hour of lead-in above the target, so the first event is not flush
-        // against the top edge.
-        val offset = with(density) { ((target() / 60f) * HOUR_HEIGHT_DP - HOUR_HEIGHT_DP).dp.roundToPx() }
+        // against the top edge, and a little more so the top hour's label, which
+        // straddles its rule, is not cut in half.
+        val offset = with(density) {
+            val hourTop = ((target() / 60f) * HOUR_HEIGHT_DP - HOUR_HEIGHT_DP).dp
+            (hourTop - GRID_LABEL_LINE.toDp() / 2 - 4.dp).roundToPx()
+        }
         state.scrollTo(maxOf(0, offset))
     }
     return state
@@ -782,24 +1036,8 @@ fun DayTimelineView(
     onOpenTask: (String) -> Unit = {},
 ) {
     val scroll = rememberTimelineScroll(day) { firstEventMinutes(listOf(day), occurrences, spans) }
+    // No date heading of its own: the period bar above already names the day.
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Panel.copy(alpha = 0.5f))
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = formatWeekdayLong(day),
-                color = if (day == today) Accent else TextPrimary,
-                fontSize = FontSize.Body,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = formatDayMonth(day), color = TextMuted, fontSize = FontSize.Label)
-        }
-        HorizontalDivider(thickness = 1.dp, color = Line)
         AllDayStrip(listOf(day), occurrences, spans, calendars, null, onEditEvent, taskMarks, onOpenTask)
         Row(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
             HourGutter()
@@ -903,8 +1141,9 @@ fun WeekTimelineView(
 }
 
 /**
- * Twelve months at once, with a dot under every day that has something on it.
- * Tapping a day drops into that day's timeline.
+ * The year as a list of months, one above the other at full width, with a dot
+ * under every day that has something on it. Tapping a day drops into that
+ * day's timeline. It opens on the current month when showing this year.
  */
 @Composable
 fun YearView(
@@ -933,30 +1172,33 @@ fun YearView(
         }
         days
     }
+    val listState = rememberLazyListState()
+    LaunchedEffect(year) {
+        listState.scrollToItem(if (year == today.year) today.monthValue - 1 else 0)
+    }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        // Extra room at the foot so December can scroll clear of the add button.
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 88.dp),
     ) {
-        (1..12).chunked(3).forEach { row ->
-            Row(modifier = Modifier.fillMaxWidth()) {
-                row.forEach { monthValue ->
-                    YearMonth(
-                        month = LocalDate.of(year, monthValue, 1),
-                        today = today,
-                        selected = selected,
-                        marked = marked,
-                        onOpenDay = onOpenDay,
-                        modifier = Modifier.weight(1f).padding(4.dp),
-                    )
-                }
-            }
+        items((1..12).toList(), key = { it }) { monthValue ->
+            YearMonth(
+                month = LocalDate.of(year, monthValue, 1),
+                today = today,
+                selected = selected,
+                marked = marked,
+                onOpenDay = onOpenDay,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+            )
         }
-        Spacer(modifier = Modifier.height(12.dp))
     }
 }
+
+private val YEAR_DAY_CELL = 42.dp
+private val YEAR_DAY_BADGE = 32.dp
+private val YEAR_DAY_DOT = 4.dp
 
 @Composable
 private fun YearMonth(
@@ -974,16 +1216,17 @@ private fun YearMonth(
         Text(
             text = formatMonth(month),
             color = if (isCurrentMonth) Accent else TextPrimary,
-            fontSize = FontSize.Label,
+            fontSize = FontSize.Title,
             fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
         )
-        Spacer(modifier = Modifier.height(3.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
             weekdayInitials().forEach { label ->
                 Text(
                     text = label,
-                    color = TextMuted.copy(alpha = 0.7f),
+                    color = TextMuted,
                     fontSize = FontSize.Label,
+                    fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
@@ -992,19 +1235,23 @@ private fun YearMonth(
         cells.chunked(7).forEach { week ->
             Row(modifier = Modifier.fillMaxWidth()) {
                 week.forEach { day ->
-                    // Neighbouring months are left blank: at this size they add
-                    // noise without helping anyone read the year.
+                    // Neighbouring months are left blank, so each month reads as
+                    // its own block in the list.
                     if (day.month != month.month) {
-                        Spacer(modifier = Modifier.weight(1f).height(14.dp))
+                        Spacer(modifier = Modifier.weight(1f).height(YEAR_DAY_CELL))
                     } else {
-                        Box(
-                            modifier = Modifier.weight(1f).height(14.dp).clickable { onOpenDay(day) },
-                            contentAlignment = Alignment.Center,
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(YEAR_DAY_CELL)
+                                .clip(Radius.Md)
+                                .clickable { onOpenDay(day) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             DayNumberBadge(
                                 day = day,
-                                diameter = 13.dp,
-                                fontSize = FontSize.Label,
+                                diameter = YEAR_DAY_BADGE,
+                                fontSize = FontSize.Body,
                                 fill = when {
                                     day == today -> Accent
                                     day == selected -> Surface
@@ -1013,15 +1260,13 @@ private fun YearMonth(
                                 textColor = if (day == today) Background else TextPrimary,
                                 bold = day == today,
                             )
-                            if (marked.contains(day) && day != today) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .size(2.5.dp)
-                                        .clip(CircleShape)
-                                        .background(Accent),
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(YEAR_DAY_DOT)
+                                    .clip(CircleShape)
+                                    .background(if (marked.contains(day)) Accent else Color.Transparent),
+                            )
                         }
                     }
                 }

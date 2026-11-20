@@ -295,6 +295,10 @@ fun CalendarScreen(
                                 spans = window.spans,
                                 calendars = uiState.calendars,
                                 onSelectDay = { selectDay(it) },
+                                onOpenDay = { day ->
+                                    selectDay(day)
+                                    mode = CalendarMode.DAY
+                                },
                                 onEditEvent = { openEditEvent(it) },
                                 taskMarks = taskMarks,
                                 onOpenTask = openTask,
