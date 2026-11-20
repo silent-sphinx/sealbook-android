@@ -27,6 +27,18 @@ class CalendarWireParityTest {
 
     private val webArchivedCalendar = SharedFixtures.read("payloads/calendar-archived.json")
 
+    /**
+     * Every key and value the other client wrote, bar the stamps: a write puts the
+     * moment it happens in `createdAt` and `updatedAt`, so only their presence is held.
+     */
+    private fun assertSameButStamps(theirs: JSONObject, ours: JSONObject) {
+        assertEquals(theirs.keys().asSequence().toSortedSet(), ours.keys().asSequence().toSortedSet())
+        for (key in theirs.keys()) {
+            if (key == "createdAt" || key == "updatedAt") continue
+            assertEquals("key $key", theirs.get(key).toString(), ours.get(key).toString())
+        }
+    }
+
     @Test
     fun `an event written by the web client is read whole`() {
         val parsed = CalendarSerialization.parseEvent("obj-1", webEvent)
@@ -38,7 +50,7 @@ class CalendarWireParityTest {
         assertEquals("Room 3", parsed.location)
         assertEquals(listOf("alice@example.com", "bob@example.com"), parsed.participants)
         assertEquals("Europe/London", parsed.timezone)
-        assertEquals("cal-1", parsed.calendarId)
+        assertEquals(JSONObject(webEvent).getString("calendarId"), parsed.calendarId)
         assertEquals(
             RecurrenceRule(RecurrenceFrequency.WEEKLY, weekdays = listOf(1, 2, 3, 4, 5)),
             parsed.recurrence,
@@ -52,10 +64,7 @@ class CalendarWireParityTest {
         )
         val theirs = JSONObject(webEvent)
 
-        assertEquals(theirs.keys().asSequence().toSortedSet(), ours.keys().asSequence().toSortedSet())
-        for (key in theirs.keys()) {
-            assertEquals("key $key", theirs.get(key).toString(), ours.get(key).toString())
-        }
+        assertSameButStamps(theirs, ours)
     }
 
     @Test
@@ -72,10 +81,7 @@ class CalendarWireParityTest {
         val ours = JSONObject(CalendarSerialization.serializeCalendar("Work", "#f7768e", favorite = true))
         val theirs = JSONObject(webCalendar)
 
-        assertEquals(theirs.keys().asSequence().toSortedSet(), ours.keys().asSequence().toSortedSet())
-        for (key in theirs.keys()) {
-            assertEquals("key $key", theirs.get(key).toString(), ours.get(key).toString())
-        }
+        assertSameButStamps(theirs, ours)
     }
 
     @Test
@@ -94,10 +100,7 @@ class CalendarWireParityTest {
         )
         val theirs = JSONObject(webArchivedCalendar)
 
-        assertEquals(theirs.keys().asSequence().toSortedSet(), ours.keys().asSequence().toSortedSet())
-        for (key in theirs.keys()) {
-            assertEquals("key $key", theirs.get(key).toString(), ours.get(key).toString())
-        }
+        assertSameButStamps(theirs, ours)
     }
 
     @Test

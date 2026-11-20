@@ -41,7 +41,7 @@ import com.sealbook.app.viewmodel.PendingTaskOpen
 import java.time.Instant
 import com.sealbook.app.ui.components.SegmentedControl
 import com.sealbook.app.ui.components.CappedFontScale
-import com.sealbook.app.ui.components.LegacyRosterBanner
+import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
@@ -267,7 +267,7 @@ fun CalendarScreen(
                 )
             }
 
-            LegacyRosterBanner(session)
+            RotationOwedBanner(session)
             MessageBanners(
                 errorMessage = uiState.errorMessage,
                 successMessage = uiState.successMessage,

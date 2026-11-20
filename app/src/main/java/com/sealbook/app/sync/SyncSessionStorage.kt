@@ -24,7 +24,6 @@ class SyncSessionStorage(context: Context) {
             put("account_id", state.accountId)
             put("collection_id", state.collectionId)
             put("device_id", state.deviceId)
-            put("kdf_salt", state.kdfSalt)
             put("hpke_sk", state.hpkeSk)
             put("mldsa_seed", state.mldsaSeed)
             put("ed25519_sk", state.ed25519Sk)
@@ -49,7 +48,6 @@ class SyncSessionStorage(context: Context) {
                 collectionId = value.getString("collection_id"),
                 deviceId = value.getString("device_id"),
                 sessionToken = value.optString("session_token"),
-                kdfSalt = value.optString("kdf_salt"),
                 hpkeSk = value.getString("hpke_sk"),
                 mldsaSeed = value.getString("mldsa_seed"),
                 ed25519Sk = value.getString("ed25519_sk"),

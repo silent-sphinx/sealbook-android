@@ -92,6 +92,7 @@ class VaultRotationTest {
         is RotationRefusal.LastDevice -> "LastDevice"
         is RotationRefusal.NotEnrolled -> "NotEnrolled"
         is RotationRefusal.Unreadable -> "Unreadable"
+        is RotationRefusal.RevokedOutOfOrder -> "RevokedOutOfOrder"
     }
 
     private fun refusalOf(call: () -> Unit): RotationRefusal {
@@ -213,7 +214,7 @@ class VaultRotationTest {
             val roster = ids(case.getJSONArray("roster")).map { id ->
                 devices.first { it.deviceId == id }
             }
-            val revoke = if (case.isNull("revoke")) null else case.getString("revoke")
+            val revoke = ids(case.getJSONArray("revoke"))
             val call = { rotationRecipients(deviceId, revoke, roster) }
             if (case.isNull("keep")) {
                 assertEquals(

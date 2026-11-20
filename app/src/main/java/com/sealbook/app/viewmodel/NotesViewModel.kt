@@ -36,7 +36,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.CoreNoteAttachment
-import uniffi.sealbook_core.recoveryPendingMessage
 
 data class NotesUiState(
     val notes: List<Note> = emptyList(),
@@ -305,7 +304,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
         // Offline the copy may predate the default, and a write at its fixed id
         // would merge over a rename made elsewhere. A vault awaiting recovery
         // refuses every write until its key is replaced.
-        if (ensuredDefaultNotebook || session.offline || session.recoveryPending) return
+        if (ensuredDefaultNotebook || session.offline || session.rotationPending) return
         ensuredDefaultNotebook = true
         if (_uiState.value.notebooks.any { it.id == DEFAULT_NOTEBOOK_ID }) return
         try {
@@ -452,8 +451,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 _uiState.update { it.copy(errorMessage = "Adding a photo needs a connection to the server.") }
                 return
             }
-            session.recoveryPending -> {
-                _uiState.update { it.copy(errorMessage = recoveryPendingMessage()) }
+            session.rotationPending -> {
+                _uiState.update { it.copy(errorMessage = session.rotationOwedMessage()) }
                 return
             }
             bytes.size > AttachmentClient.MAX_SIZE -> {

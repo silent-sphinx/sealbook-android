@@ -93,7 +93,6 @@ class AccountExportTest {
         accountId = "11111111-1111-4111-8111-111111111111",
         collectionId = "22222222-2222-4222-8222-222222222222",
         deviceId = "33333333-3333-4333-8333-333333333333",
-        kdfSalt = "salt",
         hpkeSk = "hpke",
         mldsaSeed = "mldsa",
         ed25519Sk = "ed",
@@ -125,8 +124,12 @@ class AccountExportTest {
         val restore = AccountExport.parse(AccountExport.build(state, vault, "2026-10-10T00:00:00Z"))
         assertEquals("ada at https://vault.example.com", restore.source)
         assertEquals(2, restore.unreadable)
+        // Read back through core, which moves a 1.0 payload to the current schema.
         assertEquals(
-            vault.objects.map { Triple(it.id, it.contentType, it.payload) },
+            listOf(
+                Triple(vault.objects[0].id, vault.objects[0].contentType, """{"@type":"Note","version":"1.1"}"""),
+                Triple(vault.objects[1].id, vault.objects[1].contentType, vault.objects[1].payload),
+            ),
             restore.objects.map { Triple(it.id, it.contentType, it.payload) },
         )
     }

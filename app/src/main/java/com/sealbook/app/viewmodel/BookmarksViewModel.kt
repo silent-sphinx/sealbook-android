@@ -30,7 +30,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.CoreBookmarkImportOptions
-import uniffi.sealbook_core.recoveryPendingMessage
 
 data class BookmarksUiState(
     val bookmarks: List<Bookmark> = emptyList(),
@@ -278,7 +277,7 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
         // Offline the copy may predate the default, and a write at its fixed id
         // would merge over a rename made elsewhere. A vault awaiting recovery
         // refuses every write until its key is replaced.
-        if (ensuredDefaultCollection || session.offline || session.recoveryPending) return
+        if (ensuredDefaultCollection || session.offline || session.rotationPending) return
         ensuredDefaultCollection = true
         if (_uiState.value.collections.any { it.id == DEFAULT_BOOKMARK_COLLECTION_ID }) return
         try {
@@ -665,8 +664,8 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
      * for the person to say what becomes of each; one without is written at once.
      */
     fun importBookmarks(content: String, collectionId: String, newCollectionName: String?) {
-        if (session.recoveryPending) {
-            _uiState.update { it.copy(errorMessage = recoveryPendingMessage()) }
+        if (session.rotationPending) {
+            _uiState.update { it.copy(errorMessage = session.rotationOwedMessage()) }
             return
         }
         val read = try {

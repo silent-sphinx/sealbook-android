@@ -200,6 +200,13 @@ fun SealbookNavGraph(
                     navController.popBackStack()
                 }
             )
+            uiState.phraseToConfirm?.let { replacement ->
+                com.sealbook.app.ui.components.PhraseConfirmDialog(
+                    phrase = replacement,
+                    onConfirmed = authViewModel::phraseConfirmed,
+                    onAbandon = authViewModel::phraseAbandoned,
+                )
+            }
         }
 
         composable(Routes.SERVER_SETTINGS) {

@@ -127,7 +127,7 @@ class SealbookApi(private val injected: HttpClient? = null) {
 
     /** The body is core's: it carries the enrollment signature and the CPace share. */
     suspend fun pairJoin(server: String, body: String): String =
-        sendRaw("POST", "$server/v1/pair/join", body)
+        sendRaw("POST", "$server/v2/pair/join", body)
 
     /**
      * The pairing as the server will show it to this caller, by the path core
@@ -166,7 +166,7 @@ class SealbookApi(private val injected: HttpClient? = null) {
      * expires.
      */
     suspend fun revokeSession(server: String, token: String): JSONObject =
-        delete("$server/v1/session", token, JSONObject())
+        delete("$server/v2/session", token, JSONObject())
 
     // -- Collections --
 
@@ -187,7 +187,7 @@ class SealbookApi(private val injected: HttpClient? = null) {
         snapshot: Boolean = false,
     ): JSONObject =
         get(
-            "$server/v1/collections/$collectionId/changes?after=$after&limit=$limit" +
+            "$server/v2/collections/$collectionId/changes?after=$after&limit=$limit" +
                 if (snapshot) "&snapshot=true" else "",
             token,
         )
@@ -210,7 +210,7 @@ class SealbookApi(private val injected: HttpClient? = null) {
 
     /** The collection key wrapped for each recipient, at the current epoch. */
     suspend fun collectionKeys(server: String, collectionId: String, token: String): JSONObject =
-        get("$server/v1/collections/$collectionId/keys", token)
+        get("$server/v2/collections/$collectionId/keys", token)
 
     /**
      * The manifest at the server-relative [path] core asked for, as served.
@@ -234,10 +234,10 @@ class SealbookApi(private val injected: HttpClient? = null) {
         getRaw("$server$path", token)
 
     suspend fun putObject(server: String, collectionId: String, token: String, body: JSONObject): JSONObject =
-        put("$server/v1/collections/$collectionId/objects", body, token)
+        put("$server/v2/collections/$collectionId/objects", body, token)
 
     suspend fun putObjects(server: String, collectionId: String, token: String, body: JSONObject): JSONObject =
-        put("$server/v1/collections/$collectionId/objects/batch", body, token)
+        put("$server/v2/collections/$collectionId/objects/batch", body, token)
 
     /**
      * Replaces the collection key and re-encrypts every object under it.
@@ -247,5 +247,5 @@ class SealbookApi(private val injected: HttpClient? = null) {
      * is identical.
      */
     suspend fun rotate(server: String, collectionId: String, token: String, body: JSONObject): JSONObject =
-        post("$server/v1/collections/$collectionId/rotate", body, token)
+        post("$server/v2/collections/$collectionId/rotate", body, token)
 }

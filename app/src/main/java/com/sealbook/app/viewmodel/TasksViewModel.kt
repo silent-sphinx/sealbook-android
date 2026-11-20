@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import uniffi.sealbook_core.recoveryPendingMessage
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.CorePayloadKind
@@ -104,7 +103,7 @@ class TasksViewModel(
     /** Set on the first attempt, successful or not. See [ensureDefaultList]. */
     private var ensuredDefaultList = false
 
-    private val writable: Boolean get() = !session.recoveryPending
+    private val writable: Boolean get() = !session.rotationPending
 
     init {
         observeVault()
@@ -225,7 +224,7 @@ class TasksViewModel(
     /** Runs [writes] off the main thread, then reloads once. */
     private fun write(fallback: String, after: () -> Unit = {}, writes: suspend () -> Unit) {
         if (!writable) {
-            _uiState.update { it.copy(errorMessage = recoveryPendingMessage()) }
+            _uiState.update { it.copy(errorMessage = session.rotationOwedMessage()) }
             return
         }
         viewModelScope.launch {

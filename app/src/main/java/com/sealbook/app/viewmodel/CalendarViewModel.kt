@@ -242,7 +242,7 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      * until every write has landed. Waits while offline, as the default does.
      */
     private suspend fun migrateHiddenCalendars(calendars: List<Calendar>) {
-        if (migratedHiddenCalendars || session.offline || session.recoveryPending || calendars.isEmpty()) return
+        if (migratedHiddenCalendars || session.offline || session.rotationPending || calendars.isEmpty()) return
         migratedHiddenCalendars = true
         val local = ViewSelectionStore.load(session, ViewSelectionStore.HIDDEN_CALENDARS)
         if (local.isEmpty()) return
@@ -285,7 +285,7 @@ class CalendarViewModel(val session: Session) : ViewModel() {
      * fixed id would merge over a rename made elsewhere.
      */
     private suspend fun ensureDefaultCalendar() {
-        if (ensuredDefaultCalendar || session.offline || session.recoveryPending) return
+        if (ensuredDefaultCalendar || session.offline || session.rotationPending) return
         ensuredDefaultCalendar = true
         if (_uiState.value.calendars.any { it.id == DEFAULT_CALENDAR_ID }) return
         try {

@@ -235,6 +235,7 @@ suspend fun pairApprove(
             verified = verified,
             response = response,
             preview = preview,
+            manifestSeq = session.state.manifestSeq,
         )
     }
     api.pairPost(session.state.server, pairApprovePath(response.nameplate), session.token, approval.body)

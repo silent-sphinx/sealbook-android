@@ -22,6 +22,6 @@ object CsvEngine {
     fun serializeCsvContacts(contacts: List<Contact>, addressBooks: List<AddressBook>): String =
         csvWrite(
             contacts.map { ContactSerialization.coreDraftOf(it.toDraft().copy(derivedName = null)) },
-            addressBooks.map { CoreAddressBook(id = it.id, name = it.name, archived = it.archived, hideFromAll = it.hideFromAll, color = null, trashedAt = null, readable = true, raw = it.raw) },
+            addressBooks.map { CoreAddressBook(id = it.id, name = it.name, archived = it.archived, hideFromAll = it.hideFromAll, color = null, trashedAt = null, createdAt = null, updatedAt = null, readable = true, raw = it.raw) },
         )
 }

@@ -40,6 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
+import com.sealbook.app.ui.components.PhraseConfirmDialog
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsUiState
@@ -50,7 +51,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_core.CoreDeviceEntry
 import uniffi.sealbook_core.CoreDeviceKind
-import uniffi.sealbook_core.legacyRosterMessage
 
 /** Every device on the account's roster by name, with a rename for each and a revoke for each but this. */
 @Composable
@@ -59,7 +59,7 @@ fun DevicesSection(
     viewModel: AccountSettingsViewModel = viewModel(factory = AccountSettingsViewModelFactory(session)),
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var revoking by remember { mutableStateOf<CoreDeviceEntry?>(null) }
+    var revoking by remember { mutableStateOf<List<CoreDeviceEntry>>(emptyList()) }
     var renaming by remember { mutableStateOf<CoreDeviceEntry?>(null) }
 
     LaunchedEffect(Unit) { viewModel.loadDevices() }
@@ -82,10 +82,22 @@ fun DevicesSection(
                     onRename = { renaming = device },
                     onRevoke = {
                         viewModel.clearRotationMessages()
-                        revoking = device
+                        revoking = listOf(device)
                     },
                 )
             }
+        }
+        val others = uiState.devices.orEmpty().filter { !it.isCurrent }
+        if (others.size > 1) {
+            SbButton(
+                text = "Revoke all other devices",
+                onClick = {
+                    viewModel.clearRotationMessages()
+                    revoking = others
+                },
+                enabled = uiState.rotatingFor == null,
+                tone = ButtonTone.Secondary,
+            )
         }
         uiState.devicesError?.let {
             VaultSettingsNotice(message = it, tone = Danger, onDismiss = viewModel::loadDevices)
@@ -101,21 +113,29 @@ fun DevicesSection(
         )
     }
 
-    revoking?.let { device ->
+    uiState.phraseToConfirm?.let { phrase ->
+        PhraseConfirmDialog(
+            phrase = phrase,
+            onConfirmed = viewModel::phraseConfirmed,
+            onAbandon = viewModel::phraseAbandoned,
+        )
+    }
+
+    if (revoking.isNotEmpty()) {
         RotationDialog(
-            title = "Revoke this device?",
+            title = if (revoking.size == 1) "Revoke this device?" else "Revoke these ${revoking.size} devices?",
             body = listOf(
                 "This device loses access immediately. Your vault key is rotated and every " +
                     "item re-encrypted, so any copy it kept cannot be read.",
                 "It also replaces your recovery phrase: the current one stops working and the " +
                     "new one is shown once, straight after.",
             ),
-            detail = "${device.name}\n${device.detail}\n${device.deviceId}",
-            confirmLabel = "Revoke device",
+            detail = revoking.joinToString("\n") { "${it.name} (${it.detail})" },
+            confirmLabel = if (revoking.size == 1) "Revoke device" else "Revoke devices",
             busyLabel = "Revoking...",
             uiState = uiState,
-            onConfirm = { password -> viewModel.revokeDevice(device.deviceId, password) },
-            onDismiss = { revoking = null },
+            onConfirm = { password -> viewModel.revokeDevices(revoking.map { it.deviceId }, password) },
+            onDismiss = { revoking = emptyList() },
         )
     }
 }
@@ -230,6 +250,20 @@ fun RecoveryPhraseSection(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     var confirming by remember { mutableStateOf(false) }
+    // Revoking every other device is the default, because the rotation an account
+    // owes is the one moment doing so costs nothing extra.
+    var revokeOthers by remember { mutableStateOf(true) }
+    val owed = session.rotationPending
+
+    LaunchedEffect(owed) { if (owed) viewModel.loadDevices() }
+
+    uiState.phraseToConfirm?.let { phrase ->
+        PhraseConfirmDialog(
+            phrase = phrase,
+            onConfirmed = viewModel::phraseConfirmed,
+            onAbandon = viewModel::phraseAbandoned,
+        )
+    }
 
     LaunchedEffect(uiState.newPhrase) {
         if (uiState.newPhrase != null) {
@@ -248,11 +282,12 @@ fun RecoveryPhraseSection(
             tone = Accent,
             onDismiss = {},
         )
-        // Cleared by the rotation itself, which reseals the roster with a
-        // commitment; the session field is not observable, so the new phrase
-        // stands in for it on this page.
-        if (session.rosterLacksKeyCommitment && uiState.newPhrase == null) {
-            VaultSettingsNotice(message = legacyRosterMessage(), tone = Danger, onDismiss = {})
+        // Cleared by the rotation itself; the session field is not observable, so
+        // the new phrase stands in for it on this page.
+        if (uiState.newPhrase == null) {
+            session.rotationOwedMessage()?.let {
+                VaultSettingsNotice(message = it, tone = Danger, onDismiss = {})
+            }
         }
         uiState.rotationNotice?.let {
             VaultSettingsNotice(message = it, tone = Accent, onDismiss = viewModel::clearRotationMessages)
@@ -283,7 +318,26 @@ fun RecoveryPhraseSection(
             confirmLabel = "Generate new phrase",
             busyLabel = "Rotating...",
             uiState = uiState,
-            onConfirm = viewModel::rotatePhrase,
+            extra = if (owed) {
+                {
+                    val others = uiState.devices.orEmpty().filter { !it.isCurrent }
+                    if (others.isNotEmpty()) {
+                        Text("Other devices on this account", color = TextPrimary, fontSize = 13.sp)
+                        others.forEach {
+                            Text("${it.name} (${it.detail})", color = TextMuted, fontSize = FontSize.Caption)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = revokeOthers, onCheckedChange = { revokeOthers = it })
+                            Text("Revoke all other devices", color = TextPrimary, fontSize = FontSize.Caption)
+                        }
+                    }
+                }
+            } else {
+                null
+            },
+            onConfirm = { password ->
+                if (owed) viewModel.rotateOwed(password, revokeOthers) else viewModel.rotatePhrase(password)
+            },
             onDismiss = { confirming = false },
         )
     }
@@ -300,6 +354,7 @@ private fun RotationDialog(
     uiState: AccountSettingsUiState,
     onConfirm: (password: String) -> Unit,
     onDismiss: () -> Unit,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     var password by remember { mutableStateOf("") }
     val busy = uiState.rotatingFor != null
@@ -328,6 +383,7 @@ private fun RotationDialog(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                extra?.invoke()
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },

@@ -2,6 +2,7 @@ package com.sealbook.app
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,7 +80,6 @@ class AccountAuthTest {
             collectionId = held.getString("collection_id"),
             deviceId = held.getString("device_id"),
             sessionToken = null,
-            kdfSalt = bytesOf(held, "kdf_salt"),
             hpkeSk = bytesOf(held, "hpke_sk"),
             mldsaSeed = bytesOf(held, "mldsa_seed"),
             ed25519Sk = bytesOf(held, "ed25519_sk"),
@@ -99,7 +99,6 @@ class AccountAuthTest {
         device = device,
         collectionId = collectionId,
         collectionKey = collectionKey,
-        kdfSalt = b64(state.kdfSalt),
         phrase = phrase,
     )
 
@@ -190,7 +189,7 @@ class AccountAuthTest {
         )
         assertEquals(
             pathFor("register finish"),
-            registerFinishRequest("alice", password, b64(byteArrayOf(1)), identity()).request.path,
+            registerFinishRequest("alice", b64(byteArrayOf(1)), identity()).request.path,
         )
         assertEquals(
             pathFor("login challenge"),
@@ -212,13 +211,7 @@ class AccountAuthTest {
         assertEquals(pathFor("account delete"), deleteAccountRequest(state, challenge).path)
         assertEquals(
             pathFor("password change"),
-            changePasswordRequest(
-                state,
-                collectionKey,
-                "a new password",
-                b64(byteArrayOf(1)),
-                passwordStart,
-            ).request.path,
+            changePasswordRequest(state, b64(byteArrayOf(1)), passwordStart).request.path,
         )
     }
 
@@ -226,25 +219,18 @@ class AccountAuthTest {
 
     @Test
     fun `registering pins the genesis roster it signed`() {
-        val registering = registerFinishRequest(
-            "alice",
-            password,
-            b64(byteArrayOf(1)),
-            identity(),
-        )
+        val registering = registerFinishRequest("alice", b64(byteArrayOf(1)), identity())
         val body = JSONObject(registering.request.body)
         val roster = body.getJSONObject("roster")
         assertEquals(1L, roster.getLong("roster_seq"))
         assertEquals(1L, roster.getLong("key_epoch"))
         assertEquals(1uL, registering.pin.rosterSeq)
-        // One wrap the device opens, one the password opens and one the phrase
-        // opens, so losing any single one of the three is survivable.
+        // One wrap the device opens and one the phrase opens. The password wraps
+        // nothing, so the server holds no copy of the key a password can open.
         val wraps = body.getJSONArray("key_wraps")
-        assertEquals(3, wraps.length())
+        assertEquals(2, wraps.length())
         assertEquals("device", wraps.getJSONObject(0).getString("recipient_kind"))
-        assertEquals("recovery", wraps.getJSONObject(1).getString("recipient_kind"))
-        assertEquals("phrase", wraps.getJSONObject(2).getString("recipient_kind"))
-        assertEquals("alice", wraps.getJSONObject(1).getString("recipient_id"))
+        assertEquals("phrase", wraps.getJSONObject(1).getString("recipient_kind"))
     }
 
     /**
@@ -256,12 +242,7 @@ class AccountAuthTest {
     @Test
     fun `registering refuses a collection the server substituted`() {
         val chosen = identity()
-        val registering = registerFinishRequest(
-            "alice",
-            password,
-            b64(byteArrayOf(1)),
-            chosen,
-        )
+        val registering = registerFinishRequest("alice", b64(byteArrayOf(1)), chosen)
         val elsewhere = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
         val served = JSONObject().apply {
             put("account_id", accountId)
@@ -283,17 +264,11 @@ class AccountAuthTest {
         for (index in 0 until cases.length()) {
             val case = cases.getJSONObject(index)
             val what = case.getString("what")
-            val logged = loginAccept(state, password, case.getString("body"))
+            val logged = loginAccept(state, case.getString("body"))
             assertEquals(what, collectionKey, logged.collectionKey)
-            assertEquals(what, case.getBoolean("recovery_pending"), logged.recoveryPending)
-            val wraps = JSONObject(case.getString("body")).getJSONArray("key_wraps")
-            var hasDevice = false
-            for (wrap in 0 until wraps.length()) {
-                if (wraps.getJSONObject(wrap).getString("recipient_kind") == "device") {
-                    hasDevice = true
-                }
-            }
-            assertEquals(what, case.getString("wrap"), if (hasDevice) "device" else "recovery")
+            val owed = if (case.isNull("rotation_owed")) null else case.getString("rotation_owed")
+            assertEquals(what, owed, logged.rotationOwed?.name?.lowercase())
+            assertEquals(what, case.getString("wrap"), if (logged.legacyWrap) "legacy" else "bound")
         }
     }
 
@@ -304,7 +279,7 @@ class AccountAuthTest {
     @Test
     fun `a login persists what the server confirmed and nothing else`() {
         val case = fixture.getJSONArray("logins").getJSONObject(0)
-        val logged = loginAccept(state, password, case.getString("body"))
+        val logged = loginAccept(state, case.getString("body"))
         val served = JSONObject(case.getString("body"))
         assertEquals(served.getString("session_token"), logged.state.sessionToken)
         assertEquals(served.getLong("key_epoch").toULong(), logged.keyEpoch)
@@ -319,11 +294,10 @@ class AccountAuthTest {
             put("account_id", accountId)
             put("collection_id", collectionId)
             put("session_token", "a-token")
-            put("kdf_salt", b64(state.kdfSalt))
             put("key_wraps", org.json.JSONArray())
             put("key_epoch", 1L)
         }.toString()
-        assertEquals("NoKeyWrap", refusalOf { loginAccept(state, password, served) })
+        assertEquals("NoKeyWrap", refusalOf { loginAccept(state, served) })
     }
 
     // -- Recovering --
@@ -365,14 +339,7 @@ class AccountAuthTest {
     fun `a recovery signs the roster step with the phrase and pins it`() {
         val started = recoverStartAccept(phrase, recoverStart)
         val joining = newDevice()
-        val recovering = recoverFinishRequest(
-            "alice",
-            phrase,
-            "a new password",
-            started,
-            joining,
-            b64(byteArrayOf(1)),
-        )
+        val recovering = recoverFinishRequest("alice", phrase, started, joining, b64(byteArrayOf(1)))
         val roster = JSONObject(recovering.request.body).getJSONObject("roster")
         assertEquals("phrase", roster.getJSONObject("signer").getString("kind"))
         assertEquals(started.roster.rosterSeq.toLong() + 1, roster.getLong("roster_seq"))
@@ -396,36 +363,16 @@ class AccountAuthTest {
     }
 
     /**
-     * The signature covers the replacement recovery wrap as well as the new
-     * verifier, so nobody holding only a token can swap in key material the
-     * account holder never produced.
+     * The password wraps nothing, so a change carries the new verifier and a
+     * signature and no key material for a token holder to swap.
      */
     @Test
-    fun `a password change sends a fresh wrap and signs over it`() {
-        val changed = changePasswordRequest(
-            state,
-            collectionKey,
-            "a new password",
-            b64(byteArrayOf(1, 2)),
-            passwordStart,
-        )
+    fun `a password change sends only the new verifier, signed`() {
+        val changed = changePasswordRequest(state, b64(byteArrayOf(1, 2)), passwordStart)
         val body = JSONObject(changed.request.body)
-        assertEquals(changed.kdfSalt, body.getString("kdf_salt"))
-        assertNotEquals(b64(state.kdfSalt), body.getString("kdf_salt"))
-        assertEquals(24, unb64(body.getString("recovery_nonce")).size)
+        assertFalse(body.has("kdf_salt"))
+        assertFalse(body.has("recovery_nonce"))
         assertTrue(body.getJSONObject("signature").getString("mldsa").isNotEmpty())
-    }
-
-    /** Signed out there is no key to re-wrap, which is a refusal rather than a wrap of nothing. */
-    @Test
-    fun `a password change without the vault key is refused`() {
-        val failed = try {
-            changePasswordRequest(state, null, "a new password", b64(byteArrayOf(1)), passwordStart)
-            null
-        } catch (error: CoreException) {
-            error
-        }
-        assertTrue(failed is CoreException.NoCollectionKey)
     }
 
     @Test
@@ -446,7 +393,7 @@ class AccountAuthTest {
             val named = case.getJSONObject("refusal").getString("refusal")
             val raised = when (case.getString("flow")) {
                 "recover start accept" -> refusalOf { recoverStartAccept(phrase, body) }
-                "login accept" -> refusalOf { loginAccept(state, password, body) }
+                "login accept" -> refusalOf { loginAccept(state, body) }
                 else -> throw AssertionError("unknown flow ${case.getString("flow")}")
             }
             assertEquals(case.getString("what"), named, raised)
@@ -475,7 +422,7 @@ class AccountAuthTest {
     @Test
     fun `a request core built carries both its path and its body`() {
         val request: AuthRequest = accountChallengeRequest()
-        assertTrue(request.path.startsWith("/v1/"))
+        assertTrue(request.path.startsWith("/v2/"))
         assertEquals("{}", request.body)
     }
 

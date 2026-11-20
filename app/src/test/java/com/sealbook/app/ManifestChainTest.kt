@@ -14,7 +14,6 @@ import uniffi.sealbook_core.CoreManifestEntry
 import uniffi.sealbook_core.ManifestContext
 import uniffi.sealbook_core.ManifestOutcome
 import uniffi.sealbook_core.ManifestPlan
-import uniffi.sealbook_core.manifestAbsenceOk
 import uniffi.sealbook_core.manifestAccept
 import uniffi.sealbook_core.manifestApply
 import uniffi.sealbook_core.manifestBucketsAccept
@@ -83,12 +82,11 @@ class ManifestChainTest {
     private fun held(): BucketedManifest =
         when (val outcome = manifestBucketsAccept(context(), ids, bucketsBody, devices)) {
             is BucketsOutcome.Signed -> outcome.held
-            is BucketsOutcome.Unmanifested -> error("the fixture carries a signed manifest")
         }
 
     @Test
     fun theRequestsNameTheCollectionAndTheBucketsAWriteTouches() {
-        assertEquals("/v1/collections/$collectionId/manifest", manifestRequest(context()).path)
+        assertEquals("/v2/collections/$collectionId/manifest", manifestRequest(context()).path)
         val query = wanted.joinToString("") { String.format("%02x", it) }
         assertTrue(manifestBucketsRequest(context(), ids).path.endsWith("buckets=$query"))
     }
@@ -134,14 +132,16 @@ class ManifestChainTest {
     }
 
     @Test
-    fun objectsServedWithNoManifestAreRefusedOnceThisDeviceHasSeenOne() {
-        manifestAbsenceOk(context())
-        try {
-            manifestAbsenceOk(context(1))
-            error("accepted an absent manifest after seeing one")
-        } catch (error: CoreException.Manifest) {
-            // Otherwise a server could hide a vault by claiming it was never
-            // written.
+    fun aWholeReadWithNoManifestIsRefusedWhateverThisDeviceHasSeen() {
+        val body = JSONObject(wholeBody).apply { put("manifest", JSONObject.NULL) }.toString()
+        for (seen in listOf(0L, 1L)) {
+            try {
+                manifestAccept(context(seen), body, devices)
+                error("accepted an absent manifest")
+            } catch (error: CoreException.Manifest) {
+                // A device just paired, recovered or reinstalled has seen none, so
+                // accepting the absence would let a server serve any subset.
+            }
         }
     }
 
@@ -190,17 +190,15 @@ class ManifestChainTest {
     }
 
     @Test
-    fun aBucketAnswerWithNoManifestSendsTheHostToTheWholeRead() {
+    fun aBucketAnswerWithNoManifestIsRefused() {
         val body = JSONObject(bucketsBody).apply { put("manifest", JSONObject.NULL) }
-        assertEquals(
-            BucketsOutcome.Unmanifested,
-            manifestBucketsAccept(context(), ids, body.toString(), devices),
-        )
-        try {
-            manifestBucketsAccept(context(7), ids, body.toString(), devices)
-            error("accepted an absent manifest after seeing one")
-        } catch (error: CoreException.Manifest) {
-            // The rule still applies on the bucket path.
+        for (seen in listOf(0L, 7L)) {
+            try {
+                manifestBucketsAccept(context(seen), ids, body.toString(), devices)
+                error("accepted an absent manifest")
+            } catch (error: CoreException.Manifest) {
+                // The same rule on the bucket path.
+            }
         }
     }
 

@@ -117,7 +117,7 @@ class TaskRulesTest {
             assertEquals(
                 name,
                 written(case.getJSONArray("list_writes")),
-                plan.lists.map { it.id to TaskRules.serializeList(it.draft) },
+                plan.lists.map { it.id to TaskRules.serializeList(it.draft, now) },
             )
             assertEquals(name, strings(case.getJSONArray("removed_tasks")), plan.removedTasks)
             assertEquals(name, strings(case.getJSONArray("removed_lists")), plan.removedLists)

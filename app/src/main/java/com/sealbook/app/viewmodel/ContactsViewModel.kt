@@ -1,5 +1,6 @@
 package com.sealbook.app.viewmodel
 
+import com.sealbook.app.data.PasswordPolicy
 import com.sealbook.app.data.trashIds
 import com.sealbook.app.data.orderedByName
 import com.sealbook.app.data.orderedContainers
@@ -45,7 +46,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.*
-import uniffi.sealbook_core.recoveryPendingMessage
 
 /**
  * A pairing request as core checked it.
@@ -424,7 +424,7 @@ class ContactsViewModel(val session: Session) : ViewModel() {
     /** Why attachments cannot be added or removed right now, or null when they can. */
     fun attachmentsBlockedReason(): String? = when {
         session.offline -> "Attachments need a connection to the server."
-        session.recoveryPending -> recoveryPendingMessage()
+        session.rotationPending -> session.rotationOwedMessage()
         else -> null
     }
 
@@ -827,25 +827,29 @@ class ContactsViewModel(val session: Session) : ViewModel() {
     }
 
     fun changePassword(currentPassword: String, newPassword: String) {
-        if (currentPassword.isBlank() || newPassword.length < 8) {
-            _uiState.update { it.copy(errorMessage = "Enter the current password and a new password of at least 8 characters") }
+        if (currentPassword.isBlank() || newPassword.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Enter the current password and a new password") }
+            return
+        }
+        PasswordPolicy.problem(newPassword, session.state.username)?.let { weak ->
+            _uiState.update { it.copy(errorMessage = weak) }
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            var changedKdfSalt: String? = null
             try {
+                // The password wraps nothing, so the device state is unchanged by it.
                 withContext(Dispatchers.IO) {
-                    changedKdfSalt = auth.changePassword(session, currentPassword, newPassword).kdfSalt
+                    auth.changePassword(session, currentPassword, newPassword)
                 }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         successMessage = "Password updated. Sign in again on this device.",
-                        passwordChangedDevice = changedKdfSalt?.let { salt -> session.state.copy(kdfSalt = salt) }
+                        passwordChangedDevice = session.state,
                     )
                 }
-                changedKdfSalt?.let { passwordChangeListener(session.state.copy(kdfSalt = it)) }
+                passwordChangeListener(session.state)
             } catch (t: Throwable) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to change password") }
             }

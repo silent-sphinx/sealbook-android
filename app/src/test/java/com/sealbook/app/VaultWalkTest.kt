@@ -123,7 +123,7 @@ class VaultWalkTest {
     @Test
     fun `a read asks for the live rows from the start`() {
         assertEquals(
-            "/v1/collections/$collectionId/changes?after=0&limit=500&snapshot=true",
+            "/v2/collections/$collectionId/changes?after=0&limit=500&snapshot=true",
             changesRequest(collectionId, walkStart(0uL)).path,
         )
     }

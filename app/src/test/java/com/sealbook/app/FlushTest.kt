@@ -217,7 +217,6 @@ class FlushTest {
             accountId = UUID.randomUUID().toString(),
             collectionId = collectionId,
             deviceId = device.device.deviceId,
-            kdfSalt = "",
             hpkeSk = device.hpkeSk,
             mldsaSeed = device.mldsaSeed,
             ed25519Sk = device.ed25519Sk,

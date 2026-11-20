@@ -27,7 +27,6 @@ class DeviceStorage(context: Context) {
                 accountId = j.getString("account_id"),
                 collectionId = j.getString("collection_id"),
                 deviceId = j.getString("device_id"),
-                kdfSalt = j.optString("kdf_salt", ""),
                 hpkeSk = j.getString("hpke_sk"),
                 mldsaSeed = j.getString("mldsa_seed"),
                 ed25519Sk = j.getString("ed25519_sk"),
@@ -47,7 +46,6 @@ class DeviceStorage(context: Context) {
             put("account_id", state.accountId)
             put("collection_id", state.collectionId)
             put("device_id", state.deviceId)
-            put("kdf_salt", state.kdfSalt)
             put("hpke_sk", state.hpkeSk)
             put("mldsa_seed", state.mldsaSeed)
             put("ed25519_sk", state.ed25519Sk)

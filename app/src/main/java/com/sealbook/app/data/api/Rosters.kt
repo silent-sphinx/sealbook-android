@@ -105,6 +105,9 @@ fun devicesJson(devices: List<DevicePublic>): String {
     return array.toString()
 }
 
+/** A collection key a device was just served, and the form of the wrap it came in. */
+data class ServedKey(val collectionKey: String, val keyEpoch: ULong, val legacyWrap: Boolean)
+
 /**
  * The account's roster history, verified from this device's pin.
  *
@@ -118,7 +121,7 @@ fun devicesJson(devices: List<DevicePublic>): String {
 suspend fun verifiedRosterChain(
     api: SealbookApi,
     session: Session,
-    served: Pair<String, ULong>? = null,
+    served: ServedKey? = null,
 ): VerifiedRoster {
     val context = session.rosterContext()
     val request = try {
@@ -138,8 +141,9 @@ suspend fun verifiedRosterChain(
         } else {
             rosterAcceptKey(
                 context = context,
-                ckB64 = served.first,
-                keyEpoch = served.second,
+                ckB64 = served.collectionKey,
+                keyEpoch = served.keyEpoch,
+                legacyWrap = served.legacyWrap,
                 body = body,
             )
         }
@@ -153,7 +157,7 @@ suspend fun syncRoster(api: SealbookApi, session: Session): String {
     val verified = verifiedRosterChain(api, session)
     pinRoster(session, verified.pin.rosterSeq, verified.pin.transcript)
     session.roster = verified.rosterJson
-    session.rosterLacksKeyCommitment = !verified.keyCommitted
+    session.rosterMigrated = verified.migrated
     return verified.rosterJson
 }
 
@@ -170,13 +174,14 @@ suspend fun adoptKey(
     session: Session,
     collectionKey: String,
     keyEpoch: ULong,
+    legacyWrap: Boolean,
 ): String {
-    val verified = verifiedRosterChain(api, session, collectionKey to keyEpoch)
+    val verified = verifiedRosterChain(api, session, ServedKey(collectionKey, keyEpoch, legacyWrap))
     pinRoster(session, verified.pin.rosterSeq, verified.pin.transcript)
     session.collectionKey = collectionKey
     session.keyEpoch = keyEpoch
     session.roster = verified.rosterJson
-    session.rosterLacksKeyCommitment = !verified.keyCommitted
+    session.rosterMigrated = verified.migrated
     return verified.rosterJson
 }
 
@@ -201,7 +206,7 @@ fun pinSealedRoster(session: Session, rosterJson: String) {
     }
     pinRoster(session, verified.pin.rosterSeq, verified.pin.transcript)
     session.roster = rosterJson
-    session.rosterLacksKeyCommitment = !verified.keyCommitted
+    session.rosterMigrated = verified.migrated
 }
 
 /**
@@ -214,7 +219,11 @@ fun pinRoster(session: Session, seq: ULong, transcript: String) {
     val next = try {
         corePinRoster(
             session.rosterContext(),
-            uniffi.sealbook_core.CoreRosterPin(rosterSeq = seq, transcript = transcript),
+            uniffi.sealbook_core.CoreRosterPin(
+                rosterSeq = seq,
+                transcript = transcript,
+                manifestSeq = session.state.manifestSeq,
+            ),
         )
     } catch (error: CoreException) {
         throw coreFailure(error)

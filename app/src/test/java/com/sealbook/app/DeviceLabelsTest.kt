@@ -46,7 +46,6 @@ class DeviceLabelsTest {
             accountId = "a",
             collectionId = "c",
             deviceId = deviceId,
-            kdfSalt = "",
             mldsaSeed = "",
             ed25519Sk = "",
             hpkeSk = "",

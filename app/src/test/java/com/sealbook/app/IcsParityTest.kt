@@ -13,8 +13,14 @@ class IcsParityTest {
 
     private val expected = JSONObject(SharedFixtures.read("imports/expected.json"))
 
+    /**
+     * The fixture records what an import parsed, which predates the fields every
+     * write now carries: the schema version, the stamps and the calendar. They are
+     * set by the writer, not read from the file, so they are not part of the parse.
+     */
     private fun stored(raw: String) = JSONObject(raw).apply {
-        listOf("created", "updated").forEach { remove(it) }
+        listOf("created", "updated", "createdAt", "updatedAt", "calendarId").forEach { remove(it) }
+        put("version", "1.0")
     }
 
     private fun canon(value: Any?): String = when (value) {

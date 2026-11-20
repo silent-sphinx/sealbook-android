@@ -60,7 +60,6 @@ class AttachmentTest {
         collectionId = collectionId,
         deviceId = "66666666-6666-4666-8666-666666666666",
         sessionToken = null,
-        kdfSalt = ByteArray(16) { 4 },
         hpkeSk = ByteArray(32) { 7 },
         mldsaSeed = ByteArray(32) { 1 },
         ed25519Sk = ByteArray(32) { 11 },
@@ -100,14 +99,16 @@ class AttachmentTest {
             e::class.simpleName ?: "CoreException"
         }
 
-    private fun planOf(size: Long): AttachmentPlan {
+    private fun planOf(size: Long, paddedSize: Long = size, chunkCount: UInt? = null): AttachmentPlan {
         val chunkSize = attachmentLimits().chunkSize
         return AttachmentPlan(
             attachmentId = attachmentId,
             key = key,
             chunkSize = chunkSize,
-            chunkCount = ((size + chunkSize.toLong() - 1) / chunkSize.toLong()).toUInt(),
-            totalPlaintextSize = size.toULong(),
+            chunkCount = chunkCount
+                ?: ((paddedSize + chunkSize.toLong() - 1) / chunkSize.toLong()).toUInt(),
+            byteSize = size.toULong(),
+            paddedSize = paddedSize.toULong(),
         )
     }
 
@@ -142,7 +143,8 @@ class AttachmentTest {
             if (size == 0L || size > max) continue
             val plan = attachmentPlan(size.toULong())
             assertEquals("size $size", entry.getInt("chunk_count"), plan.chunkCount.toInt())
-            assertEquals(size, plan.totalPlaintextSize.toLong())
+            assertEquals(size, plan.byteSize.toLong())
+            assertEquals(entry.getLong("padded_size"), plan.paddedSize.toLong())
         }
     }
 
@@ -153,12 +155,15 @@ class AttachmentTest {
             val entry = plans.getJSONObject(i)
             val expected = entry.optJSONArray("ranges") ?: continue
             val size = entry.getLong("size")
-            val ranges = attachmentRanges(planOf(size))
+            val ranges = attachmentRanges(
+                planOf(size, entry.getLong("padded_size"), entry.getInt("chunk_count").toUInt()),
+            )
             assertEquals("size $size", expected.length(), ranges.size)
             ranges.forEachIndexed { index, range ->
                 val pair = expected.getJSONArray(index)
                 assertEquals(pair.getLong(0), range.start.toLong())
                 assertEquals(pair.getLong(1), range.end.toLong())
+                assertEquals(pair.getLong(2), range.len.toLong())
                 assertEquals(index, range.index.toInt())
             }
             assertEquals(size, ranges.last().end.toLong())

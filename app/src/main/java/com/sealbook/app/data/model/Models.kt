@@ -9,7 +9,6 @@ data class DeviceState(
     val collectionId: String,
     val deviceId: String,
     val sessionToken: String? = null,
-    val kdfSalt: String,
     val hpkeSk: String,
     val mldsaSeed: String,
     val ed25519Sk: String,
@@ -56,15 +55,26 @@ data class Session(
     /** The newest roster this session has verified, as wire JSON. */
     var roster: String? = null
 
-    /** Set when the server reports a recovery whose rotation has not happened. */
-    var recoveryPending: Boolean = false
-
     /**
-     * Set when the roster this device last pinned predates key commitments, so
-     * the collection key was checked by the roster's MAC alone. Generating a
-     * new recovery phrase rotates onto a roster that commits to the key.
+     * The one rotation this account owes before it can be written to: a recovery
+     * that enrolled this device without changing the key, or an account that has
+     * not moved to the current protocol. The server refuses writes until it
+     * happens, and an unmigrated roster owes it whatever the server says.
      */
-    var rosterLacksKeyCommitment: Boolean = false
+    var rotationOwed: uniffi.sealbook_core.CoreRotationOwed? = null
+
+    /** Whether the roster this device last pinned is the migrated marker. */
+    var rosterMigrated: Boolean = false
+
+    /** True while the server refuses writes for want of the rotation. */
+    val rotationPending: Boolean get() = rotationOwed != null
+
+    /** Core's sentence for the rotation owed, or null when none is. */
+    fun rotationOwedMessage(): String? = when (rotationOwed) {
+        uniffi.sealbook_core.CoreRotationOwed.RECOVERY -> uniffi.sealbook_core.recoveryPendingMessage()
+        uniffi.sealbook_core.CoreRotationOwed.UPGRADE -> uniffi.sealbook_core.upgradePendingMessage()
+        null -> null
+    }
 
     /**
      * Whether this session was opened from this device's vault copy rather than
@@ -116,7 +126,8 @@ data class Session(
         token = fresh.token
         keyEpoch = fresh.keyEpoch
         roster = fresh.roster
-        recoveryPending = fresh.recoveryPending
+        rotationOwed = fresh.rotationOwed
+        rosterMigrated = fresh.rosterMigrated
         updateState(fresh.state)
         offline = false
     }

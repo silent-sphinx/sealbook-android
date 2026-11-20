@@ -41,6 +41,7 @@ import uniffi.sealbook_core.mergePayload
 import uniffi.sealbook_core.outboxPush
 import uniffi.sealbook_core.addressBookParse
 import uniffi.sealbook_core.addressBookWrite
+import uniffi.sealbook_core.payloadUpgrade
 import uniffi.sealbook_core.bookmarkCollectionParse
 import uniffi.sealbook_core.bookmarkCollectionTone
 import uniffi.sealbook_core.bookmarkCollectionWrite
@@ -134,12 +135,12 @@ class CorpusTest {
         "task.write" to { a -> taskWrite(record<CoreTaskDraft>(a[0]), a[1] as String) },
         "task.parse" to { a -> taskParse(a[0] as String, a[1] as String) },
         "task.normalize_due" to { a -> normalizeDueDate(a[0] as String) },
-        "task_list.write" to { a -> taskListWrite(record<CoreTaskListDraft>(a[0])) },
+        "task_list.write" to { a -> taskListWrite(record<CoreTaskListDraft>(a[0]), a[1] as String) },
         "task_list.parse" to { a -> taskListParse(a[0] as String, a[1] as String) },
         "task_list.tone" to { a -> taskListTone(records<CoreTaskList>(a[0]), a[1] as String) },
         "bookmark.write" to { a -> bookmarkWrite(record<CoreBookmarkDraft>(a[0]), a[1] as String) },
         "bookmark.parse" to { a -> bookmarkParse(a[0] as String, a[1] as String) },
-        "bookmark_collection.write" to { a -> bookmarkCollectionWrite(record<CoreBookmarkCollectionDraft>(a[0])) },
+        "bookmark_collection.write" to { a -> bookmarkCollectionWrite(record<CoreBookmarkCollectionDraft>(a[0]), a[1] as String) },
         "bookmark_collection.parse" to { a -> bookmarkCollectionParse(a[0] as String, a[1] as String) },
         "bookmark_collection.tone" to { a ->
             bookmarkCollectionTone(records<CoreBookmarkCollection>(a[0]), a[1] as String)
@@ -147,15 +148,16 @@ class CorpusTest {
         "note.write" to { a -> noteWrite(record<CoreNoteDraft>(a[0]), a[1] as String) },
         "note.parse" to { a -> noteParse(a[0] as String, a[1] as String) },
         "notebook.tone" to { a -> notebookTone(a[0] as String, text(a[1])) },
-        "notebook.write" to { a -> notebookWrite(a[0] as String, text(a[1]), a[2] as Boolean, a[3] as Boolean, text(a[4])) },
+        "notebook.write" to { a -> notebookWrite(a[0] as String, text(a[1]), a[2] as Boolean, a[3] as Boolean, text(a[4]), a[5] as String) },
         "notebook.parse" to { a -> notebookParse(a[0] as String, a[1] as String) },
-        "calendar.write" to { a -> calendarWrite(record<CoreCalendarDraft>(a[0])) },
+        "calendar.write" to { a -> calendarWrite(record<CoreCalendarDraft>(a[0]), a[1] as String) },
         "calendar.parse" to { a -> calendarParse(a[0] as String, a[1] as String) },
-        "event.write" to { a -> eventWrite(record<CoreCalendarEventDraft>(a[0])) },
+        "event.write" to { a -> eventWrite(record<CoreCalendarEventDraft>(a[0]), a[1] as String) },
         "event.parse" to { a -> eventParse(a[0] as String, a[1] as String) },
         "contact.write" to { a -> contactWrite(record<CoreContactDraft>(a[0]), a[1] as String) },
         "contact.parse" to { a -> contactParse(a[0] as String, a[1] as String) },
-        "address_book.write" to { a -> addressBookWrite(record<CoreAddressBookDraft>(a[0])) },
+        "address_book.write" to { a -> addressBookWrite(record<CoreAddressBookDraft>(a[0]), a[1] as String) },
+        "payload.upgrade" to { a -> payloadUpgrade(a[0] as String, a[1] as String) },
         "address_book.parse" to { a -> addressBookParse(a[0] as String, a[1] as String) },
         "settings.write" to { a -> settingsWrite(record<CoreAccountSettingsDraft>(a[0])) },
         "settings.parse" to { a -> settingsParse(a[0] as String) },

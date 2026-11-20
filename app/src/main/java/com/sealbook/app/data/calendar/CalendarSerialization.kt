@@ -7,6 +7,7 @@ import com.sealbook.app.data.model.EventAlert
 import com.sealbook.app.data.model.NthWeekday
 import com.sealbook.app.data.model.RecurrenceFrequency
 import com.sealbook.app.data.model.RecurrenceRule
+import java.time.Instant
 import uniffi.sealbook_core.CoreCalendar
 import uniffi.sealbook_core.CoreCalendarDraft
 import uniffi.sealbook_core.CoreCalendarEvent
@@ -42,6 +43,7 @@ object CalendarSerialization {
         archived: Boolean = false,
         previousRaw: String? = null,
         hideFromAll: Boolean? = null,
+        now: String = Instant.now().toString(),
     ): String = calendarWrite(
         CoreCalendarDraft(
             name = name,
@@ -52,6 +54,7 @@ object CalendarSerialization {
             hideFromAll = hideFromAll ?: previousRaw?.let { calendarParse("", it).hideFromAll } ?: false,
             raw = previousRaw,
         ),
+        now,
     )
 
     fun parseCalendar(id: String, raw: String): Calendar = calendarParse(id, raw).toCalendar()
@@ -74,7 +77,8 @@ object CalendarSerialization {
      * the stored rule core could not name, handed back so the write puts it
      * where it was.
      */
-    fun serializeEvent(event: CalendarEvent): String = eventWrite(draftOf(event))
+    fun serializeEvent(event: CalendarEvent, now: String = Instant.now().toString()): String =
+        eventWrite(draftOf(event), now)
 
     /** The app's event as core's draft. */
     internal fun draftOf(event: CalendarEvent): CoreCalendarEventDraft = CoreCalendarEventDraft(
@@ -117,7 +121,19 @@ object CalendarSerialization {
     fun calendarNameById(calendars: List<Calendar>, calendarId: String?): String? =
         coreCalendarNameById(
             calendars.map {
-                CoreCalendar(it.id, it.name, it.color, it.favorite, it.archived, it.hideFromAll, null, it.readable, it.raw)
+                CoreCalendar(
+                    id = it.id,
+                    name = it.name,
+                    color = it.color,
+                    favorite = it.favorite,
+                    archived = it.archived,
+                    hideFromAll = it.hideFromAll,
+                    trashedAt = null,
+                    createdAt = null,
+                    updatedAt = null,
+                    readable = it.readable,
+                    raw = it.raw,
+                )
             },
             calendarId,
         )

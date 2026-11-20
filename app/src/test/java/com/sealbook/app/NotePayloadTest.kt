@@ -85,7 +85,7 @@ class NotePayloadTest {
         assertEquals(
             refusals.getJSONObject(1).getString("error"),
             refusalOf {
-                notebookWrite("edited", null, false, false, """{"@type":"Notebook","version":"3.1","name":"x"}""")
+                notebookWrite("edited", null, false, false, """{"@type":"Notebook","version":"3.1","name":"x"}""", "2026-05-01T00:00:00Z")
             },
         )
     }

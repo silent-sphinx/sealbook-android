@@ -56,11 +56,9 @@ import uniffi.sealbook_core.changesPageRead
 import uniffi.sealbook_core.changesRequest
 import uniffi.sealbook_core.collectionBusyMessage
 import uniffi.sealbook_core.latestRevisions
-import uniffi.sealbook_core.manifestAbsenceOk
 import uniffi.sealbook_core.manifestAccept
 import uniffi.sealbook_core.manifestApply
 import uniffi.sealbook_core.manifestBucketsAccept
-import uniffi.sealbook_core.manifestBucketsFromWhole
 import uniffi.sealbook_core.manifestBucketsRequest
 import uniffi.sealbook_core.manifestEntryFor
 import uniffi.sealbook_core.manifestRequest
@@ -69,8 +67,10 @@ import uniffi.sealbook_core.manifestSigner
 import uniffi.sealbook_core.manifestSignRoot
 import uniffi.sealbook_core.manifestVerify
 import uniffi.sealbook_core.openRow
+import uniffi.sealbook_core.CoreRotationOwed
 import uniffi.sealbook_core.recoveryPendingMessage
-import uniffi.sealbook_core.resealRow
+import uniffi.sealbook_core.upgradePendingMessage
+import uniffi.sealbook_core.resealRowUpgrading
 import uniffi.sealbook_core.rotationEntries
 import uniffi.sealbook_core.rotationMessage
 import uniffi.sealbook_core.rotationPlan
@@ -117,8 +117,9 @@ data class SealedRow(
 data class RotationResult(
     val phrase: String,
     val collectionKey: String,
-    val kdfSalt: String,
     val keyEpoch: ULong,
+    /** Objects moved to the current payload schema on the way through. */
+    val upgraded: Int,
 )
 
 /**
@@ -256,14 +257,13 @@ class VaultClient(
         pinManifest(session, plan.manifestSeq)
     }
 
-    /** The rule for a server that served objects with no manifest at all. */
-    private fun requireManifestAbsenceOk() {
-        try {
-            manifestAbsenceOk(manifestContext())
-        } catch (error: CoreException) {
-            throw coreFailure(error)
-        }
-    }
+    /**
+     * A missing manifest is always a refusal: a device just paired, recovered or
+     * reinstalled has seen none, so accepting the absence would let a server serve
+     * any subset of the vault.
+     */
+    private fun refuseMissingManifest(): Nothing =
+        throw ManifestException("The server served no signed manifest for this collection.")
 
     /** The whole manifest and every entry it commits to, verified. */
     private suspend fun manifestState(): ManifestState {
@@ -279,17 +279,6 @@ class VaultClient(
                 pinManifest(session, outcome.plan.manifestSeq)
                 ManifestState(outcome.plan, outcome.entries)
             }
-            // A collection nothing has written a manifest for. The epoch the next
-            // write signs under is the server's current one: there is no signed
-            // one to read, and core will not guess.
-            is ManifestOutcome.Unmanifested -> ManifestState(
-                ManifestPlan(
-                    manifestSeq = 0uL,
-                    keyEpoch = currentKeyEpoch(),
-                    latestRevision = outcome.latestRevision,
-                ),
-                outcome.entries,
-            )
         }
     }
 
@@ -316,18 +305,6 @@ class VaultClient(
             is BucketsOutcome.Signed -> {
                 pinManifest(session, outcome.held.plan.manifestSeq)
                 outcome.held
-            }
-            // A bucket answer carries no revision for the entries it did not
-            // serve, so the revision this write takes cannot be chosen from it.
-            // One extra request, on a path nothing takes once anything has
-            // written a manifest.
-            is BucketsOutcome.Unmanifested -> {
-                val whole = manifestState()
-                try {
-                    manifestBucketsFromWhole(whole.plan, whole.entries)
-                } catch (error: CoreException) {
-                    throw coreFailure(error)
-                }
             }
         }
     }
@@ -363,19 +340,15 @@ class VaultClient(
             ?: throw ManifestException(
                 "This device no longer has access to the vault. It may have been revoked; sign in again."
             )
-        // unwrapCk resolves the device wrap first and never touches the password or
-        // salt, so empty values are correct here rather than a placeholder.
         val servedEpoch = response.optLong("key_epoch", 1L).toULong()
-        val collectionKey = unwrapCk(
-            password = "",
-            kdfSaltB64 = "",
+        val unwrapped = unwrapCk(
             hpkeSkB64 = session.state.hpkeSk,
             deviceId = session.state.deviceId,
             collectionId = collectionId,
             keyEpoch = servedEpoch,
             wrapsJson = JSONArray().put(mine).toString(),
         )
-        adoptKey(api, session, collectionKey, servedEpoch)
+        adoptKey(api, session, unwrapped.collectionKey, servedEpoch, unwrapped.legacyWrap)
         return session.keyEpoch
     }
 
@@ -570,7 +543,8 @@ class VaultClient(
      */
     private fun rotationFailure(error: CoreException): Exception = when (error) {
         is CoreException.Rotation -> when (val refusal = error.refusal) {
-            is RotationRefusal.RevokingSelf, is RotationRefusal.NotInRoster ->
+            is RotationRefusal.RevokingSelf, is RotationRefusal.NotInRoster,
+            is RotationRefusal.RevokedOutOfOrder ->
                 IllegalArgumentException(rotationMessage(refusal))
             is RotationRefusal.LastDevice, is RotationRefusal.NotEnrolled,
             is RotationRefusal.Unreadable ->
@@ -634,7 +608,7 @@ class VaultClient(
                 )
             })
         } else {
-            requireManifestAbsenceOk()
+            refuseMissingManifest()
             current.forEach { digestOf(it) }
         }
         digestCache = nextDigests
@@ -839,11 +813,13 @@ class VaultClient(
                 "This device is offline. Importing needs a connection to the server."
             )
         }
-        if (session.recoveryPending) {
-            // The server refuses writes until the recovery's rotation happens and
-            // would answer this with a conflict. Saying so here names what the user
-            // has to do instead of reporting a failed save.
-            throw IllegalStateException(recoveryPendingMessage())
+        when (session.rotationOwed) {
+            // The server refuses writes until the rotation happens and would
+            // answer this with a conflict. Saying so here names what the user has
+            // to do instead of reporting a failed save.
+            CoreRotationOwed.RECOVERY -> throw IllegalStateException(recoveryPendingMessage())
+            CoreRotationOwed.UPGRADE -> throw IllegalStateException(upgradePendingMessage())
+            null -> Unit
         }
     }
 
@@ -1142,12 +1118,15 @@ class VaultClient(
      * who has ever seen the old one still able to decrypt, because the key their
      * wrap opens would not have changed.
      *
-     * Returns the new phrase, which the caller must show to the user: no client
-     * holds the old one, so it cannot be carried across.
+     * [confirmPhrase] is handed the new phrase after everything is signed and before
+     * anything is sent. It returns once the user has shown they hold the phrase, or
+     * throws to abandon the rotation, which leaves the account exactly as it was.
+     * Shown only after the server had committed, the phrase would be lost if the
+     * app died on that screen, leaving a wrap for a phrase nobody holds.
      */
     suspend fun rotate(
-        revokeDeviceId: String?,
-        password: String,
+        revokeDeviceIds: List<String>,
+        confirmPhrase: suspend (String) -> Unit,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): RotationResult {
         val state = manifestState()
@@ -1162,7 +1141,7 @@ class VaultClient(
         val recipients = try {
             rotationRecipients(
                 selfDeviceId = session.state.deviceId,
-                revokeDeviceId = revokeDeviceId,
+                revokeDeviceIds = revokeDeviceIds,
                 devices = rosterCoreDevices(currentRoster),
             )
         } catch (error: CoreException) {
@@ -1213,7 +1192,6 @@ class VaultClient(
             state.keyEpoch + 1uL,
             recipients,
             session.state.username,
-            password,
         )
         val wraps = rotation.keyWraps.map { wrap ->
             RotationWrap(
@@ -1227,12 +1205,13 @@ class VaultClient(
 
         val resealed = mutableListOf<CoreSealedRow>()
         val rotated = mutableListOf<RotationObject>()
+        var upgraded = 0
         plan.reseal.forEachIndexed { index, row ->
             // Re-encrypted inside Rust, so the plaintext never becomes a Kotlin
             // string: decoding it as text would rewrite any payload that is not
             // valid UTF-8, and a rotation touches the whole vault at once.
-            val sealed = try {
-                resealRow(
+            val outcome = try {
+                resealRowUpgrading(
                     oldCkB64 = session.collectionKey,
                     newCkB64 = newCk,
                     collectionId = collectionId,
@@ -1241,6 +1220,8 @@ class VaultClient(
             } catch (error: CoreException) {
                 throw rotationFailure(error)
             }
+            val sealed = outcome.row
+            if (outcome.upgraded) upgraded += 1
             resealed.add(sealed)
             rotated.add(
                 RotationObject(
@@ -1265,7 +1246,6 @@ class VaultClient(
             entries = rotationEntries(plan, resealed),
         )
         val recovery = RotationRecovery(
-            kdfSalt = rotation.kdfSalt,
             phraseMldsaPk = rotation.phraseMldsaPk,
             phraseEd25519Pk = rotation.phraseEd25519Pk,
             phraseLookupId = rotation.phraseLookupId,
@@ -1275,7 +1255,7 @@ class VaultClient(
             mldsaSeedB64 = session.state.mldsaSeed,
             ed25519SkB64 = session.state.ed25519Sk,
             collectionId = collectionId,
-            revokedDeviceId = revokeDeviceId ?: "",
+            revokedDeviceIds = revokeDeviceIds,
             keyEpoch = keyEpoch,
             wraps = wraps,
             objects = rotated,
@@ -1299,10 +1279,13 @@ class VaultClient(
             ckB64 = newCk,
         )
 
+        // Everything is signed and nothing is sent until the user has shown they hold
+        // the phrase; abandoning here posts nothing.
+        confirmPhrase(rotation.phrase)
+
         val body = JSONObject().apply {
             put("key_epoch", keyEpoch.toLong())
-            if (revokeDeviceId != null) put("revoke_device_id", revokeDeviceId) else put("revoke_device_id", JSONObject.NULL)
-            put("kdf_salt", rotation.kdfSalt)
+            put("revoke_device_ids", JSONArray().apply { revokeDeviceIds.forEach { put(it) } })
             put("key_wraps", JSONArray().apply {
                 wraps.forEach { wrap ->
                     put(JSONObject().apply {
@@ -1354,14 +1337,15 @@ class VaultClient(
         session.keyEpoch = response.optLong("key_epoch", keyEpoch.toLong()).toULong()
         pinManifest(session, plan.manifest.manifestSeq)
         pinSealedRoster(session, newRoster)
-        // A rotation is exactly what an unfinished recovery owes, whatever prompted
-        // it: a new key, a new phrase, and everything re-encrypted under it.
-        session.recoveryPending = false
+        // A rotation is exactly what an unfinished recovery or a migration owes,
+        // whatever prompted it: a new key, a new phrase, and everything re-encrypted
+        // under it.
+        session.rotationOwed = null
         return RotationResult(
             phrase = rotation.phrase,
             collectionKey = newCk,
-            kdfSalt = rotation.kdfSalt,
             keyEpoch = response.optLong("key_epoch", keyEpoch.toLong()).toULong(),
+            upgraded = upgraded,
         )
     }
 }

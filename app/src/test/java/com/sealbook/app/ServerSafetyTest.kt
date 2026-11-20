@@ -23,7 +23,7 @@ class ServerSafetyTest {
 
     private fun profile(deviceProof: Boolean, pqRequired: Boolean = true): String =
         JSONObject().apply {
-            put("protocol", "sealbook-v1")
+            put("protocol", "sealbook-v2")
             put("tls_kx_pq_required", pqRequired)
             put("opaque_requires_device_proof", deviceProof)
         }.toString()

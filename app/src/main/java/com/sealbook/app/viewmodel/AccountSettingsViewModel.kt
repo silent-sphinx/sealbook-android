@@ -3,6 +3,7 @@ package com.sealbook.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.sealbook.app.data.PhraseGate
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
@@ -58,6 +59,8 @@ data class AccountSettingsUiState(
     val rotationNotice: String? = null,
     /** The phrase the last rotation issued, shown until the user leaves the page. */
     val newPhrase: String? = null,
+    /** The replacement phrase waiting for the user to pass the check, before anything is sent. */
+    val phraseToConfirm: String? = null,
 )
 
 /**
@@ -79,6 +82,8 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
         loadCert = { session.loadServerCert?.invoke(it) },
         saveCert = { server, fp -> session.saveServerCert?.invoke(server, fp) },
     )
+
+    private val phraseGate = PhraseGate()
 
     private val _uiState = MutableStateFlow(AccountSettingsUiState())
     val uiState: StateFlow<AccountSettingsUiState> = _uiState.asStateFlow()
@@ -341,33 +346,68 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
         }
     }
 
-    fun revokeDevice(deviceId: String, password: String) = rotate(
-        revokeDeviceId = deviceId,
+    fun revokeDevices(deviceIds: List<String>, password: String) = rotate(
+        revokeDeviceIds = deviceIds,
         password = password,
         notice = "Device revoked and the vault key rotated. Save the new recovery phrase below; " +
             "your previous one no longer works.",
     )
 
+    /**
+     * Replaces the key the account owes, optionally revoking every other device in
+     * the same pass: the rotation is the one moment that costs nothing extra.
+     */
+    fun rotateOwed(password: String, revokeOthers: Boolean) {
+        val others = if (revokeOthers) {
+            _uiState.value.devices.orEmpty().filter { !it.isCurrent }.map { it.deviceId }
+        } else {
+            emptyList()
+        }
+        rotate(
+            revokeDeviceIds = others,
+            password = password,
+            notice = "The vault key was replaced. Save the new recovery phrase below; your " +
+                "previous one no longer works.",
+        )
+    }
+
+    fun phraseConfirmed() = phraseGate.confirmed()
+
+    /** The check was closed without passing it, so nothing is sent. */
+    fun phraseAbandoned() = phraseGate.abandoned()
+
+    override fun onCleared() {
+        phraseGate.abandoned()
+        super.onCleared()
+    }
+
     fun rotatePhrase(password: String) = rotate(
-        revokeDeviceId = null,
+        revokeDeviceIds = emptyList(),
         password = password,
         notice = "New recovery phrase generated and the vault key rotated. Your previous " +
             "recovery words no longer work.",
     )
 
-    private fun rotate(revokeDeviceId: String?, password: String, notice: String) {
+    private fun rotate(revokeDeviceIds: List<String>, password: String, notice: String) {
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    rotatingFor = revokeDeviceId.orEmpty(),
+                    rotatingFor = revokeDeviceIds.joinToString(","),
                     rotationProgress = null,
                     rotationError = null,
                     rotationNotice = null,
                 )
             }
             try {
-                val phrase = withContext(Dispatchers.IO) {
-                    auth.rotateVault(session, revokeDeviceId, password) { done, total ->
+                val rotation = withContext(Dispatchers.IO) {
+                    auth.rotateVault(
+                        session,
+                        revokeDeviceIds,
+                        password,
+                        confirmPhrase = { phrase ->
+                            phraseGate.await({ shown -> _uiState.update { it.copy(phraseToConfirm = shown) } }, phrase)
+                        },
+                    ) { done, total ->
                         _uiState.update { it.copy(rotationProgress = done to total) }
                     }
                 }
@@ -375,11 +415,15 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
                     it.copy(
                         rotatingFor = null,
                         rotationProgress = null,
-                        newPhrase = phrase,
-                        rotationNotice = notice,
+                        newPhrase = rotation.phrase,
+                        rotationNotice = if (rotation.upgraded > 0) {
+                            "$notice ${rotation.upgraded} objects were moved to the current format."
+                        } else {
+                            notice
+                        },
                     )
                 }
-                if (revokeDeviceId != null) loadDevices()
+                if (revokeDeviceIds.isNotEmpty()) loadDevices()
             } catch (t: Throwable) {
                 _uiState.update {
                     it.copy(

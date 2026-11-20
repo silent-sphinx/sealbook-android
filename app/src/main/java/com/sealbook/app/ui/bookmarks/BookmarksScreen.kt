@@ -47,7 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
-import com.sealbook.app.ui.components.LegacyRosterBanner
+import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookMoreAction
@@ -173,7 +173,7 @@ fun BookmarksScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LegacyRosterBanner(session)
+            RotationOwedBanner(session)
             uiState.errorMessage?.let { message ->
                 BookmarkBanner(message = message, tone = Danger, icon = Icons.Default.ErrorOutline) {
                     viewModel.clearMessages()

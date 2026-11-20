@@ -75,6 +75,7 @@ object NoteSerialization {
         color: String? = null,
         archived: Boolean? = null,
         hideFromAll: Boolean? = null,
+        now: String = Instant.now().toString(),
     ): String {
         val stored = previousRaw?.let { notebookParse("", it) }
         return notebookWrite(
@@ -83,6 +84,7 @@ object NoteSerialization {
             archived ?: stored?.archived ?: false,
             hideFromAll ?: stored?.hideFromAll ?: false,
             previousRaw,
+            now,
         )
     }
 
@@ -106,7 +108,18 @@ object NoteSerialization {
 
     fun notebookNameById(notebooks: List<Notebook>, notebookId: String?): String =
         coreNotebookNameById(
-            notebooks.map { CoreNotebook(it.id, it.name, it.color, it.archived, it.hideFromAll, null, it.readable, it.raw) },
+            notebooks.map { CoreNotebook(
+                    id = it.id,
+                    name = it.name,
+                    color = it.color,
+                    archived = it.archived,
+                    hideFromAll = it.hideFromAll,
+                    trashedAt = null,
+                    createdAt = null,
+                    updatedAt = null,
+                    readable = it.readable,
+                    raw = it.raw,
+                ) },
             notebookId,
         )
 

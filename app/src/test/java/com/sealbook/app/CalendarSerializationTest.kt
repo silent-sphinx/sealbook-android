@@ -46,7 +46,7 @@ class CalendarSerializationTest {
         val root = JSONObject(raw)
 
         assertEquals("CalendarEvent", root.getString("@type"))
-        assertEquals("1.0", root.getString("version"))
+        assertEquals("1.1", root.getString("version"))
         assertEquals("Lunch", root.getString("title"))
         assertEquals("2026-10-01", root.getString("start"))
     }

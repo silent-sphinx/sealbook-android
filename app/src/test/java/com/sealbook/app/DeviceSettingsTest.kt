@@ -37,14 +37,13 @@ class DeviceSettingsTest {
             accountId = "a",
             collectionId = "c",
             deviceId = "this-device",
-            kdfSalt = "",
             hpkeSk = "",
             mldsaSeed = "",
             ed25519Sk = "",
         )
         val session = Session(state = state, collectionKey = "", token = "")
         val refused = runCatching {
-            runBlocking { AuthClient().rotateVault(session, "this-device", "password") }
+            runBlocking { AuthClient().rotateVault(session, listOf("this-device"), "password", {}) }
         }.exceptionOrNull()
         assertTrue(refused is IllegalArgumentException)
         assertEquals("You cannot revoke the device you are signed in on.", refused?.message)

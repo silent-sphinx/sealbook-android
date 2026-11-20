@@ -77,8 +77,8 @@ class RosterChainTest {
 
     @Test
     fun theRequestAsksFromThePinSoTheChainCanBeChecked() {
-        assertEquals("/v1/collections/$collectionId/roster", rosterRequest(context(0)).path)
-        assertEquals("/v1/collections/$collectionId/roster?from=2", rosterRequest(context(2)).path)
+        assertEquals("/v2/collections/$collectionId/roster", rosterRequest(context(0)).path)
+        assertEquals("/v2/collections/$collectionId/roster?from=2", rosterRequest(context(2)).path)
     }
 
     @Test
@@ -121,7 +121,10 @@ class RosterChainTest {
         assertEquals(3uL, next.rosterSeq)
 
         try {
-            pinRoster(next, CoreRosterPin(rosterSeq = 2uL, transcript = verified.pin.transcript))
+            pinRoster(
+                next,
+                CoreRosterPin(rosterSeq = 2uL, transcript = verified.pin.transcript, manifestSeq = 0uL),
+            )
             error("pinned a roster older than the one already pinned")
         } catch (error: CoreException.Roster) {
             // A pin never moves backwards.

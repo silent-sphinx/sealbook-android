@@ -272,6 +272,7 @@ object ContactSerialization {
         previousRaw: String? = null,
         color: (String?) -> String? = { it },
         hideFromAll: Boolean? = null,
+        now: String = Instant.now().toString(),
     ): String {
         val previous = previousRaw?.let { addressBookParse("", it) }
         return addressBookWrite(
@@ -282,6 +283,7 @@ object ContactSerialization {
                 color = color(previous?.color),
                 raw = previousRaw,
             ),
+            now,
         )
     }
 

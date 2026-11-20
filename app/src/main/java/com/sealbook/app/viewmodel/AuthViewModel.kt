@@ -9,6 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import com.sealbook.app.reminders.ReminderScheduler
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ApiError
+import com.sealbook.app.data.PasswordPolicy
+import com.sealbook.app.data.PhraseGate
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.CustomCa
 import com.sealbook.app.data.api.SealbookApi
@@ -69,6 +71,8 @@ data class AuthUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val recoveryPhrase: String? = null,
+    /** The replacement phrase a recovery waits on the user to confirm, before anything is sent. */
+    val phraseToConfirm: String? = null,
     val pairState: PairState? = null,
     val serverCheck: ServerCheckState = ServerCheckState(),
     /** The certificate trusted for [serverUrl] besides the public roots, if the user chose one. */
@@ -367,6 +371,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(errorMessage = "Username and password cannot be empty") }
             return
         }
+        PasswordPolicy.problem(password, cleanUsername)?.let { weak ->
+            _uiState.update { it.copy(errorMessage = weak) }
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -521,12 +529,14 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         accountId = UNKNOWN_ID,
                         collectionId = UNKNOWN_ID,
                         deviceId = pendingDevice.device.deviceId,
-                        kdfSalt = "",
                         hpkeSk = pendingDevice.hpkeSk,
                         mldsaSeed = pendingDevice.mldsaSeed,
                         ed25519Sk = pendingDevice.ed25519Sk,
                         rosterSeq = pin.rosterSeq,
                         rosterTranscript = pin.transcript,
+                        // The approver vouches for the manifest sequence it holds, which
+                        // becomes this device's own high-water mark.
+                        manifestSeq = pin.manifestSeq,
                     )
 
                     val session = persisting(auth.login(devState, password))
@@ -546,10 +556,21 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val phraseGate = PhraseGate()
+
+    fun phraseConfirmed() = phraseGate.confirmed()
+
+    /** The check was closed without passing it, so the recovery sends nothing. */
+    fun phraseAbandoned() = phraseGate.abandoned()
+
     fun recover(username: String, phrase: String, password: String) {
         val cleanUsername = username.trim()
         if (cleanUsername.isBlank() || phrase.isBlank() || password.isBlank()) {
             _uiState.update { it.copy(errorMessage = "Please fill in all fields") }
+            return
+        }
+        PasswordPolicy.problem(password, cleanUsername)?.let { weak ->
+            _uiState.update { it.copy(errorMessage = weak) }
             return
         }
 
@@ -562,6 +583,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         username = cleanUsername,
                         phrase = phrase,
                         password = password,
+                        confirmPhrase = { replacement ->
+                            phraseGate.await({ shown -> _uiState.update { it.copy(phraseToConfirm = shown) } }, replacement)
+                        },
                     )
                     persisting(recovered.session)
                     _uiState.update {

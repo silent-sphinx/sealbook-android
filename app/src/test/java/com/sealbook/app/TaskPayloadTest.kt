@@ -60,6 +60,7 @@ class TaskPayloadTest {
                         hideFromAll = false,
                         raw = """{"@type":"TaskList","version":"3.1","name":"x"}""",
                     ),
+                    "2026-05-01T00:00:00Z",
                 )
             },
         )

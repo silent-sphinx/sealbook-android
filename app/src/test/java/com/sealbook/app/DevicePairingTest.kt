@@ -43,6 +43,9 @@ import uniffi.sealbook_core.rosterAcceptSealed
  * expose, so where a step is random it is checked against the other side's
  * recorded half instead.
  */
+/** The sequence the fixture was generated with; core's pairing tests use the same. */
+private const val APPROVER_MANIFEST_SEQ = 9uL
+
 class DevicePairingTest {
 
     private val fixture = JSONObject(SharedFixtures.read("pairing/handshake.json"))
@@ -93,9 +96,11 @@ class DevicePairingTest {
             pin = CoreRosterPin(
                 rosterSeq = pin.getLong("roster_seq").toULong(),
                 transcript = pin.getString("transcript"),
+                manifestSeq = 0uL,
             ),
             rosterJson = rosterJson,
             keyCommitted = held.getBoolean("key_committed"),
+            migrated = held.getBoolean("migrated"),
         )
     }
 
@@ -118,6 +123,7 @@ class DevicePairingTest {
         verified = verified,
         response = response,
         preview = preview,
+        manifestSeq = APPROVER_MANIFEST_SEQ,
     )
 
     private fun finish(body: String) = pairFinish(state, joiningDevice, pairId, body)
@@ -186,6 +192,9 @@ class DevicePairingTest {
         val pin = finish(fixture.getString("ready_response"))
         assertEquals(expected.getLong("roster_seq").toULong(), pin.rosterSeq)
         assertEquals(expected.getString("transcript"), pin.transcript)
+        // The approver vouches for the manifest sequence it holds, which the
+        // joiner takes as its own.
+        assertEquals(APPROVER_MANIFEST_SEQ, pin.manifestSeq)
     }
 
     @Test
@@ -194,7 +203,9 @@ class DevicePairingTest {
         val sealedPin = JSONObject(approval.body).getString("sealed_pin")
         val pin = finish(withField(fixture.getString("ready_response"), "sealed_pin", sealedPin))
         val signed = rosterAcceptSealed(context, collectionKey, approval.rosterJson)
-        assertEquals(signed.pin, pin)
+        // The roster half is what the sealed step commits to; the manifest sequence is
+        // the approver's own, sealed alongside it.
+        assertEquals(signed.pin.copy(manifestSeq = APPROVER_MANIFEST_SEQ), pin)
         assertTrue(signed.roster.devices.any { it.deviceId == joiningDevice.deviceId })
     }
 

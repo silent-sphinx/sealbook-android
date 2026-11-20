@@ -6,6 +6,7 @@ import com.sealbook.app.data.model.Session
 import org.json.JSONObject
 import uniffi.sealbook_android.SafetySeverity
 import uniffi.sealbook_android.serverSafetyCheck
+import uniffi.sealbook_core.CoreRotationOwed
 import uniffi.sealbook_core.PasswordChange
 import uniffi.sealbook_core.accountChallengeRequest
 import uniffi.sealbook_core.changePasswordRequest
@@ -116,8 +117,8 @@ class AuthClient(
      */
     suspend fun register(server: String, username: String, password: String): Registered {
         preflight(server)
-        // The device, the collection, the collection key, the salt and the
-        // phrase all come from core, so this app is not the one deciding what a
+        // The device, the collection, the collection key and the phrase all
+        // come from core, so this app is not the one deciding what a
         // new account is.
         val identity = account { newRegistration() }
         val opaque = account { opaqueRegisterStart(password) }
@@ -126,7 +127,7 @@ class AuthClient(
         }
         val upload = account { opaqueRegisterUpload(opaque.state, password, started) }
         val registering = account {
-            registerFinishRequest(username, password, upload, identity)
+            registerFinishRequest(username, upload, identity)
         }
         val finished = api.authPost(server, registering.request)
         // Pinned on the roster this device sealed, not on one fetched back: the
@@ -169,25 +170,27 @@ class AuthClient(
             throw loginFinishFailure(error)
         }
         val finished = api.authPost(server, finishing)
-        val logged = account { loginAccept(core, password, finished) }
+        val logged = account { loginAccept(core, finished) }
         // No key until the roster has vouched for it, below.
         val session = Session(
             state = logged.state.app(),
             collectionKey = "",
             token = logged.state.sessionToken.orEmpty(),
             keyEpoch = 0uL,
-        ).apply {
-            // The server refuses writes until the recovery's rotation happens. The
-            // client has to know, because the thing to do about it is a rotation and
-            // nothing else looks like a reason a save was refused.
-            recoveryPending = logged.recoveryPending
-        }
+        )
         // Before anything reads or writes the vault: the device list is what
         // every later device-set decision is made from, and a device no longer
         // in it has been revoked and should learn so here rather than fail
         // confusingly later. It is also what proves the key login opened is the
         // account's: the server can seal a wrap of its own key to this device.
-        adoptKey(api, session, logged.collectionKey, logged.keyEpoch)
+        adoptKey(api, session, logged.collectionKey, logged.keyEpoch, logged.legacyWrap)
+        // The server refuses writes until the rotation happens, and the client has to
+        // know, because the thing to do about it is a rotation and nothing else looks
+        // like a reason a save was refused. An unmigrated roster owes it whatever the
+        // server reports, so a server that left the hint off cannot keep the account
+        // on the old protocol.
+        session.rotationOwed = logged.rotationOwed
+            ?: if (session.rosterMigrated) null else CoreRotationOwed.UPGRADE
         // Pin the accepted posture now the sign-in has succeeded, so a later
         // visit catches a server that has weakened itself. This is the single
         // funnel register and recover also reach, mirroring the native client.
@@ -201,18 +204,14 @@ class AuthClient(
     }
 
     /**
-     * Changes the account password, re-wrapping the collection key under the new one.
-     *
-     * The signature covers the replacement recovery wrap as well as the new verifier.
-     * Without it a stolen token could substitute key material the account holder never
-     * produced and quietly destroy password-based recovery, which is the whole reason
-     * account mutations stopped being authorised by session age alone.
+     * Changes the account password. The password wraps nothing, so nothing is
+     * re-wrapped: the request is the new verifier, signed so a stolen token cannot
+     * substitute one.
      *
      * Signing in with the current password first is what proves the caller holds
      * it rather than only a live session token.
      *
-     * Returns the device state with its new salt; every session is dropped server-side,
-     * so the caller must sign in again.
+     * Every session is dropped server-side, so the caller must sign in again.
      */
     suspend fun changePassword(
         session: Session,
@@ -236,14 +235,12 @@ class AuthClient(
         val changed: PasswordChange = account {
             changePasswordRequest(
                 state = fresh.state.core(),
-                ckB64 = fresh.collectionKey.ifEmpty { null },
-                newPassword = newPassword,
                 uploadB64 = upload,
                 started = started,
             )
         }
         api.authPost(fresh.state.server, changed.request, fresh.token)
-        return fresh.state.copy(kdfSalt = changed.kdfSalt, sessionToken = null)
+        return fresh.state.copy(sessionToken = null)
     }
 
     /**
@@ -289,25 +286,30 @@ class AuthClient(
      * [session] onto the new key.
      *
      * Signs in with [password] first, since the server wants a recent session
-     * for a rotation. [revokeDeviceId] is left out of the new key wraps; null
-     * only replaces the recovery phrase. Returns the new phrase, which the
-     * caller must show: the old one stops working.
+     * for a rotation. [revokeDeviceIds] are left out of the new key wraps; empty
+     * only replaces the recovery phrase.
+     *
+     * [confirmPhrase] is shown the new phrase before anything is sent and throws to
+     * abandon the rotation, which posts nothing. The phrase replaces the old one,
+     * which stops working, so it must be held before the server commits to it.
      */
     suspend fun rotateVault(
         session: Session,
-        revokeDeviceId: String?,
+        revokeDeviceIds: List<String>,
         password: String,
+        confirmPhrase: suspend (String) -> Unit,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): String {
-        require(revokeDeviceId != session.state.deviceId) {
+    ): RotationResult {
+        require(session.state.deviceId !in revokeDeviceIds) {
             "You cannot revoke the device you are signed in on."
         }
         val fresh = login(session.state, password)
         fresh.persistState = session.persistState
-        val rotation = VaultClient(api, fresh).rotate(revokeDeviceId, password, onProgress)
-        fresh.updateState(fresh.state.copy(kdfSalt = rotation.kdfSalt))
+        // Strictly ascending, which the signature covers in order.
+        val rotation = VaultClient(api, fresh)
+            .rotate(revokeDeviceIds.distinct().sorted(), confirmPhrase, onProgress)
         session.adopt(fresh)
-        return rotation.phrase
+        return rotation
     }
 
     /**
@@ -339,6 +341,7 @@ class AuthClient(
         username: String,
         phrase: String,
         password: String,
+        confirmPhrase: suspend (String) -> Unit,
     ): Recovered {
         preflight(server)
         // The replacement password's OPAQUE registration starts here, so the
@@ -355,7 +358,7 @@ class AuthClient(
         }
         val device = account { newDevice() }
         val recovering = account {
-            recoverFinishRequest(username, phrase, password, started, device, upload)
+            recoverFinishRequest(username, phrase, started, device, upload)
         }
         val finished = api.authPost(server, recovering.request)
         // Pinned from the roster this device signed with the phrase, so its first
@@ -367,8 +370,7 @@ class AuthClient(
         // The phrase just used would otherwise keep working, and so would any copy
         // of it somebody else kept. The rotation mints a fresh key and a fresh
         // phrase, and the server refuses writes until it lands.
-        val rotation = VaultClient(api, session).rotate(revokeDeviceId = null, password = password)
-        session.updateState(session.state.copy(kdfSalt = rotation.kdfSalt))
+        val rotation = VaultClient(api, session).rotate(emptyList(), confirmPhrase)
         return Recovered(session = session, phrase = rotation.phrase)
     }
 }

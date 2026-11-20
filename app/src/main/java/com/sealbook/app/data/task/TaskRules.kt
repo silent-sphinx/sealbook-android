@@ -52,7 +52,8 @@ object TaskRules {
 
     fun parseList(id: String, raw: String): TaskList = taskListParse(id, raw)
 
-    fun serializeList(draft: CoreTaskListDraft): String = taskListWrite(draft)
+    fun serializeList(draft: CoreTaskListDraft, now: String = TaskTime.stamp()): String =
+        taskListWrite(draft, now)
 
     fun newList(name: String, parentId: String? = null): CoreTaskListDraft =
         CoreTaskListDraft(name = name, parentId = parentId, color = null, archived = false, hideFromAll = false, raw = null)

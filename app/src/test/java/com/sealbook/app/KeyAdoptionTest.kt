@@ -138,7 +138,6 @@ class KeyAdoptionTest {
             accountId = UUID.randomUUID().toString(),
             collectionId = collectionId,
             deviceId = device.device.deviceId,
-            kdfSalt = "",
             hpkeSk = device.hpkeSk,
             mldsaSeed = device.mldsaSeed,
             ed25519Sk = device.ed25519Sk,
@@ -165,7 +164,7 @@ class KeyAdoptionTest {
     fun aKeyTheVerifiedRosterDoesNotCommitToIsRefused() = runBlocking {
         rotatedElsewhere(newCollectionKey())
         val substituted = newCollectionKey()
-        val refused = runCatching { adoptKey(api, session, substituted, 2uL) }.exceptionOrNull()
+        val refused = runCatching { adoptKey(api, session, substituted, 2uL, false) }.exceptionOrNull()
         assertTrue("expected a refusal, got $refused", refused is ManifestException)
         assertUntouched()
     }
@@ -173,7 +172,7 @@ class KeyAdoptionTest {
     @Test
     fun aKeyForAnEpochNoVerifiedRosterHasReachedIsRefused() = runBlocking {
         syncRoster(api, session)
-        val refused = runCatching { adoptKey(api, session, newCollectionKey(), 2uL) }.exceptionOrNull()
+        val refused = runCatching { adoptKey(api, session, newCollectionKey(), 2uL, false) }.exceptionOrNull()
         assertTrue("expected a refusal, got $refused", refused is ManifestException)
         assertUntouched()
     }
@@ -182,17 +181,18 @@ class KeyAdoptionTest {
     fun theRotatedKeyIsAdoptedAndItsRosterPinned() = runBlocking {
         val rotatedKey = newCollectionKey()
         rotatedElsewhere(rotatedKey)
-        val adopted = adoptKey(api, session, rotatedKey, 2uL)
+        val adopted = adoptKey(api, session, rotatedKey, 2uL, false)
         assertEquals(2uL, rosterSeq(adopted))
         assertEquals(rotatedKey, session.collectionKey)
         assertEquals(2uL, session.keyEpoch)
         assertEquals(2uL, session.state.rosterSeq)
-        assertFalse(session.rosterLacksKeyCommitment)
+        // A rotation seals the migrated marker, so the account is on the current protocol.
+        assertTrue(session.rosterMigrated)
     }
 
-    /** A roster sealed before key commitments still verifies, and marks the session for the warning. */
+    /** A roster sealed before the migration still verifies, and leaves the session owing the rotation. */
     @Test
-    fun aRosterThatPredatesKeyCommitmentsIsReported() = runBlocking {
+    fun aRosterThatPredatesTheMigrationIsReported() = runBlocking {
         val legacy = JSONObject(SharedFixtures.read("rosters/legacy.json"))
         val pin = legacy.getJSONObject("pin")
         val rosters = legacy.getJSONArray("rosters")
@@ -212,7 +212,7 @@ class KeyAdoptionTest {
 
         syncRoster(api, enrolledBefore)
 
-        assertTrue(enrolledBefore.rosterLacksKeyCommitment)
+        assertFalse(enrolledBefore.rosterMigrated)
     }
 
     @Test
