@@ -33,6 +33,7 @@ fun SealbookTheme(
         MaterialTheme(
             colorScheme = remember(palette) { darkScheme(palette) },
             typography = SealbookTypography,
+            shapes = SealbookShapes,
         ) {
             ProvideTextStyle(DefaultTextStyle, content)
         }

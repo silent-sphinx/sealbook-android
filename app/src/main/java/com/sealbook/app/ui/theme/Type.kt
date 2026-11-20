@@ -38,21 +38,21 @@ private fun style(size: Int, line: TextUnit, weight: FontWeight, tracking: TextU
     letterSpacing = tracking,
 )
 
-/** Sizes from the web's Tailwind scale: base 16, sm 14, xs 12, and the 11px label. */
+/** The web's compact scale: 11 label, 12 caption, 13 body, 15 title, 17 headline, 20 large, 28 display. */
 val SealbookTypography = Typography(
-    displayLarge = style(48, 56.sp, FontWeight.SemiBold, Tight),
-    displayMedium = style(40, 48.sp, FontWeight.SemiBold, Tight),
-    displaySmall = style(36, 40.sp, FontWeight.SemiBold, Tight),
-    headlineLarge = style(30, 36.sp, FontWeight.SemiBold, Tight),
-    headlineMedium = style(28, 36.sp, FontWeight.SemiBold, Tight),
-    headlineSmall = style(24, 32.sp, FontWeight.SemiBold, Tight),
-    titleLarge = style(18, 28.sp, FontWeight.SemiBold, Tight),
-    titleMedium = style(16, 24.sp, FontWeight.SemiBold, Tight),
-    titleSmall = style(14, 20.sp, FontWeight.SemiBold),
-    bodyLarge = style(15, 22.sp, FontWeight.Normal),
-    bodyMedium = style(14, 20.sp, FontWeight.Normal),
+    displayLarge = style(28, 36.sp, FontWeight.SemiBold, Tight),
+    displayMedium = style(28, 36.sp, FontWeight.SemiBold, Tight),
+    displaySmall = style(28, 36.sp, FontWeight.SemiBold, Tight),
+    headlineLarge = style(20, 28.sp, FontWeight.SemiBold, Tight),
+    headlineMedium = style(20, 28.sp, FontWeight.SemiBold, Tight),
+    headlineSmall = style(17, 24.sp, FontWeight.SemiBold, Tight),
+    titleLarge = style(17, 24.sp, FontWeight.SemiBold, Tight),
+    titleMedium = style(15, 22.sp, FontWeight.SemiBold, Tight),
+    titleSmall = style(13, 20.sp, FontWeight.SemiBold),
+    bodyLarge = style(13, 20.sp, FontWeight.Normal),
+    bodyMedium = style(13, 20.sp, FontWeight.Normal),
     bodySmall = style(12, 16.sp, FontWeight.Normal),
-    labelLarge = style(14, 20.sp, FontWeight.Medium),
+    labelLarge = style(13, 20.sp, FontWeight.Medium),
     labelMedium = style(12, 16.sp, FontWeight.Medium),
     labelSmall = style(11, 16.sp, FontWeight.Medium),
 )
@@ -63,3 +63,27 @@ val SealbookTypography = Typography(
  * Material interpolates between, which needs the same unit on both sides.
  */
 val DefaultTextStyle = SealbookTypography.bodyLarge.copy(lineHeight = 1.4.em)
+
+/** The type scale as named sizes, for the many places that set only a size. */
+object FontSize {
+    /** Counts, badges, eyebrows. */
+    val Label = 11.sp
+
+    /** Secondary text. */
+    val Caption = 12.sp
+
+    /** The UI base: rows, fields, buttons. */
+    val Body = 13.sp
+
+    /** Pane, sheet and dialog titles. */
+    val Title = 15.sp
+
+    /** Detail titles. */
+    val Headline = 17.sp
+
+    /** A contact's name. */
+    val Large = 20.sp
+
+    /** Hero text. */
+    val Display = 28.sp
+}

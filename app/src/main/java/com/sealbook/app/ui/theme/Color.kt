@@ -19,9 +19,16 @@ val TextMuted = Color(0xFF8F8F8F)
 val Danger = Color(0xFFD27A7A)
 val Success = Color(0xFF73DACA)
 
-// The notes tokens (`--color-note`, `--color-note-new`): pending saves and the clean-save dot.
-val NoteGold = Color(0xFFE0AF68)
-val NoteGreen = Color(0xFF9ECE6A)
+/** Not pinned by the token fixture; the amber the web's `--color-warning` resolves to. */
+val Warning = Color(0xFFE0AF68)
+
+/** [TextMuted] faded, for placeholders and disabled text. */
+val Faint = TextMuted.copy(alpha = 0.6f)
+
+/** Tinted fills mixed from the existing colours, so no new hex joins the palette. */
+val DangerSoft = Danger.copy(alpha = 0.14f)
+val WarningSoft = Warning.copy(alpha = 0.14f)
+val SuccessSoft = Success.copy(alpha = 0.14f)
 
 /**
  * The four accent tints, which the account's chosen accent resolves to.
@@ -70,6 +77,19 @@ val AccentGlow: Color
 
 val AccentRing: Color
     @Composable @ReadOnlyComposable get() = LocalAccentPalette.current.ring
+
+/** The "you are here" fill: the active tab, the selected row, a checked control. */
+val AccentSoft: Color
+    @Composable @ReadOnlyComposable get() = LocalAccentPalette.current.base.copy(alpha = 0.14f)
+
+val AccentFaint: Color
+    @Composable @ReadOnlyComposable get() = LocalAccentPalette.current.base.copy(alpha = 0.07f)
+
+val AccentLine: Color
+    @Composable @ReadOnlyComposable get() = LocalAccentPalette.current.base.copy(alpha = 0.40f)
+
+/** Text and icons on a solid accent fill. */
+val OnAccent: Color get() = Background
 
 /** The default accent outside composition, for a value that is persisted. */
 val AccentFallback = Color(DEFAULT_ACCENT.base)

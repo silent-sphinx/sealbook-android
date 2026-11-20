@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -232,7 +234,7 @@ fun NoteEditorScreen(
         text = TextPrimary,
         surface = Surface,
         line = Line,
-        checked = NoteGreen,
+        checked = Accent,
     )
     val activeSelected = fields[activeText]?.selection?.collapsed == false
 
@@ -259,7 +261,7 @@ fun NoteEditorScreen(
                             Text(
                                 text = ancestor.title.ifBlank { "Untitled note" },
                                 color = TextMuted,
-                                fontSize = 13.sp,
+                                fontSize = FontSize.Body,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -267,12 +269,12 @@ fun NoteEditorScreen(
                                     .clip(RoundedCornerShape(4.dp))
                                     .clickable { onOpenNote(ancestor) },
                             )
-                            Text(" / ", color = TextMuted, fontSize = 13.sp)
+                            Text(" / ", color = TextMuted, fontSize = FontSize.Body)
                         }
                         Text(
                             text = draft.title.ifBlank { "Untitled note" },
                             color = TextPrimary,
-                            fontSize = 13.sp,
+                            fontSize = FontSize.Body,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -281,7 +283,7 @@ fun NoteEditorScreen(
                     Row(
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Radius.Sm)
                             .background(Surface)
                             .clickable { showNotebookPicker = true }
                             .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -290,7 +292,7 @@ fun NoteEditorScreen(
                         Text(
                             text = NoteSerialization.notebookNameById(notebooks, draft.notebookId),
                             color = TextMuted,
-                            fontSize = 12.sp,
+                            fontSize = FontSize.Caption,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 84.dp),
@@ -370,8 +372,8 @@ fun NoteEditorScreen(
                 val failed = saveState is NoteSaveState.Failed || refusal != null
                 val dot = when {
                     failed -> Danger
-                    saveState == NoteSaveState.Clean -> NoteGreen
-                    else -> NoteGold
+                    saveState == NoteSaveState.Clean -> LineLight
+                    else -> Accent
                 }
                 Row(
                     modifier = Modifier
@@ -382,7 +384,7 @@ fun NoteEditorScreen(
                     Text(
                         text = editedLabel(lastEdited),
                         color = TextMuted,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -390,7 +392,7 @@ fun NoteEditorScreen(
                     Text(
                         text = "$words word${if (words == 1) "" else "s"}",
                         color = TextMuted,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                         maxLines = 1,
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -399,7 +401,7 @@ fun NoteEditorScreen(
                     Text(
                         text = noteSaveLabel(saveState, queuedLocally, refusal),
                         color = if (failed) Danger else TextMuted,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 150.dp),
@@ -427,7 +429,7 @@ fun NoteEditorScreen(
                         onValueChange = { title -> onEdit { it.copy(title = title.replace("\n", " ")) } },
                         textStyle = TextStyle(
                             color = TextPrimary,
-                            fontSize = 28.sp,
+                            fontSize = FontSize.Display,
                             lineHeight = 34.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -441,7 +443,7 @@ fun NoteEditorScreen(
                         modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
                         decorationBox = { inner ->
                             if (draft.title.isEmpty()) {
-                                Text("Untitled note", color = TextMuted, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Untitled note", color = TextMuted, fontSize = FontSize.Display, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
                             }
                             inner()
                         },
@@ -564,7 +566,7 @@ private fun NoteTextBlock(
             onValueChange = onValueChange,
             textStyle = TextStyle(
                 color = TextPrimary,
-                fontSize = 15.sp,
+                fontSize = FontSize.Title,
                 lineHeight = 26.sp,
             ),
             cursorBrush = SolidColor(Accent),
@@ -612,7 +614,7 @@ private fun NoteTextBlock(
                     Text(
                         "Write something. Press / for blocks, or type markdown.",
                         color = TextMuted,
-                        fontSize = 15.sp,
+                        fontSize = FontSize.Title,
                         lineHeight = 26.sp,
                     )
                 }
@@ -637,7 +639,7 @@ private fun NoteTextBlock(
                 ) {
                     slashItems.forEach { block ->
                         DropdownMenuItem(
-                            text = { Text(block.label, color = TextPrimary, fontSize = 13.sp) },
+                            text = { Text(block.label, color = TextPrimary, fontSize = FontSize.Body) },
                             onClick = { onSlash(block) },
                         )
                     }
@@ -657,15 +659,15 @@ private fun NotebookPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Move to notebook", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Move to notebook", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 notebooks.forEach { notebook ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Radius.Md)
                             .background(if (notebook.id == selectedId) AccentGlow else Panel)
                             .selectable(selected = notebook.id == selectedId, role = Role.RadioButton) { onSelect(notebook.id) }
                             .padding(horizontal = 10.dp, vertical = 12.dp),
@@ -676,7 +678,7 @@ private fun NotebookPickerDialog(
                             onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                         )
-                        Text(notebook.name, color = TextPrimary, fontSize = 14.sp)
+                        Text(notebook.name, color = TextPrimary, fontSize = FontSize.Body)
                     }
                 }
             }
