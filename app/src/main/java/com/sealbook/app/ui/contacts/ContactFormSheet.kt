@@ -8,32 +8,33 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
 import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.settings.AccountSettingsStore
+import com.sealbook.app.ui.components.SectionLabel
+import com.sealbook.app.ui.components.FormSheet
 import com.sealbook.app.ui.theme.*
 import java.time.Instant
 import java.time.LocalDate
@@ -166,71 +167,17 @@ fun ContactFormDialog(
 ) {
     val state = rememberContactFormState(Unit) { initialDraft }
 
-    Dialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    FormSheet(
+        title = "New contact",
+        confirmLabel = "Add contact",
+        onConfirm = { if (state.validate() == null) onSave(state.toDraft()) },
+        onDismiss = onDismiss,
+        busy = isLoading,
+        error = errorMessage,
+        fillHeight = true,
+        scrollable = false,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Panel)
-                .border(1.dp, Line, RoundedCornerShape(16.dp)),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "New contact",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 18.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onDismiss, enabled = !isLoading) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted, modifier = Modifier.size(18.dp))
-                }
-            }
-            HorizontalDivider(thickness = 1.dp, color = Line)
-
-            ContactFormBody(state = state, addressBooks = addressBooks, modifier = Modifier.weight(1f))
-
-            HorizontalDivider(thickness = 1.dp, color = Line)
-            if (errorMessage != null) {
-                Text(
-                    errorMessage,
-                    color = Danger,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Surface, contentColor = TextPrimary),
-                    modifier = Modifier.weight(1f).height(42.dp),
-                ) {
-                    Text("Cancel", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                }
-                Button(
-                    onClick = { if (state.validate() == null) onSave(state.toDraft()) },
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                    modifier = Modifier.weight(1f).height(42.dp),
-                ) {
-                    Text(if (isLoading) "Please wait…" else "Add contact", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
+        ContactFormBody(state = state, addressBooks = addressBooks, modifier = Modifier.weight(1f))
     }
 }
 
@@ -395,7 +342,7 @@ fun ContactFormBody(
             Text(
                 problem,
                 color = Danger,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 lineHeight = 18.sp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -419,10 +366,10 @@ private fun NotesCounter(length: Int, detailed: Boolean) {
         Text(
             if (over && !detailed) "Keeping history on people? Turn on detailed contacts in Settings." else "",
             color = TextMuted,
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             modifier = Modifier.weight(1f),
         )
-        Text("%,d / %,d".format(length, max), color = if (over) Danger else TextMuted, fontSize = 12.sp)
+        Text("%,d / %,d".format(length, max), color = if (over) Danger else TextMuted, fontSize = FontSize.Caption)
     }
 }
 
@@ -450,14 +397,7 @@ private fun FormSection(
                     .background(Accent.copy(alpha = 0.4f))
             )
             Spacer(Modifier.width(12.dp))
-            Text(
-                text = title.uppercase(),
-                color = TextMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.5.sp,
-                modifier = Modifier.weight(1f),
-            )
+            SectionLabel(title, Modifier.weight(1f))
             action?.invoke()
         }
         Spacer(Modifier.height(12.dp))
@@ -468,7 +408,7 @@ private fun FormSection(
 @Composable
 private fun LabeledField(label: String, field: @Composable () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(label, color = TextMuted, fontSize = 14.sp)
+        Text(label, color = TextMuted, fontSize = FontSize.Body)
         Spacer(Modifier.height(6.dp))
         field()
     }
@@ -488,12 +428,12 @@ private fun FormField(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Radius.Md
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = singleLine,
-        textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp),
+        textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body, lineHeight = 20.sp),
         cursorBrush = SolidColor(Accent),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         interactionSource = interaction,
@@ -515,7 +455,7 @@ private fun FormField(
                         .padding(vertical = if (singleLine) 8.dp else 10.dp),
                 ) {
                     if (value.isEmpty() && placeholder != null) {
-                        Text(placeholder, color = TextMuted.copy(alpha = 0.7f), fontSize = 14.sp, lineHeight = 20.sp)
+                        Text(placeholder, color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Body, lineHeight = 20.sp)
                     }
                     inner()
                 }
@@ -534,7 +474,7 @@ private fun <T> SelectField(
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Radius.Md
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
@@ -547,7 +487,7 @@ private fun <T> SelectField(
                 .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, color = TextPrimary, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(label, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1, modifier = Modifier.weight(1f))
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
         }
         DropdownMenu(
@@ -557,7 +497,7 @@ private fun <T> SelectField(
         ) {
             options.forEach { (optionLabel, value) ->
                 DropdownMenuItem(
-                    text = { Text(optionLabel, color = TextPrimary, fontSize = 14.sp) },
+                    text = { Text(optionLabel, color = TextPrimary, fontSize = FontSize.Body) },
                     onClick = {
                         onSelect(value)
                         expanded = false
@@ -572,8 +512,9 @@ private fun <T> SelectField(
 private fun RemoveButton(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .size(40.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Radius.Md)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -585,14 +526,14 @@ private fun RemoveButton(label: String, onClick: () -> Unit) {
 private fun AddLink(label: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Radius.Sm)
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.Add, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = TextMuted, fontSize = 14.sp)
+        Text(label, color = TextMuted, fontSize = FontSize.Body)
     }
 }
 
@@ -762,8 +703,8 @@ private fun PeriodFields(
         }
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .border(1.dp, if (period.current) AccentDim else Line, RoundedCornerShape(8.dp))
+                .clip(Radius.Md)
+                .border(1.dp, if (period.current) AccentDim else Line, Radius.Md)
                 .background(if (period.current) Accent.copy(alpha = 0.1f) else Background)
                 .toggleable(
                     value = period.current,
@@ -781,7 +722,7 @@ private fun PeriodFields(
                 colors = CheckboxDefaults.colors(checkedColor = Accent),
                 modifier = Modifier.size(18.dp),
             )
-            Text(currentLabel, color = if (period.current) TextPrimary else TextMuted, fontSize = 13.sp)
+            Text(currentLabel, color = if (period.current) TextPrimary else TextMuted, fontSize = FontSize.Body)
         }
     }
 }
@@ -800,7 +741,7 @@ private fun DateRow(row: ContactDate, onChange: (ContactDate) -> Unit, onRemove:
         )
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val shape = RoundedCornerShape(8.dp)
+            val shape = Radius.Md
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -815,7 +756,7 @@ private fun DateRow(row: ContactDate, onChange: (ContactDate) -> Unit, onRemove:
                 Text(
                     text = if (row.date.isBlank()) "Pick a date" else ContactProfileSerialization.formatFieldDate(row.date),
                     color = if (row.date.isBlank()) TextMuted.copy(alpha = 0.7f) else TextPrimary,
-                    fontSize = 14.sp,
+                    fontSize = FontSize.Body,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
@@ -888,8 +829,9 @@ private fun SocialRow(row: ContactSocial, onChange: (ContactSocial) -> Unit, onR
                     trailing = {
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Radius.Sm)
                                 .clickable {
                                     filterSuggestions = false
                                     showSuggestions = true
@@ -908,7 +850,7 @@ private fun SocialRow(row: ContactSocial, onChange: (ContactSocial) -> Unit, onR
                 ) {
                     suggestions.forEach { platform ->
                         DropdownMenuItem(
-                            text = { Text(platform, color = TextPrimary, fontSize = 14.sp) },
+                            text = { Text(platform, color = TextPrimary, fontSize = FontSize.Body) },
                             onClick = {
                                 onChange(row.copy(platform = platform))
                                 showSuggestions = false
@@ -924,12 +866,3 @@ private fun SocialRow(row: ContactSocial, onChange: (ContactSocial) -> Unit, onR
     }
 }
 
-@Composable
-fun formTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AccentDim,
-    unfocusedBorderColor = Line,
-    focusedContainerColor = Background,
-    unfocusedContainerColor = Background,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary
-)

@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -20,7 +19,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.theme.*
 
 /** Identity card at the top of a settings menu. Tappable only when [onClick] is set. */
@@ -31,7 +30,7 @@ internal fun AccountHeader(
     caption: String,
     onClick: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = Radius.Lg
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -52,7 +51,7 @@ internal fun AccountHeader(
             Text(
                 username.firstOrNull()?.uppercase() ?: "?",
                 color = Accent,
-                fontSize = 22.sp,
+                fontSize = FontSize.Large,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -61,14 +60,14 @@ internal fun AccountHeader(
             Text(
                 username,
                 color = TextPrimary,
-                fontSize = 17.sp,
+                fontSize = FontSize.Headline,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(server, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(server, color = TextMuted, fontSize = FontSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(modifier = Modifier.height(2.dp))
-            Text(caption, color = Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(caption, color = Accent, fontSize = FontSize.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (onClick != null) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
@@ -78,19 +77,12 @@ internal fun AccountHeader(
 
 @Composable
 internal fun MenuGroupLabel(text: String) {
-    Text(
-        text.uppercase(),
-        color = TextMuted,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp),
-    )
+    SectionLabel(text, Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp))
 }
 
 @Composable
 internal fun MenuGroup(content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = Radius.Lg
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -126,7 +118,7 @@ internal fun MenuRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Radius.Md)
                 .background(tint.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -137,10 +129,10 @@ internal fun MenuRow(
             Text(
                 title,
                 color = if (tint == Danger) Danger else TextPrimary,
-                fontSize = 15.sp,
+                fontSize = FontSize.Title,
                 fontWeight = FontWeight.Medium,
             )
-            Text(description, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(description, color = TextMuted, fontSize = FontSize.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) {
             Spacer(modifier = Modifier.width(8.dp))
@@ -153,5 +145,5 @@ internal fun MenuRow(
 
 @Composable
 internal fun TrailingText(text: String) {
-    Text(text, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, color = TextMuted, fontSize = FontSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

@@ -1,5 +1,9 @@
 package com.sealbook.app.ui.calendar
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.theme.Radius
+import com.sealbook.app.ui.theme.FontSize
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenuItem
@@ -27,20 +30,17 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import com.sealbook.app.data.calendar.Reminders
 import com.sealbook.app.data.model.EventAlert
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.Surface
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
@@ -71,12 +71,12 @@ fun ReminderField(
                     val label = Reminders.label(alert.minutesBefore, allDay)
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Radius.Sm)
                             .background(Surface)
                             .padding(start = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label, color = TextPrimary, fontSize = 12.sp)
+                        Text(label, color = TextPrimary, fontSize = FontSize.Caption)
                         IconButton(onClick = { onChange(alerts - alert) }) {
                             Icon(
                                 Icons.Default.Close,
@@ -95,12 +95,12 @@ fun ReminderField(
                     value = if (alerts.isEmpty()) "No reminders" else "Add another",
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Reminders", fontSize = 12.sp) },
+                    label = { Text("Reminders", fontSize = FontSize.Caption) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menu) },
                     singleLine = true,
-                    textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = formTextFieldColors(),
+                    textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
+                    shape = Radius.Md,
+                    colors = sealbookFieldColors(),
                     modifier = Modifier
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth(),
@@ -108,7 +108,7 @@ fun ReminderField(
                 ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     offered.forEach { minutes ->
                         DropdownMenuItem(
-                            text = { Text(Reminders.label(minutes, allDay), fontSize = 13.sp) },
+                            text = { Text(Reminders.label(minutes, allDay), fontSize = FontSize.Body) },
                             onClick = {
                                 menu = false
                                 onChange(Reminders.withAdded(alerts, minutes))
@@ -125,7 +125,7 @@ fun ReminderField(
             Text(
                 text = "Notifications are off for Sealbook, so these reminders will not show on this phone.",
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
             )
         }
     }

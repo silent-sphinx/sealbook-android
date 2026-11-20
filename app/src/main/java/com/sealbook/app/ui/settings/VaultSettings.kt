@@ -1,5 +1,9 @@
 package com.sealbook.app.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -9,10 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,8 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.model.ContactMode
 import com.sealbook.app.data.model.FeatureKey
 import com.sealbook.app.data.model.Session
@@ -50,19 +51,7 @@ fun FeaturesSettingsScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Background)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
-                Text("Features", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            }
+            SealbookTopBar(title = "Features", onBack = onBack)
         },
     ) { padding ->
         Column(
@@ -101,7 +90,7 @@ fun FeaturesSettingsScreen(
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(feature.label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(feature.label, color = TextPrimary, fontSize = FontSize.Body, modifier = Modifier.weight(1f))
                         Switch(
                             checked = settings.isEnabled(feature),
                             onCheckedChange = null,
@@ -168,22 +157,11 @@ fun AccountExportSection(
             "It carries objects this app does not itself read, so it is a whole backup " +
             "rather than what is on screen.",
     ) {
-        Button(
+        SbButton(
+            text = if (uiState.exporting) "Preparing..." else "Export account",
             onClick = viewModel::buildAccountExport,
-            enabled = !uiState.exporting,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-            shape = RoundedCornerShape(10.dp),
-        ) {
-            if (uiState.exporting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(15.dp),
-                    color = Background,
-                    strokeWidth = 2.dp,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Text(if (uiState.exporting) "Preparing..." else "Export account", fontSize = 13.sp)
-        }
+            busy = uiState.exporting,
+        )
         uiState.errorMessage?.let { message ->
             VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearMessages)
         }
@@ -230,22 +208,19 @@ fun AccountRestoreSection(
             "the vault rather than duplicating it.",
     ) {
         if (picked == null) {
-            OutlinedButton(
+            SbButton(
+                text = "Choose export file",
                 onClick = { openLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                 enabled = !uiState.restoring,
-                shape = RoundedCornerShape(10.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-            ) {
-                Text("Choose export file", fontSize = 13.sp)
-            }
+                tone = ButtonTone.Secondary,
+            )
         } else {
             val count = picked.objects.size
             val unreadable = picked.unreadable
             Text(
                 "$count item${if (count == 1) "" else "s"} from ${picked.source}",
                 color = Accent,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
                 fontWeight = FontWeight.Medium,
             )
             if (unreadable > 0) {
@@ -284,7 +259,7 @@ fun AccountRestoreSection(
                     colors = CheckboxDefaults.colors(checkedColor = Accent, uncheckedColor = TextMuted),
                 )
                 Column {
-                    Text("Replace items this vault already holds", color = TextPrimary, fontSize = 13.sp)
+                    Text("Replace items this vault already holds", color = TextPrimary, fontSize = FontSize.Body)
                     Text(
                         "Off by default: an item already here is the current one, and the " +
                             "file's copy may be older.",
@@ -294,24 +269,18 @@ fun AccountRestoreSection(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                val progress = uiState.restoreProgress
+                SbButton(
+                    text = when {
+                        progress != null -> "Importing ${progress.first} of ${progress.second}..."
+                        uiState.restoring -> "Importing..."
+                        else -> "Import $count item${if (count == 1) "" else "s"}"
+                    },
                     onClick = { viewModel.runRestore(overwrite) },
                     enabled = !uiState.restoring,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    val progress = uiState.restoreProgress
-                    Text(
-                        when {
-                            progress != null -> "Importing ${progress.first} of ${progress.second}..."
-                            uiState.restoring -> "Importing..."
-                            else -> "Import $count item${if (count == 1) "" else "s"}"
-                        },
-                        fontSize = 13.sp,
-                    )
-                }
+                )
                 TextButton(onClick = viewModel::clearRestore, enabled = !uiState.restoring) {
-                    Text("Change file", color = TextMuted, fontSize = 13.sp)
+                    Text("Change file", color = TextMuted, fontSize = FontSize.Body)
                 }
             }
         }
@@ -358,7 +327,7 @@ fun ContactDetailSection(
                     onClick = null,
                     colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                 )
-                Text(mode.label, color = TextPrimary, fontSize = 14.sp)
+                Text(mode.label, color = TextPrimary, fontSize = FontSize.Body)
             }
         }
         uiState.errorMessage?.let { message ->
@@ -379,14 +348,14 @@ internal fun VaultSettingsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Radius.Lg)
             .background(Panel)
-            .border(1.dp, Line, RoundedCornerShape(12.dp))
+            .border(1.dp, Line, Radius.Lg)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        subtitle?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
+        Text(title, color = TextPrimary, fontSize = FontSize.Title, fontWeight = FontWeight.SemiBold)
+        subtitle?.let { Text(it, color = TextMuted, fontSize = FontSize.Caption) }
         content()
     }
 }
@@ -396,12 +365,12 @@ internal fun VaultSettingsNotice(message: String, tone: Color, onDismiss: () -> 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Radius.Md)
             .background(tone.copy(alpha = 0.12f))
             .clickable(onClick = onDismiss)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(message, color = TextPrimary, fontSize = 12.sp)
+        Text(message, color = TextPrimary, fontSize = FontSize.Caption)
     }
 }

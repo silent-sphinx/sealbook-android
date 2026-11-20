@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Add
@@ -25,6 +24,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +43,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.model.ContactAttachment
 import com.sealbook.app.data.note.PhotoPreview
 import com.sealbook.app.ui.notes.readPicked
+import com.sealbook.app.ui.components.ConfirmDialog
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PickedAttachment
 import kotlinx.coroutines.Dispatchers
@@ -96,14 +99,14 @@ internal fun ContactAttachmentsSection(
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = Elevated) {
                         DropdownMenuItem(
-                            text = { Text("Photos", color = TextPrimary, fontSize = 13.sp) },
+                            text = { Text("Photos", color = TextPrimary, fontSize = FontSize.Body) },
                             onClick = {
                                 menuOpen = false
                                 photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Files", color = TextPrimary, fontSize = 13.sp) },
+                            text = { Text("Files", color = TextPrimary, fontSize = FontSize.Body) },
                             onClick = {
                                 menuOpen = false
                                 filePicker.launch("*/*")
@@ -118,7 +121,7 @@ internal fun ContactAttachmentsSection(
             Text(
                 "Add photos or files",
                 color = Accent,
-                fontSize = 14.sp,
+                fontSize = FontSize.Body,
                 modifier = Modifier
                     .padding(horizontal = 20.dp, vertical = 12.dp)
                     .clickable { menuOpen = true },
@@ -145,8 +148,8 @@ internal fun ContactAttachmentsSection(
                             Box(
                                 modifier = Modifier
                                     .size(cell)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .border(1.dp, Line, RoundedCornerShape(8.dp))
+                                    .clip(Radius.Md)
+                                    .border(1.dp, Line, Radius.Md)
                                     .background(Surface.copy(alpha = 0.5f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -181,8 +184,8 @@ private fun AttachmentTile(attachment: ContactAttachment, modifier: Modifier, on
     val bitmap = remember(attachment.thumbnail) { PhotoPreview.decodeDataUrl(attachment.thumbnail)?.asImageBitmap() }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, Line, RoundedCornerShape(8.dp))
+            .clip(Radius.Md)
+            .border(1.dp, Line, Radius.Md)
             .background(Surface)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -200,7 +203,7 @@ private fun AttachmentTile(attachment: ContactAttachment, modifier: Modifier, on
                 Text(
                     attachment.filename,
                     color = TextMuted.copy(alpha = 0.7f),
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     lineHeight = 14.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -264,7 +267,7 @@ private fun AttachmentViewer(
                     Text(
                         current?.filename.orEmpty(),
                         color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
+                        fontSize = FontSize.Body,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(start = 8.dp),
@@ -293,7 +296,7 @@ private fun AttachmentViewer(
                     }
                 }
                 saveError?.let {
-                    Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    Text(it, color = Danger, fontSize = FontSize.Caption, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 }
             }
 
@@ -322,6 +325,7 @@ private fun AttachmentViewer(
                 heading = "Delete “${attachment.filename}”?",
                 body = "The file is removed from this contact and deleted from your encrypted vault on every paired device. This cannot be undone.",
                 confirmLabel = "Delete",
+                tone = Tone.Danger,
                 onConfirm = {
                     confirming = null
                     onDelete(attachment.id)
@@ -366,15 +370,15 @@ private fun AttachmentPage(attachment: ContactAttachment, load: suspend (Contact
                     CircularProgressIndicator(color = Color.White.copy(alpha = 0.8f), strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
                 }
             }
-            failure != null -> Text(failure.orEmpty(), color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center)
+            failure != null -> Text(failure.orEmpty(), color = Color.White.copy(alpha = 0.6f), fontSize = FontSize.Body, textAlign = TextAlign.Center)
             !loaded -> CircularProgressIndicator(color = Color.White.copy(alpha = 0.8f), strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
             else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(64.dp))
-                Text(attachment.filename, color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp, textAlign = TextAlign.Center)
+                Text(attachment.filename, color = Color.White.copy(alpha = 0.75f), fontSize = FontSize.Body, textAlign = TextAlign.Center)
                 Text(
                     "${attachment.mimeType} · ${formatBytes(attachment.byteSize)}",
                     color = Color.White.copy(alpha = 0.45f),
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                 )
             }
         }

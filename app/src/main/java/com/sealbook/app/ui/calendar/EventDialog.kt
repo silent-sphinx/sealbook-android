@@ -1,16 +1,17 @@
 package com.sealbook.app.ui.calendar
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
@@ -23,9 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.calendar.ParticipantContact
 import com.sealbook.app.data.calendar.Participants
@@ -35,7 +33,8 @@ import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.model.EventAlert
 import com.sealbook.app.data.model.RecurrenceFrequency
 import com.sealbook.app.data.model.RecurrenceRule
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.FormSheet
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -200,244 +199,187 @@ fun EventDialog(
     val selectedCalendar = calendars.firstOrNull { it.id == draft.calendarId }
     val canSave = draft.title.isNotBlank() && selectedCalendar != null && !isLoading
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    FormSheet(
+        title = if (editing) "Edit event" else "New event",
+        confirmLabel = if (editing) "Save" else "Add event",
+        onConfirm = { onSave(draft) },
+        onDismiss = onDismiss,
+        confirmEnabled = canSave,
+        busy = isLoading,
+        onDelete = onDelete?.let { { confirmDelete = true } },
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 24.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = Panel,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+        OutlinedTextField(
+            value = draft.title,
+            onValueChange = { draft = draft.copy(title = it) },
+            placeholder = { Text("Event title", color = TextMuted, fontSize = FontSize.Body) },
+            singleLine = true,
+            shape = Radius.Md,
+            colors = sealbookFieldColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        // Calendar
+        ExposedDropdownMenuBox(
+            expanded = calendarMenu,
+            onExpandedChange = { calendarMenu = it },
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (editing) "Edit event" else "New event",
-                        color = TextPrimary,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted, modifier = Modifier.size(18.dp))
-                    }
-                }
-                HorizontalDivider(thickness = 1.dp, color = Line)
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedTextField(
-                        value = draft.title,
-                        onValueChange = { draft = draft.copy(title = it) },
-                        placeholder = { Text("Event title", color = TextMuted, fontSize = 13.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = formTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    // Calendar
-                    ExposedDropdownMenuBox(
-                        expanded = calendarMenu,
-                        onExpandedChange = { calendarMenu = it },
-                    ) {
-                        OutlinedTextField(
-                            value = selectedCalendar?.name ?: "Select a calendar",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Calendar", fontSize = 12.sp) },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(parseCalendarColor(selectedCalendar?.color))
-                                )
-                            },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = calendarMenu) },
-                            singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = formTextFieldColors(),
-                            modifier = Modifier
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                                .fillMaxWidth(),
-                        )
-                        ExposedDropdownMenu(expanded = calendarMenu, onDismissRequest = { calendarMenu = false }) {
-                            calendars.forEach { calendar ->
-                                DropdownMenuItem(
-                                    text = { Text(calendar.name) },
-                                    leadingIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(12.dp)
-                                                .clip(CircleShape)
-                                                .background(parseCalendarColor(calendar.color))
-                                        )
-                                    },
-                                    onClick = {
-                                        draft = draft.copy(calendarId = calendar.id)
-                                        calendarMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    // When
-                    Column(
+            OutlinedTextField(
+                value = selectedCalendar?.name ?: "Select a calendar",
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Calendar", fontSize = FontSize.Caption) },
+                leadingIcon = {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, Line, RoundedCornerShape(10.dp))
-                            .background(Background),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .toggleable(
-                                    value = draft.allDay,
-                                    role = Role.Switch,
-                                    onValueChange = { draft = draft.withAllDay(it) },
-                                )
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("All day", color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                            Switch(
-                                checked = draft.allDay,
-                                onCheckedChange = null,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Background,
-                                    checkedTrackColor = Accent,
-                                    uncheckedThumbColor = TextMuted,
-                                    uncheckedTrackColor = Surface,
-                                    uncheckedBorderColor = Line,
-                                ),
-                            )
-                        }
-                        HorizontalDivider(thickness = 1.dp, color = Line)
-                        WhenRow(
-                            label = "Starts",
-                            dateLabel = formatFullDate(draft.startDate),
-                            timeLabel = if (draft.allDay) null else formatTime(draft.startTime),
-                            onPickDate = { picker = PickerTarget.START_DATE },
-                            onPickTime = { picker = PickerTarget.START_TIME },
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = Line)
-                        WhenRow(
-                            label = "Ends",
-                            dateLabel = formatFullDate(draft.endDate),
-                            timeLabel = if (draft.allDay) null else formatTime(draft.endTime),
-                            onPickDate = { picker = PickerTarget.END_DATE },
-                            onPickTime = { picker = PickerTarget.END_TIME },
-                        )
-                    }
-
-                    RepeatField(
-                        choice = draft.repeat,
-                        customFrequency = draft.customFrequency,
-                        customInterval = draft.customInterval,
-                        onChoice = { draft = draft.copy(repeat = it, repeatTouched = true) },
-                        onCustom = { frequency, interval ->
-                            draft = draft.copy(
-                                customFrequency = frequency,
-                                customInterval = interval,
-                                repeatTouched = true,
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(parseCalendarColor(selectedCalendar?.color))
+                    )
+                },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = calendarMenu) },
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
+                shape = Radius.Md,
+                colors = sealbookFieldColors(),
+                modifier = Modifier
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                    .fillMaxWidth(),
+            )
+            ExposedDropdownMenu(expanded = calendarMenu, onDismissRequest = { calendarMenu = false }) {
+                calendars.forEach { calendar ->
+                    DropdownMenuItem(
+                        text = { Text(calendar.name) },
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(parseCalendarColor(calendar.color))
                             )
                         },
+                        onClick = {
+                            draft = draft.copy(calendarId = calendar.id)
+                            calendarMenu = false
+                        },
                     )
-
-                    ReminderField(
-                        alerts = draft.alerts,
-                        allDay = draft.allDay,
-                        onChange = { draft = draft.copy(alerts = it) },
-                    )
-
-                    OutlinedTextField(
-                        value = draft.location,
-                        onValueChange = { draft = draft.copy(location = it) },
-                        label = { Text("Location", fontSize = 12.sp) },
-                        placeholder = { Text("Optional", color = TextMuted, fontSize = 13.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = formTextFieldColors(),
-                        textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    ParticipantField(
-                        participants = draft.participants,
-                        contacts = contacts,
-                        onChange = { draft = draft.copy(participants = it) },
-                    )
-
-                    OutlinedTextField(
-                        value = draft.notes,
-                        onValueChange = { draft = draft.copy(notes = it) },
-                        label = { Text("Notes", fontSize = 12.sp) },
-                        placeholder = { Text("Optional", color = TextMuted, fontSize = 13.sp) },
-                        minLines = 2,
-                        maxLines = 5,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = formTextFieldColors(),
-                        textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    if (calendars.isEmpty()) {
-                        Text(
-                            text = "Create a calendar before adding events.",
-                            color = Danger,
-                            fontSize = 12.sp,
-                        )
-                    }
-
-                    Text(
-                        text = "Times are stored in ${zone.id}.",
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                    )
-                }
-
-                HorizontalDivider(thickness = 1.dp, color = Line)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onDelete != null) {
-                        TextButton(onClick = { confirmDelete = true }, enabled = !isLoading) {
-                            Text("Delete", color = Danger, fontSize = 13.sp)
-                        }
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = TextMuted, fontSize = 13.sp)
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Button(
-                        onClick = { onSave(draft) },
-                        enabled = canSave,
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        Text(if (editing) "Save" else "Add event", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
                 }
             }
         }
+
+        // When
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(Radius.Md)
+                .border(1.dp, Line, Radius.Md)
+                .background(Background),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = draft.allDay,
+                        role = Role.Switch,
+                        onValueChange = { draft = draft.withAllDay(it) },
+                    )
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("All day", color = TextPrimary, fontSize = FontSize.Body, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = draft.allDay,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Background,
+                        checkedTrackColor = Accent,
+                        uncheckedThumbColor = TextMuted,
+                        uncheckedTrackColor = Surface,
+                        uncheckedBorderColor = Line,
+                    ),
+                )
+            }
+            HorizontalDivider(thickness = 1.dp, color = Line)
+            WhenRow(
+                label = "Starts",
+                dateLabel = formatFullDate(draft.startDate),
+                timeLabel = if (draft.allDay) null else formatTime(draft.startTime),
+                onPickDate = { picker = PickerTarget.START_DATE },
+                onPickTime = { picker = PickerTarget.START_TIME },
+            )
+            HorizontalDivider(thickness = 1.dp, color = Line)
+            WhenRow(
+                label = "Ends",
+                dateLabel = formatFullDate(draft.endDate),
+                timeLabel = if (draft.allDay) null else formatTime(draft.endTime),
+                onPickDate = { picker = PickerTarget.END_DATE },
+                onPickTime = { picker = PickerTarget.END_TIME },
+            )
+        }
+
+        RepeatField(
+            choice = draft.repeat,
+            customFrequency = draft.customFrequency,
+            customInterval = draft.customInterval,
+            onChoice = { draft = draft.copy(repeat = it, repeatTouched = true) },
+            onCustom = { frequency, interval ->
+                draft = draft.copy(
+                    customFrequency = frequency,
+                    customInterval = interval,
+                    repeatTouched = true,
+                )
+            },
+        )
+
+        ReminderField(
+            alerts = draft.alerts,
+            allDay = draft.allDay,
+            onChange = { draft = draft.copy(alerts = it) },
+        )
+
+        OutlinedTextField(
+            value = draft.location,
+            onValueChange = { draft = draft.copy(location = it) },
+            label = { Text("Location", fontSize = FontSize.Caption) },
+            placeholder = { Text("Optional", color = TextMuted, fontSize = FontSize.Body) },
+            singleLine = true,
+            shape = Radius.Md,
+            colors = sealbookFieldColors(),
+            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        ParticipantField(
+            participants = draft.participants,
+            contacts = contacts,
+            onChange = { draft = draft.copy(participants = it) },
+        )
+
+        OutlinedTextField(
+            value = draft.notes,
+            onValueChange = { draft = draft.copy(notes = it) },
+            label = { Text("Notes", fontSize = FontSize.Caption) },
+            placeholder = { Text("Optional", color = TextMuted, fontSize = FontSize.Body) },
+            minLines = 2,
+            maxLines = 5,
+            shape = Radius.Md,
+            colors = sealbookFieldColors(),
+            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        if (calendars.isEmpty()) {
+            Text(
+                text = "Create a calendar before adding events.",
+                color = Danger,
+                fontSize = FontSize.Caption,
+            )
+        }
+
+        Text(
+            text = "Times are stored in ${zone.id}.",
+            color = TextMuted,
+            fontSize = FontSize.Caption,
+        )
     }
 
     picker?.let { target ->
@@ -477,20 +419,18 @@ fun EventDialog(
                 Text(
                     "The event moves to the trash, where it can be restored for 30 days.",
                     color = TextMuted,
-                    fontSize = 13.sp,
+                    fontSize = FontSize.Body,
                 )
             },
             confirmButton = {
-                Button(
+                SbButton(
+                    text = "Delete",
                     onClick = {
                         confirmDelete = false
                         onDelete()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Background),
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Text("Delete")
-                }
+                    tone = ButtonTone.Danger,
+                )
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) {
@@ -557,14 +497,14 @@ private fun WhenRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = TextMuted, fontSize = 12.sp, modifier = Modifier.width(48.dp))
+        Text(label, color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.width(48.dp))
         Text(
             text = dateLabel,
             color = TextPrimary,
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Radius.Sm)
                 .clickable(onClick = onPickDate)
                 .padding(horizontal = 6.dp, vertical = 4.dp),
         )
@@ -572,10 +512,10 @@ private fun WhenRow(
             Text(
                 text = timeLabel,
                 color = Accent,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Radius.Sm)
                     .clickable(onClick = onPickTime)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
@@ -620,7 +560,7 @@ internal fun CalendarTimePicker(initial: LocalTime, onDismiss: () -> Unit, onPic
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        title = { Text("Pick a time", color = TextPrimary, fontSize = 15.sp) },
+        title = { Text("Pick a time", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 TimePicker(state = state)
@@ -666,12 +606,12 @@ private fun ParticipantField(
                 participants.forEach { name ->
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Radius.Sm)
                             .background(Surface)
                             .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(name, color = TextPrimary, fontSize = 12.sp)
+                        Text(name, color = TextPrimary, fontSize = FontSize.Caption)
                         IconButton(onClick = { onChange(participants - name) }) {
                             Icon(Icons.Default.Close, contentDescription = "Remove $name", tint = TextMuted, modifier = Modifier.size(12.dp))
                         }
@@ -684,22 +624,22 @@ private fun ParticipantField(
             onValueChange = { value ->
                 if (value.endsWith(",")) add(value.dropLast(1)) else query = value
             },
-            label = { Text("Participants", fontSize = 12.sp) },
-            placeholder = { Text("Search contacts or type a name", color = TextMuted, fontSize = 12.sp) },
+            label = { Text("Participants", fontSize = FontSize.Caption) },
+            placeholder = { Text("Search contacts or type a name", color = TextMuted, fontSize = FontSize.Caption) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) add(query) }),
-            shape = RoundedCornerShape(10.dp),
-            colors = formTextFieldColors(),
-            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+            shape = Radius.Md,
+            colors = sealbookFieldColors(),
+            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
             modifier = Modifier.fillMaxWidth(),
         )
         if (suggestions.isNotEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, Line, RoundedCornerShape(10.dp)),
+                    .clip(Radius.Md)
+                    .border(1.dp, Line, Radius.Md),
             ) {
                 suggestions.forEach { contact ->
                     Row(
@@ -712,7 +652,7 @@ private fun ParticipantField(
                         Text(
                             contact.name,
                             color = TextPrimary,
-                            fontSize = 12.sp,
+                            fontSize = FontSize.Caption,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -720,7 +660,7 @@ private fun ParticipantField(
                         )
                         contact.email?.let {
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(it, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(it, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

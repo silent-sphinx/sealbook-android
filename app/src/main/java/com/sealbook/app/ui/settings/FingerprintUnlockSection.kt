@@ -1,5 +1,8 @@
 package com.sealbook.app.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.SbButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,8 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,10 +26,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,9 +41,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sealbook.app.ui.auth.BiometricAvailability
 import com.sealbook.app.ui.auth.biometricAvailability
 import com.sealbook.app.ui.auth.rememberBiometricLauncher
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.Accent
-import com.sealbook.app.ui.theme.Background
 import com.sealbook.app.ui.theme.Danger
 import com.sealbook.app.ui.theme.Panel
 import com.sealbook.app.ui.theme.TextMuted
@@ -161,22 +159,20 @@ fun FingerprintUnlockSection(authViewModel: AuthViewModel) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = formTextFieldColors()
+                        colors = sealbookFieldColors()
                     )
                 }
             },
             confirmButton = {
-                Button(
+                SbButton(
+                    text = "Enable",
                     onClick = {
                         passwordPrompt = false
                         authViewModel.enrollBiometricUnlock(password)
                         password = ""
                     },
                     enabled = password.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
-                ) {
-                    Text("Enable")
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { passwordPrompt = false }) {

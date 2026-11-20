@@ -6,7 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -24,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.model.FeatureKey
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.theme.*
@@ -51,19 +51,7 @@ fun SettingsMenuScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Background)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
-                Text("Settings", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            }
+            SealbookTopBar(title = "Settings", onBack = onBack)
         }
     ) { padding ->
         Column(

@@ -1,5 +1,8 @@
 package com.sealbook.app.ui.contacts
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.sealbookFieldColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.model.*
+import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.theme.*
 
 private const val MAX_PROFILE_ENTRIES = 50
@@ -156,7 +160,7 @@ fun ContactProfileEditor(
             TextButton(onClick = { picking = !picking }) {
                 Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Add section", color = Accent, fontSize = 12.sp)
+                Text("Add section", color = Accent, fontSize = FontSize.Caption)
             }
             DropdownMenu(
                 expanded = picking,
@@ -165,7 +169,7 @@ fun ContactProfileEditor(
             ) {
                 available.forEach { section ->
                     DropdownMenuItem(
-                        text = { Text(section.label, color = TextPrimary, fontSize = 13.sp) },
+                        text = { Text(section.label, color = TextPrimary, fontSize = FontSize.Body) },
                         onClick = { addSection(section) },
                     )
                 }
@@ -173,7 +177,7 @@ fun ContactProfileEditor(
                     HorizontalDivider(color = Line.copy(alpha = 0.4f))
                 }
                 DropdownMenuItem(
-                    text = { Text("Custom section…", color = TextPrimary, fontSize = 13.sp) },
+                    text = { Text("Custom section…", color = TextPrimary, fontSize = FontSize.Body) },
                     onClick = {
                         picking = false
                         onChange(profile.copy(custom = profile.custom + ContactCustomSection()))
@@ -197,14 +201,7 @@ private fun ProfileSectionHeader(
             .padding(top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title.uppercase(),
-            color = TextMuted,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
-            modifier = Modifier.weight(1f),
-        )
+        SectionLabel(title, Modifier.weight(1f))
         SectionActions(onAdd = onAdd, addDisabled = addDisabled, onRemove = onRemove)
     }
 }
@@ -249,8 +246,8 @@ private fun ActionPill(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50.dp))
-            .border(1.dp, color.copy(alpha = if (enabled) 0.3f else 0.12f), RoundedCornerShape(50.dp))
+            .clip(Radius.Full)
+            .border(1.dp, color.copy(alpha = if (enabled) 0.3f else 0.12f), Radius.Full)
             .background(color.copy(alpha = if (enabled) 0.1f else 0.04f))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -261,7 +258,7 @@ private fun ActionPill(
         Text(
             text = label,
             color = color.copy(alpha = if (enabled) 1f else 0.4f),
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             fontWeight = FontWeight.Medium,
         )
     }
@@ -281,15 +278,15 @@ internal fun PillInput(
         modifier = modifier
             .height(40.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, if (focused) AccentDim else Line, RoundedCornerShape(8.dp))
+            .clip(Radius.Md)
+            .border(1.dp, if (focused) AccentDim else Line, Radius.Md)
             .background(Background),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label.uppercase(),
             color = TextMuted.copy(alpha = 0.8f),
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.6.sp,
             modifier = Modifier
@@ -303,7 +300,7 @@ internal fun PillInput(
             onValueChange = onValueChange,
             interactionSource = interactionSource,
             singleLine = true,
-            textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
+            textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body),
             cursorBrush = SolidColor(Accent),
             modifier = Modifier.weight(1f),
             decorationBox = { inner ->
@@ -312,7 +309,7 @@ internal fun PillInput(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty()) {
-                        Text(placeholder, color = TextMuted.copy(alpha = 0.7f), fontSize = 13.sp)
+                        Text(placeholder, color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Body)
                     }
                     inner()
                 }
@@ -392,12 +389,12 @@ private fun ProfileField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        placeholder = { Text(placeholder, color = TextMuted, fontSize = 12.sp) },
+        placeholder = { Text(placeholder, color = TextMuted, fontSize = FontSize.Caption) },
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 3,
-        textStyle = TextStyle(fontSize = 13.sp),
-        colors = formTextFieldColors(),
-        shape = RoundedCornerShape(8.dp),
+        textStyle = TextStyle(fontSize = FontSize.Body),
+        colors = sealbookFieldColors(),
+        shape = Radius.Md,
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -437,8 +434,8 @@ private fun TagsInputEditor(
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, Line, RoundedCornerShape(8.dp))
+            .clip(Radius.Md)
+            .border(1.dp, Line, Radius.Md)
             .background(Background)
             .clickable(
                 interactionSource = tapInteractionSource,
@@ -459,7 +456,7 @@ private fun TagsInputEditor(
             onValueChange = { draft = it },
             enabled = !atCap,
             singleLine = true,
-            textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
+            textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body),
             cursorBrush = SolidColor(Accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { commit() }),
@@ -487,7 +484,7 @@ private fun TagsInputEditor(
                         Text(
                             text = if (atCap) "Up to $MAX_PROFILE_ENTRIES entries" else placeholder,
                             color = TextMuted.copy(alpha = 0.7f),
-                            fontSize = 13.sp,
+                            fontSize = FontSize.Body,
                         )
                     }
                     inner()
@@ -501,14 +498,14 @@ private fun TagsInputEditor(
 private fun TagChip(text: String, modifier: Modifier = Modifier, onRemove: () -> Unit) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .border(1.dp, Line, RoundedCornerShape(6.dp))
+            .clip(Radius.Sm)
+            .border(1.dp, Line, Radius.Sm)
             .background(Surface.copy(alpha = 0.5f))
             .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(text = text, color = TextPrimary, fontSize = 12.sp)
+        Text(text = text, color = TextPrimary, fontSize = FontSize.Caption)
         IconButton(onClick = onRemove) {
             Icon(
                 Icons.Default.Close,
@@ -589,15 +586,15 @@ private fun FoodPolarityGroup(
         Text(
             text = label.uppercase(),
             color = TextMuted.copy(alpha = 0.8f),
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.sp,
         )
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .border(1.dp, Line, RoundedCornerShape(8.dp))
+                .clip(Radius.Md)
+                .border(1.dp, Line, Radius.Md)
                 .background(Background)
                 .clickable(
                     interactionSource = tapInteractionSource,
@@ -618,7 +615,7 @@ private fun FoodPolarityGroup(
                 onValueChange = { draft = it },
                 enabled = !atCap,
                 singleLine = true,
-                textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
+                textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body),
                 cursorBrush = SolidColor(Accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { commit() }),
@@ -646,7 +643,7 @@ private fun FoodPolarityGroup(
                             Text(
                                 text = if (atCap) "Up to $MAX_PROFILE_ENTRIES entries" else placeholder,
                                 color = TextMuted.copy(alpha = 0.7f),
-                                fontSize = 13.sp,
+                                fontSize = FontSize.Body,
                             )
                         }
                         inner()
@@ -661,14 +658,14 @@ private fun FoodPolarityGroup(
 private fun FoodChip(text: String, color: Color, modifier: Modifier = Modifier, onRemove: () -> Unit) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+            .clip(Radius.Sm)
+            .border(1.dp, color.copy(alpha = 0.3f), Radius.Sm)
             .background(color.copy(alpha = 0.1f))
             .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(text = text, color = color, fontSize = 12.sp)
+        Text(text = text, color = color, fontSize = FontSize.Caption)
         IconButton(onClick = onRemove) {
             Icon(
                 Icons.Default.Close,
@@ -731,8 +728,8 @@ private fun RelationshipRowsEditor(
         rows.forEachIndexed { index, row ->
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, Line.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .clip(Radius.Lg)
+                    .border(1.dp, Line.copy(alpha = 0.6f), Radius.Lg)
                     .background(Surface.copy(alpha = 0.4f))
                     .height(IntrinsicSize.Min),
             ) {
@@ -761,8 +758,8 @@ private fun RelationshipRowsEditor(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .border(1.dp, Line, RoundedCornerShape(8.dp))
+                            .clip(Radius.Md)
+                            .border(1.dp, Line, Radius.Md)
                             .background(Background)
                             .toggleable(
                                 value = row.current == true,
@@ -784,7 +781,7 @@ private fun RelationshipRowsEditor(
                             colors = CheckboxDefaults.colors(checkedColor = Accent),
                             modifier = Modifier.size(20.dp),
                         )
-                        Text("Current partner", color = TextMuted, fontSize = 13.sp)
+                        Text("Current partner", color = TextMuted, fontSize = FontSize.Body)
                     }
                     PartialDateField(
                         label = "Started",
@@ -1003,7 +1000,7 @@ fun ContactProfileView(profile: ContactProfile) {
         customSections.forEach { section ->
             ProfileViewSection(title = section.title.ifBlank { "Note" }) {
                 if (section.text.isNotBlank()) {
-                    Text(text = section.text, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                    Text(text = section.text, color = TextPrimary, fontSize = FontSize.Body, lineHeight = 20.sp)
                 }
             }
         }
@@ -1019,16 +1016,9 @@ private fun ProfileViewSection(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Surface.copy(alpha = 0.8f))
-            .padding(horizontal = 20.dp, vertical = 6.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
     ) {
-        Text(
-            text = title.uppercase(),
-            color = TextMuted,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.5.sp,
-        )
+        SectionLabel(title)
     }
     HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
     Column(
@@ -1062,7 +1052,7 @@ private fun ProfileEntryRow(
                 Text(
                     text = title,
                     color = TextPrimary,
-                    fontSize = 14.sp,
+                    fontSize = FontSize.Body,
                     fontWeight = FontWeight.Medium,
                 )
                 if (!inlineMeta.isNullOrBlank() || !badge.isNullOrBlank()) {
@@ -1075,7 +1065,7 @@ private fun ProfileEntryRow(
                             Text(
                                 text = inlineMeta,
                                 color = TextMuted,
-                                fontSize = 12.sp,
+                                fontSize = FontSize.Caption,
                                 modifier = Modifier.align(Alignment.CenterVertically),
                             )
                         }
@@ -1083,13 +1073,13 @@ private fun ProfileEntryRow(
                             Text(
                                 text = badge.uppercase(),
                                 color = Accent,
-                                fontSize = 12.sp,
+                                fontSize = FontSize.Caption,
                                 fontWeight = FontWeight.Medium,
                                 letterSpacing = 1.sp,
                                 modifier = Modifier
                                     .align(Alignment.CenterVertically)
-                                    .clip(RoundedCornerShape(50))
-                                    .border(1.dp, AccentDim.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                    .clip(Radius.Full)
+                                    .border(1.dp, AccentDim.copy(alpha = 0.4f), Radius.Full)
                                     .background(Accent.copy(alpha = 0.1f))
                                     .padding(horizontal = 8.dp, vertical = 1.dp),
                             )
@@ -1102,7 +1092,7 @@ private fun ProfileEntryRow(
                 Text(
                     text = trailingMeta.uppercase(),
                     color = TextMuted.copy(alpha = 0.8f),
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     letterSpacing = 1.sp,
                     textAlign = TextAlign.End,
                     modifier = Modifier.widthIn(max = 120.dp),
@@ -1113,7 +1103,7 @@ private fun ProfileEntryRow(
             Text(
                 text = note,
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -1133,10 +1123,10 @@ private fun TagChipsLine(values: List<String>) {
             Text(
                 text = value,
                 color = TextPrimary,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .border(1.dp, Line, RoundedCornerShape(6.dp))
+                    .clip(Radius.Sm)
+                    .border(1.dp, Line, Radius.Sm)
                     .background(Surface.copy(alpha = 0.5f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
@@ -1157,10 +1147,10 @@ private fun FoodChipsLine(rows: List<ContactFood>) {
             Text(
                 text = row.value,
                 color = color,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                    .clip(Radius.Sm)
+                    .border(1.dp, color.copy(alpha = 0.3f), Radius.Sm)
                     .background(color.copy(alpha = 0.1f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
@@ -1177,7 +1167,7 @@ private fun ProfileLine(text: String, lead: String? = null, note: String? = null
                 Text(
                     text = lead,
                     color = Accent,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     modifier = Modifier
                         .clip(RoundedCornerShape(5.dp))
                         .background(AccentGlow)
@@ -1185,10 +1175,10 @@ private fun ProfileLine(text: String, lead: String? = null, note: String? = null
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
-            Text(text = text, color = TextPrimary, fontSize = 13.sp)
+            Text(text = text, color = TextPrimary, fontSize = FontSize.Body)
         }
         if (!note.isNullOrBlank()) {
-            Text(text = note, color = TextMuted, fontSize = 12.sp)
+            Text(text = note, color = TextMuted, fontSize = FontSize.Caption)
         }
     }
 }

@@ -1,31 +1,27 @@
 package com.sealbook.app.ui.calendar
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.SbButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,16 +39,17 @@ import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.task.TaskCalendar
 import com.sealbook.app.viewmodel.PendingTaskOpen
 import java.time.Instant
+import com.sealbook.app.ui.components.SegmentedControl
+import com.sealbook.app.ui.components.CappedFontScale
 import com.sealbook.app.ui.components.LegacyRosterBanner
-import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
-import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.components.nextPaletteColor
+import com.sealbook.app.ui.components.MessageBanners
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.CalendarViewModel
 import com.sealbook.app.viewmodel.CalendarViewModelFactory
@@ -205,6 +202,7 @@ fun CalendarScreen(
         topBar = {
             SealbookTopBar(
                 title = "Calendar",
+                busy = uiState.isLoading,
                 session = session,
                 actions = {
                     SealbookTopBarAction(
@@ -212,27 +210,27 @@ fun CalendarScreen(
                         contentDescription = if (showSearch) "Close search" else "Search events",
                     ) { showSearch = !showSearch }
                     SealbookTopBarAction(Icons.Default.Layers, "Calendars") { showCalendarSheet = true }
-                    SealbookRefreshAction(busy = uiState.isLoading) { viewModel.loadVault() }
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash)
-                    SealbookLockButton(onClick = onLock)
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = { viewModel.loadVault() }, onLock = onLock)
                 },
             ) {
-                CalendarPeriodBar(
-                    heading = heading,
-                    mode = mode,
-                    showingToday = when (mode) {
-                        CalendarMode.DAY -> selected == today
-                        CalendarMode.WEEK -> week.contains(today)
-                        CalendarMode.MONTH -> anchorMonth.month == today.month && anchorMonth.year == today.year
-                        CalendarMode.YEAR -> anchorMonth.year == today.year
-                    },
-                    onShift = { shiftView(it) },
-                    onToday = {
-                        anchorMonth = today.withDayOfMonth(1)
-                        selected = today
-                    },
-                    onMode = { mode = it },
-                )
+                CappedFontScale {
+                    CalendarPeriodBar(
+                        heading = heading,
+                        mode = mode,
+                        showingToday = when (mode) {
+                            CalendarMode.DAY -> selected == today
+                            CalendarMode.WEEK -> week.contains(today)
+                            CalendarMode.MONTH -> anchorMonth.month == today.month && anchorMonth.year == today.year
+                            CalendarMode.YEAR -> anchorMonth.year == today.year
+                        },
+                        onShift = { shiftView(it) },
+                        onToday = {
+                            anchorMonth = today.withDayOfMonth(1)
+                            selected = today
+                        },
+                        onMode = { mode = it },
+                    )
+                }
             }
         },
         bottomBar = {
@@ -247,7 +245,7 @@ fun CalendarScreen(
                     onClick = { openNewEvent() },
                     containerColor = Accent,
                     contentColor = Background,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = Radius.Lg,
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "New event")
                 }
@@ -285,19 +283,23 @@ fun CalendarScreen(
             } else {
                 HorizontalSwipePaging(onPage = { shiftView(it) }) {
                     when (mode) {
-                        CalendarMode.MONTH -> MonthView(
-                            month = anchorMonth,
-                            days = days,
-                            selected = selected,
-                            today = today,
-                            occurrences = window.events,
-                            spans = window.spans,
-                            calendars = uiState.calendars,
-                            onSelectDay = { selectDay(it) },
-                            onEditEvent = { openEditEvent(it) },
-                            taskMarks = taskMarks,
-                            onOpenTask = openTask,
-                        )
+                        // Chips and rows are fixed in dp, so the grid keeps its text at
+                        // design size; the day and agenda views follow the system scale.
+                        CalendarMode.MONTH -> CappedFontScale(max = 1f) {
+                            MonthView(
+                                month = anchorMonth,
+                                days = days,
+                                selected = selected,
+                                today = today,
+                                occurrences = window.events,
+                                spans = window.spans,
+                                calendars = uiState.calendars,
+                                onSelectDay = { selectDay(it) },
+                                onEditEvent = { openEditEvent(it) },
+                                taskMarks = taskMarks,
+                                onOpenTask = openTask,
+                            )
+                        }
 
                         CalendarMode.DAY -> DayTimelineView(
                             day = selected,
@@ -466,7 +468,7 @@ private fun CalendarPeriodBar(
             Text(
                 text = heading,
                 color = TextPrimary,
-                fontSize = 15.sp,
+                fontSize = FontSize.Title,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.2).sp,
                 maxLines = 1,
@@ -482,14 +484,14 @@ private fun CalendarPeriodBar(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(Radius.Md)
                         .clickable(onClick = onToday)
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                 ) {
                     Text(
                         text = "Today",
                         color = if (showingToday) TextMuted else Accent,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -501,38 +503,12 @@ private fun CalendarPeriodBar(
             }
         }
 
-        // One container with the selection inside it, rather than four separate
-        // slabs: the old inactive fill was Panel at half opacity over Background,
-        // which is almost no step at all, so nothing read as a group or as chosen.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(Panel)
-                .border(1.dp, Line, RoundedCornerShape(9.dp))
-                .padding(2.dp),
-        ) {
-            CalendarMode.entries.forEach { entry ->
-                val active = entry == mode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(if (active) Surface else Color.Transparent)
-                        .clickable(enabled = !active) { onMode(entry) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = entry.label,
-                        color = if (active) Accent else TextMuted,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                }
-            }
-        }
+        SegmentedControl(
+            options = CalendarMode.entries,
+            selected = mode,
+            label = { it.label },
+            onSelect = onMode,
+        )
 
         Spacer(modifier = Modifier.height(6.dp))
     }
@@ -554,41 +530,6 @@ private data class EventComposerState(
     val draft: EventDraft,
     val existingId: String?,
 )
-
-@Composable
-private fun MessageBanners(errorMessage: String?, successMessage: String?, onDismiss: () -> Unit) {
-    if (errorMessage != null) {
-        Banner(text = errorMessage, tint = Danger, icon = Icons.Default.ErrorOutline, onDismiss = onDismiss)
-    }
-    if (successMessage != null) {
-        Banner(text = successMessage, tint = TextPrimary, icon = Icons.Default.CheckCircle, onDismiss = onDismiss)
-    }
-}
-
-@Composable
-private fun Banner(
-    text: String,
-    tint: androidx.compose.ui.graphics.Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onDismiss: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Surface)
-            .padding(start = 10.dp, end = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = if (tint == Danger) Danger else Accent, modifier = Modifier.size(17.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(text = text, color = tint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-        IconButton(onClick = onDismiss) {
-            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(13.dp))
-        }
-    }
-}
 
 /**
  * Shown when nothing is in play: either no calendar has been created yet, or
@@ -617,7 +558,7 @@ private fun EmptyCalendarState(archivedCount: Int, onCreate: () -> Unit, onOpenC
             Text(
                 text = if (archivedCount > 0) "Every calendar is archived" else "No calendars yet",
                 color = TextPrimary,
-                fontSize = 15.sp,
+                fontSize = FontSize.Title,
                 fontWeight = FontWeight.Medium,
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -632,31 +573,13 @@ private fun EmptyCalendarState(archivedCount: Int, onCreate: () -> Unit, onOpenC
             )
             Spacer(modifier = Modifier.height(20.dp))
             if (archivedCount > 0) {
-                Button(
-                    onClick = onOpenCalendars,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                ) {
-                    Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Open calendars", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                }
+                SbButton(text = "Open calendars", onClick = onOpenCalendars, icon = Icons.Default.Layers)
                 Spacer(modifier = Modifier.height(10.dp))
                 TextButton(onClick = onCreate) {
-                    Text("Create a calendar", color = TextMuted, fontSize = 12.sp)
+                    Text("Create a calendar", color = TextMuted, fontSize = FontSize.Caption)
                 }
             } else {
-                Button(
-                    onClick = onCreate,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Create calendar", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                }
+                SbButton(text = "Create calendar", onClick = onCreate, icon = Icons.Default.Add)
             }
         }
     }
@@ -680,7 +603,7 @@ private fun EventSearchPanel(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Search events", color = TextMuted, fontSize = 13.sp) },
+            placeholder = { Text("Search events", color = TextMuted, fontSize = FontSize.Body) },
             leadingIcon = {
                 Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
             },
@@ -692,9 +615,9 @@ private fun EventSearchPanel(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = formTextFieldColors(),
-            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+            shape = Radius.Md,
+            colors = sealbookFieldColors(),
+            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         )
 
@@ -703,7 +626,7 @@ private fun EventSearchPanel(
                 Text(
                     text = "No events match “${query.trim()}”.",
                     color = TextMuted,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             } else {
@@ -722,7 +645,7 @@ private fun EventSearchPanel(
                                 Text(
                                     text = result.event.title,
                                     color = TextPrimary,
-                                    fontSize = 12.sp,
+                                    fontSize = FontSize.Caption,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -734,7 +657,7 @@ private fun EventSearchPanel(
                                         result.event.location?.takeIf { it.isNotBlank() },
                                     ).joinToString(" · "),
                                     color = TextMuted,
-                                    fontSize = 12.sp,
+                                    fontSize = FontSize.Caption,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -743,7 +666,7 @@ private fun EventSearchPanel(
                                 Text(
                                     text = it,
                                     color = TextMuted.copy(alpha = 0.7f),
-                                    fontSize = 12.sp,
+                                    fontSize = FontSize.Caption,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.widthIn(max = 80.dp),

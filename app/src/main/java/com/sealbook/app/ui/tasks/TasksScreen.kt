@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Add
@@ -24,6 +23,8 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.Task
@@ -44,18 +44,18 @@ import com.sealbook.app.data.task.TaskRules
 import com.sealbook.app.data.task.TaskTime
 import com.sealbook.app.data.task.TaskTree
 import com.sealbook.app.ui.bookmarks.BookmarkBanner
-import com.sealbook.app.ui.bookmarks.bookmarkFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
+import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.components.LegacyRosterBanner
 import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.components.ScopeBar
-import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
-import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.TonePill
+import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PendingTaskOpen
 import com.sealbook.app.viewmodel.TasksViewModel
@@ -154,6 +154,7 @@ fun TasksScreen(
         topBar = {
             SealbookTopBar(
                 title = "Tasks",
+                busy = uiState.isLoading,
                 session = session,
                 actions = {
                     SealbookTopBarAction(
@@ -169,9 +170,7 @@ fun TasksScreen(
                         contentDescription = "Task lists",
                         onClick = { showLists = true },
                     )
-                    SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash)
-                    SealbookLockButton(onClick = onLock)
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = viewModel::loadVault, onLock = onLock)
                 },
                 content = {
                     AnimatedVisibility(visible = showSearch) {
@@ -179,7 +178,7 @@ fun TasksScreen(
                             value = uiState.searchQuery,
                             onValueChange = viewModel::setSearchQuery,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                            placeholder = { Text("Search tasks", color = TextMuted, fontSize = 14.sp) },
+                            placeholder = { Text("Search tasks", color = TextMuted, fontSize = FontSize.Body) },
                             singleLine = true,
                             leadingIcon = {
                                 Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
@@ -192,8 +191,8 @@ fun TasksScreen(
                                     Icon(Icons.Default.Close, contentDescription = "Close search", tint = TextMuted, modifier = Modifier.size(18.dp))
                                 }
                             },
-                            colors = bookmarkFieldColors(),
-                            shape = RoundedCornerShape(10.dp),
+                            colors = sealbookFieldColors(),
+                            shape = Radius.Md,
                         )
                     }
                     val view = TaskScope.from(uiState.scope)
@@ -219,7 +218,7 @@ fun TasksScreen(
                 modifier = Modifier
                     .padding(bottom = 4.dp)
                     .size(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(Radius.Lg)
                     .background(Accent)
                     .clickable { viewModel.newTask() },
                 contentAlignment = Alignment.Center,
@@ -269,7 +268,7 @@ fun TasksScreen(
                                 Text(
                                     "Nothing due today.",
                                     color = TextMuted,
-                                    fontSize = 12.sp,
+                                    fontSize = FontSize.Caption,
                                     modifier = Modifier.padding(start = 52.dp, top = 8.dp, bottom = 10.dp),
                                 )
                             }
@@ -282,7 +281,7 @@ fun TasksScreen(
                         if (shown.size < ids.size) {
                             item(key = "group-${group.name}-more") {
                                 TextButton(onClick = { allUndated = true }, modifier = Modifier.padding(start = 40.dp)) {
-                                    Text("Show all ${ids.size}", color = Accent, fontSize = 12.sp)
+                                    Text("Show all ${ids.size}", color = Accent, fontSize = FontSize.Caption)
                                 }
                             }
                         }
@@ -439,7 +438,7 @@ private fun TaskRow(
             Text(
                 text = task.title,
                 color = if (task.done) TextMuted else TextPrimary,
-                fontSize = 14.sp,
+                fontSize = FontSize.Body,
                 fontWeight = FontWeight.Medium,
                 textDecoration = if (task.done) TextDecoration.LineThrough else null,
                 maxLines = 2,
@@ -461,7 +460,7 @@ private fun TaskRow(
                         Text(
                             text = details.joinToString("  ·  "),
                             color = dueTone(task, now, zone),
-                            fontSize = 12.sp,
+                            fontSize = FontSize.Caption,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -501,7 +500,7 @@ private fun TaskRow(
 
 @Composable
 private fun RowAction(label: String, tone: Color = TextPrimary, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(label, color = tone, fontSize = 13.sp) }, onClick = onClick)
+    DropdownMenuItem(text = { Text(label, color = tone, fontSize = FontSize.Body) }, onClick = onClick)
 }
 
 @Composable
@@ -515,8 +514,8 @@ private fun RollBanner(message: String, onUndo: () -> Unit, onDismiss: () -> Uni
     ) {
         Icon(Icons.Default.Repeat, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = message, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        TextButton(onClick = onUndo) { Text("Undo", color = Accent, fontSize = 12.sp) }
+        Text(text = message, color = TextPrimary, fontSize = FontSize.Caption, modifier = Modifier.weight(1f))
+        TextButton(onClick = onUndo) { Text("Undo", color = Accent, fontSize = FontSize.Caption) }
         IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(15.dp))
         }
@@ -525,32 +524,17 @@ private fun RollBanner(message: String, onUndo: () -> Unit, onDismiss: () -> Uni
 
 @Composable
 private fun TasksEmptyState(scope: String, searching: Boolean, loading: Boolean) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (loading) {
-            CircularProgressIndicator(color = Accent, strokeWidth = 2.dp)
-            return@Column
-        }
-        Icon(Icons.Default.Checklist, contentDescription = null, tint = TextMuted, modifier = Modifier.size(42.dp))
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = when {
-                searching -> "No tasks match that."
-                scope == TaskScope.UP_NEXT.key -> "No open tasks."
-                scope == TaskScope.COMPLETED.key -> "No completed tasks."
-                else -> "No tasks here yet."
-            },
-            color = TextMuted,
-            fontSize = 14.sp,
-        )
-        if (!searching && scope != TaskScope.COMPLETED.key) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = "Tap the plus to add one.", color = TextMuted, fontSize = 12.sp)
-        }
-    }
+    EmptyState(
+        icon = Icons.Default.Checklist,
+        title = when {
+            searching -> "No tasks match that."
+            scope == TaskScope.UP_NEXT.key -> "No open tasks."
+            scope == TaskScope.COMPLETED.key -> "No completed tasks."
+            else -> "No tasks here yet."
+        },
+        body = if (!searching && scope != TaskScope.COMPLETED.key) "Tap the plus to add one." else null,
+        loading = loading,
+    )
 }
 
 private const val UNDATED_SHOWN = 10
@@ -585,9 +569,8 @@ private fun AgendaHeader(group: AgendaGroup, count: Int, closed: Boolean, onTogg
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Surface)
             .clickable(onClick = onToggle)
-            .padding(start = 12.dp, end = 4.dp)
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp)
             .heightIn(min = 36.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -598,16 +581,10 @@ private fun AgendaHeader(group: AgendaGroup, count: Int, closed: Boolean, onTogg
             modifier = Modifier.size(16.dp),
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = group.label.uppercase(),
-            color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
-        )
+        SectionLabel(group.label, color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted)
         if (count > 0) {
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = count.toString(), color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted, fontSize = 12.sp)
+            Text(text = count.toString(), color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted, fontSize = FontSize.Caption)
         }
         Spacer(modifier = Modifier.weight(1f))
         if (onAdd != null) {
@@ -632,7 +609,7 @@ private fun AllClear(doneToday: Int) {
     ) {
         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Accent, modifier = Modifier.size(42.dp))
         Spacer(modifier = Modifier.height(12.dp))
-        Text(text = "All clear", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(text = "All clear", color = TextPrimary, fontSize = FontSize.Title, fontWeight = FontWeight.Medium)
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = if (doneToday > 0) {
@@ -641,7 +618,7 @@ private fun AllClear(doneToday: Int) {
                 "No open tasks. Tap the plus to add one."
             },
             color = TextMuted,
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
         )
     }
 }

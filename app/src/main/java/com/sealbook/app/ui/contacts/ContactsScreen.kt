@@ -1,5 +1,8 @@
 package com.sealbook.app.ui.contacts
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.sealbookFieldColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,16 +12,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
@@ -30,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -47,15 +45,18 @@ import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
+import com.sealbook.app.ui.components.SegmentedControl
+import com.sealbook.app.ui.components.CappedFontScale
 import com.sealbook.app.ui.components.LegacyRosterBanner
-import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
-import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.TonePill
+import com.sealbook.app.ui.components.MessageBanners
+import com.sealbook.app.ui.components.EmptyState
+import com.sealbook.app.ui.components.EmptyStateButton
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
@@ -202,6 +203,7 @@ fun ContactsScreen(
         topBar = {
             SealbookTopBar(
                 title = "Contacts",
+                busy = uiState.isLoading,
                 session = session,
                 divider = false,
                 actions = {
@@ -210,18 +212,23 @@ fun ContactsScreen(
                         contentDescription = if (showSearch) "Close search" else "Search contacts",
                     ) { if (showSearch) closeSearch() else showSearch = true }
                     SealbookTopBarAction(Icons.Default.Book, "Address books") { showBookSheet = true }
-                    SealbookRefreshAction(busy = uiState.isLoading) {
+                    SealbookMoreAction(
+                        onSettings = onSettings,
+                        onTrash = onTrash,
+                        onRefresh = {
                         viewModel.loadVault()
                         SealbookContactSources.syncNow(context, session)
-                    }
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash)
-                    SealbookLockButton(onClick = onLock)
+                    },
+                        onLock = onLock,
+                    )
                 },
             ) {
-                ContactsFilterBar(
-                    sortMode = sortMode,
-                    onSortMode = { sortMode = it },
-                )
+                CappedFontScale {
+                    ContactsFilterBar(
+                        sortMode = sortMode,
+                        onSortMode = { sortMode = it },
+                    )
+                }
             }
         },
         bottomBar = {
@@ -235,7 +242,7 @@ fun ContactsScreen(
                 onClick = { viewModel.openAddContact() },
                 containerColor = Accent,
                 contentColor = Background,
-                shape = RoundedCornerShape(14.dp),
+                shape = Radius.Lg,
             ) {
                 Icon(Icons.Default.PersonAdd, contentDescription = "New contact")
             }
@@ -402,35 +409,12 @@ private fun ContactsFilterBar(
     onSortMode: (ContactSortMode) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(Panel)
-                .border(1.dp, Line, RoundedCornerShape(9.dp))
-                .padding(2.dp),
-        ) {
-            ContactSortMode.entries.forEach { entry ->
-                val active = entry == sortMode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(if (active) Surface else Color.Transparent)
-                        .clickable(enabled = !active) { onSortMode(entry) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = entry.label,
-                        color = if (active) Accent else TextMuted,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                }
-            }
-        }
+        SegmentedControl(
+            options = ContactSortMode.entries,
+            selected = sortMode,
+            label = { it.label },
+            onSelect = onSortMode,
+        )
 
         Spacer(modifier = Modifier.height(6.dp))
     }
@@ -460,7 +444,7 @@ private fun ContactSearchPanel(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Name, email, phone, company", color = TextMuted, fontSize = 13.sp) },
+            placeholder = { Text("Name, email, phone, company", color = TextMuted, fontSize = FontSize.Body) },
             leadingIcon = {
                 Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
             },
@@ -472,9 +456,9 @@ private fun ContactSearchPanel(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = formTextFieldColors(),
-            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+            shape = Radius.Md,
+            colors = sealbookFieldColors(),
+            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             modifier = Modifier
@@ -498,16 +482,16 @@ private fun ContactSearchPanel(
                         "$matchesElsewhere more matches in other address books"
                     },
                     color = TextMuted,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     modifier = Modifier.weight(1f),
                 )
-                Text("Search all", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("Search all", color = Accent, fontSize = FontSize.Caption, fontWeight = FontWeight.Medium)
             }
         } else if (query.isNotBlank()) {
             Text(
                 text = if (resultCount == 1) "1 contact" else "$resultCount contacts",
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
@@ -534,13 +518,13 @@ private fun SectionHeader(label: String) {
                     .border(1.dp, Line, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(label, color = Accent, fontSize = FontSize.Caption, fontWeight = FontWeight.Bold)
             }
         } else {
             Text(
                 text = label,
                 color = Accent,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -593,7 +577,7 @@ private fun AlphabetRail(available: Set<String>, onPick: (String) -> Unit) {
                 Text(
                     text = label,
                     color = if (enabled) Accent else TextMuted.copy(alpha = 0.3f),
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
@@ -613,107 +597,32 @@ private fun ContactsEmptyState(
     onClearSearch: () -> Unit,
     onClearFilter: () -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxSize().padding(bottom = 60.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(CircleShape)
-                    .background(Surface)
-                    .border(1.dp, Line, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (searching) Icons.Default.Search else Icons.Default.Person,
-                    contentDescription = null,
-                    tint = TextMuted.copy(alpha = 0.5f),
-                    modifier = Modifier.size(32.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                text = when {
-                    searching -> "No matching contacts"
-                    archive -> "The Archive is empty"
-                    filtered && bookCount == 1 -> "“$bookName” is empty"
-                    filtered -> "Nothing in these $bookCount books"
-                    else -> "No contacts yet"
-                },
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = when {
-                    searching -> "Try fewer words, or search every address book."
-                    archive -> "Archiving a contact takes it out of its address book and puts it here, without deleting anything."
-                    filtered -> "Add a contact, or show every address book."
-                    else -> "Add your first contact to get started."
-                },
-                color = TextMuted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
+    EmptyState(
+        icon = if (searching) Icons.Default.Search else Icons.Default.Person,
+        title = when {
+            searching -> "No matching contacts"
+            archive -> "The Archive is empty"
+            filtered && bookCount == 1 -> "\u201c$bookName\u201d is empty"
+            filtered -> "Nothing in these $bookCount books"
+            else -> "No contacts yet"
+        },
+        body = when {
+            searching -> "Try fewer words, or search every address book."
+            archive -> "Archiving a contact takes it out of its address book and puts it here, without deleting anything."
+            filtered -> "Add a contact, or show every address book."
+            else -> "Add your first contact to get started."
+        },
+        action = {
             when {
                 searching -> EmptyStateButton(Icons.Default.Close, "Clear search", onClearSearch)
                 archive -> EmptyStateButton(Icons.Default.Book, "Back to contacts", onClearFilter)
                 filtered -> EmptyStateButton(Icons.Default.Book, "All contacts", onClearFilter)
                 else -> EmptyStateButton(Icons.Default.Add, "Add contact", onAdd)
             }
-        }
-    }
+        },
+    )
 }
 
-@Composable
-private fun EmptyStateButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-        shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun MessageBanners(errorMessage: String?, successMessage: String?, onDismiss: () -> Unit) {
-    if (errorMessage != null) {
-        Banner(text = errorMessage, tint = Danger, icon = Icons.Default.ErrorOutline, onDismiss = onDismiss)
-    }
-    if (successMessage != null) {
-        Banner(text = successMessage, tint = TextPrimary, icon = Icons.Default.CheckCircle, onDismiss = onDismiss)
-    }
-}
-
-@Composable
-private fun Banner(text: String, tint: Color, icon: ImageVector, onDismiss: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Surface)
-            .padding(start = 10.dp, end = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = if (tint == Danger) Danger else Accent, modifier = Modifier.size(17.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(text = text, color = tint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-        IconButton(onClick = onDismiss) {
-            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(13.dp))
-        }
-    }
-}
 
 /**
  * One contact, as the web client's card: avatar, name, and the first of
@@ -752,7 +661,7 @@ fun ContactRow(contact: Contact, book: AddressBook? = null, showDivider: Boolean
                         Text(
                             text = "\"${contact.nickname}\"",
                             color = TextMuted,
-                            fontSize = 12.sp,
+                            fontSize = FontSize.Caption,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -768,7 +677,7 @@ fun ContactRow(contact: Contact, book: AddressBook? = null, showDivider: Boolean
                         text = sub,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.ARCHIVE_VIEW_NAME
 import com.sealbook.app.data.model.AddressBook
@@ -87,7 +86,7 @@ fun AddressBookSheet(
                     Text(
                         "Tap books to show them. Pick as many as you like.",
                         color = TextMuted,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                     )
                 }
                 IconButton(onClick = onCreate) {
@@ -141,7 +140,7 @@ fun AddressBookSheet(
                     },
                     selected = archiveSelected,
                     icon = Icons.Default.Archive,
-                    badgeShape = RoundedCornerShape(8.dp),
+                    badgeShape = Radius.Md,
                     onClick = onShowArchive,
                     onEdit = null,
                 )
@@ -150,12 +149,12 @@ fun AddressBookSheet(
             Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onManage, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text("Manage books", color = Accent, fontSize = 12.sp)
+                    Text("Manage books", color = Accent, fontSize = FontSize.Caption)
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 if (selectedBookIds.isNotEmpty()) {
                     TextButton(onClick = onShowAll, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                        Text("Show all", color = Accent, fontSize = 12.sp)
+                        Text("Show all", color = Accent, fontSize = FontSize.Caption)
                     }
                 }
             }
@@ -186,7 +185,7 @@ private fun BookRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Radius.Md)
             .selectable(selected = selected, onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +222,7 @@ private fun BookRow(
                 Text(
                     text = name,
                     color = if (selected) TextPrimary else TextMuted,
-                    fontSize = 13.sp,
+                    fontSize = FontSize.Body,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -235,7 +234,7 @@ private fun BookRow(
                         Text(
                             text = tag,
                             color = TextMuted,
-                            fontSize = 12.sp,
+                            fontSize = FontSize.Caption,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                         )
                     }
@@ -244,7 +243,7 @@ private fun BookRow(
             Text(
                 text = caption,
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
             )
         }
 

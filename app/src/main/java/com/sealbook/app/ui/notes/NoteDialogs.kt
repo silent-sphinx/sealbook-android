@@ -1,31 +1,25 @@
 package com.sealbook.app.ui.notes
 
-import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteExport
@@ -118,8 +112,8 @@ private fun DeleteNotebookDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Delete notebook", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Delete notebook", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Column {
                 Text(
@@ -129,11 +123,11 @@ private fun DeleteNotebookDialog(
                         "\"${notebook.name}\" holds $noteCount note${if (noteCount == 1) "" else "s"}."
                     },
                     color = TextMuted,
-                    fontSize = 13.sp,
+                    fontSize = FontSize.Body,
                 )
                 if (noteCount > 0) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("What should happen to them?", color = TextPrimary, fontSize = 13.sp)
+                    Text("What should happen to them?", color = TextPrimary, fontSize = FontSize.Body)
                     others.forEach { other ->
                         Row(
                             modifier = Modifier
@@ -147,7 +141,7 @@ private fun DeleteNotebookDialog(
                                 onClick = null,
                                 colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                             )
-                            Text("Move to ${other.name}", color = TextPrimary, fontSize = 13.sp)
+                            Text("Move to ${other.name}", color = TextPrimary, fontSize = FontSize.Body)
                         }
                     }
                     Row(
@@ -162,7 +156,7 @@ private fun DeleteNotebookDialog(
                             onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Danger, unselectedColor = TextMuted),
                         )
-                        Text("Move them to the trash with it", color = Danger, fontSize = 13.sp)
+                        Text("Move them to the trash with it", color = Danger, fontSize = FontSize.Body)
                     }
                 }
             }
@@ -186,8 +180,8 @@ fun DeleteNoteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Delete note", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Delete note", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Text(
                 text = if (descendants > 0) {
@@ -197,7 +191,7 @@ fun DeleteNoteDialog(
                     "\"${note.title}\" moves to the trash, where it can be restored for 30 days."
                 },
                 color = TextMuted,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Delete", color = Danger) } },
@@ -227,11 +221,11 @@ fun MoveNoteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Move \"${note.title}\"", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Move \"${note.title}\"", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("Notebook", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Notebook", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
                 notebooks.forEach { notebook ->
                     Row(
                         modifier = Modifier
@@ -248,12 +242,12 @@ fun MoveNoteDialog(
                             onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                         )
-                        Text(notebook.name, color = TextPrimary, fontSize = 13.sp)
+                        Text(notebook.name, color = TextPrimary, fontSize = FontSize.Body)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("Place under", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Place under", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -269,7 +263,7 @@ fun MoveNoteDialog(
                         onClick = null,
                         colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                     )
-                    Text("Top level", color = TextPrimary, fontSize = 13.sp)
+                    Text("Top level", color = TextPrimary, fontSize = FontSize.Body)
                 }
                 candidates.forEach { candidate ->
                     Row(
@@ -287,7 +281,7 @@ fun MoveNoteDialog(
                             onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                         )
-                        Text(candidate.title, color = TextPrimary, fontSize = 13.sp, maxLines = 1)
+                        Text(candidate.title, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1)
                     }
                 }
             }
@@ -346,44 +340,42 @@ fun NotesImportExportDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Import and export notes", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Import and export notes", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     text = "Export $noteCount note${if (noteCount == 1) "" else "s"}.",
                     color = TextMuted,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    SbButton(
+                        text = "Markdown",
                         onClick = {
                             val data = onExport(NoteExport.Format.MARKDOWN, null)
                             pending = data
                             saveLauncher.launch(data.filename)
                         },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, AccentDim),
-                        shape = RoundedCornerShape(10.dp),
-                    ) { Text("Markdown", fontSize = 12.sp) }
-                    OutlinedButton(
+                        tone = ButtonTone.Secondary,
+                    )
+                    SbButton(
+                        text = "JSON backup",
                         onClick = {
                             val data = onExport(NoteExport.Format.JSON, null)
                             pending = data
                             saveLauncher.launch(data.filename)
                         },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, AccentDim),
-                        shape = RoundedCornerShape(10.dp),
-                    ) { Text("JSON backup", fontSize = 12.sp) }
+                        tone = ButtonTone.Secondary,
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
                 HorizontalDivider(thickness = 1.dp, color = Line)
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text("Import into", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Import into", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
                 notebooks.forEach { notebook ->
                     Row(
                         modifier = Modifier
@@ -397,17 +389,16 @@ fun NotesImportExportDialog(
                             onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                         )
-                        Text(notebook.name, color = TextPrimary, fontSize = 13.sp)
+                        Text(notebook.name, color = TextPrimary, fontSize = FontSize.Body)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(
+                SbButton(
+                    text = "Choose a file",
                     onClick = {
                         openLauncher.launch(arrayOf("text/markdown", "text/plain", "application/json", "*/*"))
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                    shape = RoundedCornerShape(10.dp),
-                ) { Text("Choose a file", fontSize = 12.sp) }
+                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close", color = TextMuted) } },

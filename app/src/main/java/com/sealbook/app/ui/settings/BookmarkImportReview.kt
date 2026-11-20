@@ -1,19 +1,19 @@
 package com.sealbook.app.ui.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.bookmark.BookmarkExport
 import com.sealbook.app.data.model.BookmarkCollection
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PendingBookmarkImport
 import uniffi.sealbook_core.CoreBookmarkImportOptions
@@ -72,12 +72,12 @@ internal fun BookmarkImportReview(
                 FilterChip(
                     selected = preset?.second == depth,
                     onClick = { onOptions(CoreBookmarkImportOptions(depth = depth, rules = emptyList())) },
-                    label = { Text(label, fontSize = 12.sp) },
+                    label = { Text(label, fontSize = FontSize.Caption) },
                 )
             }
             if (preset == null) {
                 TextButton(onClick = { onOptions(options.copy(rules = emptyList())) }) {
-                    Text("Custom · Reset", fontSize = 12.sp, color = Accent)
+                    Text("Custom · Reset", fontSize = FontSize.Caption, color = Accent)
                 }
             }
         }
@@ -96,7 +96,7 @@ internal fun BookmarkImportReview(
                 (if (made > 0) ", with $made new collection${if (made == 1) "" else "s"} made" else "") +
                 (if (plan.excluded > 0) ". ${plan.excluded} in skipped folders will be left out" else "") + ".",
             color = TextMuted,
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
         )
         ImportReviewActions(
             confirmLabel = "Import ${plan.bookmarks.size} bookmark${if (plan.bookmarks.size == 1) "" else "s"}",
@@ -124,8 +124,8 @@ private fun FolderRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${folder.total} bookmark${if (folder.total == 1u) "" else "s"}", color = TextMuted, fontSize = 12.sp)
+                Text(name, color = TextPrimary, fontSize = FontSize.Body, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${folder.total} bookmark${if (folder.total == 1u) "" else "s"}", color = TextMuted, fontSize = FontSize.Caption)
             }
             ChoiceMenu(
                 current = action.kind().label,
@@ -149,12 +149,12 @@ private fun FolderRow(
                 is CoreFolderAction.Collection -> OutlinedTextField(
                     value = action.name.orEmpty(),
                     onValueChange = { onAction(CoreFolderAction.Collection(name = it)) },
-                    placeholder = { Text(name, fontSize = 12.sp) },
-                    label = { Text("Collection name", fontSize = 12.sp) },
+                    placeholder = { Text(name, fontSize = FontSize.Caption) },
+                    label = { Text("Collection name", fontSize = FontSize.Caption) },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = formTextFieldColors(),
-                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                    shape = Radius.Md,
+                    colors = sealbookFieldColors(),
+                    textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Caption),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 is CoreFolderAction.Existing -> ChoiceMenu(
@@ -177,11 +177,11 @@ private fun ChoiceMenu(current: String, enabled: Boolean, choices: List<Pair<Str
         OutlinedButton(
             onClick = { open = true },
             enabled = enabled,
-            shape = RoundedCornerShape(8.dp),
+            shape = Radius.Md,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
             modifier = Modifier.height(36.dp),
         ) {
-            Text(current, color = TextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(current, color = TextPrimary, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             choices.forEach { (label, pick) ->

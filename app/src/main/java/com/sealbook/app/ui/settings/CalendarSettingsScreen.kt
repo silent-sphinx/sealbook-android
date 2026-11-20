@@ -1,24 +1,22 @@
 package com.sealbook.app.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.calendar.IcsEngine
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.calendar.CalendarProgressDialog
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.CalendarViewModel
 import com.sealbook.app.viewmodel.CalendarViewModelFactory
@@ -103,19 +101,7 @@ fun CalendarSettingsScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Background)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
-                Text("Calendar", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            }
+            SealbookTopBar(title = "Calendar", onBack = onBack)
         },
     ) { padding ->
         Column(
@@ -139,7 +125,7 @@ fun CalendarSettingsScreen(
                 subtitle = "New events are composed in this device's time zone and stored as an instant, so they " +
                     "keep their wall-clock time on every paired client.",
             ) {
-                Text(zone.id, color = TextPrimary, fontSize = 13.sp)
+                Text(zone.id, color = TextPrimary, fontSize = FontSize.Body)
             }
 
             ImportCard(
@@ -153,18 +139,18 @@ fun CalendarSettingsScreen(
                         OutlinedTextField(
                             value = newCalendarName,
                             onValueChange = { newCalendarName = it },
-                            label = { Text("New calendar name", fontSize = 12.sp) },
-                            placeholder = { Text("Imported", color = TextMuted, fontSize = 13.sp) },
+                            label = { Text("New calendar name", fontSize = FontSize.Caption) },
+                            placeholder = { Text("Imported", color = TextMuted, fontSize = FontSize.Body) },
                             singleLine = true,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                            colors = formTextFieldColors(),
-                            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                            shape = Radius.Md,
+                            colors = sealbookFieldColors(),
+                            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
                             "You have no calendar in use, so one will be created for these events.",
                             color = TextMuted,
-                            fontSize = 12.sp,
+                            fontSize = FontSize.Caption,
                         )
                     } else {
                         SettingsDropdown<String?>(

@@ -1,5 +1,8 @@
 package com.sealbook.app.ui.bookmarks
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.sealbookFieldColors
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -41,23 +43,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.components.LegacyRosterBanner
 import com.sealbook.app.ui.components.ScopeBar
-import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookMoreAction
-import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.components.TonePill
+import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.BookmarksViewModel
 import com.sealbook.app.viewmodel.BookmarksViewModelFactory
@@ -99,6 +99,7 @@ fun BookmarksScreen(
         topBar = {
             SealbookTopBar(
                 title = "Bookmarks",
+                busy = uiState.isLoading,
                 session = session,
                 actions = {
                     SealbookTopBarAction(
@@ -115,9 +116,7 @@ fun BookmarksScreen(
                         contentDescription = "Collections",
                         onClick = { showCollectionSheet = true },
                     )
-                    SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash)
-                    SealbookLockButton(onClick = onLock)
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = viewModel::loadVault, onLock = onLock)
                 },
                 content = {
                     AnimatedVisibility(visible = showSearch) {
@@ -159,7 +158,7 @@ fun BookmarksScreen(
                 modifier = Modifier
                     .padding(bottom = 4.dp)
                     .size(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(Radius.Lg)
                     .background(Accent)
                     .clickable { viewModel.newBookmark() },
                 contentAlignment = Alignment.Center,
@@ -239,7 +238,7 @@ fun BookmarksScreen(
                                 Text(
                                     text = if (uiState.selectedTag != null) "No bookmarks match that." else "No bookmarks yet. Tap the plus to save one.",
                                     color = TextMuted,
-                                    fontSize = 13.sp,
+                                    fontSize = FontSize.Body,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                 )
                             }
@@ -354,7 +353,7 @@ private fun BookmarkSearchField(
         value = query,
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-        placeholder = { Text("Search bookmarks", color = TextMuted, fontSize = 14.sp) },
+        placeholder = { Text("Search bookmarks", color = TextMuted, fontSize = FontSize.Body) },
         singleLine = true,
         leadingIcon = {
             Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
@@ -366,8 +365,8 @@ private fun BookmarkSearchField(
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = {}),
-        colors = bookmarkFieldColors(),
-        shape = RoundedCornerShape(10.dp),
+        colors = sealbookFieldColors(),
+        shape = Radius.Md,
     )
 }
 
@@ -386,10 +385,10 @@ private fun TagFilterRow(tags: List<String>, selected: String?, onSelect: (Strin
             Text(
                 text = "#$tag",
                 color = if (active) Accent else TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Radius.Sm)
                     .background(if (active) AccentGlow else Surface)
                     .clickable { onSelect(tag) }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -402,9 +401,9 @@ private fun TagFilterRow(tags: List<String>, selected: String?, onSelect: (Strin
 private fun CollectionCard(name: String, tone: Color, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Radius.Lg)
             .background(Panel.copy(alpha = 0.6f))
-            .border(1.dp, Line, RoundedCornerShape(12.dp))
+            .border(1.dp, Line, Radius.Lg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -414,13 +413,13 @@ private fun CollectionCard(name: String, tone: Color, count: Int, onClick: () ->
         Text(
             text = name,
             color = TextPrimary,
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (count > 0) Text("$count", color = TextMuted, fontSize = 12.sp)
+        if (count > 0) Text("$count", color = TextMuted, fontSize = FontSize.Caption)
     }
 }
 
@@ -464,7 +463,7 @@ private fun BookmarkRow(
                 Text(
                     text = bookmark.title,
                     color = TextPrimary,
-                    fontSize = 14.sp,
+                    fontSize = FontSize.Body,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -472,7 +471,7 @@ private fun BookmarkRow(
                 Text(
                     text = host,
                     color = TextMuted,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -480,7 +479,7 @@ private fun BookmarkRow(
                     Text(
                         text = bookmark.tags.joinToString(" ") { "#$it" },
                         color = AccentDim,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -501,28 +500,28 @@ private fun BookmarkRow(
             containerColor = Elevated,
         ) {
             DropdownMenuItem(
-                text = { Text("Edit", color = TextPrimary, fontSize = 13.sp) },
+                text = { Text("Edit", color = TextPrimary, fontSize = FontSize.Body) },
                 onClick = {
                     showActions = false
                     onEdit()
                 },
             )
             DropdownMenuItem(
-                text = { Text("Copy link", color = TextPrimary, fontSize = 13.sp) },
+                text = { Text("Copy link", color = TextPrimary, fontSize = FontSize.Body) },
                 onClick = {
                     showActions = false
                     onCopy()
                 },
             )
             DropdownMenuItem(
-                text = { Text("Move", color = TextPrimary, fontSize = 13.sp) },
+                text = { Text("Move", color = TextPrimary, fontSize = FontSize.Body) },
                 onClick = {
                     showActions = false
                     onMove()
                 },
             )
             DropdownMenuItem(
-                text = { Text("Delete", color = Danger, fontSize = 13.sp) },
+                text = { Text("Delete", color = Danger, fontSize = FontSize.Body) },
                 onClick = {
                     showActions = false
                     onDelete()
@@ -534,32 +533,12 @@ private fun BookmarkRow(
 
 @Composable
 private fun BookmarksEmptyState(filtered: Boolean, loading: Boolean) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (loading) {
-            CircularProgressIndicator(color = Accent, strokeWidth = 2.dp)
-            return@Column
-        }
-        Icon(
-            Icons.Default.Bookmarks,
-            contentDescription = null,
-            tint = TextMuted,
-            modifier = Modifier.size(42.dp),
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = if (filtered) "No bookmarks match that." else "No bookmarks yet.",
-            color = TextMuted,
-            fontSize = 14.sp,
-        )
-        if (!filtered) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = "Tap the plus to save one.", color = TextMuted, fontSize = 12.sp)
-        }
-    }
+    EmptyState(
+        icon = Icons.Default.Bookmarks,
+        title = if (filtered) "No bookmarks match that." else "No bookmarks yet.",
+        body = if (!filtered) "Tap the plus to save one." else null,
+        loading = loading,
+    )
 }
 
 @Composable
@@ -578,23 +557,12 @@ internal fun BookmarkBanner(
     ) {
         Icon(icon, contentDescription = null, tint = tone, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = message, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        Text(text = message, color = TextPrimary, fontSize = FontSize.Caption, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
         IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(15.dp))
         }
     }
 }
-
-@Composable
-internal fun bookmarkFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AccentDim,
-    unfocusedBorderColor = Line,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary,
-    cursorColor = Accent,
-    focusedContainerColor = Surface,
-    unfocusedContainerColor = Surface,
-)
 
 /** The header's sort button, with the current order ticked in its menu. */
 @Composable

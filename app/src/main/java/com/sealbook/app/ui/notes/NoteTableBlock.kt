@@ -1,5 +1,9 @@
 package com.sealbook.app.ui.notes
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.theme.Radius
+import com.sealbook.app.ui.theme.FontSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -125,7 +129,7 @@ internal fun NoteTableBlock(
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val column = maxOf(MIN_COLUMN, maxWidth / model.columns)
-            val frame = RoundedCornerShape(8.dp)
+            val frame = Radius.Md
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -333,7 +337,7 @@ private fun TableCellField(
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = Elevated) {
             actions.forEach { action ->
                 DropdownMenuItem(
-                    text = { Text(action.label, color = TextPrimary, fontSize = 13.sp) },
+                    text = { Text(action.label, color = TextPrimary, fontSize = FontSize.Body) },
                     onClick = {
                         menuOpen = false
                         action.onClick()
@@ -361,7 +365,7 @@ private fun TableTools(
     onHeight: (Int?) -> Unit,
     onDelete: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Radius.Md
     Row(
         modifier = Modifier
             .padding(bottom = 6.dp)
@@ -415,7 +419,7 @@ private fun TableMenu(label: String, choices: List<MenuChoice>) {
                             Text(
                                 choice.label,
                                 color = if (choice.selected) TextPrimary else TextMuted,
-                                fontSize = 13.sp,
+                                fontSize = FontSize.Body,
                                 modifier = Modifier.padding(start = 10.dp),
                             )
                         }
@@ -435,9 +439,9 @@ private fun ToolText(label: String, enabled: Boolean = true, danger: Boolean = f
     Text(
         text = label,
         color = if (!enabled) TextMuted.copy(alpha = 0.4f) else if (danger) Danger else TextMuted,
-        fontSize = 12.sp,
+        fontSize = FontSize.Caption,
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Radius.Sm)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
     )

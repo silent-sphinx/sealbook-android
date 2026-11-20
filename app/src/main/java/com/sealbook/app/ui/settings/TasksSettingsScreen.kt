@@ -1,18 +1,17 @@
 package com.sealbook.app.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.model.DEFAULT_TASK_LIST_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.task.TaskRules
@@ -55,19 +54,7 @@ fun TasksSettingsScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Background)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
-                Text("Tasks", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            }
+            SealbookTopBar(title = "Tasks", onBack = onBack)
         },
     ) { padding ->
         Column(

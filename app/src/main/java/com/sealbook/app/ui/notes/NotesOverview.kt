@@ -68,7 +68,7 @@ fun NotesOverview(
         }
         item { SectionLabel("Recently modified", Modifier.padding(top = 10.dp, bottom = 8.dp)) }
         if (recent.isEmpty()) {
-            item { Text("No notes yet. Tap the plus to write one.", color = TextMuted, fontSize = 13.sp) }
+            item { Text("No notes yet. Tap the plus to write one.", color = TextMuted, fontSize = FontSize.Body) }
         }
         items(recent, key = { it.id }) { note ->
             RecentRow(
@@ -103,7 +103,7 @@ private fun NotebookCover(notebook: Notebook, count: Int, onOpen: () -> Unit, mo
                 Text(
                     text = notebook.name,
                     color = TextPrimary,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     fontWeight = FontWeight.Medium,
                     lineHeight = 15.sp,
                     maxLines = 4,
@@ -115,7 +115,7 @@ private fun NotebookCover(notebook: Notebook, count: Int, onOpen: () -> Unit, mo
                         .border(1.dp, Line, RoundedCornerShape(2.dp))
                         .padding(6.dp),
                 )
-                Text(text = "$count note${if (count == 1) "" else "s"}", color = TextMuted, fontSize = 12.sp)
+                Text(text = "$count note${if (count == 1) "" else "s"}", color = TextMuted, fontSize = FontSize.Caption)
             }
         }
         Box(
@@ -138,19 +138,19 @@ private fun RecentRow(note: Note, notebookName: String, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(note.title, color = TextPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(note.title, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 text = preview.ifEmpty { "Empty note" },
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(modifier = Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text(shortDate(note.updatedAt ?: note.createdAt), color = TextMuted, fontSize = 12.sp)
-            Text(notebookName, color = TextMuted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.widthIn(max = 110.dp), overflow = TextOverflow.Ellipsis)
+            Text(shortDate(note.updatedAt ?: note.createdAt), color = TextMuted, fontSize = FontSize.Caption)
+            Text(notebookName, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, modifier = Modifier.widthIn(max = 110.dp), overflow = TextOverflow.Ellipsis)
         }
     }
 }

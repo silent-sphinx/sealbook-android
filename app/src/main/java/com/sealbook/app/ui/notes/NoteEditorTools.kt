@@ -28,6 +28,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,7 +39,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.api.AttachmentClient
@@ -135,7 +136,7 @@ internal fun PhotoViewer(
                 failure != null -> Text(
                     failure.orEmpty(),
                     color = TextMuted,
-                    fontSize = 13.sp,
+                    fontSize = FontSize.Body,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp),
                 )
                 else -> CircularProgressIndicator(color = Accent, modifier = Modifier.align(Alignment.Center))
@@ -150,7 +151,7 @@ internal fun PhotoViewer(
                 Text(
                     attachment.filename,
                     color = Color.White,
-                    fontSize = 13.sp,
+                    fontSize = FontSize.Body,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 8.dp),

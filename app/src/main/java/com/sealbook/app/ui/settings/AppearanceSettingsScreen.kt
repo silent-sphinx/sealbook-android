@@ -2,22 +2,28 @@ package com.sealbook.app.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
@@ -42,19 +48,7 @@ fun AppearanceSettingsScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Background)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
-                Text("Appearance", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            }
+            SealbookTopBar(title = "Appearance", onBack = onBack)
         },
     ) { padding ->
         Column(
@@ -74,34 +68,115 @@ fun AppearanceSettingsScreen(
             }
 
             VaultSettingsCard(title = "Accent", subtitle = "Tints this app and the web client.") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AccentKey.entries.forEach { accent ->
-                        val selected = settings.accent == accent
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color(accent.base))
-                                .border(
-                                    width = if (selected) 2.dp else 1.dp,
-                                    color = if (selected) TextPrimary else Line,
-                                    shape = CircleShape,
-                                )
-                                .clickable { viewModel.setAccent(accent) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (selected) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = accent.label,
-                                    tint = Background,
-                                    modifier = Modifier.size(18.dp),
+                Column(
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(Space.Sm),
+                ) {
+                    AccentKey.entries.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.Sm)) {
+                            row.forEach { accent ->
+                                AccentTile(
+                                    accent = accent,
+                                    selected = settings.accent == accent,
+                                    onClick = { viewModel.setAccent(accent) },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(Space.Lg))
+                AccentSample()
             }
+        }
+    }
+}
+
+@Composable
+private fun AccentTile(
+    accent: AccentKey,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = Radius.Md
+    Row(
+        modifier = modifier
+            .heightIn(min = Control.TouchTarget)
+            .clip(shape)
+            .background(if (selected) AccentFaint else Surface)
+            .border(1.dp, if (selected) AccentLine else Line, shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = Space.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.Xs),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(IconSize.Sm)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(accent.base), Color(accent.dim)))),
+        )
+        Text(
+            text = accent.label,
+            color = TextPrimary,
+            fontSize = FontSize.Body,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(Icons.Default.Check, contentDescription = null, tint = Accent, modifier = Modifier.size(IconSize.Sm))
+        }
+    }
+}
+
+/**
+ * The accent in use on a primary action, a selection, a switch and a link, next
+ * to the destructive colour, so that Rose and Amber users can see danger stays
+ * distinct from their choice.
+ */
+@Composable
+private fun AccentSample() {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.Md)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .height(Control.Regular)
+                    .clip(Radius.Md)
+                    .background(Accent)
+                    .padding(horizontal = Space.Lg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Save", color = OnAccent, fontSize = FontSize.Body, fontWeight = FontWeight.SemiBold)
+            }
+            Box(
+                modifier = Modifier
+                    .height(Control.Regular)
+                    .clip(Radius.Md)
+                    .background(AccentSoft)
+                    .padding(horizontal = Space.Md),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Selected", color = Accent, fontSize = FontSize.Body, fontWeight = FontWeight.Medium)
+            }
+            Text("Link", color = Accent, fontSize = FontSize.Body, fontWeight = FontWeight.Medium)
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Switch(
+                checked = true,
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = OnAccent),
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Icon(Icons.Default.Delete, contentDescription = null, tint = Danger, modifier = Modifier.size(IconSize.Sm))
+            Text("Move to trash", color = Danger, fontSize = FontSize.Body, fontWeight = FontWeight.Medium)
         }
     }
 }

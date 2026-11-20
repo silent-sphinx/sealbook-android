@@ -4,18 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Event
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -232,7 +228,7 @@ fun MonthView(
                 Text(
                     text = label,
                     color = if (isToday) Accent else TextMuted,
-                    fontSize = 10.sp,
+                    fontSize = FontSize.Label,
                     fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
                     letterSpacing = 0.5.sp,
                     textAlign = TextAlign.Center,
@@ -306,7 +302,9 @@ private fun MonthCell(
     // cell so it meets its neighbours and the run draws as one unbroken line.
     // Anything that needs insetting does it itself.
     Column(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .background(if (isSelected) AccentFaint else Color.Transparent)
+            .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Full width and centred, with the row taller than the ring so there is
@@ -318,10 +316,10 @@ private fun MonthCell(
             DayNumberBadge(
                 day = day,
                 diameter = MONTH_DATE_CIRCLE,
-                fontSize = 10.sp,
+                fontSize = FontSize.Label,
                 fill = when {
                     isToday -> Accent
-                    isSelected -> Surface
+                    isSelected -> AccentSoft
                     else -> Color.Transparent
                 },
                 textColor = when {
@@ -360,7 +358,7 @@ private fun MonthCell(
             Text(
                 text = "•••",
                 color = TextMuted,
-                fontSize = 9.sp,
+                fontSize = FontSize.Label,
                 lineHeight = 9.sp,
                 maxLines = 1,
             )
@@ -405,7 +403,7 @@ private fun MonthChip(
                 // Calendar colours are user-chosen, so the label takes whichever
                 // of the two theme extremes the fill can actually carry.
                 color = if (isLegibleOnDark(color)) Background else TextPrimary,
-                fontSize = 8.sp,
+                fontSize = FontSize.Label,
                 lineHeight = 9.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -433,7 +431,7 @@ private fun HourGutter(modifier: Modifier = Modifier) {
                     Text(
                         text = formatHour(hour),
                         color = TextMuted,
-                        fontSize = 9.sp,
+                        fontSize = FontSize.Label,
                         lineHeight = GRID_LABEL_LINE,
                         maxLines = 1,
                         style = GRID_LABEL_STYLE,
@@ -544,7 +542,7 @@ private fun AllDayStrip(
             Text(
                 "All day",
                 color = TextMuted,
-                fontSize = 9.sp,
+                fontSize = FontSize.Label,
                 lineHeight = GRID_LABEL_LINE,
                 maxLines = 1,
                 style = GRID_LABEL_STYLE,
@@ -593,7 +591,7 @@ private fun AllDayStrip(
                             Text(
                                 text = if (startsHere || isFirstDayOfWeek(day)) event.title else "",
                                 color = if (isLegibleOnDark(color)) color else TextPrimary,
-                                fontSize = 9.sp,
+                                fontSize = FontSize.Label,
                                 lineHeight = GRID_LABEL_LINE,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -706,7 +704,7 @@ private fun DayColumn(
                     Text(
                         text = block.event.title,
                         color = if (isLegibleOnDark(color)) color else TextPrimary,
-                        fontSize = 10.sp,
+                        fontSize = FontSize.Label,
                         lineHeight = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = if (compact) 1 else 2,
@@ -717,7 +715,7 @@ private fun DayColumn(
                             Text(
                                 text = formatTime(it),
                                 color = TextMuted,
-                                fontSize = 9.sp,
+                                fontSize = FontSize.Label,
                                 lineHeight = 11.sp,
                                 maxLines = 1,
                             )
@@ -795,11 +793,11 @@ fun DayTimelineView(
             Text(
                 text = formatWeekdayLong(day),
                 color = if (day == today) Accent else TextPrimary,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(text = formatDayMonth(day), color = TextMuted, fontSize = 11.sp)
+            Text(text = formatDayMonth(day), color = TextMuted, fontSize = FontSize.Label)
         }
         HorizontalDivider(thickness = 1.dp, color = Line)
         AllDayStrip(listOf(day), occurrences, spans, calendars, null, onEditEvent, taskMarks, onOpenTask)
@@ -864,14 +862,14 @@ fun WeekTimelineView(
                             Text(
                                 text = formatWeekdayShort(day).uppercase(),
                                 color = TextMuted,
-                                fontSize = 9.sp,
+                                fontSize = FontSize.Label,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 1.sp,
                             )
                             DayNumberBadge(
                                 day = day,
                                 diameter = 24.dp,
-                                fontSize = 12.sp,
+                                fontSize = FontSize.Caption,
                                 fill = if (day == today) Accent else Color.Transparent,
                                 textColor = if (day == today) Background else TextPrimary,
                                 bold = day == today || day == selected,
@@ -976,7 +974,7 @@ private fun YearMonth(
         Text(
             text = formatMonth(month),
             color = if (isCurrentMonth) Accent else TextPrimary,
-            fontSize = 11.sp,
+            fontSize = FontSize.Label,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(modifier = Modifier.height(3.dp))
@@ -985,7 +983,7 @@ private fun YearMonth(
                 Text(
                     text = label,
                     color = TextMuted.copy(alpha = 0.7f),
-                    fontSize = 7.sp,
+                    fontSize = FontSize.Label,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
@@ -1006,7 +1004,7 @@ private fun YearMonth(
                             DayNumberBadge(
                                 day = day,
                                 diameter = 13.dp,
-                                fontSize = 7.sp,
+                                fontSize = FontSize.Label,
                                 fill = when {
                                     day == today -> Accent
                                     day == selected -> Surface

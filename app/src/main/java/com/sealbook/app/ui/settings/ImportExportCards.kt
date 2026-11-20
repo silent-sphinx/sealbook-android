@@ -1,5 +1,9 @@
 package com.sealbook.app.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -11,7 +15,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
@@ -22,8 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 
 /** A file an export hands to the system's save dialog. */
@@ -79,20 +81,17 @@ internal fun ImportCard(
     }
     VaultSettingsCard(title = "Import $noun", subtitle = "From $sources.") {
         targets()
-        OutlinedButton(
+        SbButton(
+            text = "Choose a file",
             onClick = {
                 error = null
                 openLauncher.launch(mimeTypes)
             },
+            icon = Icons.Default.FileUpload,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
-            shape = RoundedCornerShape(10.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-        ) {
-            Icon(Icons.Default.FileUpload, contentDescription = null, tint = Accent, modifier = Modifier.size(17.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Choose a file", color = TextPrimary, fontSize = 13.sp)
-        }
+            modifier = Modifier.fillMaxWidth(),
+            tone = ButtonTone.Secondary,
+        )
         error?.let { VaultSettingsNotice(message = it, tone = Danger, onDismiss = { error = null }) }
         review()
     }
@@ -132,24 +131,20 @@ internal fun ExportCard(
         subtitle = "Saved as a file. It leaves the vault unencrypted, so keep it somewhere you trust.",
     ) {
         choices()
-        Button(
+        SbButton(
+            text = "Export & save",
             onClick = {
                 notice = null
                 val file = onExport()
                 pending = file
                 saveLauncher.launch(file)
             },
+            icon = Icons.Default.FileDownload,
             enabled = available > 0,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth().height(44.dp),
-        ) {
-            Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(17.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Export & save", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        }
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (available == 0) {
-            Text("Nothing to export here yet.", color = TextMuted, fontSize = 12.sp)
+            Text("Nothing to export here yet.", color = TextMuted, fontSize = FontSize.Caption)
         }
         notice?.let { (message, isError) ->
             VaultSettingsNotice(message = message, tone = if (isError) Danger else Success, onDismiss = { notice = null })
@@ -164,7 +159,7 @@ internal fun ImportReview(
     subtitle: String?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Radius.Md
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -175,8 +170,8 @@ internal fun ImportReview(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        subtitle?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
+        Text(title, color = TextPrimary, fontSize = FontSize.Body, fontWeight = FontWeight.SemiBold)
+        subtitle?.let { Text(it, color = TextMuted, fontSize = FontSize.Caption) }
         content()
     }
 }
@@ -189,23 +184,18 @@ internal fun ImportReviewActions(
     onConfirm: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-        OutlinedButton(
+        SbButton(
+            text = "Cancel",
             onClick = onCancel,
-            modifier = Modifier.weight(1f).height(44.dp),
-            shape = RoundedCornerShape(10.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-        ) {
-            Text("Cancel", color = TextMuted, fontSize = 13.sp)
-        }
-        Button(
+            modifier = Modifier.weight(1f),
+            tone = ButtonTone.Secondary,
+        )
+        SbButton(
+            text = confirmLabel,
             onClick = onConfirm,
             enabled = confirmEnabled,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-            shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(2f).height(44.dp),
-        ) {
-            Text(confirmLabel, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        }
+        )
     }
 }
 
@@ -226,16 +216,16 @@ internal fun <T> SettingsDropdown(
             value = options.firstOrNull { it.value == selected }?.label ?: placeholder,
             onValueChange = {},
             readOnly = true,
-            label = { Text(label, fontSize = 12.sp) },
+            label = { Text(label, fontSize = FontSize.Caption) },
             trailingIcon = if (choosable) {
                 { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) }
             } else {
                 null
             },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = formTextFieldColors(),
-            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+            shape = Radius.Md,
+            colors = sealbookFieldColors(),
+            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth(),

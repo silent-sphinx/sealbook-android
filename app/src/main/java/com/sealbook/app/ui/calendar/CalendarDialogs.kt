@@ -1,12 +1,15 @@
 package com.sealbook.app.ui.calendar
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,12 +30,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.DEFAULT_CALENDAR_COLOR
 import com.sealbook.app.ui.components.PaletteGrid
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 
 /**
@@ -86,7 +88,7 @@ fun CalendarListSheet(
                     Text(
                         "Tap a colour to show or hide a calendar on the grid.",
                         color = TextMuted,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                     )
                 }
                 IconButton(onClick = onCreate) {
@@ -98,19 +100,17 @@ fun CalendarListSheet(
 
             Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 when {
-                    calendars.isEmpty() && archivedCalendars.isEmpty() -> OutlinedButton(
-                        onClick = onCreate,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                    ) {
-                        Text("Create your first calendar", color = TextMuted, fontSize = 13.sp)
-                    }
+                    calendars.isEmpty() && archivedCalendars.isEmpty() -> SbButton(
+     text = "Create your first calendar",
+     onClick = onCreate,
+     modifier = Modifier.fillMaxWidth(),
+     tone = ButtonTone.Secondary,
+ )
 
                     calendars.isEmpty() -> Text(
                         text = "Every calendar is archived. Restore one below to use it again.",
                         color = TextMuted,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
 
@@ -130,7 +130,7 @@ fun CalendarListSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Radius.Md)
                             .clickable { archivedOpen = !archivedOpen }
                             .padding(vertical = 10.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -138,7 +138,7 @@ fun CalendarListSheet(
                         Text(
                             text = "Archived (${archivedCalendars.size})",
                             color = TextMuted,
-                            fontSize = 12.sp,
+                            fontSize = FontSize.Caption,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
@@ -170,7 +170,7 @@ fun CalendarListSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Radius.Md)
                         .toggleable(value = showTasks == true, role = Role.Checkbox, onValueChange = { onToggleTasks() })
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -180,7 +180,7 @@ fun CalendarListSheet(
                     Text(
                         "Show tasks with a due date",
                         color = if (showTasks) TextPrimary else TextMuted,
-                        fontSize = 13.sp,
+                        fontSize = FontSize.Body,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -188,7 +188,7 @@ fun CalendarListSheet(
 
             if (calendars.any { !visibleCalendarIds.contains(it.id) }) {
                 TextButton(onClick = onShowAll, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text("Show all calendars", color = Accent, fontSize = 12.sp)
+                    Text("Show all calendars", color = Accent, fontSize = FontSize.Caption)
                 }
             }
         }
@@ -212,7 +212,7 @@ private fun ArchivedCalendarRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Radius.Md)
             .toggleable(value = shown, role = Role.Checkbox, onValueChange = { onToggleVisibility() })
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +223,7 @@ private fun ArchivedCalendarRow(
             Text(
                 text = calendar.name,
                 color = if (shown) TextPrimary else TextMuted,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -234,7 +234,7 @@ private fun ArchivedCalendarRow(
                     append(if (shown) ", showing" else ", archived")
                 },
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
             )
         }
         IconButton(onClick = onRestore) {
@@ -268,7 +268,7 @@ private fun CalendarRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Radius.Md)
             .toggleable(value = !hidden, role = Role.Checkbox, onValueChange = { onToggleVisibility() })
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -279,7 +279,7 @@ private fun CalendarRow(
             Text(
                 text = calendar.name,
                 color = if (hidden) TextMuted else TextPrimary,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -287,7 +287,7 @@ private fun CalendarRow(
             Text(
                 text = if (eventCount == 1) "1 event" else "$eventCount events",
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
             )
         }
         IconButton(onClick = onToggleFavorite) {
@@ -384,17 +384,17 @@ fun CalendarEditDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    placeholder = { Text("Personal", color = TextMuted, fontSize = 13.sp) },
-                    label = { Text("Name", fontSize = 12.sp) },
+                    placeholder = { Text("Personal", color = TextMuted, fontSize = FontSize.Body) },
+                    label = { Text("Name", fontSize = FontSize.Caption) },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = formTextFieldColors(),
-                    textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                    shape = Radius.Md,
+                    colors = sealbookFieldColors(),
+                    textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
                 Column {
-                    Text("Colour", color = TextMuted, fontSize = 12.sp)
+                    Text("Colour", color = TextMuted, fontSize = FontSize.Caption)
                     Spacer(modifier = Modifier.height(8.dp))
                     PaletteGrid(selected = color) { color = it }
                 }
@@ -402,14 +402,14 @@ fun CalendarEditDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Radius.Md)
                         .toggleable(value = favorite, role = Role.Switch, onValueChange = { favorite = it })
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Favourite", color = TextPrimary, fontSize = 13.sp)
-                        Text("Sorted to the top of the list.", color = TextMuted, fontSize = 12.sp)
+                        Text("Favourite", color = TextPrimary, fontSize = FontSize.Body)
+                        Text("Sorted to the top of the list.", color = TextMuted, fontSize = FontSize.Caption)
                     }
                     Switch(
                         checked = favorite,
@@ -430,7 +430,7 @@ fun CalendarEditDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Radius.Md)
                             .toggleable(
                                 value = archived,
                                 enabled = archiveAllowed,
@@ -444,7 +444,7 @@ fun CalendarEditDialog(
                             Text(
                                 "Archived",
                                 color = if (archiveAllowed) TextPrimary else TextMuted,
-                                fontSize = 13.sp,
+                                fontSize = FontSize.Body,
                             )
                             Text(
                                 text = when {
@@ -461,7 +461,7 @@ fun CalendarEditDialog(
                                             "event${if (eventCount == 1) "" else "s"} stay in your vault."
                                 },
                                 color = TextMuted,
-                                fontSize = 12.sp,
+                                fontSize = FontSize.Caption,
                             )
                         }
                         Switch(
@@ -485,20 +485,17 @@ fun CalendarEditDialog(
                         enabled = !isLoading,
                         contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
-                        Text("Delete calendar", color = Danger, fontSize = 13.sp)
+                        Text("Delete calendar", color = Danger, fontSize = FontSize.Body)
                     }
                 }
             }
         },
         confirmButton = {
-            Button(
+            SbButton(
+                text = if (editing != null) "Save" else "Create",
                 onClick = { onSave(name.trim(), color, favorite, archived) },
                 enabled = name.isNotBlank() && !isLoading,
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                shape = RoundedCornerShape(8.dp),
-            ) {
-                Text(if (editing != null) "Save" else "Create", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) }
@@ -519,20 +516,18 @@ fun CalendarEditDialog(
                             "move to the trash, where they can be restored for 30 days."
                     },
                     color = TextMuted,
-                    fontSize = 13.sp,
+                    fontSize = FontSize.Body,
                 )
             },
             confirmButton = {
-                Button(
+                SbButton(
+                    text = "Delete calendar",
                     onClick = {
                         confirmDelete = false
                         onDelete()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Background),
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Text("Delete calendar")
-                }
+                    tone = ButtonTone.Danger,
+                )
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) { Text("Cancel", color = TextMuted) }
@@ -554,7 +549,7 @@ fun CalendarProgressDialog(title: String, description: String, current: Int, tot
         title = { Text(title, color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column {
-                Text(description, color = TextMuted, fontSize = 12.sp)
+                Text(description, color = TextMuted, fontSize = FontSize.Caption)
                 Spacer(modifier = Modifier.height(14.dp))
                 LinearProgressIndicator(
                     progress = { if (total > 0) current.toFloat() / total else 0f },
@@ -566,7 +561,7 @@ fun CalendarProgressDialog(title: String, description: String, current: Int, tot
                 Text(
                     text = if (total > 0) "$current of $total" else "Preparing…",
                     color = TextMuted,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                 )
             }
         },

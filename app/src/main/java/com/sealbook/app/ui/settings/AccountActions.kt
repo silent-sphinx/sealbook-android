@@ -1,18 +1,20 @@
 package com.sealbook.app.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
 import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
@@ -46,7 +48,7 @@ fun AccountNameSection(
             label = { Text("New account name") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            colors = formTextFieldColors(),
+            colors = sealbookFieldColors(),
         )
         OutlinedTextField(
             value = password,
@@ -55,16 +57,13 @@ fun AccountNameSection(
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            colors = formTextFieldColors(),
+            colors = sealbookFieldColors(),
         )
-        Button(
+        SbButton(
+            text = if (uiState.renaming) "Changing..." else "Change account name",
             onClick = { viewModel.changeUsername(newName, password) },
             enabled = newName.isNotBlank() && password.isNotEmpty() && !uiState.renaming,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-            shape = RoundedCornerShape(10.dp),
-        ) {
-            Text(if (uiState.renaming) "Changing..." else "Change account name", fontSize = 13.sp)
-        }
+        )
         uiState.renameError?.let { message ->
             VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearAccountErrors)
         }
@@ -91,20 +90,17 @@ fun DeleteAccountSection(
         if (uiState.accountDeleted) onDeleted()
     }
 
-    OutlinedButton(
+    SbButton(
+        text = "Delete account...",
         onClick = {
             typedName = ""
             password = ""
             viewModel.clearAccountErrors()
             confirming = true
         },
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        shape = RoundedCornerShape(10.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Danger),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-    ) {
-        Text("Delete account...")
-    }
+        modifier = Modifier.fillMaxWidth(),
+        tone = ButtonTone.DangerSecondary,
+    )
     Text(
         "Deletes the account and everything in it from the server, on every device.",
         color = TextMuted,
@@ -115,7 +111,7 @@ fun DeleteAccountSection(
         AlertDialog(
             onDismissRequest = { if (!uiState.deleting) confirming = false },
             containerColor = Panel,
-            shape = RoundedCornerShape(14.dp),
+            shape = Radius.Lg,
             title = { Text("Delete account?", color = TextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -137,7 +133,7 @@ fun DeleteAccountSection(
                         placeholder = { Text(username, color = TextMuted, fontFamily = FontFamily.Monospace) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = formTextFieldColors(),
+                        colors = sealbookFieldColors(),
                     )
                     OutlinedTextField(
                         value = password,
@@ -146,7 +142,7 @@ fun DeleteAccountSection(
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = formTextFieldColors(),
+                        colors = sealbookFieldColors(),
                     )
                     uiState.deleteError?.let {
                         Text(it, color = Danger, style = MaterialTheme.typography.bodySmall)

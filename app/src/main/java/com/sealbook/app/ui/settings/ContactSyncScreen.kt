@@ -1,5 +1,9 @@
 package com.sealbook.app.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
 import android.Manifest
 import android.app.Application
 import android.content.Intent
@@ -13,10 +17,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.ContactSyncField
 import com.sealbook.app.sync.ContactSyncPhase
@@ -98,19 +101,7 @@ fun ContactSyncScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Background)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
-                Text("Phone Contacts sync", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            }
+            SealbookTopBar(title = "Phone Contacts sync", onBack = onBack)
         }
     ) { padding ->
         Column(
@@ -212,17 +203,13 @@ fun ContactSyncScreen(
             )
 
             if (state.enabled) {
-                OutlinedButton(
+                SbButton(
+                    text = "Turn off and remove from phone",
                     onClick = { syncViewModel.disable() },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-                ) {
-                    Icon(Icons.Default.SyncDisabled, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Turn off and remove from phone")
-                }
+                    icon = Icons.Default.SyncDisabled,
+                    modifier = Modifier.fillMaxWidth(),
+                    tone = ButtonTone.DangerSecondary,
+                )
             }
         }
     }
@@ -310,32 +297,25 @@ private fun StatusCard(
 
         Spacer(modifier = Modifier.height(14.dp))
         when {
-            !state.enabled -> Button(
-                onClick = onEnable,
-                enabled = state.booksLoaded,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
-            ) {
-                Text("Turn on phone sync")
-            }
-            state.busy -> OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.fillMaxWidth(),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary)
-            ) {
-                Text("Cancel sync")
-            }
-            else -> Button(
-                onClick = onSyncNow,
-                enabled = state.hasPermission,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
-            ) {
-                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Sync now")
-            }
+            !state.enabled -> SbButton(
+     text = "Turn on phone sync",
+     onClick = onEnable,
+     enabled = state.booksLoaded,
+     modifier = Modifier.fillMaxWidth(),
+ )
+            state.busy -> SbButton(
+     text = "Cancel sync",
+     onClick = onCancel,
+     modifier = Modifier.fillMaxWidth(),
+     tone = ButtonTone.Secondary,
+ )
+            else -> SbButton(
+     text = "Sync now",
+     onClick = onSyncNow,
+     icon = Icons.Default.Sync,
+     enabled = state.hasPermission,
+     modifier = Modifier.fillMaxWidth(),
+ )
         }
     }
 }

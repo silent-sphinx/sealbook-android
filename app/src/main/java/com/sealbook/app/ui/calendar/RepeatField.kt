@@ -1,10 +1,13 @@
 package com.sealbook.app.ui.calendar
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.theme.Radius
+import com.sealbook.app.ui.theme.FontSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -14,18 +17,15 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.calendar.Recurrence
 import com.sealbook.app.data.model.NthWeekday
 import com.sealbook.app.data.model.RecurrenceFrequency
 import com.sealbook.app.data.model.RecurrenceRule
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import java.time.LocalDate
 
 /**
@@ -99,12 +99,12 @@ fun RepeatField(
                 value = choice.label,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Repeat", fontSize = 12.sp) },
+                label = { Text("Repeat", fontSize = FontSize.Caption) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = repeatMenu) },
                 singleLine = true,
-                textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                shape = RoundedCornerShape(10.dp),
-                colors = formTextFieldColors(),
+                textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
+                shape = Radius.Md,
+                colors = sealbookFieldColors(),
                 modifier = Modifier
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     .fillMaxWidth(),
@@ -112,7 +112,7 @@ fun RepeatField(
             ExposedDropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
                 RepeatChoice.entries.forEach { entry ->
                     DropdownMenuItem(
-                        text = { Text(entry.label, fontSize = 13.sp) },
+                        text = { Text(entry.label, fontSize = FontSize.Body) },
                         onClick = {
                             onChoice(entry)
                             repeatMenu = false
@@ -132,11 +132,11 @@ fun RepeatField(
                     onValueChange = { value ->
                         onCustom(customFrequency, value.filter { it.isDigit() }.take(2).toIntOrNull() ?: 1)
                     },
-                    label = { Text("Every", fontSize = 12.sp) },
+                    label = { Text("Every", fontSize = FontSize.Caption) },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = formTextFieldColors(),
-                    textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                    shape = Radius.Md,
+                    colors = sealbookFieldColors(),
+                    textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
                     modifier = Modifier.weight(1f),
                 )
                 ExposedDropdownMenuBox(
@@ -148,12 +148,12 @@ fun RepeatField(
                         value = periodLabel(customFrequency),
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Period", fontSize = 12.sp) },
+                        label = { Text("Period", fontSize = FontSize.Caption) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = frequencyMenu) },
                         singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = formTextFieldColors(),
+                        textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
+                        shape = Radius.Md,
+                        colors = sealbookFieldColors(),
                         modifier = Modifier
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             .fillMaxWidth(),
@@ -161,7 +161,7 @@ fun RepeatField(
                     ExposedDropdownMenu(expanded = frequencyMenu, onDismissRequest = { frequencyMenu = false }) {
                         RecurrenceFrequency.entries.forEach { frequency ->
                             DropdownMenuItem(
-                                text = { Text(periodLabel(frequency), fontSize = 13.sp) },
+                                text = { Text(periodLabel(frequency), fontSize = FontSize.Body) },
                                 onClick = {
                                     onCustom(frequency, customInterval)
                                     frequencyMenu = false

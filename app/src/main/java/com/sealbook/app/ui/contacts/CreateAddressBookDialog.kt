@@ -1,12 +1,14 @@
 package com.sealbook.app.ui.contacts
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.SbButton
+import com.sealbook.app.ui.components.sealbookFieldColors
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.ui.theme.*
 
@@ -27,22 +29,15 @@ fun CreateAddressBookDialog(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                placeholder = { Text("Address book name", color = TextMuted, fontSize = 13.sp) },
+                placeholder = { Text("Address book name", color = TextMuted, fontSize = FontSize.Body) },
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp),
+                shape = Radius.Md,
                 modifier = Modifier.fillMaxWidth(),
-                colors = formTextFieldColors()
+                colors = sealbookFieldColors()
             )
         },
         confirmButton = {
-            Button(
-                onClick = { onCreate(name.trim()) },
-                enabled = name.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Create")
-            }
+            SbButton(text = "Create", onClick = { onCreate(name.trim()) }, enabled = name.isNotBlank())
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {

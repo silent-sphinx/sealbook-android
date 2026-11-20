@@ -1,11 +1,12 @@
 package com.sealbook.app.ui.contacts
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -14,8 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.model.*
 import androidx.compose.ui.graphics.Color
 import com.sealbook.app.data.contact.ContactSerialization
@@ -133,16 +132,14 @@ private fun DeleteAddressBookDialog(
             }
         },
         confirmButton = {
-            Button(
+            SbButton(
+                text = "Delete",
                 onClick = {
                     onDeleteBook(book.id, moveDestinationId)
                     close()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = androidx.compose.ui.graphics.Color.White),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Delete", fontWeight = FontWeight.SemiBold)
-            }
+                tone = ButtonTone.Danger,
+            )
         },
         dismissButton = {
             TextButton(onClick = close) {

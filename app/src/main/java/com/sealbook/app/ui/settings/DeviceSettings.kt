@@ -1,5 +1,9 @@
 package com.sealbook.app.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,7 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
@@ -37,7 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsUiState
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
@@ -69,9 +72,9 @@ fun DevicesSection(
         val devices = uiState.devices
         when {
             devices == null && uiState.devicesError == null ->
-                Text("Loading devices...", color = TextMuted, fontSize = 12.sp)
+                Text("Loading devices...", color = TextMuted, fontSize = FontSize.Caption)
             devices != null && devices.isEmpty() ->
-                Text("No devices found.", color = TextMuted, fontSize = 12.sp)
+                Text("No devices found.", color = TextMuted, fontSize = FontSize.Caption)
             devices != null -> devices.forEach { device ->
                 DeviceRow(
                     device = device,
@@ -131,7 +134,7 @@ private fun DeviceRow(device: CoreDeviceEntry, enabled: Boolean, onRename: () ->
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .border(1.dp, Line, RoundedCornerShape(8.dp)),
+                .border(1.dp, Line, Radius.Md),
             contentAlignment = Alignment.Center,
         ) {
             Icon(iconFor(device.kind), contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
@@ -141,7 +144,7 @@ private fun DeviceRow(device: CoreDeviceEntry, enabled: Boolean, onRename: () ->
             Text(
                 device.name,
                 color = TextPrimary,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -155,25 +158,22 @@ private fun DeviceRow(device: CoreDeviceEntry, enabled: Boolean, onRename: () ->
                     append(device.detail)
                 },
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         TextButton(onClick = onRename, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp)) {
-            Text("Rename", color = TextPrimary, fontSize = 12.sp)
+            Text("Rename", color = TextPrimary, fontSize = FontSize.Caption)
         }
         if (!device.isCurrent) {
-            OutlinedButton(
+            SbButton(
+                text = "Revoke",
                 onClick = onRevoke,
                 enabled = enabled,
-                shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                modifier = Modifier.height(32.dp),
-            ) {
-                Text("Revoke", color = TextPrimary, fontSize = 12.sp)
-            }
+                tone = ButtonTone.Secondary,
+                compact = true,
+            )
         }
     }
 }
@@ -190,7 +190,7 @@ private fun RenameDeviceDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
+        shape = Radius.Lg,
         title = { Text("Rename device", color = TextPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,7 +203,7 @@ private fun RenameDeviceDialog(
                     singleLine = true,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = formTextFieldColors(),
+                    colors = sealbookFieldColors(),
                 )
             }
         },
@@ -258,21 +258,15 @@ fun RecoveryPhraseSection(
             VaultSettingsNotice(message = it, tone = Accent, onDismiss = viewModel::clearRotationMessages)
         }
         uiState.newPhrase?.let { NewPhraseCard(it) }
-        OutlinedButton(
+        SbButton(
+            text = if (uiState.rotatingFor == "") "Generating..." else "Generate new phrase...",
             onClick = {
                 viewModel.clearRotationMessages()
                 confirming = true
             },
             enabled = uiState.rotatingFor == null,
-            shape = RoundedCornerShape(10.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-        ) {
-            Text(
-                if (uiState.rotatingFor == "") "Generating..." else "Generate new phrase...",
-                color = TextPrimary,
-                fontSize = 13.sp,
-            )
-        }
+            tone = ButtonTone.Secondary,
+        )
     }
 
     if (confirming) {
@@ -318,7 +312,7 @@ private fun RotationDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
+        shape = Radius.Lg,
         title = { Text(title, color = TextPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -342,10 +336,10 @@ private fun RotationDialog(
                     singleLine = true,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = formTextFieldColors(),
+                    colors = sealbookFieldColors(),
                 )
                 uiState.rotationProgress?.takeIf { busy && it.second > 0 }?.let { (done, total) ->
-                    Text("Re-encrypting $done of $total...", color = TextMuted, fontSize = 12.sp)
+                    Text("Re-encrypting $done of $total...", color = TextMuted, fontSize = FontSize.Caption)
                 }
                 uiState.rotationError?.let {
                     Text(it, color = Danger, style = MaterialTheme.typography.bodySmall)
@@ -392,18 +386,18 @@ private fun NewPhraseCard(phrase: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Accent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+            .border(1.dp, Accent.copy(alpha = 0.3f), Radius.Lg)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             "NEW RECOVERY PHRASE",
             color = Accent,
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.5.sp,
         )
-        Text("Save it now. The previous phrase no longer works.", color = TextMuted, fontSize = 12.sp)
+        Text("Save it now. The previous phrase no longer works.", color = TextMuted, fontSize = FontSize.Caption)
         words.chunked(2).forEachIndexed { row, pair ->
             Row(modifier = Modifier.fillMaxWidth()) {
                 pair.forEachIndexed { column, word ->
@@ -411,18 +405,19 @@ private fun NewPhraseCard(phrase: String) {
                         Text(
                             "${row * 2 + column + 1}",
                             color = TextMuted,
-                            fontSize = 12.sp,
+                            fontSize = FontSize.Caption,
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.width(22.dp),
                         )
-                        Text(word, color = TextPrimary, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+                        Text(word, color = TextPrimary, fontSize = FontSize.Caption, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
                     }
                 }
                 if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+            SbButton(
+                text = if (copied) "Copied" else "Copy all",
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val clip = ClipData.newPlainText("Recovery words", words.joinToString(" "))
@@ -432,25 +427,14 @@ private fun NewPhraseCard(phrase: String) {
                     clipboard.setPrimaryClip(clip)
                     copied = true
                 },
-                shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-            ) {
-                Icon(
-                    if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
-                    contentDescription = null,
-                    tint = TextPrimary,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (copied) "Copied" else "Copy all", color = TextPrimary, fontSize = 12.sp)
-            }
-            OutlinedButton(
+                icon = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                tone = ButtonTone.Secondary,
+            )
+            SbButton(
+                text = "Save .txt",
                 onClick = { save.launch("sealbook-new-recovery-words.txt") },
-                shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-            ) {
-                Text("Save .txt", color = TextPrimary, fontSize = 12.sp)
-            }
+                tone = ButtonTone.Secondary,
+            )
         }
     }
 }

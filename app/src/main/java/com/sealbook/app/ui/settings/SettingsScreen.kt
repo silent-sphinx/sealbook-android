@@ -1,15 +1,17 @@
 package com.sealbook.app.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
+import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.ui.components.PairingQrScanner
 import com.sealbook.app.ui.components.pairingWordsFromScan
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Backup
@@ -27,10 +29,8 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -39,7 +39,7 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.ui.contacts.AddressBookManageSheet
 import com.sealbook.app.ui.calendar.CalendarProgressDialog
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
@@ -93,19 +93,7 @@ fun SettingsScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Background)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
-                Text(section.title, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            }
+            SealbookTopBar(title = section.title, onBack = onBack)
         }
     ) { padding ->
         Column(
@@ -144,7 +132,7 @@ fun SettingsScreen(
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = formTextFieldColors()
+                            colors = sealbookFieldColors()
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
@@ -154,7 +142,7 @@ fun SettingsScreen(
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = formTextFieldColors()
+                            colors = sealbookFieldColors()
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
@@ -164,10 +152,11 @@ fun SettingsScreen(
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = formTextFieldColors()
+                            colors = sealbookFieldColors()
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        Button(
+                        SbButton(
+                            text = "Change password",
                             onClick = {
                                 passwordMessage = when {
                                     newPassword.length < 8 -> "New password must be at least 8 characters."
@@ -180,10 +169,7 @@ fun SettingsScreen(
                             },
                             enabled = currentPassword.isNotBlank() && newPassword.isNotBlank() && confirmPassword.isNotBlank() && !uiState.isLoading,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
-                        ) {
-                            Text("Change password")
-                        }
+                        )
                         passwordMessage?.let { message ->
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(message, color = if (message.startsWith("Password updated") || message.startsWith("Updating")) Accent else Danger, style = MaterialTheme.typography.bodySmall)
@@ -242,25 +228,29 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { viewModel.cancelPair() }, modifier = Modifier.weight(1f)) {
-                                        Text("Don't approve")
-                                    }
-                                    Button(
+                                    SbButton(
+                                        text = "Don't approve",
+                                        onClick = { viewModel.cancelPair() },
+                                        modifier = Modifier.weight(1f),
+                                        tone = ButtonTone.Secondary,
+                                    )
+                                    SbButton(
+                                        text = "Approve",
                                         onClick = { viewModel.approvePair() },
                                         enabled = !uiState.isPairingBusy,
                                         modifier = Modifier.weight(1f),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
-                                    ) {
-                                        Text("Approve")
-                                    }
+                                    )
                                 }
                             }
                             uiState.pairResponse != null -> {
                                 Text("Waiting for the new device…", color = TextMuted, style = MaterialTheme.typography.bodySmall)
                                 Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedButton(onClick = { viewModel.cancelPair() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Cancel")
-                                }
+                                SbButton(
+                                    text = "Cancel",
+                                    onClick = { viewModel.cancelPair() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    tone = ButtonTone.Secondary,
+                                )
                             }
                             scanning -> {
                                 PairingQrScanner(
@@ -271,9 +261,12 @@ fun SettingsScreen(
                                     },
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedButton(onClick = { scanning = false }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Type the words instead")
-                                }
+                                SbButton(
+                                    text = "Type the words instead",
+                                    onClick = { scanning = false },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    tone = ButtonTone.Secondary,
+                                )
                             }
                             else -> {
                                 OutlinedTextField(
@@ -282,25 +275,23 @@ fun SettingsScreen(
                                     placeholder = { Text("The eight words on the new device", color = TextMuted) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = formTextFieldColors()
+                                    colors = sealbookFieldColors()
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(
+                                    SbButton(
+                                        text = "Scan QR code",
                                         onClick = { scanning = true },
                                         enabled = !uiState.isPairingBusy,
                                         modifier = Modifier.weight(1f),
-                                    ) {
-                                        Text("Scan QR code")
-                                    }
-                                    Button(
+                                        tone = ButtonTone.Secondary,
+                                    )
+                                    SbButton(
+                                        text = "Connect",
                                         onClick = { viewModel.respondToPairCode(pairCodeInput) },
                                         enabled = pairCodeInput.isNotBlank() && !uiState.isPairingBusy,
                                         modifier = Modifier.weight(1f),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background)
-                                    ) {
-                                        Text("Connect")
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -361,7 +352,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showSignOutConfirm = false },
             containerColor = Panel,
-            shape = RoundedCornerShape(14.dp),
+            shape = Radius.Lg,
             title = { Text("Sign out of this device?", color = TextPrimary) },
             text = {
                 val sync = VaultStore.of(session).state.collectAsState().value
@@ -427,7 +418,7 @@ fun SettingsScreen(
 internal fun SettingsSection(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         color = Panel,
-        shape = RoundedCornerShape(12.dp),
+        shape = Radius.Lg,
         border = androidx.compose.foundation.BorderStroke(1.dp, Line),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -501,28 +492,21 @@ private fun AccountMenu(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-        Button(
+        SbButton(
+            text = "Lock vault",
             onClick = onLock,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Surface, contentColor = TextPrimary)
-        ) {
-            Icon(Icons.Default.Lock, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Lock vault")
-        }
+            icon = Icons.Default.Lock,
+            modifier = Modifier.fillMaxWidth(),
+            tone = ButtonTone.Secondary,
+        )
         Spacer(modifier = Modifier.height(10.dp))
-        OutlinedButton(
+        SbButton(
+            text = "Sign out of this device...",
             onClick = onSignOut,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Sign out of this device...")
-        }
+            icon = Icons.AutoMirrored.Filled.Logout,
+            modifier = Modifier.fillMaxWidth(),
+            tone = ButtonTone.DangerSecondary,
+        )
         Text(
             "Removes this device's keys from this phone. Your account and everything " +
                 "in it stays on the server.",

@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -21,6 +20,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,22 +33,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
 import com.sealbook.app.ui.components.LegacyRosterBanner
 import com.sealbook.app.ui.components.ScopeBar
-import com.sealbook.app.ui.components.SealbookLockButton
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookMenuItem
-import com.sealbook.app.ui.components.SealbookRefreshAction
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.TonePill
+import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.NotesViewModel
 import com.sealbook.app.viewmodel.NotesViewModelFactory
@@ -125,6 +124,7 @@ fun NotesScreen(
         topBar = {
             SealbookTopBar(
                 title = "Notes",
+                busy = uiState.isLoading,
                 session = session,
                 actions = {
                     SealbookTopBarAction(
@@ -140,14 +140,12 @@ fun NotesScreen(
                         contentDescription = "Notebooks",
                         onClick = { showNotebookSheet = true },
                     )
-                    SealbookRefreshAction(busy = uiState.isLoading, onClick = viewModel::loadVault)
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash) { dismiss ->
+                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = viewModel::loadVault, onLock = onLock) { dismiss ->
                         SealbookMenuItem("Import and export") {
                             dismiss()
                             viewModel.openImportExportDialog()
                         }
                     }
-                    SealbookLockButton(onClick = onLock)
                 },
                 content = {
                     AnimatedVisibility(visible = showSearch) {
@@ -183,7 +181,7 @@ fun NotesScreen(
                 modifier = Modifier
                     .padding(bottom = 4.dp)
                     .size(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(Radius.Lg)
                     .background(Accent)
                     .clickable { viewModel.newNote() },
                 contentAlignment = Alignment.Center,
@@ -329,7 +327,7 @@ private fun NoteSearchField(
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .focusRequester(focusRequester),
-        placeholder = { Text("Search notes", color = TextMuted, fontSize = 14.sp) },
+        placeholder = { Text("Search notes", color = TextMuted, fontSize = FontSize.Body) },
         singleLine = true,
         leadingIcon = {
             Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
@@ -342,7 +340,7 @@ private fun NoteSearchField(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = {}),
         colors = noteFieldColors(),
-        shape = RoundedCornerShape(10.dp),
+        shape = Radius.Md,
     )
 }
 
@@ -391,7 +389,7 @@ private fun NoteRow(
                 Text(
                     text = note.title,
                     color = TextPrimary,
-                    fontSize = 14.sp,
+                    fontSize = FontSize.Body,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -402,7 +400,7 @@ private fun NoteRow(
                 Text(
                     text = preview,
                     color = TextMuted,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -417,7 +415,7 @@ private fun NoteRow(
         }
 
         rowDate(note.updatedAt ?: note.createdAt)?.let {
-            Text(text = it, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(text = it, color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.padding(horizontal = 4.dp))
         }
 
         Box {
@@ -435,21 +433,21 @@ private fun NoteRow(
                 containerColor = Elevated,
             ) {
                 DropdownMenuItem(
-                    text = { Text("Add note inside", color = TextPrimary, fontSize = 13.sp) },
+                    text = { Text("Add note inside", color = TextPrimary, fontSize = FontSize.Body) },
                     onClick = {
                         showActions = false
                         onAddChild()
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Move", color = TextPrimary, fontSize = 13.sp) },
+                    text = { Text("Move", color = TextPrimary, fontSize = FontSize.Body) },
                     onClick = {
                         showActions = false
                         onMove()
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Delete", color = Danger, fontSize = 13.sp) },
+                    text = { Text("Delete", color = Danger, fontSize = FontSize.Body) },
                     onClick = {
                         showActions = false
                         onDelete()
@@ -462,35 +460,12 @@ private fun NoteRow(
 
 @Composable
 private fun NotesEmptyState(searching: Boolean, loading: Boolean) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (loading) {
-            CircularProgressIndicator(color = Accent, strokeWidth = 2.dp)
-            return@Column
-        }
-        Icon(
-            Icons.AutoMirrored.Filled.StickyNote2,
-            contentDescription = null,
-            tint = TextMuted,
-            modifier = Modifier.size(42.dp),
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = when {
-                searching -> "No notes match that search."
-                else -> "No notes yet."
-            },
-            color = TextMuted,
-            fontSize = 14.sp,
-        )
-        if (!searching) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = "Tap the plus to write one.", color = TextMuted, fontSize = 12.sp)
-        }
-    }
+    EmptyState(
+        icon = Icons.AutoMirrored.Filled.StickyNote2,
+        title = if (searching) "No notes match that search." else "No notes yet.",
+        body = if (!searching) "Tap the plus to write one." else null,
+        loading = loading,
+    )
 }
 
 @Composable
@@ -509,7 +484,7 @@ internal fun NoteBanner(
     ) {
         Icon(icon, contentDescription = null, tint = tone, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = message, color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        Text(text = message, color = TextPrimary, fontSize = FontSize.Caption, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
         IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(15.dp))
         }

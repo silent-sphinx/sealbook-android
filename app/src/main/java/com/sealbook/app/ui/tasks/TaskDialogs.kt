@@ -6,12 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,7 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.ArchiveRules
 import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.data.bookmark.BookmarkSerialization
@@ -33,16 +33,16 @@ import com.sealbook.app.data.model.TaskList
 import com.sealbook.app.data.task.TaskRules
 import com.sealbook.app.data.task.TaskTime
 import com.sealbook.app.data.task.TaskTree
-import com.sealbook.app.ui.bookmarks.bookmarkFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.calendar.CalendarDatePicker
 import com.sealbook.app.ui.calendar.CalendarTimePicker
-import com.sealbook.app.ui.calendar.RepeatChoice
 import com.sealbook.app.ui.calendar.RepeatField
 import com.sealbook.app.ui.calendar.repeatChoiceOf
 import com.sealbook.app.ui.calendar.ruleFor
 import com.sealbook.app.ui.components.CollectionRow
 import com.sealbook.app.ui.components.CollectionSheet
 import com.sealbook.app.ui.components.CollectionView
+import com.sealbook.app.ui.components.FormSheet
 import com.sealbook.app.ui.theme.*
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -114,204 +114,172 @@ fun TaskFormSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    FormSheet(
+        title = if (creating) "New task" else "Edit task",
+        confirmLabel = "Save",
+        cancelLabel = if (writable) "Cancel" else "Close",
+        onConfirm = onSave,
+        onDismiss = onDismiss,
+        confirmEnabled = writable && draft.title.isNotBlank(),
+        busy = saving,
+        error = problem,
+    ) {
+        if (!writable) {
             Text(
-                text = if (creating) "New task" else "Edit task",
-                color = TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                "A newer version of Sealbook wrote this task. Update this app to edit it.",
+                color = Danger,
+                fontSize = FontSize.Caption,
             )
-            if (!writable) {
-                Text(
-                    "A newer version of Sealbook wrote this task. Update this app to edit it.",
-                    color = Danger,
-                    fontSize = 12.sp,
-                )
-            }
+        }
 
-            OutlinedTextField(
-                value = draft.title,
-                onValueChange = { value -> onEdit { it.copy(title = value) } },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Title", color = TextMuted, fontSize = 12.sp) },
-                singleLine = true,
+        OutlinedTextField(
+            value = draft.title,
+            onValueChange = { value -> onEdit { it.copy(title = value) } },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Title", color = TextMuted, fontSize = FontSize.Caption) },
+            singleLine = true,
+            enabled = writable,
+            colors = sealbookFieldColors(),
+            shape = Radius.Md,
+        )
+
+        Text("Due", color = TextMuted, fontSize = FontSize.Caption)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FieldButton(
+                text = date?.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.getDefault()))
+                    ?: "No due date",
                 enabled = writable,
-                colors = bookmarkFieldColors(),
-                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f),
+                onClick = { picking = "date" },
             )
-
-            Text("Due", color = TextMuted, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (date != null) {
                 FieldButton(
-                    text = date?.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.getDefault()))
-                        ?: "No due date",
+                    text = time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "Any time",
                     enabled = writable,
-                    modifier = Modifier.weight(1f),
-                    onClick = { picking = "date" },
+                    onClick = { picking = "time" },
                 )
-                if (date != null) {
-                    FieldButton(
-                        text = time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "Any time",
-                        enabled = writable,
-                        onClick = { picking = "time" },
-                    )
-                    IconButton(
-                        onClick = {
-                            if (time != null) time = null else date = null
-                            push()
-                        },
-                        enabled = writable,
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = if (time != null) "Clear the time" else "Clear the due date",
-                            tint = TextMuted,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-
-            if (writable) {
-                RepeatField(
-                    choice = repeat,
-                    customFrequency = frequency,
-                    customInterval = interval,
-                    onChoice = {
-                        repeat = it
-                        repeatTouched = true
+                IconButton(
+                    onClick = {
+                        if (time != null) time = null else date = null
                         push()
                     },
-                    onCustom = { nextFrequency, nextInterval ->
-                        frequency = nextFrequency
-                        interval = nextInterval
-                        repeatTouched = true
-                        push()
-                    },
-                )
-            }
-
-            Text("Priority", color = TextMuted, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PRIORITIES.forEach { (value, label) ->
-                    val selected = (draft.priority ?: 0u) == value
-                    Text(
-                        text = label,
-                        color = if (selected) TextPrimary else TextMuted,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) AccentGlow else Surface)
-                            .border(1.dp, if (selected) AccentDim else Line, RoundedCornerShape(8.dp))
-                            .clickable(enabled = writable) {
-                                onEdit { it.copy(priority = value.takeIf { p -> p > 0u }) }
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
-
-            Text("List", color = TextMuted, fontSize = 12.sp)
-            Box {
-                val listId = TaskRules.resolveListId(draft.taskListId)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Surface)
-                        .clickable(enabled = writable) { showLists = true }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    enabled = writable,
+                    modifier = Modifier.size(34.dp),
                 ) {
-                    ToneDot(Color(TaskRules.listTone(lists, listId)))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(TaskRules.listName(lists, listId), color = TextPrimary, fontSize = 13.sp)
-                }
-                DropdownMenu(expanded = showLists, onDismissRequest = { showLists = false }, containerColor = Elevated) {
-                    TaskTree.flatten(TaskTree.lists(lists)).forEach { node ->
-                        DropdownMenuItem(
-                            text = {
-                                Text("${"  ".repeat(node.depth)}${node.item.name}", color = TextPrimary, fontSize = 13.sp)
-                            },
-                            onClick = {
-                                showLists = false
-                                onEdit { it.copy(taskListId = node.item.id) }
-                            },
-                        )
-                    }
-                }
-            }
-            if (!creating && draft.parentId != null) {
-                Text(
-                    "A subtask moved to another list leaves its parent and takes its own subtasks along.",
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                )
-            }
-
-            OutlinedTextField(
-                value = tagText,
-                onValueChange = { value ->
-                    tagText = value
-                    onEdit { it.copy(tags = BookmarkSerialization.parseTagInput(value)) }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Tags", color = TextMuted, fontSize = 12.sp) },
-                placeholder = { Text("Comma separated", color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                enabled = writable,
-                colors = bookmarkFieldColors(),
-                shape = RoundedCornerShape(10.dp),
-            )
-
-            OutlinedTextField(
-                value = draft.notes,
-                onValueChange = { value -> onEdit { it.copy(notes = value) } },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp),
-                label = { Text("Notes", color = TextMuted, fontSize = 12.sp) },
-                enabled = writable,
-                colors = bookmarkFieldColors(),
-                shape = RoundedCornerShape(10.dp),
-            )
-
-            problem?.let { Text(it, color = Danger, fontSize = 12.sp) }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text(if (writable) "Cancel" else "Close", color = TextMuted)
-                }
-                if (writable) {
-                    Button(
-                        onClick = onSave,
-                        enabled = !saving && draft.title.isNotBlank(),
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Accent,
-                            contentColor = Background,
-                            disabledContainerColor = Surface,
-                            disabledContentColor = TextMuted,
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        if (saving) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Background, strokeWidth = 2.dp)
-                        } else {
-                            Text("Save", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = if (time != null) "Clear the time" else "Clear the due date",
+                        tint = TextMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
+
+        if (writable) {
+            RepeatField(
+                choice = repeat,
+                customFrequency = frequency,
+                customInterval = interval,
+                onChoice = {
+                    repeat = it
+                    repeatTouched = true
+                    push()
+                },
+                onCustom = { nextFrequency, nextInterval ->
+                    frequency = nextFrequency
+                    interval = nextInterval
+                    repeatTouched = true
+                    push()
+                },
+            )
+        }
+
+        Text("Priority", color = TextMuted, fontSize = FontSize.Caption)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PRIORITIES.forEach { (value, label) ->
+                val selected = (draft.priority ?: 0u) == value
+                Text(
+                    text = label,
+                    color = if (selected) TextPrimary else TextMuted,
+                    fontSize = FontSize.Caption,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier
+                        .clip(Radius.Md)
+                        .background(if (selected) AccentGlow else Surface)
+                        .border(1.dp, if (selected) AccentDim else Line, Radius.Md)
+                        .clickable(enabled = writable) {
+                            onEdit { it.copy(priority = value.takeIf { p -> p > 0u }) }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        Text("List", color = TextMuted, fontSize = FontSize.Caption)
+        Box {
+            val listId = TaskRules.resolveListId(draft.taskListId)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(Radius.Md)
+                    .background(Background)
+                    .border(1.dp, Line, Radius.Md)
+                    .clickable(enabled = writable) { showLists = true }
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToneDot(Color(TaskRules.listTone(lists, listId)))
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(TaskRules.listName(lists, listId), color = TextPrimary, fontSize = FontSize.Body)
+            }
+            DropdownMenu(expanded = showLists, onDismissRequest = { showLists = false }, containerColor = Elevated) {
+                TaskTree.flatten(TaskTree.lists(lists)).forEach { node ->
+                    DropdownMenuItem(
+                        text = {
+                            Text("${"  ".repeat(node.depth)}${node.item.name}", color = TextPrimary, fontSize = FontSize.Body)
+                        },
+                        onClick = {
+                            showLists = false
+                            onEdit { it.copy(taskListId = node.item.id) }
+                        },
+                    )
+                }
+            }
+        }
+        if (!creating && draft.parentId != null) {
+            Text(
+                "A subtask moved to another list leaves its parent and takes its own subtasks along.",
+                color = TextMuted,
+                fontSize = FontSize.Caption,
+            )
+        }
+
+        OutlinedTextField(
+            value = tagText,
+            onValueChange = { value ->
+                tagText = value
+                onEdit { it.copy(tags = BookmarkSerialization.parseTagInput(value)) }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Tags", color = TextMuted, fontSize = FontSize.Caption) },
+            placeholder = { Text("Comma separated", color = TextMuted, fontSize = FontSize.Body) },
+            singleLine = true,
+            enabled = writable,
+            colors = sealbookFieldColors(),
+            shape = Radius.Md,
+        )
+
+        OutlinedTextField(
+            value = draft.notes,
+            onValueChange = { value -> onEdit { it.copy(notes = value) } },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp),
+            label = { Text("Notes", color = TextMuted, fontSize = FontSize.Caption) },
+            enabled = writable,
+            colors = sealbookFieldColors(),
+            shape = Radius.Md,
+        )
+
     }
 
     when (picking) {
@@ -342,11 +310,12 @@ private fun FieldButton(text: String, enabled: Boolean, modifier: Modifier = Mod
     Text(
         text = text,
         color = TextPrimary,
-        fontSize = 13.sp,
+        fontSize = FontSize.Body,
         maxLines = 1,
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Surface)
+            .clip(Radius.Md)
+            .background(Background)
+            .border(1.dp, Line, Radius.Md)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
     )
@@ -385,11 +354,11 @@ fun MoveTaskDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Move \"${task.title}\"", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Move \"${task.title}\"", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("To the top of a list", color = TextMuted, fontSize = 12.sp)
+                Text("To the top of a list", color = TextMuted, fontSize = FontSize.Caption)
                 otherLists.forEach { node ->
                     MoveOption(node.item.name, node.depth, Color(TaskRules.listTone(lists, node.item.id))) {
                         onToList(node.item.id)
@@ -397,7 +366,7 @@ fun MoveTaskDialog(
                 }
                 if (parents.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Under a task in ${TaskRules.listName(lists, listId)}", color = TextMuted, fontSize = 12.sp)
+                    Text("Under a task in ${TaskRules.listName(lists, listId)}", color = TextMuted, fontSize = FontSize.Caption)
                     parents.forEach { node ->
                         MoveOption(node.item.title, node.depth, null) { onUnder(node.item.id) }
                     }
@@ -423,7 +392,7 @@ private fun MoveOption(label: String, depth: Int, tone: Color?, onClick: () -> U
             ToneDot(tone, 8)
             Spacer(modifier = Modifier.width(8.dp))
         }
-        Text(label, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -432,15 +401,15 @@ fun DeleteTaskDialog(task: Task, subtaskCount: Int, onConfirm: () -> Unit, onDis
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Delete task", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Delete task", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Text(
                 text = "\"${task.title}\"" +
                     (if (subtaskCount > 0) " and its subtasks move" else " moves") +
                     " to the trash, where it can be restored for 30 days.",
                 color = TextMuted,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Delete", color = Danger) } },
@@ -521,8 +490,8 @@ private fun MoveListDialog(
     AlertDialog(
         onDismissRequest = close,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Move ${list.name}", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Move ${list.name}", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 if (list.parentId != null) {
@@ -557,8 +526,8 @@ private fun DeleteListDialog(
     AlertDialog(
         onDismissRequest = close,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Delete list", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Delete list", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Text(
                 text = if (taskCount == 0 && childCount == 0) {
@@ -573,7 +542,7 @@ private fun DeleteListDialog(
                     }
                 },
                 color = TextMuted,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
             )
         },
         confirmButton = {

@@ -1,6 +1,8 @@
 package com.sealbook.app.ui.contacts
 
 import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.sealbook.app.data.contact.socialUrl
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,9 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.contact.ContactProfileSerialization
 import com.sealbook.app.data.contact.ContactSerialization
-import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.settings.AccountSettingsStore
+import com.sealbook.app.ui.components.ConfirmDialog
+import com.sealbook.app.ui.components.Tone
+import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PickedAttachment
 
@@ -164,7 +169,7 @@ fun ContactDetailScreen(
                     Text(
                         errorMessage,
                         color = Danger,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Danger.copy(alpha = 0.1f))
@@ -304,7 +309,7 @@ fun ContactDetailScreen(
                                     w.organization.ifBlank { w.title.orEmpty() },
                                     color = TextPrimary,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = 14.sp,
+                                    fontSize = FontSize.Body,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (detailed && w.current) CurrentBadge()
@@ -312,10 +317,10 @@ fun ContactDetailScreen(
                                 if (detailed) periodOf(w)?.let { PeriodText(it) }
                             }
                             if (w.organization.isNotBlank() && !w.title.isNullOrBlank()) {
-                                Text(w.title, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                                Text(w.title, color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.padding(top = 2.dp))
                             }
                             if (detailed && !w.note.isNullOrBlank()) {
-                                Text(w.note, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                Text(w.note, color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.padding(top = 4.dp))
                             }
                         }
                         HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
@@ -353,7 +358,7 @@ fun ContactDetailScreen(
                                     Text(
                                         kindLabel.uppercase(),
                                         color = TextMuted.copy(alpha = 0.7f),
-                                        fontSize = 12.sp,
+                                        fontSize = FontSize.Caption,
                                         fontWeight = FontWeight.Medium,
                                     )
                                     if (detailed && addr.current) CurrentBadge()
@@ -361,7 +366,7 @@ fun ContactDetailScreen(
                                     if (detailed) periodOf(addr)?.let { PeriodText(it) }
                                 }
                                 lines.forEach { line ->
-                                    Text(line, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                                    Text(line, color = TextPrimary, fontSize = FontSize.Body, lineHeight = 20.sp)
                                 }
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -378,7 +383,7 @@ fun ContactDetailScreen(
                     Text(
                         text = contact.notes,
                         color = TextPrimary,
-                        fontSize = 14.sp,
+                        fontSize = FontSize.Body,
                         lineHeight = 20.sp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -415,14 +420,14 @@ fun ContactDetailScreen(
                 ) {
                     if (createdAt != null) {
                         Column {
-                            Text("Created", color = TextMuted.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
-                            Text(formatTimestamp(createdAt), color = TextMuted, fontSize = 12.sp)
+                            Text("Created", color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Caption, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+                            Text(formatTimestamp(createdAt), color = TextMuted, fontSize = FontSize.Caption)
                         }
                     }
                     if (updatedAt != null) {
                         Column {
-                            Text("Modified", color = TextMuted.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
-                            Text(formatTimestamp(updatedAt), color = TextMuted, fontSize = 12.sp)
+                            Text("Modified", color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Caption, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+                            Text(formatTimestamp(updatedAt), color = TextMuted, fontSize = FontSize.Caption)
                         }
                     }
                 }
@@ -437,6 +442,7 @@ fun ContactDetailScreen(
             heading = "Move \u201c${contact.name}\u201d to the trash?",
             body = "It can be restored from the trash for 30 days, then it is deleted for good on every device.",
             confirmLabel = "Move to trash",
+            tone = Tone.Danger,
             onConfirm = {
                 showDeleteConfirm = false
                 onDelete()
@@ -450,6 +456,7 @@ fun ContactDetailScreen(
             heading = "Discard your changes to this contact?",
             body = "The contact is still open for editing. Anything you have typed since you started is lost, and the saved contact is left as it was.",
             confirmLabel = "Discard changes",
+            tone = Tone.Danger,
             dismissLabel = "Keep editing",
             onConfirm = {
                 showDiscardConfirm = false
@@ -510,11 +517,11 @@ private fun ContactIdentityHeader(
                 containerColor = Elevated,
             ) {
                 DropdownMenuItem(
-                    text = { Text(if (contact.avatar != null) "Replace photo" else "Upload photo", color = TextPrimary, fontSize = 13.sp) },
+                    text = { Text(if (contact.avatar != null) "Replace photo" else "Upload photo", color = TextPrimary, fontSize = FontSize.Body) },
                     onClick = { picker.launch("image/*") },
                 )
                 DropdownMenuItem(
-                    text = { Text("Remove photo", color = Danger, fontSize = 13.sp) },
+                    text = { Text("Remove photo", color = Danger, fontSize = FontSize.Body) },
                     enabled = contact.avatar != null && !isLoading,
                     onClick = {
                         menuOpen = false
@@ -531,7 +538,7 @@ private fun ContactIdentityHeader(
                 text = contact.displayName(),
                 color = TextPrimary,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 20.sp,
+                fontSize = FontSize.Large,
                 letterSpacing = (-0.3).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -544,7 +551,7 @@ private fun ContactIdentityHeader(
                 Text(
                     text = aside,
                     color = TextMuted,
-                    fontSize = 13.sp,
+                    fontSize = FontSize.Body,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -564,7 +571,7 @@ private fun ContactIdentityHeader(
                 Text(
                     text = if (contact.archived) "$bookName · Archived" else bookName,
                     color = TextMuted,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -576,7 +583,7 @@ private fun ContactIdentityHeader(
         Text(
             it,
             color = Danger,
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Danger.copy(alpha = 0.1f))
@@ -589,6 +596,7 @@ private fun ContactIdentityHeader(
             heading = "Remove this profile photo?",
             body = "The photo is deleted from your encrypted vault on every paired device. You can upload a new one at any time.",
             confirmLabel = "Remove photo",
+            tone = Tone.Danger,
             onConfirm = {
                 confirmRemove = false
                 onSaveAvatar(null)
@@ -608,10 +616,11 @@ private fun HeaderAction(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = Radius.Sm
     Box(
         modifier = Modifier
             .padding(start = 6.dp)
+            .minimumInteractiveComponentSize()
             .size(36.dp)
             .clip(shape)
             .background(container)
@@ -641,13 +650,14 @@ private fun EditingBar(isLoading: Boolean, onCancel: () -> Unit, onSave: () -> U
             Text(
                 "Editing contact",
                 color = Accent,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            val shape = RoundedCornerShape(6.dp)
+            val shape = Radius.Sm
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .height(32.dp)
                     .clip(shape)
                     .background(Surface)
@@ -656,11 +666,12 @@ private fun EditingBar(isLoading: Boolean, onCancel: () -> Unit, onSave: () -> U
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Cancel", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("Cancel", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.Medium)
             }
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .height(32.dp)
                     .clip(shape)
                     .background(if (isLoading) Accent.copy(alpha = 0.5f) else Accent)
@@ -668,42 +679,11 @@ private fun EditingBar(isLoading: Boolean, onCancel: () -> Unit, onSave: () -> U
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (isLoading) "Saving" else "Save", color = Background, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (isLoading) "Saving" else "Save", color = Background, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
             }
         }
         HorizontalDivider(thickness = 1.dp, color = AccentDim.copy(alpha = 0.5f))
     }
-}
-
-@Composable
-internal fun ConfirmDialog(
-    heading: String,
-    body: String,
-    confirmLabel: String,
-    dismissLabel: String = "Cancel",
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Panel,
-        title = { Text(heading, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
-        text = { Text(body, color = TextMuted, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Background),
-                shape = RoundedCornerShape(8.dp),
-            ) {
-                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(dismissLabel, color = TextMuted)
-            }
-        },
-    )
 }
 
 /**
@@ -720,7 +700,7 @@ private fun periodOf(row: Period): String? =
 
 @Composable
 private fun PeriodText(text: String) {
-    Text(text, color = TextMuted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+    Text(text, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
 }
 
 @Composable
@@ -728,7 +708,7 @@ private fun CurrentBadge() {
     Text(
         "Current",
         color = Accent,
-        fontSize = 12.sp,
+        fontSize = FontSize.Caption,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .padding(start = 6.dp)
@@ -748,19 +728,11 @@ internal fun DetailSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Surface.copy(alpha = 0.8f))
-                .padding(start = 20.dp, end = if (action != null) 14.dp else 20.dp)
+                .padding(start = 20.dp, end = if (action != null) 14.dp else 20.dp, top = 8.dp)
                 .heightIn(min = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = title.uppercase(),
-                color = TextMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.5.sp,
-                modifier = Modifier.weight(1f),
-            )
+            SectionLabel(title, Modifier.weight(1f))
             action?.invoke()
         }
         HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
@@ -787,17 +759,18 @@ private fun DetailRow(
         Text(
             text = label.uppercase(),
             color = TextMuted.copy(alpha = 0.7f),
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.8.sp,
-            modifier = Modifier.width(72.dp),
+            maxLines = 1,
+            modifier = Modifier.width(96.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = value,
             color = TextPrimary,
             fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
+            fontSize = FontSize.Body,
             lineHeight = 20.sp,
             modifier = Modifier.weight(1f),
         )

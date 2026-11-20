@@ -1,36 +1,35 @@
 package com.sealbook.app.ui.trash
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ConfirmDialog
+import com.sealbook.app.ui.components.Tone
+import com.sealbook.app.ui.components.EmptyState
+import com.sealbook.app.ui.components.MessageBanners
+import com.sealbook.app.ui.components.SealbookTopBar
+import com.sealbook.app.ui.theme.FontSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.TrashEntry
 import com.sealbook.app.data.TrashRules
 import com.sealbook.app.data.TrashTab
@@ -38,7 +37,6 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.purge
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.restore
-import com.sealbook.app.ui.contacts.ConfirmDialog
 import com.sealbook.app.ui.theme.Background
 import com.sealbook.app.ui.theme.Danger
 import com.sealbook.app.ui.theme.Line
@@ -108,45 +106,26 @@ fun TrashScreen(session: Session, tab: TrashTab, onBack: () -> Unit) {
     Scaffold(
         containerColor = Background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Background)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
-                Text(
-                    "Trash",
-                    color = TextPrimary,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { pending = Pending.All }, enabled = !busy && entries.isNotEmpty()) {
-                    Text("Empty trash", color = if (entries.isEmpty()) TextMuted else Danger)
-                }
-            }
+            SealbookTopBar(
+                title = "Trash",
+                busy = busy,
+                onBack = onBack,
+                actions = {
+                    TextButton(onClick = { pending = Pending.All }, enabled = !busy && entries.isNotEmpty()) {
+                        Text("Empty trash", color = if (entries.isEmpty()) TextMuted else Danger)
+                    }
+                },
+            )
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
-            error?.let { Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(16.dp)) }
+            MessageBanners(errorMessage = error, successMessage = null, onDismiss = { error = null })
             if (entries.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text("The trash is empty", color = TextPrimary, fontSize = 15.sp)
-                    Text(
-                        "Deleted items wait here for 30 days, then are deleted for good.",
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
+                EmptyState(
+                    icon = Icons.Default.Delete,
+                    title = "The trash is empty",
+                    body = "Deleted items wait here for 30 days, then are deleted for good.",
+                )
             } else {
                 LazyColumn {
                     items(entries, key = { it.root.id }) { entry ->
@@ -155,8 +134,8 @@ fun TrashScreen(session: Session, tab: TrashTab, onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(entry.title, color = TextPrimary, fontSize = 14.sp, maxLines = 1)
-                                Text(trashCaption(entry), color = TextMuted, fontSize = 12.sp)
+                                Text(entry.title, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1)
+                                Text(trashCaption(entry), color = TextMuted, fontSize = FontSize.Caption)
                             }
                             TextButton(onClick = { run { repository.restore(entry.root.id) } }, enabled = !busy) {
                                 Text("Restore", color = TextPrimary)
@@ -182,6 +161,7 @@ fun TrashScreen(session: Session, tab: TrashTab, onBack: () -> Unit) {
                 "It will be deleted from every device. This cannot be undone."
             },
             confirmLabel = "Delete forever",
+            tone = Tone.Danger,
             onConfirm = {
                 pending = null
                 run { repository.purge(listOf(asked.entry.root.id)) }
@@ -193,6 +173,7 @@ fun TrashScreen(session: Session, tab: TrashTab, onBack: () -> Unit) {
             body = "${entries.size} item${if (entries.size == 1) "" else "s"}, and everything inside them, " +
                 "will be deleted from every device. This cannot be undone.",
             confirmLabel = "Empty trash",
+            tone = Tone.Danger,
             onConfirm = {
                 pending = null
                 val ids = entries.map { it.root.id }

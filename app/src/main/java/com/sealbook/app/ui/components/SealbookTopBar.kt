@@ -4,15 +4,16 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.model.Session
@@ -63,6 +65,10 @@ fun SealbookTopBar(
     /** Shows the session's connection and sync state under the title. */
     session: Session? = null,
     divider: Boolean = true,
+    /** Swaps the accent rule for a progress sweep while the vault is being read. */
+    busy: Boolean = false,
+    /** Adds a back arrow before the title, for screens reached from another. */
+    onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -72,29 +78,50 @@ fun SealbookTopBar(
             .background(Background)
             .statusBarsPadding(),
     ) {
-        // The glowing accent rule the web client puts above its header.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Accent.copy(alpha = 0.6f), Accent, Accent.copy(alpha = 0.6f))
+        // The glowing accent rule the web client puts above its header. It
+        // doubles as the refresh indicator so the action row never has to shift.
+        if (busy) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = Accent,
+                trackColor = AccentSoft,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Accent.copy(alpha = 0.6f), Accent, Accent.copy(alpha = 0.6f))
+                        )
                     )
-                )
-        )
+            )
+        }
 
-        // Keeps the primary controls visible together on narrow screens.
-        Row(
+        // Keeps the primary controls visible together on narrow screens. The
+        // scale is capped so a large system font cannot push them off.
+        CappedFontScale { Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 2.dp),
+                .heightIn(min = Control.TopBar)
+                .padding(start = if (onBack == null) Space.Lg else Space.Xs, end = Space.Xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(IconSize.Md),
+                    )
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary,
                     letterSpacing = (-0.3).sp,
@@ -102,7 +129,7 @@ fun SealbookTopBar(
                 if (session != null) SyncStatus(session)
             }
             actions()
-        }
+        } }
 
         content()
         if (divider) HorizontalDivider(thickness = 1.dp, color = Line)
@@ -117,21 +144,26 @@ fun SealbookTopBarAction(
     onClick: () -> Unit,
 ) {
     IconButton(onClick = onClick) {
-        Icon(icon, contentDescription = contentDescription, tint = TextMuted, modifier = Modifier.size(19.dp))
+        Icon(icon, contentDescription = contentDescription, tint = TextMuted, modifier = Modifier.size(IconSize.Md))
     }
 }
 
 /**
- * The header's overflow menu, ending in Settings on every screen.
+ * The header's overflow menu, the same on every screen.
  *
- * [items] gets a dismiss callback for screen-specific entries. [highlighted]
- * tints the icon while one of them is a filter that is switched on.
+ * Screen-specific entries come first through [items], then Refresh, Trash,
+ * Settings and, after a rule, Lock. Lock sits last and apart because it ends
+ * the session, which does not earn it a filled button on every screen.
+ * [highlighted] tints the icon while one of the entries is a filter that is
+ * switched on.
  */
 @Composable
 fun SealbookMoreAction(
     onSettings: () -> Unit,
+    onRefresh: () -> Unit,
+    onLock: () -> Unit,
     highlighted: Boolean = false,
-    /** Adds a Trash entry above Settings, opening this tab's trash. */
+    /** Adds a Trash entry, opening this tab's trash. */
     onTrash: (() -> Unit)? = null,
     items: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = {},
 ) {
@@ -142,20 +174,29 @@ fun SealbookMoreAction(
                 Icons.Default.MoreVert,
                 contentDescription = "More",
                 tint = if (highlighted) Accent else TextMuted,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(IconSize.Md),
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Elevated) {
             items { open = false }
+            SealbookMenuItem("Refresh vault", icon = Icons.Default.Refresh) {
+                open = false
+                onRefresh()
+            }
             if (onTrash != null) {
-                SealbookMenuItem("Trash") {
+                SealbookMenuItem("Trash", icon = Icons.Default.Delete) {
                     open = false
                     onTrash()
                 }
             }
-            SealbookMenuItem("Settings") {
+            SealbookMenuItem("Settings", icon = Icons.Default.Settings) {
                 open = false
                 onSettings()
+            }
+            HorizontalDivider(color = Line)
+            SealbookMenuItem("Lock", icon = Icons.Default.Lock) {
+                open = false
+                onLock()
             }
         }
     }
@@ -163,51 +204,23 @@ fun SealbookMoreAction(
 
 /** One entry in [SealbookMoreAction]; [checked] adds a tick for a toggle. */
 @Composable
-fun SealbookMenuItem(label: String, checked: Boolean? = null, onClick: () -> Unit) {
+fun SealbookMenuItem(
+    label: String,
+    checked: Boolean? = null,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
     DropdownMenuItem(
-        text = { Text(label, color = TextPrimary, fontSize = 13.sp) },
+        text = { Text(label, color = TextPrimary, fontSize = FontSize.Body) },
+        leadingIcon = icon?.let {
+            { Icon(it, contentDescription = null, tint = TextMuted, modifier = Modifier.size(IconSize.Sm)) }
+        },
         trailingIcon = if (checked == true) {
-            { Icon(Icons.Default.Check, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp)) }
+            { Icon(Icons.Default.Check, contentDescription = null, tint = Accent, modifier = Modifier.size(IconSize.Sm)) }
         } else null,
         modifier = if (checked == null) Modifier else Modifier.semantics { stateDescription = if (checked) "On" else "Off" },
         onClick = onClick,
     )
-}
-
-/**
- * Refresh, which becomes a spinner while the vault is being read.
- *
- * The spinner takes the icon's place rather than sitting beside it, so the
- * action row does not shift sideways every time a read starts.
- */
-@Composable
-fun SealbookRefreshAction(busy: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        if (busy) {
-            CircularProgressIndicator(modifier = Modifier.size(17.dp), color = Accent, strokeWidth = 2.dp)
-        } else {
-            Icon(
-                Icons.Default.Refresh,
-                contentDescription = "Refresh vault",
-                tint = TextMuted,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-    }
-}
-
-/** Locks the vault. The one filled control in the header, because it ends the session. */
-@Composable
-fun SealbookLockButton(onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = Surface, contentColor = TextPrimary),
-        shape = RoundedCornerShape(8.dp),
-        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-        modifier = Modifier.height(32.dp),
-    ) {
-        Text("Lock", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    }
 }
 
 /** Offline and queued counts under the title, the refused writes, and the flush's notices. */
@@ -233,6 +246,8 @@ private fun SyncStatus(session: Session) {
             text = line,
             style = MaterialTheme.typography.labelSmall,
             color = if (state.offline) Danger else TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
     if (state.failed.isNotEmpty()) {
@@ -240,6 +255,8 @@ private fun SyncStatus(session: Session) {
             text = "${state.failed.size} couldn't sync, tap to review",
             style = MaterialTheme.typography.labelSmall,
             color = Danger,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clickable { reviewing = true },
         )
     }

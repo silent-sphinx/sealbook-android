@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.notes
 
+import com.sealbook.app.ui.theme.FontSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
@@ -92,15 +93,15 @@ internal class MarkdownVisualTransformation(
     }
 
     private fun spanStyle(kind: Kind, shown: Boolean): SpanStyle? = when (kind) {
-        Kind.HEADING1 -> SpanStyle(fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.26).sp)
-        Kind.HEADING2 -> SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-        Kind.HEADING3 -> SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.17).sp)
-        Kind.HEADING4 -> SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.muted)
+        Kind.HEADING1 -> SpanStyle(fontSize = FontSize.Display, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.26).sp)
+        Kind.HEADING2 -> SpanStyle(fontSize = FontSize.Large, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+        Kind.HEADING3 -> SpanStyle(fontSize = FontSize.Headline, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.17).sp)
+        Kind.HEADING4 -> SpanStyle(fontSize = FontSize.Body, fontWeight = FontWeight.SemiBold, color = palette.muted)
         Kind.QUOTE -> SpanStyle(color = palette.muted)
         Kind.RULE -> SpanStyle(color = if (shown) palette.muted else Color.Transparent)
-        Kind.CODE_BLOCK -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-        Kind.CODE_FENCE -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = palette.muted)
-        Kind.INLINE_CODE -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, background = palette.surface)
+        Kind.CODE_BLOCK -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = FontSize.Body)
+        Kind.CODE_FENCE -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = FontSize.Caption, color = palette.muted)
+        Kind.INLINE_CODE -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = FontSize.Body, background = palette.surface)
         Kind.STRONG -> SpanStyle(fontWeight = FontWeight.Bold)
         Kind.EM -> SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
         Kind.STRIKE -> SpanStyle(textDecoration = TextDecoration.LineThrough)

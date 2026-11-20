@@ -1,18 +1,18 @@
 package com.sealbook.app.ui.bookmarks
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.sealbookFieldColors
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,12 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.ArchiveRules
 import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.data.bookmark.BookmarkSerialization
@@ -35,6 +32,7 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.components.CollectionRow
 import com.sealbook.app.ui.components.CollectionSheet
 import com.sealbook.app.ui.components.CollectionView
+import com.sealbook.app.ui.components.FormSheet
 import com.sealbook.app.ui.theme.*
 
 /**
@@ -61,162 +59,121 @@ fun BookmarkFormSheet(
 
     val urlValid = draft.url.isBlank() || BookmarkSerialization.isValidUrl(draft.url)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Panel) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-        ) {
-            Text(
-                text = if (draft.raw == null) "New bookmark" else "Edit bookmark",
-                color = TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+    FormSheet(
+        title = if (draft.raw == null) "New bookmark" else "Edit bookmark",
+        confirmLabel = "Save",
+        onConfirm = onSave,
+        onDismiss = onDismiss,
+        confirmEnabled = BookmarkSerialization.isValidUrl(draft.url),
+        busy = saving,
+    ) {
+        OutlinedTextField(
+            value = draft.url,
+            onValueChange = { value -> onEdit { it.copy(url = value) } },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Address", color = TextMuted, fontSize = FontSize.Caption) },
+            placeholder = { Text("example.com/page", color = TextMuted, fontSize = FontSize.Body) },
+            singleLine = true,
+            isError = !urlValid,
+            supportingText = if (!urlValid) {
+                { Text("That does not look like a web address.", color = Danger, fontSize = FontSize.Caption) }
+            } else {
+                null
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Next,
+            ),
+            colors = sealbookFieldColors(),
+            shape = Radius.Md,
+        )
 
-            OutlinedTextField(
-                value = draft.url,
-                onValueChange = { value -> onEdit { it.copy(url = value) } },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Address", color = TextMuted, fontSize = 12.sp) },
-                placeholder = { Text("example.com/page", color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                isError = !urlValid,
-                supportingText = if (!urlValid) {
-                    { Text("That does not look like a web address.", color = Danger, fontSize = 12.sp) }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Next,
-                ),
-                colors = bookmarkFieldColors(),
-                shape = RoundedCornerShape(10.dp),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = draft.title,
+            onValueChange = { value -> onEdit { it.copy(title = value) } },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Title", color = TextMuted, fontSize = FontSize.Caption) },
+            placeholder = {
+                Text("Optional, defaults to the address", color = TextMuted, fontSize = FontSize.Body)
+            },
+            singleLine = true,
+            colors = sealbookFieldColors(),
+            shape = Radius.Md,
+        )
 
-            OutlinedTextField(
-                value = draft.title,
-                onValueChange = { value -> onEdit { it.copy(title = value) } },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Title", color = TextMuted, fontSize = 12.sp) },
-                placeholder = {
-                    Text("Optional, defaults to the address", color = TextMuted, fontSize = 13.sp)
-                },
-                singleLine = true,
-                colors = bookmarkFieldColors(),
-                shape = RoundedCornerShape(10.dp),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text("Collection", color = TextMuted, fontSize = 12.sp)
-            Spacer(modifier = Modifier.height(4.dp))
-            Box {
-                Row(
+        Text("Collection", color = TextMuted, fontSize = FontSize.Caption)
+        Spacer(modifier = Modifier.height(4.dp))
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(Radius.Md)
+                    .background(Background)
+                    .border(1.dp, Line, Radius.Md)
+                    .clickable { showCollections = true }
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val id = BookmarkSerialization.resolveCollectionId(draft.collectionId)
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Surface)
-                        .clickable { showCollections = true }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val id = BookmarkSerialization.resolveCollectionId(draft.collectionId)
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(Color(BookmarkSerialization.collectionTone(collections, id))),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = BookmarkSerialization.collectionNameById(collections, id),
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                    )
-                }
-                DropdownMenu(
-                    expanded = showCollections,
-                    onDismissRequest = { showCollections = false },
-                    containerColor = Elevated,
-                ) {
-                    CollectionTree.flatten(CollectionTree.build(collections)).forEach { node ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "${"  ".repeat(node.depth)}${node.collection.name}",
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                )
-                            },
-                            onClick = {
-                                showCollections = false
-                                onEdit { it.copy(collectionId = node.collection.id) }
-                            },
-                        )
-                    }
-                }
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(BookmarkSerialization.collectionTone(collections, id))),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = BookmarkSerialization.collectionNameById(collections, id),
+                    color = TextPrimary,
+                    fontSize = FontSize.Body,
+                )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = tagText,
-                onValueChange = { value ->
-                    tagText = value
-                    onEdit { it.copy(tags = BookmarkSerialization.parseTagInput(value)) }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Tags", color = TextMuted, fontSize = 12.sp) },
-                placeholder = { Text("Comma separated", color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                colors = bookmarkFieldColors(),
-                shape = RoundedCornerShape(10.dp),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = draft.notes,
-                onValueChange = { value -> onEdit { it.copy(notes = value) } },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp),
-                label = { Text("Notes", color = TextMuted, fontSize = 12.sp) },
-                placeholder = { Text("Why you saved it", color = TextMuted, fontSize = 13.sp) },
-                colors = bookmarkFieldColors(),
-                shape = RoundedCornerShape(10.dp),
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text("Cancel", color = TextMuted)
-                }
-                Button(
-                    onClick = onSave,
-                    enabled = !saving && BookmarkSerialization.isValidUrl(draft.url),
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Accent,
-                        contentColor = Background,
-                        disabledContainerColor = Surface,
-                        disabledContentColor = TextMuted,
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    if (saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = Background,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text("Save", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
+            DropdownMenu(
+                expanded = showCollections,
+                onDismissRequest = { showCollections = false },
+                containerColor = Elevated,
+            ) {
+                CollectionTree.flatten(CollectionTree.build(collections)).forEach { node ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "${"  ".repeat(node.depth)}${node.collection.name}",
+                                color = TextPrimary,
+                                fontSize = FontSize.Body,
+                            )
+                        },
+                        onClick = {
+                            showCollections = false
+                            onEdit { it.copy(collectionId = node.collection.id) }
+                        },
+                    )
                 }
             }
         }
+
+        OutlinedTextField(
+            value = tagText,
+            onValueChange = { value ->
+                tagText = value
+                onEdit { it.copy(tags = BookmarkSerialization.parseTagInput(value)) }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Tags", color = TextMuted, fontSize = FontSize.Caption) },
+            placeholder = { Text("Comma separated", color = TextMuted, fontSize = FontSize.Body) },
+            singleLine = true,
+            colors = sealbookFieldColors(),
+            shape = Radius.Md,
+        )
+
+        OutlinedTextField(
+            value = draft.notes,
+            onValueChange = { value -> onEdit { it.copy(notes = value) } },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp),
+            label = { Text("Notes", color = TextMuted, fontSize = FontSize.Caption) },
+            placeholder = { Text("Why you saved it", color = TextMuted, fontSize = FontSize.Body) },
+            colors = sealbookFieldColors(),
+            shape = Radius.Md,
+        )
     }
 }
 
@@ -328,8 +285,8 @@ fun MoveBookmarkDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Move bookmark", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Move bookmark", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 nodes.forEach { node ->
@@ -349,7 +306,7 @@ fun MoveBookmarkDialog(
                                 unselectedColor = TextMuted,
                             ),
                         )
-                        Text(node.collection.name, color = TextPrimary, fontSize = 13.sp)
+                        Text(node.collection.name, color = TextPrimary, fontSize = FontSize.Body)
                     }
                 }
             }
@@ -381,8 +338,8 @@ private fun MoveCollectionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Move collection", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Move collection", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Row(
@@ -400,7 +357,7 @@ private fun MoveCollectionDialog(
                             unselectedColor = TextMuted,
                         ),
                     )
-                    Text("Top level", color = TextPrimary, fontSize = 13.sp)
+                    Text("Top level", color = TextPrimary, fontSize = FontSize.Body)
                 }
                 options.forEach { node ->
                     Row(
@@ -419,7 +376,7 @@ private fun MoveCollectionDialog(
                                 unselectedColor = TextMuted,
                             ),
                         )
-                        Text(node.collection.name, color = TextPrimary, fontSize = 13.sp)
+                        Text(node.collection.name, color = TextPrimary, fontSize = FontSize.Body)
                     }
                 }
             }
@@ -447,8 +404,8 @@ private fun DeleteCollectionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Delete collection", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Delete collection", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Text(
                 text = if (bookmarkCount == 0 && childCount == 0) {
@@ -467,7 +424,7 @@ private fun DeleteCollectionDialog(
                     }
                 },
                 color = TextMuted,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
             )
         },
         confirmButton = {
@@ -486,13 +443,13 @@ fun DeleteBookmarkDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text("Delete bookmark", color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text("Delete bookmark", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Text(
                 text = "\"${bookmark.title}\" will be removed from every device.",
                 color = TextMuted,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
             )
         },
         confirmButton = {

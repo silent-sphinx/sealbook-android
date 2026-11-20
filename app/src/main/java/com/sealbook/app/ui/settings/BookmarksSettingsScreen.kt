@@ -1,26 +1,23 @@
 package com.sealbook.app.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.DEFAULT_BOOKMARK_COLLECTION_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.calendar.CalendarProgressDialog
-import com.sealbook.app.ui.contacts.formTextFieldColors
+import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.BookmarksViewModel
 import com.sealbook.app.viewmodel.BookmarksViewModelFactory
@@ -57,19 +54,7 @@ fun BookmarksSettingsScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .background(Background)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
-                Text("Bookmarks", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-            }
+            SealbookTopBar(title = "Bookmarks", onBack = onBack)
         },
     ) { padding ->
         Column(
@@ -122,12 +107,12 @@ fun BookmarksSettingsScreen(
                         OutlinedTextField(
                             value = newName,
                             onValueChange = { newName = it },
-                            label = { Text("Collection name", fontSize = 12.sp) },
-                            placeholder = { Text("e.g. Imported, Work, Reading list", fontSize = 13.sp) },
+                            label = { Text("Collection name", fontSize = FontSize.Caption) },
+                            placeholder = { Text("e.g. Imported, Work, Reading list", fontSize = FontSize.Body) },
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = formTextFieldColors(),
-                            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                            shape = Radius.Md,
+                            colors = sealbookFieldColors(),
+                            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -210,12 +195,12 @@ private fun CollectionPicker(
             value = current,
             onValueChange = {},
             readOnly = true,
-            label = { Text(label, fontSize = 12.sp) },
+            label = { Text(label, fontSize = FontSize.Caption) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = formTextFieldColors(),
-            textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+            shape = Radius.Md,
+            colors = sealbookFieldColors(),
+            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth(),

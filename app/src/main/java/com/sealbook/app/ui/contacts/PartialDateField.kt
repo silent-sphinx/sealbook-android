@@ -12,6 +12,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,15 +79,15 @@ internal fun PartialDateField(
         modifier = modifier
             .height(40.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, if (active) AccentDim else Line, RoundedCornerShape(8.dp))
+            .clip(Radius.Md)
+            .border(1.dp, if (active) AccentDim else Line, Radius.Md)
             .background(Background),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label.uppercase(),
             color = TextMuted.copy(alpha = 0.8f),
-            fontSize = 12.sp,
+            fontSize = FontSize.Caption,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.6.sp,
             maxLines = 1,
@@ -150,7 +152,7 @@ internal fun PartialDateField(
             interactionSource = yearSource,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp, textAlign = TextAlign.Center),
+            textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body, textAlign = TextAlign.Center),
             cursorBrush = SolidColor(Accent),
             modifier = Modifier
                 .width(56.dp)
@@ -158,7 +160,7 @@ internal fun PartialDateField(
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.Center) {
                     if (shown.year.isEmpty()) {
-                        Text("Year", color = TextMuted.copy(alpha = 0.7f), fontSize = 13.sp)
+                        Text("Year", color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Body)
                     }
                     inner()
                 }
@@ -198,7 +200,7 @@ private fun Segment(
                 set -> TextPrimary
                 else -> TextMuted.copy(alpha = 0.7f)
             },
-            fontSize = 13.sp,
+            fontSize = FontSize.Body,
             maxLines = 1,
         )
     }
@@ -228,12 +230,12 @@ private fun GridMenu(
             modifier = Modifier
                 .width(cellWidth * columns)
                 .height(36.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Radius.Sm)
                 .clickable { onPick("") }
                 .padding(horizontal = 8.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Text("None", color = if (selected.isEmpty()) Accent else TextMuted, fontSize = 13.sp)
+            Text("None", color = if (selected.isEmpty()) Accent else TextMuted, fontSize = FontSize.Body)
         }
         options.chunked(columns).forEach { row ->
             Row {
@@ -242,7 +244,7 @@ private fun GridMenu(
                     Box(
                         modifier = Modifier
                             .size(width = cellWidth, height = 40.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Radius.Sm)
                             .background(if (picked) Accent.copy(alpha = 0.15f) else Elevated)
                             .clickable { onPick(value) },
                         contentAlignment = Alignment.Center,
@@ -250,7 +252,7 @@ private fun GridMenu(
                         Text(
                             text = label,
                             color = if (picked) Accent else TextPrimary,
-                            fontSize = 13.sp,
+                            fontSize = FontSize.Body,
                             fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }
