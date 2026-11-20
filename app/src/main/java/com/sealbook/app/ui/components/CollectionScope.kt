@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
@@ -26,11 +25,11 @@ import com.sealbook.app.ui.theme.*
 /** The web's `tonePill`: a collection name on a soft wash of its colour. */
 @Composable
 fun TonePill(text: String, tone: Color?, modifier: Modifier = Modifier, maxWidth: Dp = 140.dp) {
-    val shape = RoundedCornerShape(50)
+    val shape = Radius.Full
     Text(
         text = text,
         color = tone?.let { lerp(TextMuted, it, 0.55f) } ?: TextMuted,
-        fontSize = 12.sp,
+        fontSize = FontSize.Caption,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -59,28 +58,28 @@ fun ScopeBar(name: String, tone: Color?, count: Int, onClick: () -> Unit) {
             Text(
                 text = name,
                 color = TextPrimary,
-                fontSize = 13.sp,
+                fontSize = FontSize.Body,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "$count", color = TextMuted, fontSize = 12.sp)
+            Text(text = "$count", color = TextMuted, fontSize = FontSize.Caption)
         }
         Icon(Icons.Default.ExpandMore, contentDescription = "Change", tint = TextMuted, modifier = Modifier.size(18.dp))
     }
 }
 
-/** A small uppercase heading, as the web's overview sections use. */
+/** The one small uppercase heading every list and form section uses. */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+fun SectionLabel(text: String, modifier: Modifier = Modifier, color: Color = TextMuted) {
     Text(
         text = text.uppercase(),
-        color = TextMuted,
-        fontSize = 12.sp,
+        color = color,
+        fontSize = FontSize.Caption,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.6.sp,
+        letterSpacing = 1.2.sp,
         modifier = modifier,
     )
 }

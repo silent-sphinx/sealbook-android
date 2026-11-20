@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
@@ -21,7 +20,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.ui.theme.*
 
 data class Swatch(val name: String, val hex: String) {
@@ -78,8 +76,8 @@ fun ColourPaletteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text(title, color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text(title, color = TextPrimary, fontSize = FontSize.Title) },
         text = { PaletteGrid(selected = current, onPick = onPick) },
         confirmButton = {
             if (onReset != null) TextButton(onClick = onReset) { Text("Automatic", color = Accent) }

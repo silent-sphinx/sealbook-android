@@ -14,6 +14,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,7 +24,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.ArchiveState
 import com.sealbook.app.ui.theme.*
 
@@ -108,7 +109,7 @@ fun CollectionSheet(
                 Text(
                     text = title,
                     color = TextPrimary,
-                    fontSize = 16.sp,
+                    fontSize = FontSize.Title,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
@@ -162,7 +163,7 @@ fun CollectionSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Radius.Md)
                         .clickable { archiveOpen = !archiveOpen }
                         .padding(horizontal = 6.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -170,11 +171,11 @@ fun CollectionSheet(
                     Text(
                         text = "Archived ${kind}s",
                         color = TextMuted,
-                        fontSize = 13.sp,
+                        fontSize = FontSize.Body,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )
-                    Text("${archivedRows.size}", color = TextMuted, fontSize = 12.sp)
+                    Text("${archivedRows.size}", color = TextMuted, fontSize = FontSize.Caption)
                     Icon(
                         if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = if (open) "Hide archived ${kind}s" else "Show archived ${kind}s",
@@ -245,7 +246,7 @@ private fun ViewRow(view: CollectionView, selected: Boolean, onClick: () -> Unit
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Radius.Md)
             .background(if (selected) AccentGlow else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 9.dp),
@@ -256,11 +257,11 @@ private fun ViewRow(view: CollectionView, selected: Boolean, onClick: () -> Unit
         Text(
             text = view.label,
             color = if (selected) TextPrimary else TextMuted,
-            fontSize = 14.sp,
+            fontSize = FontSize.Body,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
-        Text("${view.count}", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
+        Text("${view.count}", color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.padding(end = 8.dp))
     }
 }
 
@@ -288,7 +289,7 @@ private fun SheetRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = (row.depth * 14).dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Radius.Md)
             .background(if (selected) AccentGlow else Color.Transparent)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(start = if (onClick != null) 6.dp else 0.dp)
@@ -302,7 +303,7 @@ private fun SheetRow(
                 Text(
                     text = row.name,
                     color = if (onClick == null || selected) TextPrimary else TextMuted,
-                    fontSize = 14.sp,
+                    fontSize = FontSize.Body,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -311,7 +312,7 @@ private fun SheetRow(
                 row.tag?.let {
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(color = Surface, shape = RoundedCornerShape(4.dp)) {
-                        Text(it, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                        Text(it, color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
                     }
                 }
             }
@@ -321,9 +322,9 @@ private fun SheetRow(
                 row.hiddenFromAll -> "Hidden from $hideFromAllLabel"
                 else -> null
             }
-            caption?.let { Text(text = it, color = TextMuted, fontSize = 12.sp) }
+            caption?.let { Text(text = it, color = TextMuted, fontSize = FontSize.Caption) }
         }
-        row.count?.let { Text("$it", color = TextMuted, fontSize = 12.sp) }
+        row.count?.let { Text("$it", color = TextMuted, fontSize = FontSize.Caption) }
         Box {
             IconButton(onClick = { menuOpen = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Actions for ${row.name}", tint = TextMuted, modifier = Modifier.size(18.dp))
@@ -351,7 +352,7 @@ private fun SheetRow(
 
 @Composable
 private fun MenuItem(label: String, color: Color = TextPrimary, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(label, color = color, fontSize = 14.sp) }, onClick = onClick)
+    DropdownMenuItem(text = { Text(label, color = color, fontSize = FontSize.Body) }, onClick = onClick)
 }
 
 @Composable
@@ -366,8 +367,8 @@ private fun NameDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text(title, color = TextPrimary, fontSize = 16.sp) },
+        shape = Radius.Lg,
+        title = { Text(title, color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             OutlinedTextField(
                 value = value,
@@ -381,7 +382,7 @@ private fun NameDialog(
                     unfocusedBorderColor = Line,
                     cursorColor = Accent,
                 ),
-                shape = RoundedCornerShape(10.dp),
+                shape = Radius.Md,
             )
         },
         confirmButton = {
