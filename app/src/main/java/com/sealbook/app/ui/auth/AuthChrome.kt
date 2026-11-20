@@ -4,7 +4,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
@@ -14,6 +13,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,7 +28,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.R
@@ -89,7 +89,7 @@ fun AuthErrorBanner(message: String) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Radius.Md)
             .background(Danger.copy(alpha = 0.10f))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -129,7 +129,7 @@ fun PasswordField(
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
+        shape = Radius.Lg,
         modifier = Modifier.fillMaxWidth(),
         colors = authFieldColors(),
     )
@@ -141,13 +141,13 @@ fun PrimaryButton(text: String, enabled: Boolean, loading: Boolean, onClick: () 
         onClick = onClick,
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-        shape = RoundedCornerShape(12.dp),
+        shape = Radius.Lg,
         modifier = Modifier.fillMaxWidth().height(50.dp)
     ) {
         if (loading) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Background, strokeWidth = 2.dp)
         } else {
-            Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(text, fontWeight = FontWeight.SemiBold, fontSize = FontSize.Title)
         }
     }
 }

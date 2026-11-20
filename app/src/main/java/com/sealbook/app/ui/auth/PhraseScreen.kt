@@ -1,5 +1,8 @@
 package com.sealbook.app.ui.auth
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.SbButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -12,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
@@ -26,7 +28,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.R
 import com.sealbook.app.ui.theme.*
 
@@ -89,9 +90,9 @@ fun PhraseScreen(
             itemsIndexed(words) { index, word ->
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Radius.Md)
                         .background(Panel)
-                        .border(1.dp, Line, RoundedCornerShape(8.dp))
+                        .border(1.dp, Line, Radius.Md)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -100,7 +101,7 @@ fun PhraseScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp
+                        fontSize = FontSize.Caption
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -108,7 +109,7 @@ fun PhraseScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp
+                        fontSize = FontSize.Body
                     )
                 }
             }
@@ -134,7 +135,7 @@ fun PhraseScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Radius.Md)
                 .background(Panel)
                 .toggleable(value = confirmed, role = Role.Checkbox, onValueChange = { confirmed = it })
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -159,15 +160,12 @@ fun PhraseScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Button(
+        SbButton(
+            text = "Continue",
             onClick = onContinue,
             enabled = confirmed,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.fillMaxWidth().height(42.dp)
-        ) {
-            Text("Continue", fontWeight = FontWeight.SemiBold)
-        }
+            modifier = Modifier.fillMaxWidth().height(42.dp),
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
     }

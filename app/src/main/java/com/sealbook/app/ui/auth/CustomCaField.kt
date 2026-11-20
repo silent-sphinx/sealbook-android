@@ -3,12 +3,13 @@ package com.sealbook.app.ui.auth
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,7 +67,7 @@ fun CustomCaField(
                 // Pickers rarely label .pem or .crt files with a certificate type, so any file is offered.
                 onClick = { pick.launch(arrayOf("*/*")) },
                 enabled = enabled,
-                shape = RoundedCornerShape(10.dp),
+                shape = Radius.Md,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -90,7 +91,7 @@ fun CustomCaField(
                         ca.fingerprint,
                         color = TextMuted,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
+                        fontSize = FontSize.Caption,
                         lineHeight = 16.sp,
                     )
                     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(ca.notAfter)

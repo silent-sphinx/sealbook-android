@@ -2,7 +2,6 @@ package com.sealbook.app.ui.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -11,10 +10,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.api.CustomCa
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ServerCheckState
@@ -54,7 +54,7 @@ fun ServerSettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Panel),
-                shape = RoundedCornerShape(16.dp),
+                shape = Radius.Lg,
                 border = androidx.compose.foundation.BorderStroke(1.dp, Line),
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
@@ -105,13 +105,13 @@ fun ServerSettingsScreen(
                         onClick = { onCheckAndSave(draft, ca) },
                         enabled = !checkState.isChecking,
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = Radius.Md,
                         modifier = Modifier.fillMaxWidth().height(44.dp),
                     ) {
                         if (checkState.isChecking) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Background, strokeWidth = 2.dp)
                         } else {
-                            Text("Check and save", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 14.sp)
+                            Text("Check and save", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = FontSize.Body)
                         }
                     }
                 }

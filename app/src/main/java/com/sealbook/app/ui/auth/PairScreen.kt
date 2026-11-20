@@ -16,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -24,6 +23,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -120,7 +121,7 @@ fun PairScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(Radius.Lg)
                         .background(Background)
                         .clickable(onClick = copyWords)
                         .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
@@ -128,7 +129,7 @@ fun PairScreen(
                     Text(
                         text = pairState.pairCode,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 16.sp,
+                        fontSize = FontSize.Title,
                         lineHeight = 22.sp,
                         color = Accent,
                         modifier = Modifier.weight(1f),
@@ -209,7 +210,7 @@ private fun StatusPill(approved: Boolean) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(Radius.Full)
             .background(tint.copy(alpha = 0.10f))
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
@@ -239,7 +240,7 @@ private fun StepCard(
     Card(
         modifier = Modifier.fillMaxWidth().alpha(if (active) 1f else 0.6f),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(20.dp),
+        shape = Radius.Lg,
         border = BorderStroke(1.dp, Line),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -254,7 +255,7 @@ private fun StepCard(
                     if (done) {
                         Icon(Icons.Default.Check, contentDescription = "Done", tint = Success, modifier = Modifier.size(15.dp))
                     } else {
-                        Text("$number", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("$number", color = Accent, fontSize = FontSize.Body, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(modifier = Modifier.width(12.dp))

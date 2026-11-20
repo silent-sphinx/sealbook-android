@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +20,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +31,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 import com.sealbook.app.ui.theme.*
@@ -137,7 +137,7 @@ fun AuthScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Panel),
-                shape = RoundedCornerShape(20.dp),
+                shape = Radius.Lg,
                 border = BorderStroke(1.dp, Line)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
@@ -147,7 +147,7 @@ fun AuthScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(Radius.Lg)
                                 .background(Background)
                                 .padding(12.dp)
                         ) {
@@ -197,7 +197,7 @@ fun AuthScreen(
                             OutlinedButton(
                                 onClick = promptFingerprint,
                                 enabled = !uiState.isLoading,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = Radius.Lg,
                                 border = BorderStroke(1.dp, LineLight),
                                 modifier = Modifier.fillMaxWidth().height(50.dp)
                             ) {
@@ -208,7 +208,7 @@ fun AuthScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Unlock with fingerprint", color = TextPrimary, fontSize = 15.sp)
+                                Text("Unlock with fingerprint", color = TextPrimary, fontSize = FontSize.Title)
                             }
                         }
 
@@ -260,7 +260,7 @@ fun AuthScreen(
                             keyboardActions = KeyboardActions(
                                 onGo = { if (username.isNotBlank() && !uiState.isLoading) onPairJoin(username) }
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = Radius.Lg,
                             modifier = Modifier.fillMaxWidth(),
                             colors = authFieldColors(),
                         )
@@ -339,9 +339,9 @@ private fun ServerChip(serverUrl: String, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(Radius.Full)
             .background(Panel)
-            .border(1.dp, Line, RoundedCornerShape(50))
+            .border(1.dp, Line, Radius.Full)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
@@ -365,7 +365,7 @@ private fun ModeSwitcher(mode: String, onSelect: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Radius.Lg)
             .background(Background)
             .padding(4.dp)
     ) {
@@ -376,7 +376,7 @@ private fun ModeSwitcher(mode: String, onSelect: (String) -> Unit) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(Radius.Md)
                     .background(bg)
                     .clickable { onSelect(key) }
                     .padding(vertical = 10.dp),

@@ -1,5 +1,7 @@
 package com.sealbook.app.ui.auth
 
+import androidx.compose.runtime.getValue
+import com.sealbook.app.ui.components.SbButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -21,7 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.theme.*
@@ -75,12 +75,12 @@ fun WelcomeScreen(
                         "so they follow you to every device and can be changed at any time in " +
                         "Settings.",
                     color = TextMuted,
-                    fontSize = 13.sp,
+                    fontSize = FontSize.Body,
                 )
             }
 
             uiState.errorMessage?.let { message ->
-                Text(message, color = Danger, fontSize = 12.sp)
+                Text(message, color = Danger, fontSize = FontSize.Caption)
             }
 
             WelcomeCard(
@@ -100,7 +100,7 @@ fun WelcomeScreen(
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(feature.label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(feature.label, color = TextPrimary, fontSize = FontSize.Body, modifier = Modifier.weight(1f))
                         Switch(
                             checked = settings.isEnabled(feature),
                             onCheckedChange = null,
@@ -141,7 +141,7 @@ fun WelcomeScreen(
                                     unselectedColor = TextMuted,
                                 ),
                             )
-                            Text(mode.label, color = TextPrimary, fontSize = 14.sp)
+                            Text(mode.label, color = TextPrimary, fontSize = FontSize.Body)
                         }
                     }
                 }
@@ -181,23 +181,20 @@ fun WelcomeScreen(
                 text = "Sealbook also has a web client and a command-line client. Pair them from " +
                     "Settings, and everything here shows up there.",
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = FontSize.Caption,
             )
         }
 
         HorizontalDivider(thickness = 1.dp, color = Line)
-        Button(
+        SbButton(
+            text = "Start using Sealbook",
             onClick = onDone,
             enabled = !uiState.saving,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp)
                 .height(48.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-            shape = RoundedCornerShape(10.dp),
-        ) {
-            Text("Start using Sealbook", fontWeight = FontWeight.SemiBold)
-        }
+        )
     }
 }
 
@@ -210,14 +207,14 @@ private fun WelcomeCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Radius.Lg)
             .background(Panel)
-            .border(1.dp, Line, RoundedCornerShape(12.dp))
+            .border(1.dp, Line, Radius.Lg)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        subtitle?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
+        Text(title, color = TextPrimary, fontSize = FontSize.Title, fontWeight = FontWeight.SemiBold)
+        subtitle?.let { Text(it, color = TextMuted, fontSize = FontSize.Caption) }
         content()
     }
 }

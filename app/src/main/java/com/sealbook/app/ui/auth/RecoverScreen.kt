@@ -8,13 +8,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,7 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.R
 import com.sealbook.app.data.crypto.Bip39Words
 import com.sealbook.app.ui.theme.*
@@ -86,7 +86,7 @@ fun RecoverScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Panel),
-                shape = RoundedCornerShape(16.dp),
+                shape = Radius.Lg,
                 border = androidx.compose.foundation.BorderStroke(1.dp, Line)
             ) {
                 Column(modifier = Modifier.padding(24.dp)) {
@@ -124,7 +124,7 @@ fun RecoverScreen(
                         value = username,
                         onValueChange = { username = it },
                         singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = Radius.Md,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AccentDim,
@@ -150,17 +150,17 @@ fun RecoverScreen(
                         ) {
                             Icon(Icons.Default.UploadFile, contentDescription = null, tint = Accent, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Upload file", color = Accent, fontSize = 12.sp)
+                            Text("Upload file", color = Accent, fontSize = FontSize.Caption)
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = phrase,
                         onValueChange = { phrase = it },
-                        placeholder = { Text("word1 word2 word3 ...", color = TextMuted, fontSize = 14.sp) },
+                        placeholder = { Text("word1 word2 word3 ...", color = TextMuted, fontSize = FontSize.Body) },
                         minLines = 3,
                         maxLines = 5,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = Radius.Md,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AccentDim,
@@ -184,7 +184,7 @@ fun RecoverScreen(
                             Text(
                                 text = "${v.count} / 24 words",
                                 color = countColor,
-                                fontSize = 12.sp,
+                                fontSize = FontSize.Caption,
                                 fontWeight = if (v.isLengthValid) FontWeight.SemiBold else FontWeight.Normal
                             )
 
@@ -192,13 +192,13 @@ fun RecoverScreen(
                                 Text(
                                     text = "Invalid word: ${v.invalidWords.first()}",
                                     color = Danger,
-                                    fontSize = 12.sp
+                                    fontSize = FontSize.Caption
                                 )
                             } else if (v.isValid) {
                                 Text(
                                     text = "Valid BIP-39 phrase",
                                     color = Accent,
-                                    fontSize = 12.sp,
+                                    fontSize = FontSize.Caption,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -215,7 +215,7 @@ fun RecoverScreen(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = Radius.Md,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AccentDim,
@@ -242,13 +242,13 @@ fun RecoverScreen(
                         onClick = { onRecover(username, phrase, password) },
                         enabled = username.isNotBlank() && phrase.isNotBlank() && password.isNotBlank() && !isLoading,
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = Radius.Md,
                         modifier = Modifier.fillMaxWidth().height(42.dp)
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Background, strokeWidth = 2.dp)
                         } else {
-                            Text("Continue", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text("Continue", fontWeight = FontWeight.SemiBold, fontSize = FontSize.Body)
                         }
                     }
 

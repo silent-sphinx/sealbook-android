@@ -5,10 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +16,8 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -25,7 +25,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.api.CustomCa
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.ServerCheckState
@@ -91,7 +90,7 @@ fun ServerSetupScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = Panel),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = Radius.Lg,
                         border = BorderStroke(1.dp, Line),
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
@@ -117,7 +116,7 @@ fun ServerSetupScreen(
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                                 keyboardActions = KeyboardActions(onGo = { if (!checkState.isChecking) onCheckAndSave(draft, ca) }),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = Radius.Md,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = AccentDim,
@@ -158,13 +157,13 @@ fun ServerSetupScreen(
                                 onClick = { onCheckAndSave(draft, ca) },
                                 enabled = !checkState.isChecking && draft.isNotBlank(),
                                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Background),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = Radius.Md,
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                             ) {
                                 if (checkState.isChecking) {
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Background, strokeWidth = 2.dp)
                                 } else {
-                                    Text("Connect", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                    Text("Connect", fontWeight = FontWeight.SemiBold, fontSize = FontSize.Title)
                                 }
                             }
                         }
