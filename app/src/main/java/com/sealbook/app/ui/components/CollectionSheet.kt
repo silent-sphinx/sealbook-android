@@ -293,7 +293,7 @@ private fun SheetRow(
             .background(if (selected) AccentGlow else Color.Transparent)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(start = if (onClick != null) 6.dp else 0.dp)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(row.tone))
@@ -326,7 +326,7 @@ private fun SheetRow(
         }
         row.count?.let { Text("$it", color = TextMuted, fontSize = FontSize.Caption) }
         Box {
-            IconButton(onClick = { menuOpen = true }) {
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Actions for ${row.name}", tint = TextMuted, modifier = Modifier.size(18.dp))
             }
             DropdownMenu(
