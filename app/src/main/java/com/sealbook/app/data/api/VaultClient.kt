@@ -920,7 +920,7 @@ class VaultClient(
         while (true) {
             val outbox = queue.outbox
             if (outbox.writes.isEmpty()) break
-            val plan = flushPlan(outbox, queue.vault, java.time.LocalDate.now().toString())
+            val plan = flushPlan(outbox, queue.vault, java.time.LocalDate.now().toString(), session.collectionKey)
             if (plan.dropped.isNotEmpty()) {
                 settle(queue, outbox, plan.dropped.map { it.id })
                 plan.dropped.mapNotNull { it.notice }.forEach(queue::announce)

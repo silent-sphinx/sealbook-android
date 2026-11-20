@@ -164,7 +164,7 @@ class CorpusTest {
         "offline.merge" to { a ->
             merged(mergePayload(a[0] as String, text(a[1]), a[2] as String, a[3] as String, a[4] as String))
         },
-        "offline.flush_plan" to { a -> flushPlan(record<Outbox>(a[0]), record<LocalVault>(a[1]), a[2] as String) },
+        "offline.flush_plan" to { a -> flushPlan(record<Outbox>(a[0]), record<LocalVault>(a[1]), a[2] as String, a[3] as String) },
         "trash.write" to { a -> trashWrite(record<CorePayloadKind>(a[0]), a[1] as String, a[2] as String) },
         "trash.restore_write" to { a ->
             trashRestoreWrite(record<CorePayloadKind>(a[0]), a[1] as String, a[2].takeIf { it != JSONObject.NULL }?.let { record<TrashRehome>(it) })

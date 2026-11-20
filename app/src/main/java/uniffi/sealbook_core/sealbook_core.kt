@@ -1421,7 +1421,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_flush_failure(`status`: Short,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_flush_plan(`outbox`: RustBuffer.ByValue,`vault`: RustBuffer.ByValue,`date`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_flush_plan(`outbox`: RustBuffer.ByValue,`vault`: RustBuffer.ByValue,`date`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_write_guard(`writes`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`attempt`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2134,7 +2134,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_flush_failure() and 0xFFFF) != 28274) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_flush_plan() and 0xFFFF) != 44209) {
+    if ((lib.uniffi_sealbook_core_checksum_func_flush_plan() and 0xFFFF) != 41207) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_write_guard() and 0xFFFF) != 46793) {
@@ -18659,15 +18659,17 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
- fun `flushPlan`(`outbox`: Outbox, `vault`: LocalVault, `date`: kotlin.String): FlushPlan {
+
+    @Throws(CoreException::class) fun `flushPlan`(`outbox`: Outbox, `vault`: LocalVault, `date`: kotlin.String, `ckB64`: kotlin.String): FlushPlan {
             return FfiConverterTypeFlushPlan.lift(
-    uniffiRustCall() { _status ->
+    uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_flush_plan(
     
         
         FfiConverterTypeOutbox.lower(`outbox`),
         FfiConverterTypeLocalVault.lower(`vault`),
-        FfiConverterString.lower(`date`),_status)
+        FfiConverterString.lower(`date`),
+        FfiConverterString.lower(`ckB64`),_status)
 }
     )
     }
