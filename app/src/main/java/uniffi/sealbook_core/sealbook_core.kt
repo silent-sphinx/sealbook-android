@@ -713,6 +713,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_ranges(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_read_len(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_sweep_orphans(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_sweep_page(
@@ -901,8 +903,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_accept_manifest_seq(
     ): Int
-    external fun uniffi_sealbook_core_checksum_func_manifest_absence_ok(
-    ): Int
     external fun uniffi_sealbook_core_checksum_func_manifest_accept(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_manifest_apply(
@@ -935,7 +935,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_collection_busy_message(
     ): Int
-    external fun uniffi_sealbook_core_checksum_func_legacy_roster_message(
+    external fun uniffi_sealbook_core_checksum_func_key_mismatch_message(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_legacy_key_material_message(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_message(
     ): Int
@@ -944,6 +946,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_core_checksum_func_roster_too_old_message(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_rotation_message(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_upgrade_pending_message(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_wrong_collection_key_message(
     ): Int
@@ -1029,7 +1033,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_pair_start(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_container_key(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_payload_kind(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_payload_upgrade(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_is_calendar_day(
     ): Int
@@ -1053,6 +1061,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_reseal_row(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_reseal_row_upgrading(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_rotation_entries(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_rotation_plan(
@@ -1072,6 +1082,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_core_checksum_func_settings_with_feature(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_settings_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_password_strength(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_changes_page_read(
     ): Int
@@ -1239,10 +1251,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_meta_request(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_plan(`totalPlaintextSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_plan(`byteSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_ranges(`plan`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_read_len(`attachmentId`: RustBuffer.ByValue,`byteSize`: Long,`decryptedLen`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     external fun uniffi_sealbook_core_fn_func_attachment_sweep_orphans(`rows`: RustBuffer.ByValue,`referenced`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_sweep_page(`cursor`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1259,13 +1273,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_account_challenge_request(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_change_password_request(`state`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`newPassword`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_change_password_request(`state`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_change_username_request(`state`: RustBuffer.ByValue,`newUsername`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_delete_account_request(`state`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_login_accept(`state`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_login_accept(`state`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_login_challenge_request(`username`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1293,7 +1307,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_recover_accept(`server`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`recovering`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_recover_finish_request(`username`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_recover_finish_request(`username`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_recover_start_accept(`phrase`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1301,7 +1315,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_register_accept(`server`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`identity`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_register_finish_request(`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`identity`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_register_finish_request(`username`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`identity`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_register_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1329,7 +1343,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_bookmark_collection_tone(`collections`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_collection_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_bookmark_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1359,13 +1373,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_calendar_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_calendar_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_calendar_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_default_calendar_id(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_event_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_event_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_event_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_contacts_import(`filename`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1379,7 +1393,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_address_book_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_address_book_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_address_book_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_contact_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1431,8 +1445,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_accept_manifest_seq(`current`: Long,`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_sealbook_core_fn_func_manifest_absence_ok(`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
     external fun uniffi_sealbook_core_fn_func_manifest_accept(`context`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_manifest_apply(`held`: RustBuffer.ByValue,`written`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1465,7 +1477,9 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_collection_busy_message(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_legacy_roster_message(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_key_mismatch_message(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_legacy_key_material_message(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pair_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1474,6 +1488,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_roster_too_old_message(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_rotation_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_upgrade_pending_message(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_wrong_collection_key_message(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1493,7 +1509,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_notebook_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`archived`: Byte,`hideFromAll`: Byte,`previousRaw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`archived`: Byte,`hideFromAll`: Byte,`previousRaw`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_resolve_notebook_id(`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1529,7 +1545,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_order_containers(`defaultId`: RustBuffer.ByValue,`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_approve(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`response`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_approve(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`response`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`manifestSeq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pair_approve_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1559,7 +1575,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_pair_start(`username`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_container_key(`contentType`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_payload_kind(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_payload_upgrade(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_is_calendar_day(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -1573,7 +1593,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_roster_accept(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_roster_accept_key(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_roster_accept_key(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`legacyWrap`: Byte,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_roster_accept_sealed(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`rosterJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1583,13 +1603,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_reseal_row(`oldCkB64`: RustBuffer.ByValue,`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_reseal_row_upgrading(`oldCkB64`: RustBuffer.ByValue,`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_rotation_entries(`plan`: RustBuffer.ByValue,`resealed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_rotation_plan(`ckB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_rotation_recipients(`selfDeviceId`: RustBuffer.ByValue,`revokeDeviceId`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_rotation_recipients(`selfDeviceId`: RustBuffer.ByValue,`revokeDeviceIds`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_rotation_wraps(`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`newKeyEpoch`: Long,`recipients`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_rotation_wraps(`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`newKeyEpoch`: Long,`recipients`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_account_settings_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1602,6 +1624,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_settings_with_feature(`settings`: RustBuffer.ByValue,`feature`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_settings_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_password_strength(`password`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_changes_page_read(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1663,7 +1687,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_task_list_tone(`lists`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_list_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_list_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_task_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1861,10 +1885,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_meta_request() and 0xFFFF) != 55404) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_plan() and 0xFFFF) != 50063) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_plan() and 0xFFFF) != 18066) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_ranges() and 0xFFFF) != 64373) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_read_len() and 0xFFFF) != 28440) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_orphans() and 0xFFFF) != 22456) {
@@ -1891,7 +1918,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_account_challenge_request() and 0xFFFF) != 49636) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_change_password_request() and 0xFFFF) != 30156) {
+    if ((lib.uniffi_sealbook_core_checksum_func_change_password_request() and 0xFFFF) != 21742) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_change_username_request() and 0xFFFF) != 20046) {
@@ -1900,7 +1927,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_delete_account_request() and 0xFFFF) != 9873) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_login_accept() and 0xFFFF) != 13643) {
+    if ((lib.uniffi_sealbook_core_checksum_func_login_accept() and 0xFFFF) != 33127) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_login_challenge_request() and 0xFFFF) != 37935) {
@@ -1942,7 +1969,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_recover_accept() and 0xFFFF) != 60415) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_recover_finish_request() and 0xFFFF) != 38066) {
+    if ((lib.uniffi_sealbook_core_checksum_func_recover_finish_request() and 0xFFFF) != 328) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_recover_start_accept() and 0xFFFF) != 64588) {
@@ -1954,7 +1981,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_register_accept() and 0xFFFF) != 58498) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_register_finish_request() and 0xFFFF) != 7857) {
+    if ((lib.uniffi_sealbook_core_checksum_func_register_finish_request() and 0xFFFF) != 45767) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_register_start_accept() and 0xFFFF) != 64866) {
@@ -1996,7 +2023,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_tone() and 0xFFFF) != 4870) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_write() and 0xFFFF) != 43296) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_write() and 0xFFFF) != 11833) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_bookmark_keys() and 0xFFFF) != 9489) {
@@ -2041,7 +2068,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_calendar_parse() and 0xFFFF) != 59490) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_calendar_write() and 0xFFFF) != 61173) {
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_write() and 0xFFFF) != 36332) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_default_calendar_id() and 0xFFFF) != 44901) {
@@ -2050,7 +2077,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_event_parse() and 0xFFFF) != 50988) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_event_write() and 0xFFFF) != 8376) {
+    if ((lib.uniffi_sealbook_core_checksum_func_event_write() and 0xFFFF) != 51810) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_contacts_import() and 0xFFFF) != 12690) {
@@ -2071,7 +2098,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_address_book_tone() and 0xFFFF) != 3838) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_address_book_write() and 0xFFFF) != 43665) {
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_write() and 0xFFFF) != 42807) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_contact_keys() and 0xFFFF) != 19731) {
@@ -2149,9 +2176,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_accept_manifest_seq() and 0xFFFF) != 46577) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_absence_ok() and 0xFFFF) != 53828) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_sealbook_core_checksum_func_manifest_accept() and 0xFFFF) != 35106) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2200,7 +2224,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_collection_busy_message() and 0xFFFF) != 48240) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_legacy_roster_message() and 0xFFFF) != 55224) {
+    if ((lib.uniffi_sealbook_core_checksum_func_key_mismatch_message() and 0xFFFF) != 60410) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_legacy_key_material_message() and 0xFFFF) != 21520) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_pair_message() and 0xFFFF) != 53312) {
@@ -2213,6 +2240,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_rotation_message() and 0xFFFF) != 53859) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_upgrade_pending_message() and 0xFFFF) != 34243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_wrong_collection_key_message() and 0xFFFF) != 15847) {
@@ -2242,7 +2272,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_notebook_tone() and 0xFFFF) != 12949) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 53500) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 47655) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_resolve_notebook_id() and 0xFFFF) != 60073) {
@@ -2296,7 +2326,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_order_containers() and 0xFFFF) != 44074) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve() and 0xFFFF) != 32052) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve() and 0xFFFF) != 34810) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_pair_approve_path() and 0xFFFF) != 42955) {
@@ -2341,7 +2371,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_pair_start() and 0xFFFF) != 3392) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_container_key() and 0xFFFF) != 11321) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_payload_kind() and 0xFFFF) != 4706) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_payload_upgrade() and 0xFFFF) != 28378) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_is_calendar_day() and 0xFFFF) != 28020) {
@@ -2362,7 +2398,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_roster_accept() and 0xFFFF) != 33812) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_key() and 0xFFFF) != 28360) {
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_key() and 0xFFFF) != 17702) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_sealed() and 0xFFFF) != 8500) {
@@ -2377,16 +2413,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_reseal_row() and 0xFFFF) != 17968) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_reseal_row_upgrading() and 0xFFFF) != 25596) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_rotation_entries() and 0xFFFF) != 37816) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_rotation_plan() and 0xFFFF) != 7544) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_rotation_recipients() and 0xFFFF) != 6296) {
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_recipients() and 0xFFFF) != 62042) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_rotation_wraps() and 0xFFFF) != 13624) {
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_wraps() and 0xFFFF) != 11472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_account_settings_keys() and 0xFFFF) != 53679) {
@@ -2405,6 +2444,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_settings_write() and 0xFFFF) != 3864) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_password_strength() and 0xFFFF) != 181) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_changes_page_read() and 0xFFFF) != 49269) {
@@ -2497,7 +2539,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_task_list_tone() and 0xFFFF) != 4789) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_list_write() and 0xFFFF) != 36860) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_write() and 0xFFFF) != 10101) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_task_parse() and 0xFFFF) != 64157) {
@@ -2706,6 +2748,33 @@ private class JavaLangRefCleanable(
     val cleanable: java.lang.ref.Cleaner.Cleanable
 ) : UniffiCleaner.Cleanable {
     override fun clean() = cleanable.clean()
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUByte: FfiConverter<UByte, Byte> {
+    override fun lift(value: Byte): UByte {
+        return value.toUByte()
+    }
+
+    fun lift(value: Int): UByte {
+        return value.toUByte()
+    }
+
+    override fun read(buf: ByteBuffer): UByte {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: UByte): Byte {
+        return value.toByte()
+    }
+
+    override fun allocationSize(value: UByte) = 1UL
+
+    override fun write(value: UByte, buf: ByteBuffer) {
+        buf.put(value.toByte())
+    }
 }
 
 /**
@@ -3667,7 +3736,17 @@ data class AttachmentPlan (
     , 
     var `chunkCount`: kotlin.UInt
     , 
-    var `totalPlaintextSize`: kotlin.ULong
+    /**
+     * The file's true length. This is what the owning record keeps as its
+     * `byteSize`, never the padded one.
+     */
+    var `byteSize`: kotlin.ULong
+    , 
+    /**
+     * The length the chunks cover: `byte_size` padded with Padme, so the server
+     * learns the size only to within a small step.
+     */
+    var `paddedSize`: kotlin.ULong
     
 ){
     
@@ -3689,6 +3768,7 @@ public object FfiConverterTypeAttachmentPlan: FfiConverterRustBuffer<AttachmentP
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
@@ -3697,7 +3777,8 @@ public object FfiConverterTypeAttachmentPlan: FfiConverterRustBuffer<AttachmentP
             FfiConverterString.allocationSize(value.`key`) +
             FfiConverterUInt.allocationSize(value.`chunkSize`) +
             FfiConverterUInt.allocationSize(value.`chunkCount`) +
-            FfiConverterULong.allocationSize(value.`totalPlaintextSize`)
+            FfiConverterULong.allocationSize(value.`byteSize`) +
+            FfiConverterULong.allocationSize(value.`paddedSize`)
     )
 
     override fun write(value: AttachmentPlan, buf: ByteBuffer) {
@@ -3705,7 +3786,8 @@ public object FfiConverterTypeAttachmentPlan: FfiConverterRustBuffer<AttachmentP
             FfiConverterString.write(value.`key`, buf)
             FfiConverterUInt.write(value.`chunkSize`, buf)
             FfiConverterUInt.write(value.`chunkCount`, buf)
-            FfiConverterULong.write(value.`totalPlaintextSize`, buf)
+            FfiConverterULong.write(value.`byteSize`, buf)
+            FfiConverterULong.write(value.`paddedSize`, buf)
     }
 }
 
@@ -3948,6 +4030,10 @@ public object FfiConverterTypeChangesPage: FfiConverterRustBuffer<ChangesPage> {
 
 /**
  * One chunk's slice of the plaintext the host is holding.
+ *
+ * The chunk is `plaintext[start..end]` followed by zeros up to `len` bytes. The
+ * zeros are the Padme padding and only ever follow the file's last byte, so a
+ * chunk past it has `start == end` and is all zeros.
  */
 data class ChunkRange (
     var `index`: kotlin.UInt
@@ -3955,6 +4041,11 @@ data class ChunkRange (
     var `start`: kotlin.ULong
     , 
     var `end`: kotlin.ULong
+    , 
+    /**
+     * Bytes sealed in this chunk: the slice plus its zero fill.
+     */
+    var `len`: kotlin.ULong
     
 ){
     
@@ -3974,19 +4065,22 @@ public object FfiConverterTypeChunkRange: FfiConverterRustBuffer<ChunkRange> {
             FfiConverterUInt.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
     override fun allocationSize(value: ChunkRange) = (
             FfiConverterUInt.allocationSize(value.`index`) +
             FfiConverterULong.allocationSize(value.`start`) +
-            FfiConverterULong.allocationSize(value.`end`)
+            FfiConverterULong.allocationSize(value.`end`) +
+            FfiConverterULong.allocationSize(value.`len`)
     )
 
     override fun write(value: ChunkRange, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`index`, buf)
             FfiConverterULong.write(value.`start`, buf)
             FfiConverterULong.write(value.`end`, buf)
+            FfiConverterULong.write(value.`len`, buf)
     }
 }
 
@@ -4194,6 +4288,17 @@ data class CoreAddressBook (
      */
     var `trashedAt`: kotlin.String?
     , 
+    /**
+     * When it was first written. `None` on an object from before this was
+     * recorded: unknown, never invented.
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * When it was last written. `None` as for `created_at`.
+     */
+    var `updatedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -4219,6 +4324,8 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -4231,6 +4338,8 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -4242,6 +4351,8 @@ public object FfiConverterTypeCoreAddressBook: FfiConverterRustBuffer<CoreAddres
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterOptionalString.write(value.`trashedAt`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -4475,6 +4586,17 @@ data class CoreBookmarkCollection (
      */
     var `trashedAt`: kotlin.String?
     , 
+    /**
+     * When it was first written. `None` on an object from before this was
+     * recorded: unknown, never invented.
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * When it was last written. `None` as for `created_at`.
+     */
+    var `updatedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -4501,6 +4623,8 @@ public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<Cor
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -4514,6 +4638,8 @@ public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<Cor
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -4526,6 +4652,8 @@ public object FfiConverterTypeCoreBookmarkCollection: FfiConverterRustBuffer<Cor
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterOptionalString.write(value.`trashedAt`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -4962,6 +5090,17 @@ data class CoreCalendar (
      */
     var `trashedAt`: kotlin.String?
     , 
+    /**
+     * When it was first written. `None` on an object from before this was
+     * recorded: unknown, never invented.
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * When it was last written. `None` as for `created_at`.
+     */
+    var `updatedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -4988,6 +5127,8 @@ public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar>
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -5001,6 +5142,8 @@ public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar>
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -5013,6 +5156,8 @@ public object FfiConverterTypeCoreCalendar: FfiConverterRustBuffer<CoreCalendar>
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterOptionalString.write(value.`trashedAt`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -5030,12 +5175,15 @@ data class CoreCalendarDraft (
     var `name`: kotlin.String
     , 
     /**
-     * Hex, as the pickers hand it over. A blank one takes
-     * [`DEFAULT_CALENDAR_COLOR`] rather than being written empty, since a
-     * calendar with no colour has no dot on any client.
+     * As the pickers hand it over, written as given. A blank one is not
+     * written, and [`calendar_parse`] reads a calendar with none as
+     * [`DEFAULT_CALENDAR_COLOR`], so no client shows one without a dot.
      */
     var `color`: kotlin.String
     , 
+    /**
+     * Written only when set.
+     */
     var `favorite`: kotlin.Boolean
     , 
     /**
@@ -5150,6 +5298,17 @@ data class CoreCalendarEvent (
      */
     var `trashedAt`: kotlin.String?
     , 
+    /**
+     * When it was first written. `None` on an object from before this was
+     * recorded: unknown, never invented.
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * When it was last written. `None` as for `created_at`.
+     */
+    var `updatedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -5183,6 +5342,8 @@ public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCale
             FfiConverterSequenceTypeCoreEventAlert.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -5203,6 +5364,8 @@ public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCale
             FfiConverterSequenceTypeCoreEventAlert.allocationSize(value.`alerts`) +
             FfiConverterSequenceString.allocationSize(value.`unreadableAlerts`) +
             FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -5222,6 +5385,8 @@ public object FfiConverterTypeCoreCalendarEvent: FfiConverterRustBuffer<CoreCale
             FfiConverterSequenceTypeCoreEventAlert.write(value.`alerts`, buf)
             FfiConverterSequenceString.write(value.`unreadableAlerts`, buf)
             FfiConverterOptionalString.write(value.`trashedAt`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -5259,6 +5424,9 @@ data class CoreCalendarEventDraft (
      */
     var `timezone`: kotlin.String?
     , 
+    /**
+     * Blank or absent is written as the default calendar: an event always has one.
+     */
     var `calendarId`: kotlin.String?
     , 
     var `recurrence`: CoreRecurrence?
@@ -6534,8 +6702,6 @@ data class CoreDeviceState (
     , 
     var `sessionToken`: kotlin.String?
     , 
-    var `kdfSalt`: kotlin.ByteArray
-    , 
     var `hpkeSk`: kotlin.ByteArray
     , 
     var `mldsaSeed`: kotlin.ByteArray
@@ -6580,7 +6746,6 @@ public object FfiConverterTypeCoreDeviceState: FfiConverterRustBuffer<CoreDevice
             FfiConverterByteArray.read(buf),
             FfiConverterByteArray.read(buf),
             FfiConverterByteArray.read(buf),
-            FfiConverterByteArray.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterByteArray.read(buf),
@@ -6594,7 +6759,6 @@ public object FfiConverterTypeCoreDeviceState: FfiConverterRustBuffer<CoreDevice
             FfiConverterTypeUuid.allocationSize(value.`collectionId`) +
             FfiConverterTypeUuid.allocationSize(value.`deviceId`) +
             FfiConverterOptionalString.allocationSize(value.`sessionToken`) +
-            FfiConverterByteArray.allocationSize(value.`kdfSalt`) +
             FfiConverterByteArray.allocationSize(value.`hpkeSk`) +
             FfiConverterByteArray.allocationSize(value.`mldsaSeed`) +
             FfiConverterByteArray.allocationSize(value.`ed25519Sk`) +
@@ -6610,7 +6774,6 @@ public object FfiConverterTypeCoreDeviceState: FfiConverterRustBuffer<CoreDevice
             FfiConverterTypeUuid.write(value.`collectionId`, buf)
             FfiConverterTypeUuid.write(value.`deviceId`, buf)
             FfiConverterOptionalString.write(value.`sessionToken`, buf)
-            FfiConverterByteArray.write(value.`kdfSalt`, buf)
             FfiConverterByteArray.write(value.`hpkeSk`, buf)
             FfiConverterByteArray.write(value.`mldsaSeed`, buf)
             FfiConverterByteArray.write(value.`ed25519Sk`, buf)
@@ -7880,6 +8043,17 @@ data class CoreNotebook (
      */
     var `trashedAt`: kotlin.String?
     , 
+    /**
+     * When it was first written. `None` on an object from before this was
+     * recorded: unknown, never invented.
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * When it was last written. `None` as for `created_at`.
+     */
+    var `updatedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -7905,6 +8079,8 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -7917,6 +8093,8 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -7928,6 +8106,8 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterOptionalString.write(value.`trashedAt`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -8600,6 +8780,48 @@ public object FfiConverterTypeCoreRecurrence: FfiConverterRustBuffer<CoreRecurre
 
 
 /**
+ * A row re-sealed, and whether its payload was moved to the current schema on
+ * the way.
+ */
+data class CoreResealed (
+    var `row`: CoreSealedRow
+    , 
+    var `upgraded`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreResealed: FfiConverterRustBuffer<CoreResealed> {
+    override fun read(buf: ByteBuffer): CoreResealed {
+        return CoreResealed(
+            FfiConverterTypeCoreSealedRow.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreResealed) = (
+            FfiConverterTypeCoreSealedRow.allocationSize(value.`row`) +
+            FfiConverterBoolean.allocationSize(value.`upgraded`)
+    )
+
+    override fun write(value: CoreResealed, buf: ByteBuffer) {
+            FfiConverterTypeCoreSealedRow.write(value.`row`, buf)
+            FfiConverterBoolean.write(value.`upgraded`, buf)
+    }
+}
+
+
+
+/**
  * A roster as a host reads it, with the binary fields base64 as all three
  * clients already hold them. The signature and MAC are not here: they are
  * spent by the time this exists, and a host has no use for them.
@@ -8669,6 +8891,14 @@ data class CoreRosterPin (
      * base64 of the 32-byte transcript.
      */
     var `transcript`: kotlin.String
+    , 
+    /**
+     * The approving device's manifest sequence, sealed next to the roster pin
+     * when a device is paired, so the new device does not start at 0 and can be
+     * shown an older, validly signed manifest. 0 everywhere else. A host that
+     * drops it leaves the device at 0 and the check does nothing.
+     */
+    var `manifestSeq`: kotlin.ULong
     
 ){
     
@@ -8687,17 +8917,20 @@ public object FfiConverterTypeCoreRosterPin: FfiConverterRustBuffer<CoreRosterPi
         return CoreRosterPin(
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreRosterPin) = (
             FfiConverterULong.allocationSize(value.`rosterSeq`) +
-            FfiConverterString.allocationSize(value.`transcript`)
+            FfiConverterString.allocationSize(value.`transcript`) +
+            FfiConverterULong.allocationSize(value.`manifestSeq`)
     )
 
     override fun write(value: CoreRosterPin, buf: ByteBuffer) {
             FfiConverterULong.write(value.`rosterSeq`, buf)
             FfiConverterString.write(value.`transcript`, buf)
+            FfiConverterULong.write(value.`manifestSeq`, buf)
     }
 }
 
@@ -8708,8 +8941,6 @@ public object FfiConverterTypeCoreRosterPin: FfiConverterRustBuffer<CoreRosterPi
  */
 data class CoreRotationWraps (
     var `keyWraps`: List<CoreKeyWrap>
-    , 
-    var `kdfSalt`: kotlin.String
     , 
     var `phrase`: kotlin.String
     , 
@@ -8742,13 +8973,11 @@ public object FfiConverterTypeCoreRotationWraps: FfiConverterRustBuffer<CoreRota
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: CoreRotationWraps) = (
             FfiConverterSequenceTypeCoreKeyWrap.allocationSize(value.`keyWraps`) +
-            FfiConverterString.allocationSize(value.`kdfSalt`) +
             FfiConverterString.allocationSize(value.`phrase`) +
             FfiConverterString.allocationSize(value.`phraseMldsaPk`) +
             FfiConverterString.allocationSize(value.`phraseEd25519Pk`) +
@@ -8758,7 +8987,6 @@ public object FfiConverterTypeCoreRotationWraps: FfiConverterRustBuffer<CoreRota
 
     override fun write(value: CoreRotationWraps, buf: ByteBuffer) {
             FfiConverterSequenceTypeCoreKeyWrap.write(value.`keyWraps`, buf)
-            FfiConverterString.write(value.`kdfSalt`, buf)
             FfiConverterString.write(value.`phrase`, buf)
             FfiConverterString.write(value.`phraseMldsaPk`, buf)
             FfiConverterString.write(value.`phraseEd25519Pk`, buf)
@@ -9579,6 +9807,17 @@ data class CoreTaskList (
      */
     var `trashedAt`: kotlin.String?
     , 
+    /**
+     * When it was first written. `None` on an object from before this was
+     * recorded: unknown, never invented.
+     */
+    var `createdAt`: kotlin.String?
+    , 
+    /**
+     * When it was last written. `None` as for `created_at`.
+     */
+    var `updatedAt`: kotlin.String?
+    , 
     var `readable`: kotlin.Boolean
     , 
     var `raw`: kotlin.String
@@ -9605,6 +9844,8 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -9618,6 +9859,8 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
             FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -9630,6 +9873,8 @@ public object FfiConverterTypeCoreTaskList: FfiConverterRustBuffer<CoreTaskList>
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
             FfiConverterOptionalString.write(value.`trashedAt`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -10402,7 +10647,7 @@ public object FfiConverterTypeLocalVault: FfiConverterRustBuffer<LocalVault> {
  */
 data class LoggedIn (
     /**
-     * The persisted state with the account, collection, salt and token the
+     * The persisted state with the account, collection and token the
      * server just confirmed, for the host to store in place of its own.
      */
     var `state`: CoreDeviceState
@@ -10412,11 +10657,19 @@ data class LoggedIn (
     var `keyEpoch`: kotlin.ULong
     , 
     /**
-     * True when a recovery enrolled a device and the key has still not been
-     * rotated, so the phrase used then, and any copy of it, still opens this
-     * vault. The server refuses writes until the rotation lands.
+     * Why the server says a rotation is owed, if it does. A hint: the roster
+     * decides whether the account has migrated. The server refuses writes
+     * until the rotation lands.
      */
-    var `recoveryPending`: kotlin.Boolean
+    var `rotationOwed`: CoreRotationOwed?
+    , 
+    /**
+     * True when the device wrap that opened the key was the unbound form, which
+     * a server can serve under any epoch. Hand it to the session before
+     * [`roster_accept_key`](crate::roster_accept_key), which refuses it under a
+     * migrated roster.
+     */
+    var `legacyWrap`: kotlin.Boolean
     
 ){
     
@@ -10436,6 +10689,7 @@ public object FfiConverterTypeLoggedIn: FfiConverterRustBuffer<LoggedIn> {
             FfiConverterTypeCoreDeviceState.read(buf),
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterOptionalTypeCoreRotationOwed.read(buf),
             FfiConverterBoolean.read(buf),
         )
     }
@@ -10444,14 +10698,16 @@ public object FfiConverterTypeLoggedIn: FfiConverterRustBuffer<LoggedIn> {
             FfiConverterTypeCoreDeviceState.allocationSize(value.`state`) +
             FfiConverterString.allocationSize(value.`collectionKey`) +
             FfiConverterULong.allocationSize(value.`keyEpoch`) +
-            FfiConverterBoolean.allocationSize(value.`recoveryPending`)
+            FfiConverterOptionalTypeCoreRotationOwed.allocationSize(value.`rotationOwed`) +
+            FfiConverterBoolean.allocationSize(value.`legacyWrap`)
     )
 
     override fun write(value: LoggedIn, buf: ByteBuffer) {
             FfiConverterTypeCoreDeviceState.write(value.`state`, buf)
             FfiConverterString.write(value.`collectionKey`, buf)
             FfiConverterULong.write(value.`keyEpoch`, buf)
-            FfiConverterBoolean.write(value.`recoveryPending`, buf)
+            FfiConverterOptionalTypeCoreRotationOwed.write(value.`rotationOwed`, buf)
+            FfiConverterBoolean.write(value.`legacyWrap`, buf)
     }
 }
 
@@ -10927,12 +11183,10 @@ public object FfiConverterTypePairStarted: FfiConverterRustBuffer<PairStarted> {
 
 
 /**
- * The password change request, and the salt it leaves the account on.
+ * The password change request.
  */
 data class PasswordChange (
     var `request`: AuthRequest
-    , 
-    var `kdfSalt`: kotlin.String
     
 ){
     
@@ -10950,18 +11204,15 @@ public object FfiConverterTypePasswordChange: FfiConverterRustBuffer<PasswordCha
     override fun read(buf: ByteBuffer): PasswordChange {
         return PasswordChange(
             FfiConverterTypeAuthRequest.read(buf),
-            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: PasswordChange) = (
-            FfiConverterTypeAuthRequest.allocationSize(value.`request`) +
-            FfiConverterString.allocationSize(value.`kdfSalt`)
+            FfiConverterTypeAuthRequest.allocationSize(value.`request`)
     )
 
     override fun write(value: PasswordChange, buf: ByteBuffer) {
             FfiConverterTypeAuthRequest.write(value.`request`, buf)
-            FfiConverterString.write(value.`kdfSalt`, buf)
     }
 }
 
@@ -11012,6 +11263,66 @@ public object FfiConverterTypePasswordChangeStarted: FfiConverterRustBuffer<Pass
             FfiConverterTypeUuid.write(value.`passwordChangeId`, buf)
             FfiConverterString.write(value.`challenge`, buf)
             FfiConverterString.write(value.`opaqueResponse`, buf)
+    }
+}
+
+
+
+data class PasswordStrength (
+    /**
+     * zxcvbn's score, 0 to 4.
+     */
+    var `score`: kotlin.UByte
+    , 
+    /**
+     * Whether the score reaches [`MIN_SCORE`].
+     */
+    var `acceptable`: kotlin.Boolean
+    , 
+    /**
+     * What is wrong with it, when zxcvbn can say.
+     */
+    var `warning`: kotlin.String?
+    , 
+    /**
+     * How to improve it.
+     */
+    var `suggestions`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePasswordStrength: FfiConverterRustBuffer<PasswordStrength> {
+    override fun read(buf: ByteBuffer): PasswordStrength {
+        return PasswordStrength(
+            FfiConverterUByte.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PasswordStrength) = (
+            FfiConverterUByte.allocationSize(value.`score`) +
+            FfiConverterBoolean.allocationSize(value.`acceptable`) +
+            FfiConverterOptionalString.allocationSize(value.`warning`) +
+            FfiConverterSequenceString.allocationSize(value.`suggestions`)
+    )
+
+    override fun write(value: PasswordStrength, buf: ByteBuffer) {
+            FfiConverterUByte.write(value.`score`, buf)
+            FfiConverterBoolean.write(value.`acceptable`, buf)
+            FfiConverterOptionalString.write(value.`warning`, buf)
+            FfiConverterSequenceString.write(value.`suggestions`, buf)
     }
 }
 
@@ -11170,8 +11481,6 @@ data class Recovering (
      * fetch then has to be a step from a roster it has already checked.
      */
     var `pin`: CoreRosterPin
-    , 
-    var `kdfSalt`: kotlin.String
     
 ){
     
@@ -11190,20 +11499,17 @@ public object FfiConverterTypeRecovering: FfiConverterRustBuffer<Recovering> {
         return Recovering(
             FfiConverterTypeAuthRequest.read(buf),
             FfiConverterTypeCoreRosterPin.read(buf),
-            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: Recovering) = (
             FfiConverterTypeAuthRequest.allocationSize(value.`request`) +
-            FfiConverterTypeCoreRosterPin.allocationSize(value.`pin`) +
-            FfiConverterString.allocationSize(value.`kdfSalt`)
+            FfiConverterTypeCoreRosterPin.allocationSize(value.`pin`)
     )
 
     override fun write(value: Recovering, buf: ByteBuffer) {
             FfiConverterTypeAuthRequest.write(value.`request`, buf)
             FfiConverterTypeCoreRosterPin.write(value.`pin`, buf)
-            FfiConverterString.write(value.`kdfSalt`, buf)
     }
 }
 
@@ -11223,8 +11529,6 @@ data class RegisterIdentity (
     var `collectionId`: Uuid
     , 
     var `collectionKey`: kotlin.String
-    , 
-    var `kdfSalt`: kotlin.String
     , 
     /**
      * The 24 words to show the user once. Nothing can re-derive them.
@@ -11250,7 +11554,6 @@ public object FfiConverterTypeRegisterIdentity: FfiConverterRustBuffer<RegisterI
             FfiConverterTypeUuid.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
         )
     }
 
@@ -11258,7 +11561,6 @@ public object FfiConverterTypeRegisterIdentity: FfiConverterRustBuffer<RegisterI
             FfiConverterTypeCoreDeviceSecrets.allocationSize(value.`device`) +
             FfiConverterTypeUuid.allocationSize(value.`collectionId`) +
             FfiConverterString.allocationSize(value.`collectionKey`) +
-            FfiConverterString.allocationSize(value.`kdfSalt`) +
             FfiConverterString.allocationSize(value.`phrase`)
     )
 
@@ -11266,7 +11568,6 @@ public object FfiConverterTypeRegisterIdentity: FfiConverterRustBuffer<RegisterI
             FfiConverterTypeCoreDeviceSecrets.write(value.`device`, buf)
             FfiConverterTypeUuid.write(value.`collectionId`, buf)
             FfiConverterString.write(value.`collectionKey`, buf)
-            FfiConverterString.write(value.`kdfSalt`, buf)
             FfiConverterString.write(value.`phrase`, buf)
     }
 }
@@ -11950,10 +12251,17 @@ data class VerifiedRoster (
     /**
      * False for a roster that predates key commitments. It vouches for the
      * collection key by its MAC alone, which a server that sealed a key of its
-     * own to the device can recompute; a rotation replaces it with one that
-     * commits. A host shows [`legacy_roster_message`](crate::legacy_roster_message).
+     * own to the device can recompute, so a key adopted under it is checked
+     * against the vault itself.
      */
     var `keyCommitted`: kotlin.Boolean
+    , 
+    /**
+     * Whether the account has moved to the current protocol. A roster that has
+     * not leaves it owing one rotation, whatever the server says: that is the
+     * only write it may make, and the key it holds is only to be read with.
+     */
+    var `migrated`: kotlin.Boolean
     
 ){
     
@@ -11974,6 +12282,7 @@ public object FfiConverterTypeVerifiedRoster: FfiConverterRustBuffer<VerifiedRos
             FfiConverterTypeCoreRosterPin.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -11981,7 +12290,8 @@ public object FfiConverterTypeVerifiedRoster: FfiConverterRustBuffer<VerifiedRos
             FfiConverterTypeCoreRoster.allocationSize(value.`roster`) +
             FfiConverterTypeCoreRosterPin.allocationSize(value.`pin`) +
             FfiConverterString.allocationSize(value.`rosterJson`) +
-            FfiConverterBoolean.allocationSize(value.`keyCommitted`)
+            FfiConverterBoolean.allocationSize(value.`keyCommitted`) +
+            FfiConverterBoolean.allocationSize(value.`migrated`)
     )
 
     override fun write(value: VerifiedRoster, buf: ByteBuffer) {
@@ -11989,6 +12299,7 @@ public object FfiConverterTypeVerifiedRoster: FfiConverterRustBuffer<VerifiedRos
             FfiConverterTypeCoreRosterPin.write(value.`pin`, buf)
             FfiConverterString.write(value.`rosterJson`, buf)
             FfiConverterBoolean.write(value.`keyCommitted`, buf)
+            FfiConverterBoolean.write(value.`migrated`, buf)
     }
 }
 
@@ -12106,8 +12417,8 @@ public object FfiConverterTypeWalkCursor: FfiConverterRustBuffer<WalkCursor> {
  */
 data class WalkOutcome (
     /**
-     * To be checked against the rows with `manifest_verify`. `None` means
-     * `manifest_absence_ok` is the rule instead.
+     * To be checked against the rows with `manifest_verify`. `None` means the
+     * server served none, which is a refusal.
      */
     var `manifestJson`: kotlin.String?
     , 
@@ -12526,16 +12837,6 @@ sealed class BucketsOutcome {
         companion object
     }
     
-    /**
-     * No manifest yet. A bucket answer carries no revision for the entries it
-     * did not serve, so the collection's next revision cannot be chosen from
-     * it: the host reads the whole set and calls
-     * [`manifest_buckets_from_whole`]. One extra request, on a path nothing
-     * takes once anything has written a manifest.
-     */
-    object Unmanifested : BucketsOutcome()
-    
-    
 
     
 
@@ -12555,7 +12856,6 @@ public object FfiConverterTypeBucketsOutcome : FfiConverterRustBuffer<BucketsOut
             1 -> BucketsOutcome.Signed(
                 FfiConverterTypeBucketedManifest.read(buf),
                 )
-            2 -> BucketsOutcome.Unmanifested
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -12568,12 +12868,6 @@ public object FfiConverterTypeBucketsOutcome : FfiConverterRustBuffer<BucketsOut
                 + FfiConverterTypeBucketedManifest.allocationSize(value.`held`)
             )
         }
-        is BucketsOutcome.Unmanifested -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
     }
 
     override fun write(value: BucketsOutcome, buf: ByteBuffer) {
@@ -12581,10 +12875,6 @@ public object FfiConverterTypeBucketsOutcome : FfiConverterRustBuffer<BucketsOut
             is BucketsOutcome.Signed -> {
                 buf.putInt(1)
                 FfiConverterTypeBucketedManifest.write(value.`held`, buf)
-                Unit
-            }
-            is BucketsOutcome.Unmanifested -> {
-                buf.putInt(2)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -12888,6 +13178,32 @@ sealed class CoreException: kotlin.Exception() {
             get() = ""
     }
     
+    class UpgradeRotationPending(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+    
+    /**
+     * The server served a key that does not open the vault this device already
+     * holds. Its own error, so a forged key is not mistaken for corruption.
+     */
+    class KeyMismatch(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+    
+    /**
+     * An unbound device wrap, a constant-AAD phrase wrap or a key under an
+     * uncommitted roster, offered after the account has migrated.
+     */
+    class LegacyKeyMaterial(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+    
     /**
      * The key this device was served decrypted none of the collection's rows,
      * so it is not the key the vault is sealed under. Raised rather than
@@ -13015,25 +13331,28 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             16 -> CoreException.PairPending()
             17 -> CoreException.CollectionBusy()
             18 -> CoreException.RecoveryRotationPending()
-            19 -> CoreException.WrongCollectionKey(
+            19 -> CoreException.UpgradeRotationPending()
+            20 -> CoreException.KeyMismatch()
+            21 -> CoreException.LegacyKeyMaterial()
+            22 -> CoreException.WrongCollectionKey(
                 FfiConverterULong.read(buf),
                 )
-            20 -> CoreException.Rotation(
+            23 -> CoreException.Rotation(
                 FfiConverterTypeRotationRefusal.read(buf),
                 )
-            21 -> CoreException.Auth(
+            24 -> CoreException.Auth(
                 FfiConverterTypeAuthRefusal.read(buf),
                 )
-            22 -> CoreException.Attachment(
+            25 -> CoreException.Attachment(
                 FfiConverterTypeAttachmentRefusal.read(buf),
                 )
-            23 -> CoreException.Pair(
+            26 -> CoreException.Pair(
                 FfiConverterTypePairRefusal.read(buf),
                 )
-            24 -> CoreException.PayloadSchema(
+            27 -> CoreException.PayloadSchema(
                 FfiConverterString.read(buf),
                 )
-            25 -> CoreException.Misuse(
+            28 -> CoreException.Misuse(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -13122,6 +13441,18 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 4UL
             )
             is CoreException.RecoveryRotationPending -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is CoreException.UpgradeRotationPending -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is CoreException.KeyMismatch -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is CoreException.LegacyKeyMaterial -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
@@ -13248,38 +13579,50 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 buf.putInt(18)
                 Unit
             }
-            is CoreException.WrongCollectionKey -> {
+            is CoreException.UpgradeRotationPending -> {
                 buf.putInt(19)
+                Unit
+            }
+            is CoreException.KeyMismatch -> {
+                buf.putInt(20)
+                Unit
+            }
+            is CoreException.LegacyKeyMaterial -> {
+                buf.putInt(21)
+                Unit
+            }
+            is CoreException.WrongCollectionKey -> {
+                buf.putInt(22)
                 FfiConverterULong.write(value.`rows`, buf)
                 Unit
             }
             is CoreException.Rotation -> {
-                buf.putInt(20)
+                buf.putInt(23)
                 FfiConverterTypeRotationRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.Auth -> {
-                buf.putInt(21)
+                buf.putInt(24)
                 FfiConverterTypeAuthRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.Attachment -> {
-                buf.putInt(22)
+                buf.putInt(25)
                 FfiConverterTypeAttachmentRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.Pair -> {
-                buf.putInt(23)
+                buf.putInt(26)
                 FfiConverterTypePairRefusal.write(value.`refusal`, buf)
                 Unit
             }
             is CoreException.PayloadSchema -> {
-                buf.putInt(24)
+                buf.putInt(27)
                 FfiConverterString.write(value.`declared`, buf)
                 Unit
             }
             is CoreException.Misuse -> {
-                buf.putInt(25)
+                buf.putInt(28)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -13618,6 +13961,50 @@ public object FfiConverterTypeCoreRosterSigner : FfiConverterRustBuffer<CoreRost
 
 
 /**
+ * Why the server says a rotation of the collection key is owed.
+ */
+
+enum class CoreRotationOwed {
+    
+    /**
+     * A recovery enrolled a device and the key has not been rotated, so the
+     * phrase used then, and any copy of it, can still open this vault.
+     */
+    RECOVERY,
+    /**
+     * The account has not yet moved to this protocol version.
+     */
+    UPGRADE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreRotationOwed: FfiConverterRustBuffer<CoreRotationOwed> {
+    override fun read(buf: ByteBuffer) = try {
+        CoreRotationOwed.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CoreRotationOwed) = 4UL
+
+    override fun write(value: CoreRotationOwed, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * What a search result is.
  */
 
@@ -13706,28 +14093,14 @@ public object FfiConverterTypeFlushFailure: FfiConverterRustBuffer<FlushFailure>
 
 
 /**
- * A verified whole-collection manifest, or the absence of one.
+ * A verified whole-collection manifest. A missing one is always a refusal: a
+ * device just paired, recovered or reinstalled has seen none, so accepting the
+ * absence would let a server serve any subset of the vault.
  */
 sealed class ManifestOutcome {
     
     data class Signed(
         val `plan`: uniffi.sealbook_core.ManifestPlan, 
-        val `entries`: List<uniffi.sealbook_core.CoreManifestEntry>) : ManifestOutcome()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * A collection no manifest-writing client has written yet. Accepted only
-     * while this device has never seen a manifest, which core has checked, so
-     * a server cannot pretend one away. The key epoch is the host's to supply:
-     * there is no signed one to read.
-     */
-    data class Unmanifested(
-        val `latestRevision`: kotlin.ULong, 
         val `entries`: List<uniffi.sealbook_core.CoreManifestEntry>) : ManifestOutcome()
         
     {
@@ -13756,10 +14129,6 @@ public object FfiConverterTypeManifestOutcome : FfiConverterRustBuffer<ManifestO
                 FfiConverterTypeManifestPlan.read(buf),
                 FfiConverterSequenceTypeCoreManifestEntry.read(buf),
                 )
-            2 -> ManifestOutcome.Unmanifested(
-                FfiConverterULong.read(buf),
-                FfiConverterSequenceTypeCoreManifestEntry.read(buf),
-                )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -13773,14 +14142,6 @@ public object FfiConverterTypeManifestOutcome : FfiConverterRustBuffer<ManifestO
                 + FfiConverterSequenceTypeCoreManifestEntry.allocationSize(value.`entries`)
             )
         }
-        is ManifestOutcome.Unmanifested -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterULong.allocationSize(value.`latestRevision`)
-                + FfiConverterSequenceTypeCoreManifestEntry.allocationSize(value.`entries`)
-            )
-        }
     }
 
     override fun write(value: ManifestOutcome, buf: ByteBuffer) {
@@ -13788,12 +14149,6 @@ public object FfiConverterTypeManifestOutcome : FfiConverterRustBuffer<ManifestO
             is ManifestOutcome.Signed -> {
                 buf.putInt(1)
                 FfiConverterTypeManifestPlan.write(value.`plan`, buf)
-                FfiConverterSequenceTypeCoreManifestEntry.write(value.`entries`, buf)
-                Unit
-            }
-            is ManifestOutcome.Unmanifested -> {
-                buf.putInt(2)
-                FfiConverterULong.write(value.`latestRevision`, buf)
                 FfiConverterSequenceTypeCoreManifestEntry.write(value.`entries`, buf)
                 Unit
             }
@@ -14363,6 +14718,14 @@ sealed class RotationRefusal {
     
     
     /**
+     * The server refuses a list that is not strictly ascending, and the signed
+     * transcript hashes it as sent, so it is refused here before anything is
+     * signed.
+     */
+    object RevokedOutOfOrder : RotationRefusal()
+    
+    
+    /**
      * A live row this device cannot open. Every other read counts one of these
      * and carries on, because raising would hide every readable row behind it.
      * A rotation cannot: it re-encrypts each row from its plaintext, so a row
@@ -14399,7 +14762,8 @@ public object FfiConverterTypeRotationRefusal : FfiConverterRustBuffer<RotationR
             2 -> RotationRefusal.NotInRoster
             3 -> RotationRefusal.LastDevice
             4 -> RotationRefusal.NotEnrolled
-            5 -> RotationRefusal.Unreadable(
+            5 -> RotationRefusal.RevokedOutOfOrder
+            6 -> RotationRefusal.Unreadable(
                 FfiConverterTypeUuid.read(buf),
                 FfiConverterTypeUnreadableReason.read(buf),
                 )
@@ -14427,6 +14791,12 @@ public object FfiConverterTypeRotationRefusal : FfiConverterRustBuffer<RotationR
             )
         }
         is RotationRefusal.NotEnrolled -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RotationRefusal.RevokedOutOfOrder -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
@@ -14460,8 +14830,12 @@ public object FfiConverterTypeRotationRefusal : FfiConverterRustBuffer<RotationR
                 buf.putInt(4)
                 Unit
             }
-            is RotationRefusal.Unreadable -> {
+            is RotationRefusal.RevokedOutOfOrder -> {
                 buf.putInt(5)
+                Unit
+            }
+            is RotationRefusal.Unreadable -> {
+                buf.putInt(6)
                 FfiConverterTypeUuid.write(value.`object`, buf)
                 FfiConverterTypeUnreadableReason.write(value.`reason`, buf)
                 Unit
@@ -15299,6 +15673,38 @@ public object FfiConverterOptionalTypeTrashRehome: FfiConverterRustBuffer<TrashR
         } else {
             buf.put(1)
             FfiConverterTypeTrashRehome.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCoreRotationOwed: FfiConverterRustBuffer<CoreRotationOwed?> {
+    override fun read(buf: ByteBuffer): CoreRotationOwed? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCoreRotationOwed.read(buf)
+    }
+
+    override fun allocationSize(value: CoreRotationOwed?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCoreRotationOwed.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CoreRotationOwed?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCoreRotationOwed.write(value, buf)
         }
     }
 }
@@ -17541,13 +17947,13 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `attachmentPlan`(`totalPlaintextSize`: kotlin.ULong): AttachmentPlan {
+    @Throws(CoreException::class) fun `attachmentPlan`(`byteSize`: kotlin.ULong): AttachmentPlan {
             return FfiConverterTypeAttachmentPlan.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_attachment_plan(
     
         
-        FfiConverterULong.lower(`totalPlaintextSize`),_status)
+        FfiConverterULong.lower(`byteSize`),_status)
 }
     )
     }
@@ -17559,6 +17965,20 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeAttachmentPlan.lower(`plan`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentReadLen`(`attachmentId`: Uuid, `byteSize`: kotlin.ULong, `decryptedLen`: kotlin.ULong): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_read_len(
+    
+        
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterULong.lower(`byteSize`),
+        FfiConverterULong.lower(`decryptedLen`),_status)
 }
     )
     }
@@ -17670,15 +18090,13 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `changePasswordRequest`(`state`: CoreDeviceState, `ckB64`: kotlin.String?, `newPassword`: kotlin.String, `uploadB64`: kotlin.String, `started`: PasswordChangeStarted): PasswordChange {
+    @Throws(CoreException::class) fun `changePasswordRequest`(`state`: CoreDeviceState, `uploadB64`: kotlin.String, `started`: PasswordChangeStarted): PasswordChange {
             return FfiConverterTypePasswordChange.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_change_password_request(
     
         
         FfiConverterTypeCoreDeviceState.lower(`state`),
-        FfiConverterOptionalString.lower(`ckB64`),
-        FfiConverterString.lower(`newPassword`),
         FfiConverterString.lower(`uploadB64`),
         FfiConverterTypePasswordChangeStarted.lower(`started`),_status)
 }
@@ -17714,14 +18132,13 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `loginAccept`(`state`: CoreDeviceState, `password`: kotlin.String, `body`: kotlin.String): LoggedIn {
+    @Throws(CoreException::class) fun `loginAccept`(`state`: CoreDeviceState, `body`: kotlin.String): LoggedIn {
             return FfiConverterTypeLoggedIn.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_login_accept(
     
         
         FfiConverterTypeCoreDeviceState.lower(`state`),
-        FfiConverterString.lower(`password`),
         FfiConverterString.lower(`body`),_status)
 }
     )
@@ -17894,7 +18311,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `recoverFinishRequest`(`username`: kotlin.String, `phrase`: kotlin.String, `password`: kotlin.String, `started`: RecoverStarted, `device`: CoreDeviceSecrets, `uploadB64`: kotlin.String): Recovering {
+    @Throws(CoreException::class) fun `recoverFinishRequest`(`username`: kotlin.String, `phrase`: kotlin.String, `started`: RecoverStarted, `device`: CoreDeviceSecrets, `uploadB64`: kotlin.String): Recovering {
             return FfiConverterTypeRecovering.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_recover_finish_request(
@@ -17902,7 +18319,6 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterString.lower(`username`),
         FfiConverterString.lower(`phrase`),
-        FfiConverterString.lower(`password`),
         FfiConverterTypeRecoverStarted.lower(`started`),
         FfiConverterTypeCoreDeviceSecrets.lower(`device`),
         FfiConverterString.lower(`uploadB64`),_status)
@@ -17954,14 +18370,13 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `registerFinishRequest`(`username`: kotlin.String, `password`: kotlin.String, `uploadB64`: kotlin.String, `identity`: RegisterIdentity): Registering {
+    @Throws(CoreException::class) fun `registerFinishRequest`(`username`: kotlin.String, `uploadB64`: kotlin.String, `identity`: RegisterIdentity): Registering {
             return FfiConverterTypeRegistering.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_register_finish_request(
     
         
         FfiConverterString.lower(`username`),
-        FfiConverterString.lower(`password`),
         FfiConverterString.lower(`uploadB64`),
         FfiConverterTypeRegisterIdentity.lower(`identity`),_status)
 }
@@ -18127,13 +18542,14 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `bookmarkCollectionWrite`(`draft`: CoreBookmarkCollectionDraft): kotlin.String {
+    @Throws(CoreException::class) fun `bookmarkCollectionWrite`(`draft`: CoreBookmarkCollectionDraft, `now`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_bookmark_collection_write(
     
         
-        FfiConverterTypeCoreBookmarkCollectionDraft.lower(`draft`),_status)
+        FfiConverterTypeCoreBookmarkCollectionDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }
@@ -18296,13 +18712,14 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `calendarWrite`(`draft`: CoreCalendarDraft): kotlin.String {
+    @Throws(CoreException::class) fun `calendarWrite`(`draft`: CoreCalendarDraft, `now`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_calendar_write(
     
         
-        FfiConverterTypeCoreCalendarDraft.lower(`draft`),_status)
+        FfiConverterTypeCoreCalendarDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }
@@ -18330,13 +18747,14 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `eventWrite`(`draft`: CoreCalendarEventDraft): kotlin.String {
+    @Throws(CoreException::class) fun `eventWrite`(`draft`: CoreCalendarEventDraft, `now`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_event_write(
     
         
-        FfiConverterTypeCoreCalendarEventDraft.lower(`draft`),_status)
+        FfiConverterTypeCoreCalendarEventDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }
@@ -18415,13 +18833,14 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `addressBookWrite`(`draft`: CoreAddressBookDraft): kotlin.String {
+    @Throws(CoreException::class) fun `addressBookWrite`(`draft`: CoreAddressBookDraft, `now`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_address_book_write(
     
         
-        FfiConverterTypeCoreAddressBookDraft.lower(`draft`),_status)
+        FfiConverterTypeCoreAddressBookDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }
@@ -18725,17 +19144,6 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `manifestAbsenceOk`(`context`: ManifestContext)
-        = 
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_manifest_absence_ok(
-    
-        
-        FfiConverterTypeManifestContext.lower(`context`),_status)
-}
-    
-    
-
     @Throws(CoreException::class) fun `manifestAccept`(`context`: ManifestContext, `body`: kotlin.String, `devices`: List<CoreDevice>): ManifestOutcome {
             return FfiConverterTypeManifestOutcome.lift(
     uniffiRustCallWithError(CoreException) { _status ->
@@ -18946,10 +19354,20 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
- fun `legacyRosterMessage`(): kotlin.String {
+ fun `keyMismatchMessage`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sealbook_core_fn_func_legacy_roster_message(
+    UniffiLib.uniffi_sealbook_core_fn_func_key_mismatch_message(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `legacyKeyMaterialMessage`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_legacy_key_material_message(
     
         _status)
 }
@@ -18994,6 +19412,16 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeRotationRefusal.lower(`refusal`),_status)
+}
+    )
+    }
+    
+ fun `upgradePendingMessage`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_upgrade_pending_message(
+    
+        _status)
 }
     )
     }
@@ -19100,7 +19528,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `notebookWrite`(`name`: kotlin.String, `color`: kotlin.String?, `archived`: kotlin.Boolean, `hideFromAll`: kotlin.Boolean, `previousRaw`: kotlin.String?): kotlin.String {
+    @Throws(CoreException::class) fun `notebookWrite`(`name`: kotlin.String, `color`: kotlin.String?, `archived`: kotlin.Boolean, `hideFromAll`: kotlin.Boolean, `previousRaw`: kotlin.String?, `now`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_notebook_write(
@@ -19110,7 +19538,8 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterOptionalString.lower(`color`),
         FfiConverterBoolean.lower(`archived`),
         FfiConverterBoolean.lower(`hideFromAll`),
-        FfiConverterOptionalString.lower(`previousRaw`),_status)
+        FfiConverterOptionalString.lower(`previousRaw`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }
@@ -19322,7 +19751,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `pairApprove`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `context`: RosterContext, `ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `verified`: VerifiedRoster, `response`: CorePairResponse, `preview`: CorePairPreview): PairApproval {
+    @Throws(CoreException::class) fun `pairApprove`(`mldsaSeedB64`: kotlin.String, `ed25519SkB64`: kotlin.String, `context`: RosterContext, `ckB64`: kotlin.String?, `keyEpoch`: kotlin.ULong, `verified`: VerifiedRoster, `response`: CorePairResponse, `preview`: CorePairPreview, `manifestSeq`: kotlin.ULong): PairApproval {
             return FfiConverterTypePairApproval.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_pair_approve(
@@ -19335,7 +19764,8 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterULong.lower(`keyEpoch`),
         FfiConverterTypeVerifiedRoster.lower(`verified`),
         FfiConverterTypeCorePairResponse.lower(`response`),
-        FfiConverterTypeCorePairPreview.lower(`preview`),_status)
+        FfiConverterTypeCorePairPreview.lower(`preview`),
+        FfiConverterULong.lower(`manifestSeq`),_status)
 }
     )
     }
@@ -19522,10 +19952,41 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
+
+        /**
+         * The payload key that names an object's container, for a content type that
+         * has one.
+         */ fun `containerKey`(`contentType`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_container_key(
+    
+        
+        FfiConverterString.lower(`contentType`),_status)
+}
+    )
+    }
+    
  fun `payloadKind`(`contentType`: kotlin.String, `raw`: kotlin.String): CorePayloadKind {
             return FfiConverterTypeCorePayloadKind.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_payload_kind(
+    
+        
+        FfiConverterString.lower(`contentType`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A payload moved to the current schema, or `None` when it already is one or
+         * is not one core knows how to move.
+         */ fun `payloadUpgrade`(`contentType`: kotlin.String, `raw`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_payload_upgrade(
     
         
         FfiConverterString.lower(`contentType`),
@@ -19613,7 +20074,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `rosterAcceptKey`(`context`: RosterContext, `ckB64`: kotlin.String, `keyEpoch`: kotlin.ULong, `body`: kotlin.String): VerifiedRoster {
+    @Throws(CoreException::class) fun `rosterAcceptKey`(`context`: RosterContext, `ckB64`: kotlin.String, `keyEpoch`: kotlin.ULong, `legacyWrap`: kotlin.Boolean, `body`: kotlin.String): VerifiedRoster {
             return FfiConverterTypeVerifiedRoster.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_roster_accept_key(
@@ -19622,6 +20083,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterTypeRosterContext.lower(`context`),
         FfiConverterString.lower(`ckB64`),
         FfiConverterULong.lower(`keyEpoch`),
+        FfiConverterBoolean.lower(`legacyWrap`),
         FfiConverterString.lower(`body`),_status)
 }
     )
@@ -19682,6 +20144,21 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
+    @Throws(CoreException::class) fun `resealRowUpgrading`(`oldCkB64`: kotlin.String, `newCkB64`: kotlin.String, `collectionId`: Uuid, `row`: ResealRow): CoreResealed {
+            return FfiConverterTypeCoreResealed.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_reseal_row_upgrading(
+    
+        
+        FfiConverterString.lower(`oldCkB64`),
+        FfiConverterString.lower(`newCkB64`),
+        FfiConverterTypeUuid.lower(`collectionId`),
+        FfiConverterTypeResealRow.lower(`row`),_status)
+}
+    )
+    }
+    
+
     @Throws(CoreException::class) fun `rotationEntries`(`plan`: RotationPlan, `resealed`: List<CoreSealedRow>): List<CoreManifestEntry> {
             return FfiConverterSequenceTypeCoreManifestEntry.lift(
     uniffiRustCallWithError(CoreException) { _status ->
@@ -19710,21 +20187,21 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `rotationRecipients`(`selfDeviceId`: Uuid, `revokeDeviceId`: Uuid?, `devices`: List<CoreDevice>): List<CoreDevice> {
+    @Throws(CoreException::class) fun `rotationRecipients`(`selfDeviceId`: Uuid, `revokeDeviceIds`: List<Uuid>, `devices`: List<CoreDevice>): List<CoreDevice> {
             return FfiConverterSequenceTypeCoreDevice.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_rotation_recipients(
     
         
         FfiConverterTypeUuid.lower(`selfDeviceId`),
-        FfiConverterOptionalTypeUuid.lower(`revokeDeviceId`),
+        FfiConverterSequenceTypeUuid.lower(`revokeDeviceIds`),
         FfiConverterSequenceTypeCoreDevice.lower(`devices`),_status)
 }
     )
     }
     
 
-    @Throws(CoreException::class) fun `rotationWraps`(`newCkB64`: kotlin.String, `collectionId`: Uuid, `newKeyEpoch`: kotlin.ULong, `recipients`: List<CoreDevice>, `username`: kotlin.String, `password`: kotlin.String): CoreRotationWraps {
+    @Throws(CoreException::class) fun `rotationWraps`(`newCkB64`: kotlin.String, `collectionId`: Uuid, `newKeyEpoch`: kotlin.ULong, `recipients`: List<CoreDevice>, `username`: kotlin.String): CoreRotationWraps {
             return FfiConverterTypeCoreRotationWraps.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_rotation_wraps(
@@ -19734,8 +20211,7 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterTypeUuid.lower(`collectionId`),
         FfiConverterULong.lower(`newKeyEpoch`),
         FfiConverterSequenceTypeCoreDevice.lower(`recipients`),
-        FfiConverterString.lower(`username`),
-        FfiConverterString.lower(`password`),_status)
+        FfiConverterString.lower(`username`),_status)
 }
     )
     }
@@ -19804,6 +20280,22 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeCoreAccountSettingsDraft.lower(`draft`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Scores `password`. The username is a user input, so a password built from it
+         * scores low.
+         */ fun `passwordStrength`(`password`: kotlin.String, `username`: kotlin.String): PasswordStrength {
+            return FfiConverterTypePasswordStrength.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_password_strength(
+    
+        
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`username`),_status)
 }
     )
     }
@@ -20171,13 +20663,14 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `taskListWrite`(`draft`: CoreTaskListDraft): kotlin.String {
+    @Throws(CoreException::class) fun `taskListWrite`(`draft`: CoreTaskListDraft, `now`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_task_list_write(
     
         
-        FfiConverterTypeCoreTaskListDraft.lower(`draft`),_status)
+        FfiConverterTypeCoreTaskListDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }
