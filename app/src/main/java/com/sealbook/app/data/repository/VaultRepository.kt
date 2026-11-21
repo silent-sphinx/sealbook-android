@@ -193,9 +193,11 @@ class VaultRepository(val session: Session) {
                 }
             } catch (t: Throwable) {
                 // The objects already shown are the better copy, so an errored
-                // read keeps them; an unreachable server is not an error here.
+                // read keeps them; an unreachable server is not an error here, but
+                // a rejected certificate is, or the user is left with a sync that
+                // never works and never says why.
                 showLocal()
-                val unreachable = t is ApiError && t.status == 0
+                val unreachable = t is ApiError && t.status == 0 && !t.isCertificateProblem
                 _state.update { it.copy(isLoading = false, loaded = true, error = if (unreachable) null else t) }
             } finally {
                 maybeRunPendingRefresh()

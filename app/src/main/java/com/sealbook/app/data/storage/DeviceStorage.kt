@@ -93,11 +93,17 @@ class DeviceStorage(context: Context) {
      * server, kept apart from the device and keyed by server, like [loadPosture],
      * so the preflight can compare it before any credential is sent. A changed
      * certificate for the same server is then refused.
+     *
+     * Not kept for a server with a chosen CA: that CA is what is trusted, and
+     * the certificates it issues, such as Caddy's internal ones, are replaced
+     * within a day, which a leaf pin would refuse every time.
      */
     fun loadCert(server: String): String? =
-        prefs.getString("cert:$server", null)?.takeIf { it.isNotBlank() }
+        if (loadCa(server) != null) null
+        else prefs.getString("cert:$server", null)?.takeIf { it.isNotBlank() }
 
     fun saveCert(server: String, fingerprint: String) {
+        if (loadCa(server) != null) return
         prefs.edit().putString("cert:$server", fingerprint).apply()
     }
 

@@ -7,8 +7,27 @@ import uniffi.sealbook_android.HttpClient
 import uniffi.sealbook_core.AuthRequest
 
 class ApiError(message: String, val status: Int = 0) : Exception(message) {
+    /**
+     * True when the server was reached but its certificate was not accepted. That
+     * is not the server being offline, so it must be shown rather than retried
+     * quietly.
+     */
+    val isCertificateProblem: Boolean get() = status == 0 && message.orEmpty().startsWith(CERTIFICATE_PREFIX)
+
     /** True when another device wrote first and the request should be rebuilt. */
     val isConflict: Boolean get() = status == 409
+}
+
+private const val CERTIFICATE_PREFIX = "Can't verify the server's certificate"
+
+/** Wraps a transport failure, naming a rejected certificate as such. */
+internal fun transportError(t: Throwable): ApiError {
+    val detail = generateSequence(t) { it.cause }.mapNotNull { it.message }.joinToString(": ").ifBlank { "Request failed" }
+    return if (detail.contains("certificate", ignoreCase = true)) {
+        ApiError("$CERTIFICATE_PREFIX ($detail). Check the CA certificate in the server settings.", 0)
+    } else {
+        ApiError(t.message ?: "Request failed", 0)
+    }
 }
 
 /**
@@ -54,7 +73,7 @@ class SealbookApi(private val injected: HttpClient? = null) {
         val response = try {
             client.request(method, url, body?.toString(), token)
         } catch (t: Throwable) {
-            throw ApiError(t.message ?: "Request failed", 0)
+            throw transportError(t)
         }
         val status = response.status.toInt()
         if (status !in 200..299) fail(response.body, status)
@@ -83,7 +102,7 @@ class SealbookApi(private val injected: HttpClient? = null) {
         val response = try {
             client.request(method, url, body, token)
         } catch (t: Throwable) {
-            throw ApiError(t.message ?: "Request failed", 0)
+            throw transportError(t)
         }
         val status = response.status.toInt()
         if (status !in 200..299) fail(response.body, status)
@@ -149,7 +168,7 @@ class SealbookApi(private val injected: HttpClient? = null) {
             val response = try {
                 client.request("GET", "$server$path", null, token)
             } catch (t: Throwable) {
-                throw ApiError(t.message ?: "Request failed", 0)
+                throw transportError(t)
             }
             response.status.toInt() to response.body
         }
