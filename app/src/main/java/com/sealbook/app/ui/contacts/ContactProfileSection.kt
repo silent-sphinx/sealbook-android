@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -22,6 +23,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -942,7 +945,8 @@ fun ContactProfileView(profile: ContactProfile) {
 
     Column(modifier = Modifier.fillMaxWidth()) {
         sections.forEach { section ->
-            ProfileViewSection(title = section.label, padded = section != ProfileSection.RELATIONSHIPS) {
+            val padded = section != ProfileSection.RELATIONSHIPS && section != ProfileSection.TIMELINE
+            ProfileViewSection(title = section.label, padded = padded) {
                 when (section) {
                     ProfileSection.HOW_WE_MET -> ProfileLine(profile.howWeMet ?: "")
 
@@ -972,15 +976,7 @@ fun ContactProfileView(profile: ContactProfile) {
                             )
                         }
 
-                    ProfileSection.TIMELINE -> profile.timeline
-                        .filter { it.title.isNotBlank() }
-                        .forEach { row ->
-                            ProfileLine(
-                                text = row.title,
-                                lead = ContactProfileSerialization.formatPartialDate(row.date).ifEmpty { null },
-                                note = row.description,
-                            )
-                        }
+                    ProfileSection.TIMELINE -> LifeEventTimeline(profile.timeline.filter { it.title.isNotBlank() })
 
                     ProfileSection.FAMILY -> profile.family
                         .filter { it.name.isNotBlank() }
@@ -1102,6 +1098,94 @@ private fun ProfileEntryRow(
         if (!note.isNullOrBlank()) {
             Text(
                 text = note,
+                color = TextMuted,
+                fontSize = FontSize.Caption,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+private val TimelineGutter = 20.dp
+private val TimelineDot = 8.dp
+
+// Puts the dot's centre on the first line of a FontSize.Body title.
+private val TimelineDotTop = 5.dp
+
+/**
+ * Life events down a rail, oldest first, as the web client draws them. Each
+ * row draws its own stretch of the rail so it stays continuous however tall a
+ * description wraps, starting at the first dot and stopping at the last.
+ */
+@Composable
+private fun LifeEventTimeline(rows: List<ContactLifeEvent>) {
+    val ordered = remember(rows) { ContactProfileSerialization.chronological(rows) }
+    val railColor = Line.copy(alpha = 0.7f)
+    val dotFill = Accent.copy(alpha = 0.4f)
+    val dotBorder = AccentDim
+
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        ordered.forEachIndexed { index, row ->
+            val first = index == 0
+            val last = index == ordered.lastIndex
+            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Box(
+                    modifier = Modifier
+                        .width(TimelineGutter)
+                        .fillMaxHeight()
+                        .drawBehind {
+                            // Stops short of the dot so its translucent fill shows no rail through it.
+                            val x = TimelineDot.toPx() / 2
+                            val stroke = 1.dp.toPx()
+                            val dotTop = TimelineDotTop.toPx()
+                            val dotBottom = dotTop + TimelineDot.toPx()
+                            if (!first) drawLine(railColor, Offset(x, 0f), Offset(x, dotTop), stroke)
+                            if (!last) drawLine(railColor, Offset(x, dotBottom), Offset(x, size.height), stroke)
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = TimelineDotTop)
+                            .size(TimelineDot)
+                            .clip(CircleShape)
+                            .background(dotFill)
+                            .border(1.dp, dotBorder, CircleShape),
+                    )
+                }
+                LifeEventEntry(row, modifier = Modifier.weight(1f).padding(bottom = if (last) 0.dp else 14.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LifeEventEntry(row: ContactLifeEvent, modifier: Modifier = Modifier) {
+    val date = ContactProfileSerialization.formatPartialDate(row.date)
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.Top) {
+            Text(
+                text = row.title,
+                color = TextPrimary,
+                fontSize = FontSize.Body,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            if (date.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = date.uppercase(),
+                    color = TextMuted.copy(alpha = 0.8f),
+                    fontSize = FontSize.Label,
+                    letterSpacing = 1.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.widthIn(max = 120.dp).padding(top = 2.dp),
+                )
+            }
+        }
+        if (!row.description.isNullOrBlank()) {
+            Text(
+                text = row.description,
                 color = TextMuted,
                 fontSize = FontSize.Caption,
                 lineHeight = 18.sp,

@@ -220,6 +220,30 @@ class ContactProfileTest {
     }
 
     @Test
+    fun lifeEventsReadOldestFirstWithPartialDatesInTheirPlace() {
+        val events = listOf(
+            ContactLifeEvent(title = "Child", date = "2023"),
+            ContactLifeEvent(title = "Undated"),
+            ContactLifeEvent(title = "Job", date = "2018-09-02"),
+            ContactLifeEvent(title = "Typed", date = "the summer after uni"),
+            ContactLifeEvent(title = "Home", date = "2020-03"),
+            ContactLifeEvent(title = "Graduated", date = "2023-02-03"),
+        )
+        assertEquals(
+            listOf("Job", "Home", "Child", "Graduated", "Undated", "Typed"),
+            ContactProfileSerialization.chronological(events).map { it.title },
+        )
+    }
+
+    @Test
+    fun lifeEventOrderAcceptsSingleDigitMonthsLikeTheWebClient() {
+        assertEquals(20210300, ContactProfileSerialization.lifeEventOrder("2021-3"))
+        assertEquals(20210309, ContactProfileSerialization.lifeEventOrder(" 2021-03-09 "))
+        assertNull(ContactProfileSerialization.lifeEventOrder(""))
+        assertNull(ContactProfileSerialization.lifeEventOrder(null))
+    }
+
+    @Test
     fun anOpenEndedRangeReadsAsPresent() {
         assertEquals("2019 - Present", ContactProfileSerialization.formatDateRange("2019", null))
         assertEquals("2019 - 2021", ContactProfileSerialization.formatDateRange("2019", "2021"))

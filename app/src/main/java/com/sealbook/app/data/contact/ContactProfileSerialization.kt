@@ -235,6 +235,23 @@ object ContactProfileSerialization {
         value
     }
 
+    private val LOOSE_PARTIAL = Regex("^(\\d{4})(?:-(\\d{1,2}))?(?:-(\\d{1,2}))?$")
+
+    /**
+     * A chronological sort key for a life event's date, so a month or a year
+     * lands in its place among full dates rather than below them. Null for a
+     * date that is missing or was typed as free text.
+     */
+    fun lifeEventOrder(value: String?): Int? {
+        val text = value?.trim().orEmpty()
+        val (year, month, day) = LOOSE_PARTIAL.find(text)?.destructured ?: return null
+        return year.toInt() * 10_000 + (month.toIntOrNull() ?: 0) * 100 + (day.toIntOrNull() ?: 0)
+    }
+
+    /** Oldest first, with undated events kept in entry order at the end, matching the web client. */
+    fun chronological(rows: List<ContactLifeEvent>): List<ContactLifeEvent> =
+        rows.sortedWith(compareBy(nullsLast()) { lifeEventOrder(it.date) })
+
     /** `start` to `end` as one label, with an open end reading as "Present". */
     fun formatDateRange(start: String?, end: String?): String {
         val from = formatPartialDate(start)
