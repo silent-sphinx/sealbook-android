@@ -69,6 +69,8 @@ data class Note(
 data class Notebook(
     val id: String,
     val name: String,
+    /** The notebook this one sits under; null is the top level. */
+    val parentId: String? = null,
     /** Explicit colour; null means one derived from the id. */
     val color: String? = null,
     /** Put away on another client; this build keeps the flag but does not list by it yet. */

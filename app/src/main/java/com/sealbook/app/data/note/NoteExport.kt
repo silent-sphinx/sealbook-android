@@ -38,7 +38,7 @@ object NoteExport {
     )
 
     private fun notebooksOf(notebooks: List<Notebook>) =
-        notebooks.map { CoreNotebook(id = it.id, name = it.name, color = it.color, archived = it.archived, hideFromAll = it.hideFromAll, trashedAt = null, createdAt = null, updatedAt = null, readable = it.readable, raw = it.raw) }
+        notebooks.map { CoreNotebook(id = it.id, name = it.name, parentId = it.parentId, color = it.color, archived = it.archived, hideFromAll = it.hideFromAll, trashedAt = null, createdAt = null, updatedAt = null, readable = it.readable, raw = it.raw) }
 
     fun serializeBundle(notes: List<Note>, notebooks: List<Notebook>): String =
         notesWriteMarkdown(notes.map(::entryOf), notebooksOf(notebooks))

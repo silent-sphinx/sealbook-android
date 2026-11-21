@@ -20,7 +20,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sealbook.app.data.ArchiveRules
 import com.sealbook.app.data.ArchiveState
+import com.sealbook.app.data.note.NotebookTree
+import com.sealbook.app.data.task.TaskTree
+import com.sealbook.app.ui.tasks.MoveOption
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteExport
 import com.sealbook.app.data.note.NoteSerialization
@@ -38,9 +42,10 @@ fun NotebookSheet(
     selectedId: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (String, String?) -> Unit,
     onRename: (String, String) -> Unit,
     onColor: (String, String?) -> Unit,
+    onMove: (String, String?) -> Unit,
     onArchive: (String, Boolean) -> Unit,
     onHideFromAll: (String, Boolean) -> Unit,
     onDelete: (String, String?) -> Unit,
@@ -48,25 +53,34 @@ fun NotebookSheet(
     val counts = remember(notes) {
         notes.groupingBy { NoteSerialization.resolveNotebookId(it.notebookId) }.eachCount()
     }
-    val rows = notebooks.map { notebook ->
-        val count = counts[notebook.id] ?: 0
-        CollectionRow(
-            id = notebook.id,
-            name = notebook.name,
-            tone = Color(NoteSerialization.notebookTone(notebook)),
-            caption = "$count note${if (count == 1) "" else "s"}",
-            protected = notebook.id == DEFAULT_NOTEBOOK_ID,
-            count = count,
-            archive = if (notebook.archived) ArchiveState.ARCHIVED else ArchiveState.LIVE,
-            hiddenFromAll = notebook.hideFromAll,
-        )
+    val states = remember(notebooks) {
+        ArchiveRules.states(notebooks, { it.id }, { it.parentId }, { it.archived })
+    }
+    val rows = remember(notebooks, counts) {
+        TaskTree.flatten(NotebookTree.build(notebooks)).map { node ->
+            val notebook = node.item
+            val count = counts[notebook.id] ?: 0
+            CollectionRow(
+                id = notebook.id,
+                name = notebook.name,
+                tone = Color(NoteSerialization.notebookTone(notebooks, notebook)),
+                caption = "$count note${if (count == 1) "" else "s"}",
+                depth = node.depth,
+                topLevel = notebook.parentId == null,
+                protected = notebook.id == DEFAULT_NOTEBOOK_ID,
+                count = count,
+                archive = states[notebook.id] ?: ArchiveState.LIVE,
+                hiddenFromAll = notebook.hideFromAll,
+            )
+        }
     }
     CollectionSheet(
         title = "Notebooks",
         kind = "notebook",
+        subKind = "notebook",
         rows = rows,
         onDismiss = onDismiss,
-        onCreate = { name, _ -> onCreate(name) },
+        onCreate = onCreate,
         onRename = onRename,
         onColor = onColor,
         onArchive = onArchive,
@@ -82,12 +96,17 @@ fun NotebookSheet(
                 notes.count { note -> notebooks.none { (it.archived || it.hideFromAll) && it.id == NoteSerialization.resolveNotebookId(note.notebookId) } },
             ),
         ),
+        moveDialog = { id, close ->
+            notebooks.firstOrNull { it.id == id }?.let { MoveNotebookDialog(it, notebooks, onMove, close) }
+        },
         deleteDialog = { id, close ->
             notebooks.firstOrNull { it.id == id }?.let { notebook ->
+                val going = NotebookTree.subtree(notebooks, notebook.id).toSet()
                 DeleteNotebookDialog(
                     notebook = notebook,
-                    noteCount = counts[notebook.id] ?: 0,
-                    others = notebooks.filter { it.id != notebook.id },
+                    noteCount = going.sumOf { counts[it] ?: 0 },
+                    subNotebookCount = going.size - 1,
+                    others = notebooks.filter { it.id !in going && !it.archived },
                     onConfirm = { destination ->
                         onDelete(notebook.id, destination)
                         close()
@@ -100,9 +119,48 @@ fun NotebookSheet(
 }
 
 @Composable
+private fun MoveNotebookDialog(
+    notebook: Notebook,
+    notebooks: List<Notebook>,
+    onMove: (String, String?) -> Unit,
+    close: () -> Unit,
+) {
+    val options = remember(notebooks, notebook.id) {
+        TaskTree.flatten(NotebookTree.build(notebooks)).filter {
+            it.item.id != notebook.parentId && NotebookTree.canMove(notebooks, notebook.id, it.item.id)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        containerColor = Panel,
+        shape = Radius.Lg,
+        title = { Text("Move ${notebook.name}", color = TextPrimary, fontSize = FontSize.Title) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (notebook.parentId != null) {
+                    MoveOption("Top level", 0, null) {
+                        onMove(notebook.id, null)
+                        close()
+                    }
+                }
+                options.forEach { node ->
+                    MoveOption(node.item.name, node.depth, Color(NoteSerialization.notebookTone(notebooks, node.item))) {
+                        onMove(notebook.id, node.item.id)
+                        close()
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = close) { Text("Cancel", color = TextMuted) } },
+    )
+}
+
+@Composable
 private fun DeleteNotebookDialog(
     notebook: Notebook,
     noteCount: Int,
+    subNotebookCount: Int,
     others: List<Notebook>,
     onConfirm: (String?) -> Unit,
     onDismiss: () -> Unit,
@@ -117,10 +175,16 @@ private fun DeleteNotebookDialog(
         text = {
             Column {
                 Text(
-                    text = if (noteCount == 0) {
-                        "\"${notebook.name}\" is empty."
+                    text = (
+                        if (noteCount == 0) {
+                            "\"${notebook.name}\" is empty"
+                        } else {
+                            "\"${notebook.name}\" holds $noteCount note${if (noteCount == 1) "" else "s"}"
+                        }
+                        ) + if (subNotebookCount > 0) {
+                        ", and the $subNotebookCount notebook${if (subNotebookCount == 1) "" else "s"} inside it go with it."
                     } else {
-                        "\"${notebook.name}\" holds $noteCount note${if (noteCount == 1) "" else "s"}."
+                        "."
                     },
                     color = TextMuted,
                     fontSize = FontSize.Body,

@@ -41,7 +41,7 @@ object TaskTree {
     }
 
     /** The tree over [items]: one whose parent is outside them sits at the top. */
-    private fun <T> build(
+    fun <T> build(
         items: List<T>,
         idOf: (T) -> String,
         parentOf: (T) -> String?,

@@ -1509,7 +1509,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_notebook_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`archived`: Byte,`hideFromAll`: Byte,`previousRaw`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`archived`: Byte,`hideFromAll`: Byte,`previousRaw`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_resolve_notebook_id(`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2272,7 +2272,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_notebook_tone() and 0xFFFF) != 12949) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 47655) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 35594) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_resolve_notebook_id() and 0xFFFF) != 60073) {
@@ -8026,6 +8026,11 @@ data class CoreNotebook (
     , 
     var `name`: kotlin.String
     , 
+    /**
+     * The notebook this one sits under. `None` is a top-level notebook.
+     */
+    var `parentId`: kotlin.String?
+    , 
     var `color`: kotlin.String?
     , 
     /**
@@ -8076,6 +8081,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -8089,6 +8095,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
     override fun allocationSize(value: CoreNotebook) = (
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterOptionalString.allocationSize(value.`color`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterBoolean.allocationSize(value.`hideFromAll`) +
@@ -8102,6 +8109,7 @@ public object FfiConverterTypeCoreNotebook: FfiConverterRustBuffer<CoreNotebook>
     override fun write(value: CoreNotebook, buf: ByteBuffer) {
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterOptionalString.write(value.`color`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterBoolean.write(value.`hideFromAll`, buf)
@@ -19528,13 +19536,14 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     }
     
 
-    @Throws(CoreException::class) fun `notebookWrite`(`name`: kotlin.String, `color`: kotlin.String?, `archived`: kotlin.Boolean, `hideFromAll`: kotlin.Boolean, `previousRaw`: kotlin.String?, `now`: kotlin.String): kotlin.String {
+    @Throws(CoreException::class) fun `notebookWrite`(`name`: kotlin.String, `parentId`: kotlin.String?, `color`: kotlin.String?, `archived`: kotlin.Boolean, `hideFromAll`: kotlin.Boolean, `previousRaw`: kotlin.String?, `now`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_sealbook_core_fn_func_notebook_write(
     
         
         FfiConverterString.lower(`name`),
+        FfiConverterOptionalString.lower(`parentId`),
         FfiConverterOptionalString.lower(`color`),
         FfiConverterBoolean.lower(`archived`),
         FfiConverterBoolean.lower(`hideFromAll`),

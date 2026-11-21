@@ -67,7 +67,9 @@ object NoteSerialization {
     /**
      * A rename passes the stored [color] back, or the write clears it. Left out,
      * [archived] and [hideFromAll] are read from [previousRaw] so a rename never
-     * un-archives or un-hides.
+     * un-archives or un-hides. The parent is kept the same way unless
+     * [moveParent] is set, when [parentId] is the new one and null is the top
+     * level.
      */
     fun serializeNotebook(
         name: String,
@@ -75,11 +77,14 @@ object NoteSerialization {
         color: String? = null,
         archived: Boolean? = null,
         hideFromAll: Boolean? = null,
+        parentId: String? = null,
+        moveParent: Boolean = false,
         now: String = Instant.now().toString(),
     ): String {
         val stored = previousRaw?.let { notebookParse("", it) }
         return notebookWrite(
             name,
+            if (moveParent) parentId else stored?.parentId,
             color,
             archived ?: stored?.archived ?: false,
             hideFromAll ?: stored?.hideFromAll ?: false,
@@ -93,6 +98,7 @@ object NoteSerialization {
             Notebook(
                 id = it.id,
                 name = it.name,
+                parentId = it.parentId,
                 color = it.color,
                 archived = it.archived,
                 hideFromAll = it.hideFromAll,
@@ -111,6 +117,7 @@ object NoteSerialization {
             notebooks.map { CoreNotebook(
                     id = it.id,
                     name = it.name,
+                    parentId = it.parentId,
                     color = it.color,
                     archived = it.archived,
                     hideFromAll = it.hideFromAll,
@@ -193,10 +200,15 @@ object NoteSerialization {
 
     fun notebookTone(notebook: Notebook): Long = notebookTone(notebook.id, notebook.color)
 
+    /** A nested notebook wears the colour of the top-level notebook it sits under. */
+    fun notebookTone(notebooks: List<Notebook>, notebook: Notebook): Long =
+        notebookTone(NotebookTree.root(notebooks, notebook.id) ?: notebook)
+
     /** The tone of a note's notebook, by its stored colour when the notebook is in hand. */
     fun notebookTone(notebooks: List<Notebook>, notebookId: String?): Long {
         val id = resolveNotebookId(notebookId)
-        return notebookTone(id, notebooks.firstOrNull { it.id == id }?.color)
+        val notebook = notebooks.firstOrNull { it.id == id } ?: return notebookTone(id)
+        return notebookTone(notebooks, notebook)
     }
 
     fun emptyNoteDraft(notebookId: String): NoteDraft =

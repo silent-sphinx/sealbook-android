@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.model.Note
 import com.sealbook.app.data.model.Notebook
 import com.sealbook.app.data.note.NoteSerialization
+import com.sealbook.app.data.note.NotebookTree
 import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.theme.*
 import java.time.OffsetDateTime
@@ -40,9 +41,13 @@ fun NotesOverview(
     onOpenNotebook: (String) -> Unit,
     onOpenNote: (Note) -> Unit,
 ) {
-    val counts = remember(notes) {
-        notes.groupingBy { NoteSerialization.resolveNotebookId(it.notebookId) }.eachCount()
+    val counts = remember(notes, notebooks) {
+        val own = notes.groupingBy { NoteSerialization.resolveNotebookId(it.notebookId) }.eachCount()
+        notebooks.associate { notebook ->
+            notebook.id to NotebookTree.subtree(notebooks, notebook.id).sumOf { own[it] ?: 0 }
+        }
     }
+    val covers = remember(notebooks) { notebooks.filter { it.parentId == null } }
     val recent = remember(notes) { NoteSerialization.sortNotes(notes).take(RECENT_LIMIT) }
 
     LazyColumn(
@@ -50,7 +55,7 @@ fun NotesOverview(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 92.dp),
     ) {
         item { SectionLabel("Notebooks", Modifier.padding(bottom = 10.dp)) }
-        items(notebooks.chunked(COVERS_PER_ROW)) { row ->
+        items(covers.chunked(COVERS_PER_ROW)) { row ->
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -58,6 +63,7 @@ fun NotesOverview(
                 row.forEach { notebook ->
                     NotebookCover(
                         notebook = notebook,
+                        tone = Color(NoteSerialization.notebookTone(notebooks, notebook)),
                         count = counts[notebook.id] ?: 0,
                         onOpen = { onOpenNotebook(notebook.id) },
                         modifier = Modifier.weight(1f),
@@ -82,8 +88,7 @@ fun NotesOverview(
 }
 
 @Composable
-private fun NotebookCover(notebook: Notebook, count: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val tone = Color(NoteSerialization.notebookTone(notebook))
+private fun NotebookCover(notebook: Notebook, tone: Color, count: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 12.dp, bottomEnd = 12.dp)
     Box(
         modifier = modifier

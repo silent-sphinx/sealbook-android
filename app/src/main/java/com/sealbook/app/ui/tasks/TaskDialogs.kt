@@ -379,7 +379,7 @@ fun MoveTaskDialog(
 }
 
 @Composable
-private fun MoveOption(label: String, depth: Int, tone: Color?, onClick: () -> Unit) {
+internal fun MoveOption(label: String, depth: Int, tone: Color?, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

@@ -1,6 +1,7 @@
 package com.sealbook.app.viewmodel
 
 import uniffi.sealbook_core.CorePayloadKind
+import com.sealbook.app.data.ArchiveRules
 import com.sealbook.app.data.trashIds
 import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
@@ -23,6 +24,7 @@ import com.sealbook.app.data.note.NoteSaveState
 import com.sealbook.app.data.note.PhotoPreview
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
+import com.sealbook.app.data.note.NotebookTree
 import com.sealbook.app.data.settings.AccountSettingsCollector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,16 +63,17 @@ data class NotesUiState(
     val importProgress: ImportProgress? = null,
     val uploadingPhoto: Boolean = false,
 ) {
-    /** Archived notebooks: out of every overview and every search. */
+    /** Archived notebooks, and any nested under one: out of every overview and every search. */
     val awayNotebookIds: Set<String>
-        get() = notebooks.filter { it.archived }.map { it.id }.toSet()
+        get() = ArchiveRules.away(notebooks, { it.id }, { it.parentId }, { it.archived })
 
     val liveNotebooks: List<Notebook>
-        get() = notebooks.filter { !it.archived }
+        get() = notebooks.filter { it.id !in awayNotebookIds }
 
     /** Archived or hidden notebooks: out of the overview, though a hidden one is still searched. */
     val overviewAwayNotebookIds: Set<String>
-        get() = notebooks.filter { it.archived || it.hideFromAll }.map { it.id }.toSet()
+        get() = awayNotebookIds +
+            ArchiveRules.away(notebooks, { it.id }, { it.parentId }, { it.hideFromAll })
 
     /** Notes outside the archive, which a search reads. */
     val liveNotes: List<Note>
@@ -607,7 +610,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
 
     // --- Notebooks -----------------------------------------------------------
 
-    fun createNotebook(name: String) {
+    fun createNotebook(name: String, parentId: String? = null) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
         viewModelScope.launch {
@@ -617,7 +620,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
                     vault.put(
                         objectId = newUuid(),
                         contentType = NOTEBOOK_CONTENT_TYPE,
-                        plaintext = NoteSerialization.serializeNotebook(trimmed),
+                        plaintext = NoteSerialization.serializeNotebook(
+                            trimmed, parentId = parentId, moveParent = true,
+                        ),
                     )
                 }
                 _uiState.update { it.copy(successMessage = "Notebook created") }
@@ -649,6 +654,35 @@ class NotesViewModel(val session: Session) : ViewModel() {
             } catch (t: Throwable) {
                 _uiState.update {
                     it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to rename notebook"))
+                }
+            }
+        }
+    }
+
+    fun moveNotebook(notebookId: String, parentId: String?) {
+        val previous = _uiState.value.notebooks.firstOrNull { it.id == notebookId } ?: return
+        if (previous.parentId == parentId) return
+        if (!NotebookTree.canMove(_uiState.value.notebooks, notebookId, parentId)) {
+            _uiState.update { it.copy(errorMessage = "A notebook cannot be moved inside itself.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.put(
+                        objectId = notebookId,
+                        contentType = NOTEBOOK_CONTENT_TYPE,
+                        plaintext = NoteSerialization.serializeNotebook(
+                            previous.name, previous.raw, previous.color, parentId = parentId, moveParent = true,
+                        ),
+                    )
+                }
+                _uiState.update { it.copy(successMessage = "Notebook moved") }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to move the notebook"))
                 }
             }
         }
@@ -738,8 +772,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
     }
 
     /**
-     * Moves a notebook to the trash, first moving its notes to
-     * [destinationNotebookId] if one is given; otherwise they go with it.
+     * Moves a notebook and the notebooks inside it to the trash, first moving
+     * their notes to [destinationNotebookId] if one is given; otherwise they go
+     * with them.
      *
      * The default notebook cannot go: it is the id every client falls back to,
      * so a note written by one that has never seen this notebook would land in
@@ -750,8 +785,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
             _uiState.update { it.copy(errorMessage = "The default notebook cannot be deleted.") }
             return
         }
+        val going = NotebookTree.subtree(_uiState.value.notebooks, notebookId).toSet()
         val affected = _uiState.value.notes.filter {
-            NoteSerialization.resolveNotebookId(it.notebookId) == notebookId
+            NoteSerialization.resolveNotebookId(it.notebookId) in going
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -780,7 +816,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 }
                 _uiState.update {
                     it.copy(
-                        selectedNotebookId = ALL_NOTEBOOKS,
+                        selectedNotebookId = if (it.selectedNotebookId in going) ALL_NOTEBOOKS else it.selectedNotebookId,
                         successMessage = "Notebook moved to the trash",
                     )
                 }

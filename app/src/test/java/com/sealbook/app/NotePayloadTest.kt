@@ -85,7 +85,7 @@ class NotePayloadTest {
         assertEquals(
             refusals.getJSONObject(1).getString("error"),
             refusalOf {
-                notebookWrite("edited", null, false, false, """{"@type":"Notebook","version":"3.1","name":"x"}""", "2026-05-01T00:00:00Z")
+                notebookWrite("edited", null, null, false, false, """{"@type":"Notebook","version":"3.1","name":"x"}""", "2026-05-01T00:00:00Z")
             },
         )
     }
@@ -160,5 +160,18 @@ class NotePayloadTest {
         val shown = NoteSerialization.serializeNotebook("Jobs", previousRaw = renamed, hideFromAll = false)
         assertFalse(NoteSerialization.parseNotebook("n1", shown).hideFromAll)
         assertFalse(JSONObject(shown).has("hideFromAll"))
+    }
+
+    @Test
+    fun `a notebook keeps its parent through a rename and moves only when told to`() {
+        val nested = NoteSerialization.serializeNotebook("Work", parentId = "p1", moveParent = true)
+        assertEquals("p1", NoteSerialization.parseNotebook("n1", nested).parentId)
+
+        val renamed = NoteSerialization.serializeNotebook("Jobs", previousRaw = nested)
+        assertEquals("p1", NoteSerialization.parseNotebook("n1", renamed).parentId)
+
+        val lifted = NoteSerialization.serializeNotebook("Jobs", previousRaw = renamed, moveParent = true)
+        assertEquals(null, NoteSerialization.parseNotebook("n1", lifted).parentId)
+        assertFalse(JSONObject(lifted).has("parentId"))
     }
 }

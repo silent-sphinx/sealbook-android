@@ -161,7 +161,7 @@ fun NotesScreen(
                     val selected = uiState.notebooks.firstOrNull { it.id == uiState.selectedNotebookId }
                     ScopeBar(
                         name = selected?.name ?: "All notes",
-                        tone = selected?.let { Color(NoteSerialization.notebookTone(it)) },
+                        tone = selected?.let { Color(NoteSerialization.notebookTone(uiState.notebooks, it)) },
                         count = selected?.let { nb ->
                             uiState.notes.count { NoteSerialization.resolveNotebookId(it.notebookId) == nb.id }
                         } ?: uiState.overviewNotes.size,
@@ -270,6 +270,7 @@ fun NotesScreen(
             onCreate = viewModel::createNotebook,
             onRename = viewModel::renameNotebook,
             onColor = viewModel::setNotebookColor,
+            onMove = viewModel::moveNotebook,
             onArchive = viewModel::setNotebookArchived,
             onHideFromAll = viewModel::setNotebookHideFromAll,
             onDelete = viewModel::deleteNotebook,
