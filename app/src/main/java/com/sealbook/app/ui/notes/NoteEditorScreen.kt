@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -539,6 +542,7 @@ private fun NoteTextBlock(
     var focused by remember { mutableStateOf(false) }
     var slashDismissed by remember { mutableStateOf(false) }
     val cache = remember { MarkdownSpanCache() }
+    val caretVisibility = remember { BringIntoViewRequester() }
 
     val text = value.text
     val active = if (focused) {
@@ -554,6 +558,17 @@ private fun NoteTextBlock(
     LaunchedEffect(slashQuery == null) { if (slashQuery == null) slashDismissed = false }
     val slashItems = remember(slashQuery) {
         slashQuery?.let { query -> SlashBlock.entries.filter { it.label.contains(query.trim(), ignoreCase = true) } }.orEmpty()
+    }
+
+    // The scroll column does not follow the caret by itself, so a new line typed at
+    // the bottom ends up under the toolbar; ask for it, with a line of slack below.
+    val caretOffset = value.selection.end
+    LaunchedEffect(caretOffset, layout, focused) {
+        val result = layout ?: return@LaunchedEffect
+        if (!focused) return@LaunchedEffect
+        val caret = result.getCursorRect(caretOffset.coerceIn(0, result.layoutInput.text.length))
+        val slack = with(density) { 26.sp.toPx() }
+        caretVisibility.bringIntoView(Rect(caret.left, caret.top, caret.right, caret.bottom + slack))
     }
 
     val currentText = rememberUpdatedState(text)
@@ -576,6 +591,7 @@ private fun NoteTextBlock(
                 .fillMaxWidth()
                 .heightIn(min = minHeight)
                 .padding(bottom = if (lastBlock) 48.dp else 0.dp)
+                .bringIntoViewRequester(caretVisibility)
                 .noteBlockDecor(layout = { layout }, spans = { cache.spans(text) }, palette = palette)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged {

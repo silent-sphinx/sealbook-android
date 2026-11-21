@@ -81,7 +81,26 @@ internal class MarkdownVisualTransformation(
                     addStyle(it, start, (end + 1).coerceAtMost(source.length))
                 }
             }
+            shrinkBlankLines(source)
         }.toAnnotatedString()
+    }
+
+    /**
+     * A blank line is the markdown paragraph break, which the web draws as a margin
+     * rather than a whole line, so it is cut down to that margin here.
+     */
+    private fun AnnotatedString.Builder.shrinkBlankLines(source: String) {
+        var lineStart = 0
+        var previousIsHeading = false
+        while (lineStart < source.length) {
+            val newline = source.indexOf('\n', lineStart).let { if (it == -1) source.length else it }
+            if (newline == lineStart) {
+                val gap = if (previousIsHeading) HEADING_GAP else PARAGRAPH_GAP
+                addStyle(ParagraphStyle(lineHeight = gap), lineStart, lineStart + 1)
+            }
+            previousIsHeading = source.startsWith("#", lineStart) && newline > lineStart
+            lineStart = newline + 1
+        }
     }
 
     private fun paragraphStyle(kind: Kind): ParagraphStyle? = when (kind) {
@@ -115,5 +134,7 @@ internal class MarkdownVisualTransformation(
 
     private companion object {
         val QUOTE_INDENT = 14.sp
+        val PARAGRAPH_GAP = 14.sp
+        val HEADING_GAP = 8.sp
     }
 }

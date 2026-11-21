@@ -100,7 +100,6 @@ internal fun NoteTableBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
             .onFocusChanged { hasFocus = it.hasFocus },
     ) {
         if (hasFocus) {
