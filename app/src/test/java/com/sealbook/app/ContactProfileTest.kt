@@ -251,6 +251,20 @@ class ContactProfileTest {
     }
 
     @Test
+    fun aShortRangeAbbreviatesMonthsSoItFitsBesideAName() {
+        val uk = java.util.Locale.UK
+        assertEquals(
+            "Feb 2023 - 2024",
+            ContactProfileSerialization.formatDateRange("2023-02", "2024", uk, short = true),
+        )
+        assertEquals(
+            "1 Feb 2023 - Present",
+            ContactProfileSerialization.formatDateRange("2023-02-01", null, uk, short = true),
+        )
+        assertEquals("February 2023", ContactProfileSerialization.formatPartialDate("2023-02", uk))
+    }
+
+    @Test
     fun datePartsStoreAtWhateverPrecisionIsSet() {
         assertEquals("2021", DateParts("2021").stored)
         assertEquals("2021-03", DateParts("2021", "03").stored)

@@ -969,9 +969,7 @@ fun ContactProfileView(profile: ContactProfile) {
                             ProfileEntryRow(
                                 title = row.name,
                                 inlineMeta = row.kind.ifBlank { null },
-                                badge = if (row.current == true) "Current" else null,
-                                trailingMeta = ContactProfileSerialization.formatDateRange(row.start, row.end)
-                                    .ifEmpty { null },
+                                trailingMeta = relationshipPeriod(row),
                                 note = row.note,
                             )
                         }
@@ -1029,12 +1027,21 @@ private fun ProfileViewSection(
     HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
 }
 
+/**
+ * A current relationship reads as running to the present rather than carrying
+ * a badge, and says "Current" on its own when it has no start date.
+ */
+private fun relationshipPeriod(row: ContactRelationship): String? {
+    val current = row.current == true
+    val period = ContactProfileSerialization.formatDateRange(row.start, if (current) null else row.end, short = true)
+    return period.ifEmpty { if (current) "Current" else null }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileEntryRow(
     title: String,
     inlineMeta: String? = null,
-    badge: String? = null,
     trailingMeta: String? = null,
     note: String? = null,
 ) {
@@ -1043,55 +1050,39 @@ private fun ProfileEntryRow(
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
+        // Name and kind share a line that wraps as a unit, as the web client's EntryRow does.
         Row(verticalAlignment = Alignment.Top) {
-            Column(modifier = Modifier.weight(1f)) {
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = title,
                     color = TextPrimary,
                     fontSize = FontSize.Body,
                     fontWeight = FontWeight.Medium,
+                    modifier = Modifier.alignByBaseline(),
                 )
-                if (!inlineMeta.isNullOrBlank() || !badge.isNullOrBlank()) {
-                    FlowRow(
-                        modifier = Modifier.padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (!inlineMeta.isNullOrBlank()) {
-                            Text(
-                                text = inlineMeta,
-                                color = TextMuted,
-                                fontSize = FontSize.Caption,
-                                modifier = Modifier.align(Alignment.CenterVertically),
-                            )
-                        }
-                        if (!badge.isNullOrBlank()) {
-                            Text(
-                                text = badge.uppercase(),
-                                color = Accent,
-                                fontSize = FontSize.Caption,
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .clip(Radius.Full)
-                                    .border(1.dp, AccentDim.copy(alpha = 0.4f), Radius.Full)
-                                    .background(Accent.copy(alpha = 0.1f))
-                                    .padding(horizontal = 8.dp, vertical = 1.dp),
-                            )
-                        }
-                    }
+                if (!inlineMeta.isNullOrBlank()) {
+                    Text(
+                        text = inlineMeta,
+                        color = TextMuted,
+                        fontSize = FontSize.Caption,
+                        modifier = Modifier.alignByBaseline(),
+                    )
                 }
             }
             if (!trailingMeta.isNullOrBlank()) {
                 Spacer(modifier = Modifier.width(12.dp))
+                // The no-break space keeps "- end" together if a long range has to wrap.
                 Text(
-                    text = trailingMeta.uppercase(),
+                    text = trailingMeta.uppercase().replace(" - ", " - "),
                     color = TextMuted.copy(alpha = 0.8f),
-                    fontSize = FontSize.Caption,
+                    fontSize = FontSize.Label,
                     letterSpacing = 1.sp,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.widthIn(max = 120.dp),
+                    modifier = Modifier.widthIn(max = 180.dp).padding(top = 2.dp),
                 )
             }
         }

@@ -206,17 +206,23 @@ object ContactProfileSerialization {
      * Accepts `YYYY`, `YYYY-MM` and `YYYY-MM-DD`. Anything else is a string the
      * user typed and is shown back verbatim rather than rejected.
      */
-    fun formatPartialDate(value: String?, locale: Locale = Locale.getDefault(Locale.Category.FORMAT)): String {
+    fun formatPartialDate(
+        value: String?,
+        locale: Locale = Locale.getDefault(Locale.Category.FORMAT),
+        short: Boolean = false,
+    ): String {
         val text = value?.trim() ?: return ""
         val match = PARTIAL.find(text) ?: return text
         val (year, month, day) = match.destructured
         if (month.isEmpty()) return year
         return try {
             if (day.isEmpty()) {
-                "${Month.of(month.toInt()).getDisplayName(TextStyle.FULL_STANDALONE, locale)} $year"
+                val style = if (short) TextStyle.SHORT_STANDALONE else TextStyle.FULL_STANDALONE
+                "${Month.of(month.toInt()).getDisplayName(style, locale)} $year"
             } else {
+                val style = if (short) FormatStyle.MEDIUM else FormatStyle.LONG
                 LocalDate.of(year.toInt(), month.toInt(), day.toInt())
-                    .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
+                    .format(DateTimeFormatter.ofLocalizedDate(style).withLocale(locale))
             }
         } catch (_: java.time.DateTimeException) {
             text
@@ -253,9 +259,14 @@ object ContactProfileSerialization {
         rows.sortedWith(compareBy(nullsLast()) { lifeEventOrder(it.date) })
 
     /** `start` to `end` as one label, with an open end reading as "Present". */
-    fun formatDateRange(start: String?, end: String?): String {
-        val from = formatPartialDate(start)
-        val to = formatPartialDate(end)
+    fun formatDateRange(
+        start: String?,
+        end: String?,
+        locale: Locale = Locale.getDefault(Locale.Category.FORMAT),
+        short: Boolean = false,
+    ): String {
+        val from = formatPartialDate(start, locale, short)
+        val to = formatPartialDate(end, locale, short)
         return when {
             from.isNotEmpty() && to.isNotEmpty() -> "$from - $to"
             from.isNotEmpty() -> "$from - Present"

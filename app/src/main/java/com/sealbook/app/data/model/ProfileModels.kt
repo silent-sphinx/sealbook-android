@@ -47,7 +47,7 @@ data class ContactRelationship(
     val kind: String = RELATIONSHIP_KINDS.first(),
     val start: String? = null,
     val end: String? = null,
-    /** Marks an ongoing relationship. A badge is shown; `end` is suppressed on serialize. */
+    /** Marks an ongoing relationship, shown as running to the present; `end` is suppressed on serialize. */
     val current: Boolean? = null,
     val note: String? = null,
 )
