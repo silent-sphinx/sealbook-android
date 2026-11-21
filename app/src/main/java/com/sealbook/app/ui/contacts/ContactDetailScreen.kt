@@ -262,13 +262,12 @@ fun ContactDetailScreen(
                             ContactDateKind.ANNIVERSARY -> "Anniversary"
                             ContactDateKind.CUSTOM -> "Event"
                         }
-                        DetailRow(
-                            label = label,
-                            value = ContactProfileSerialization.formatPartialDate(d.date),
-                            trailingIcon = {
-                                Icon(Icons.Default.Event, contentDescription = null, tint = TextMuted.copy(alpha = 0.3f), modifier = Modifier.size(16.dp))
-                            },
+                        EntryRow(
+                            title = ContactProfileSerialization.formatPartialDate(d.date),
+                            leadingIcon = Icons.Default.Event,
+                            trailingMeta = label,
                         )
+                        HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
                     }
                 }
             }
@@ -299,30 +298,13 @@ fun ContactDetailScreen(
             if (work.isNotEmpty()) {
                 DetailSection("Workplace") {
                     work.forEach { w ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    w.organization.ifBlank { w.title.orEmpty() },
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = FontSize.Body,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                if (detailed && w.current) CurrentBadge()
-                                Spacer(Modifier.weight(1f))
-                                if (detailed) periodOf(w)?.let { PeriodText(it) }
-                            }
-                            if (w.organization.isNotBlank() && !w.title.isNullOrBlank()) {
-                                Text(w.title, color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.padding(top = 2.dp))
-                            }
-                            if (detailed && !w.note.isNullOrBlank()) {
-                                Text(w.note, color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.padding(top = 4.dp))
-                            }
-                        }
+                        EntryRow(
+                            title = w.organization.ifBlank { w.title.orEmpty() },
+                            leadingIcon = Icons.Default.Work,
+                            trailingMeta = if (detailed) periodOf(w) else null,
+                            subtitle = w.title?.takeIf { w.organization.isNotBlank() && it.isNotBlank() },
+                            note = if (detailed) w.note else null,
+                        )
                         HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
                     }
                 }
@@ -330,7 +312,7 @@ fun ContactDetailScreen(
 
             val addresses = ongoingFirst(contact.addresses.filter { it.lines.isNotEmpty() }, detailed)
             if (addresses.isNotEmpty()) {
-                DetailSection(if (addresses.size > 1) "Addresses" else "Address") {
+                DetailSection("Addresses") {
                     addresses.forEach { addr ->
                         val lines = addr.lines
                         val kindLabel = addr.label?.takeIf { addr.kind == ChannelKind.CUSTOM }?.ifBlank { null }
@@ -339,39 +321,16 @@ fun ContactDetailScreen(
                                 ChannelKind.CUSTOM -> "Custom"
                                 else -> "Home"
                             }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val query = lines.joinToString(", ")
-                                    openExternal(Uri.parse("geo:0,0?q=${Uri.encode(query)}"))
-                                }
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(bottom = 2.dp),
-                                ) {
-                                    Text(
-                                        kindLabel.uppercase(),
-                                        color = TextMuted.copy(alpha = 0.7f),
-                                        fontSize = FontSize.Caption,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    if (detailed && addr.current) CurrentBadge()
-                                    Spacer(Modifier.weight(1f))
-                                    if (detailed) periodOf(addr)?.let { PeriodText(it) }
-                                }
-                                lines.forEach { line ->
-                                    Text(line, color = TextPrimary, fontSize = FontSize.Body, lineHeight = 20.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(Icons.Default.Place, contentDescription = null, tint = TextMuted.copy(alpha = 0.4f), modifier = Modifier.size(16.dp).padding(top = 2.dp))
-                        }
+                        EntryRow(
+                            modifier = Modifier.clickable {
+                                openExternal(Uri.parse("geo:0,0?q=${Uri.encode(lines.joinToString(", "))}"))
+                            },
+                            title = lines.first(),
+                            leadingIcon = Icons.Default.Place,
+                            inlineMeta = kindLabel,
+                            trailingMeta = if (detailed) periodOf(addr) else null,
+                            subtitle = lines.drop(1).joinToString(", ").ifEmpty { null },
+                        )
                         HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
                     }
                 }
@@ -695,27 +654,10 @@ private fun <T : Period> ongoingFirst(rows: List<T>, detailed: Boolean): List<T>
     return if (detailed) ongoing + finished.sortedByDescending { it.end } else ongoing
 }
 
-private fun periodOf(row: Period): String? =
-    ContactProfileSerialization.formatDateRange(row.start, if (row.current) null else row.end).ifEmpty { null }
-
-@Composable
-private fun PeriodText(text: String) {
-    Text(text, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
-}
-
-@Composable
-private fun CurrentBadge() {
-    Text(
-        "Current",
-        color = Accent,
-        fontSize = FontSize.Caption,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .padding(start = 6.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(Accent.copy(alpha = 0.12f))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
-    )
+/** A current entry with no start date has no range to show, so it says so on its own. */
+private fun periodOf(row: Period): String? {
+    val period = ContactProfileSerialization.formatDateRange(row.start, if (row.current) null else row.end, short = true)
+    return period.ifEmpty { if (row.current) "Current" else null }
 }
 
 @Composable

@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -966,7 +967,7 @@ fun ContactProfileView(profile: ContactProfile) {
                         .filter { it.name.isNotBlank() }
                         .forEachIndexed { index, row ->
                             if (index > 0) HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
-                            ProfileEntryRow(
+                            EntryRow(
                                 title = row.name,
                                 inlineMeta = row.kind.ifBlank { null },
                                 trailingMeta = relationshipPeriod(row),
@@ -1037,63 +1038,92 @@ private fun relationshipPeriod(row: ContactRelationship): String? {
     return period.ifEmpty { if (current) "Current" else null }
 }
 
+/**
+ * One record in the contact detail: a title with its kind beside it, the period
+ * or kind on the right, then any detail lines. Relationship history, dates,
+ * addresses and workplaces all use it so they read the same, as on web.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileEntryRow(
+internal fun EntryRow(
     title: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
     inlineMeta: String? = null,
     trailingMeta: String? = null,
+    subtitle: String? = null,
     note: String? = null,
 ) {
-    Column(
-        modifier = Modifier
+    Row(
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        // Name and kind share a line that wraps as a unit, as the web client's EntryRow does.
-        Row(verticalAlignment = Alignment.Top) {
-            FlowRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = title,
-                    color = TextPrimary,
-                    fontSize = FontSize.Body,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.alignByBaseline(),
-                )
-                if (!inlineMeta.isNullOrBlank()) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = TextMuted.copy(alpha = 0.6f),
+                modifier = Modifier.padding(top = 2.dp).size(IconSize.Sm),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            // Title and kind share a line that wraps as a unit, as the web client's EntryRow does.
+            Row(verticalAlignment = Alignment.Top) {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Text(
-                        text = inlineMeta,
-                        color = TextMuted,
-                        fontSize = FontSize.Caption,
+                        text = title,
+                        color = TextPrimary,
+                        fontSize = FontSize.Body,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.alignByBaseline(),
+                    )
+                    if (!inlineMeta.isNullOrBlank()) {
+                        Text(
+                            text = inlineMeta,
+                            color = TextMuted,
+                            fontSize = FontSize.Caption,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                    }
+                }
+                if (!trailingMeta.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    // The no-break space keeps "- end" together if a long range has to wrap.
+                    Text(
+                        text = trailingMeta.uppercase().replace(" - ", " -\u00A0"),
+                        color = TextMuted.copy(alpha = 0.8f),
+                        fontSize = FontSize.Label,
+                        letterSpacing = 1.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.widthIn(max = 180.dp).padding(top = 2.dp),
                     )
                 }
             }
-            if (!trailingMeta.isNullOrBlank()) {
-                Spacer(modifier = Modifier.width(12.dp))
-                // The no-break space keeps "- end" together if a long range has to wrap.
+            if (!subtitle.isNullOrBlank()) {
                 Text(
-                    text = trailingMeta.uppercase().replace(" - ", " - "),
-                    color = TextMuted.copy(alpha = 0.8f),
-                    fontSize = FontSize.Label,
-                    letterSpacing = 1.sp,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.widthIn(max = 180.dp).padding(top = 2.dp),
+                    text = subtitle,
+                    color = TextMuted,
+                    fontSize = FontSize.Caption,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
-        }
-        if (!note.isNullOrBlank()) {
-            Text(
-                text = note,
-                color = TextMuted,
-                fontSize = FontSize.Caption,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            if (!note.isNullOrBlank()) {
+                Text(
+                    text = note,
+                    color = TextMuted,
+                    fontSize = FontSize.Caption,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
     }
 }
