@@ -55,7 +55,7 @@ class ServerSafetyTest {
     fun aFreshTransportHasNoCertificateToPinYet() {
         // The fingerprint the preflight pins is filled by the TLS handshake, so a
         // client that has made no request yet has nothing to offer.
-        val client = HttpClient(null, emptyList(), 5u)
-        assertNull(client.serverFingerprint())
+        val client = HttpClient(null, emptyList(), emptyList(), 5u)
+        assertNull(client.serverCertificate())
     }
 }

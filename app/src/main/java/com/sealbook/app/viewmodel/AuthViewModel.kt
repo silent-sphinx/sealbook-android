@@ -12,6 +12,8 @@ import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.PasswordPolicy
 import com.sealbook.app.data.PhraseGate
 import com.sealbook.app.data.api.AuthClient
+import com.sealbook.app.data.api.CertificateChange
+import com.sealbook.app.data.api.CertificateChangedException
 import com.sealbook.app.data.api.CustomCa
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.SealbookHttp
@@ -90,6 +92,8 @@ data class AuthUiState(
     val isNewAccount: Boolean = false,
     /** Minutes idle before the vault locks; 0 never locks. */
     val autoLockMinutes: Int = AutoLockStore.DEFAULT_MINUTES,
+    /** A server certificate change waiting on the user before anything is sent. */
+    val certificateChange: CertificateChange? = null,
 )
 
 /**
@@ -112,6 +116,8 @@ data class ServerCheckState(
     val isReachable: Boolean? = null,
     val message: String? = null,
 )
+
+private fun Throwable.certificateChange(): CertificateChange? = (this as? CertificateChangedException)?.change
 
 private fun networkErrorMessage(error: Throwable): String {
     val chain = generateSequence(error) { it.cause }.toList()
@@ -139,6 +145,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         saveServerPosture = storage::savePosture
         loadServerCert = storage::loadCert
         saveServerCert = storage::saveCert
+        forgetServerCert = storage::forgetCert
+        hasChosenCa = { storage.loadCa(it) != null }
         offlineStore = localCopy
         storage.save(state)
     }
@@ -156,6 +164,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             saveServerPosture = storage::savePosture
             loadServerCert = storage::loadCert
             saveServerCert = storage::saveCert
+            forgetServerCert = storage::forgetCert
+            hasChosenCa = { storage.loadCa(it) != null }
             offlineStore = localCopy
         }
     }
@@ -172,8 +182,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         val session = try {
             withContext(Dispatchers.IO) { persisting(auth.login(device, password)) }
         } catch (error: Exception) {
+            // A changed certificate is an answer too: the server was reached and
+            // has to be confirmed, not papered over with the vault copy.
             val unreachable = error is IOException || (error is ApiError && error.status == 0)
-            if (!unreachable) throw error
+            if (!unreachable || error is CertificateChangedException) throw error
             offlineSession(device) ?: throw error
         }
         // Held only while the session is offline, to sign in again once the
@@ -232,6 +244,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         savePosture = storage::savePosture,
         loadCert = storage::loadCert,
         saveCert = storage::saveCert,
+        forgetCert = storage::forgetCert,
+        hasChosenCa = { storage.loadCa(it) != null },
     )
     private val storedDevice = storage.load()
 
@@ -365,6 +379,36 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(errorMessage = null) }
     }
 
+    /**
+     * Trusts the certificate [AuthUiState.certificateChange] describes. A
+     * publicly trusted one replaces whatever the user vouched for before, so
+     * the public roots are what is checked from now on; any other one becomes
+     * the new pin. Nothing is retried: the user signs in again, now over the
+     * certificate they accepted.
+     */
+    fun acceptCertificateChange() {
+        val change = _uiState.value.certificateChange ?: return
+        when (change.kind) {
+            CertificateChange.Kind.CHOSEN_NOW_PUBLIC -> {
+                storage.saveCa(change.server, null)
+                SealbookHttp.trust(null)
+            }
+            CertificateChange.Kind.PINNED_NOW_PUBLIC -> storage.forgetCert(change.server)
+            CertificateChange.Kind.PINNED_CHANGED -> storage.saveCert(change.server, change.fingerprint)
+        }
+        _uiState.update {
+            it.copy(
+                certificateChange = null,
+                errorMessage = null,
+                customCa = if (change.kind == CertificateChange.Kind.CHOSEN_NOW_PUBLIC) null else it.customCa,
+            )
+        }
+    }
+
+    fun dismissCertificateChange() {
+        _uiState.update { it.copy(certificateChange = null) }
+    }
+
     fun register(username: String, password: String) {
         val cleanUsername = username.trim()
         if (cleanUsername.isBlank() || password.isBlank()) {
@@ -397,7 +441,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Registration failed") }
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = t.message ?: "Registration failed", certificateChange = t.certificateChange())
+                }
             }
         }
     }
@@ -429,7 +475,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Authentication failed") }
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = t.message ?: "Authentication failed", certificateChange = t.certificateChange())
+                }
             }
         }
     }
@@ -551,7 +599,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Pairing sign-in failed") }
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = t.message ?: "Pairing sign-in failed", certificateChange = t.certificateChange())
+                }
             }
         }
     }
@@ -600,7 +650,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Recovery failed") }
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = t.message ?: "Recovery failed", certificateChange = t.certificateChange())
+                }
             }
         }
     }
@@ -843,6 +895,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
+                        certificateChange = t.certificateChange(),
                         errorMessage = if (stale) {
                             "Your password has changed. Fingerprint unlock is off; unlock with your password."
                         } else {

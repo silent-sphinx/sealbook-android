@@ -25,9 +25,9 @@ class CustomCaTrustTest {
         assumeTrue(server != null && certPath != null)
         val ca = CustomCa.read(File(certPath!!).inputStream())
 
-        val untrusted = SealbookApi(HttpClient(null, emptyList(), 5u))
+        val untrusted = SealbookApi(HttpClient(null, emptyList(), emptyList(), 5u))
         assertThrows(Exception::class.java) { runBlocking { untrusted.checkHealth(server!!) } }
 
-        SealbookApi(HttpClient(null, ca.der, 5u)).checkHealth(server!!)
+        SealbookApi(HttpClient(null, emptyList(), ca.der, 5u)).checkHealth(server!!)
     }
 }

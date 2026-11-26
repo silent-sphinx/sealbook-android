@@ -891,6 +891,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_stale_device_labels(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_flush_batch_len(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_flush_failure(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_flush_plan(
@@ -993,6 +995,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_outbox_settle(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_outbox_settle_sent(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_outbox_write(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_order_bookmarks(
@@ -1088,6 +1092,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_core_checksum_func_changes_page_read(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_changes_request(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_check_rows_against_entries(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_latest_revisions(
     ): Int
@@ -1433,6 +1439,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_stale_device_labels(`roster`: RustBuffer.ByValue,`labels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_flush_batch_len(`writes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     external fun uniffi_sealbook_core_fn_func_flush_failure(`status`: Short,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_flush_plan(`outbox`: RustBuffer.ByValue,`vault`: RustBuffer.ByValue,`date`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1535,6 +1543,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_outbox_settle(`outbox`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_outbox_settle_sent(`current`: RustBuffer.ByValue,`planned`: RustBuffer.ByValue,`vault`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_outbox_write(`outbox`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_order_bookmarks(`items`: RustBuffer.ByValue,`sort`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1630,6 +1640,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_changes_page_read(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_changes_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_check_rows_against_entries(`rows`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_latest_revisions(`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2158,6 +2170,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_stale_device_labels() and 0xFFFF) != 59178) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_flush_batch_len() and 0xFFFF) != 13222) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_flush_failure() and 0xFFFF) != 28274) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2311,6 +2326,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_outbox_settle() and 0xFFFF) != 62343) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_settle_sent() and 0xFFFF) != 9701) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_outbox_write() and 0xFFFF) != 11087) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2453,6 +2471,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_changes_request() and 0xFFFF) != 16508) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_check_rows_against_entries() and 0xFFFF) != 35087) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_latest_revisions() and 0xFFFF) != 37477) {
@@ -14965,6 +14986,47 @@ public object FfiConverterTypeRowOutcome : FfiConverterRustBuffer<RowOutcome>{
 
 
 /**
+ * What an incremental read's rows came to, set against the signed entries.
+ */
+
+enum class RowsCheck {
+    
+    VERIFIED,
+    /**
+     * The manifest is already past a row, so the read and the manifest describe
+     * different states: read again.
+     */
+    MOVED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRowsCheck: FfiConverterRustBuffer<RowsCheck> {
+    override fun read(buf: ByteBuffer) = try {
+        RowsCheck.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: RowsCheck) = 4UL
+
+    override fun write(value: RowsCheck, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Why a row this device was served could not be read.
  *
  * Every one of these is local: the manifest has already vouched for the row,
@@ -19075,6 +19137,17 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
+ fun `flushBatchLen`(`writes`: List<FlushWrite>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_flush_batch_len(
+    
+        
+        FfiConverterSequenceTypeFlushWrite.lower(`writes`),_status)
+}
+    )
+    }
+    
  fun `flushFailure`(`status`: kotlin.UShort): FlushFailure {
             return FfiConverterTypeFlushFailure.lift(
     uniffiRustCall() { _status ->
@@ -19696,6 +19769,20 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterTypeOutbox.lower(`outbox`),
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    )
+    }
+    
+ fun `outboxSettleSent`(`current`: Outbox, `planned`: Outbox, `vault`: LocalVault, `ids`: List<kotlin.String>): Outbox {
+            return FfiConverterTypeOutbox.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_outbox_settle_sent(
+    
+        
+        FfiConverterTypeOutbox.lower(`current`),
+        FfiConverterTypeOutbox.lower(`planned`),
+        FfiConverterTypeLocalVault.lower(`vault`),
         FfiConverterSequenceString.lower(`ids`),_status)
 }
     )
@@ -20329,6 +20416,19 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterTypeUuid.lower(`collectionId`),
         FfiConverterTypeWalkCursor.lower(`cursor`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `checkRowsAgainstEntries`(`rows`: List<CoreSealedRow>, `entries`: List<CoreManifestEntry>): RowsCheck {
+            return FfiConverterTypeRowsCheck.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_check_rows_against_entries(
+    
+        
+        FfiConverterSequenceTypeCoreSealedRow.lower(`rows`),
+        FfiConverterSequenceTypeCoreManifestEntry.lower(`entries`),_status)
 }
     )
     }

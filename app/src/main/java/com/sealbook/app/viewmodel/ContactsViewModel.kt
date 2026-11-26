@@ -119,6 +119,8 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         savePosture = { server, posture -> session.saveServerPosture?.invoke(server, posture) },
         loadCert = { session.loadServerCert?.invoke(it) },
         saveCert = { server, fp -> session.saveServerCert?.invoke(server, fp) },
+        forgetCert = { session.forgetServerCert?.invoke(it) },
+        hasChosenCa = { session.hasChosenCa?.invoke(it) ?: false },
     )
 
     /**

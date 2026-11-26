@@ -114,6 +114,8 @@ data class Session(
      */
     var loadServerCert: ((String) -> String?)? = null
     var saveServerCert: ((String, String) -> Unit)? = null
+    var forgetServerCert: ((String) -> Unit)? = null
+    var hasChosenCa: ((String) -> Boolean)? = null
 
     fun updateState(next: DeviceState) {
         state = next

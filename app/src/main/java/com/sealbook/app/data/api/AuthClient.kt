@@ -5,6 +5,7 @@ import com.sealbook.app.data.model.PinnedPosture
 import com.sealbook.app.data.model.Session
 import org.json.JSONObject
 import uniffi.sealbook_android.SafetySeverity
+import uniffi.sealbook_android.ServerCertificate
 import uniffi.sealbook_android.serverSafetyCheck
 import uniffi.sealbook_core.CoreRotationOwed
 import uniffi.sealbook_core.PasswordChange
@@ -35,6 +36,29 @@ import uniffi.sealbook_core.registerStartAccept
 import uniffi.sealbook_core.registerStartRequest
 
 /**
+ * A server presented a certificate other than the one this device trusts for
+ * it. Nothing identifying was sent; the person decides whether to go on.
+ */
+data class CertificateChange(val server: String, val fingerprint: String, val kind: Kind) {
+    enum class Kind {
+        /** A certificate the user chose was replaced by a publicly trusted one. */
+        CHOSEN_NOW_PUBLIC,
+        /** A pinned certificate was replaced by a publicly trusted one. */
+        PINNED_NOW_PUBLIC,
+        /** A pinned certificate was replaced by one only a non-public root vouches for. */
+        PINNED_CHANGED,
+    }
+
+    /** Whether the new certificate is vouched for by a public authority. */
+    val nowPublic: Boolean get() = kind != Kind.PINNED_CHANGED
+}
+
+class CertificateChangedException(val change: CertificateChange) : Exception(
+    "The certificate for ${change.server} changed since this device last connected " +
+        "(now ${change.fingerprint}); nothing was sent.",
+)
+
+/**
  * Registration, sign-in, recovery and account changes, all through core.
  *
  * Every decision is core's: what each round sends, which key wrap a login
@@ -52,6 +76,8 @@ class AuthClient(
     private val savePosture: (server: String, posture: PinnedPosture) -> Unit = { _, _ -> },
     private val loadCert: (server: String) -> String? = { null },
     private val saveCert: (server: String, fingerprint: String) -> Unit = { _, _ -> },
+    private val forgetCert: (server: String) -> Unit = {},
+    private val hasChosenCa: (server: String) -> Boolean = { false },
 ) {
 
     data class Registered(val session: Session, val phrase: String)
@@ -78,19 +104,50 @@ class AuthClient(
             throw ApiError(detail, 0)
         }
         // The profile fetch completed the handshake, so the certificate is
-        // captured. Refuse one that is not the pinned certificate before any
-        // credential is sent; a first connection has nothing pinned yet and
-        // adopts the one it sees once the login that follows succeeds.
-        val pinnedCert = loadCert(server)
-        val currentCert = api.serverFingerprint()
-        if (pinnedCert != null && currentCert != null && currentCert != pinnedCert) {
-            throw ApiError(
-                "The certificate for this server changed since this device first connected " +
-                    "(pinned $pinnedCert, now $currentCert); nothing was sent.",
-                0,
-            )
+        // captured and checked before any credential is sent.
+        api.serverCertificate()?.let { certificateChange(server, it) }?.let {
+            throw CertificateChangedException(it)
         }
         return acceptedPosture(profileJson)
+    }
+
+    /**
+     * What, if anything, the person has to confirm about [seen] before this
+     * device talks to [server].
+     *
+     * A server the person vouched for, by choosing its certificate or by a pin,
+     * that now presents a publicly trusted one is asked about rather than
+     * followed: the public roots are a weaker promise than the person's own
+     * choice, and a certificate mis-issued for the name would otherwise be
+     * enough to step around it.
+     */
+    internal fun certificateChange(server: String, seen: ServerCertificate): CertificateChange? {
+        if (hasChosenCa(server) && seen.publiclyTrusted) {
+            return CertificateChange(server, seen.fingerprint, CertificateChange.Kind.CHOSEN_NOW_PUBLIC)
+        }
+        val pinned = loadCert(server) ?: return null
+        if (pinned == seen.fingerprint) return null
+        val kind = if (seen.publiclyTrusted) {
+            CertificateChange.Kind.PINNED_NOW_PUBLIC
+        } else {
+            CertificateChange.Kind.PINNED_CHANGED
+        }
+        return CertificateChange(server, seen.fingerprint, kind)
+    }
+
+    /**
+     * Pins the certificate the sign-in that just succeeded used, if it needs
+     * one. A publicly trusted certificate is left to the CA system: its leaf is
+     * replaced at every renewal, so a pin on it would refuse the server each
+     * time. A pin left from before that rule is dropped, since the preflight
+     * just saw it still matching.
+     */
+    internal fun pinAfterSignIn(server: String) {
+        val seen = api.serverCertificate() ?: return
+        when {
+            seen.publiclyTrusted -> if (loadCert(server) != null) forgetCert(server)
+            loadCert(server) == null -> saveCert(server, seen.fingerprint)
+        }
     }
 
     /**
@@ -195,11 +252,7 @@ class AuthClient(
         // visit catches a server that has weakened itself. This is the single
         // funnel register and recover also reach, mirroring the native client.
         savePosture(server, posture)
-        // Pin the certificate on the first sign-in and keep it afterwards, never
-        // silently replacing it: a change was already refused in the preflight.
-        if (loadCert(server) == null) {
-            api.serverFingerprint()?.let { saveCert(server, it) }
-        }
+        pinAfterSignIn(server)
         return session
     }
 

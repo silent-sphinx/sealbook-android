@@ -92,11 +92,12 @@ class DeviceStorage(context: Context) {
      * The SHA-256 fingerprint of the certificate this device first saw for a
      * server, kept apart from the device and keyed by server, like [loadPosture],
      * so the preflight can compare it before any credential is sent. A changed
-     * certificate for the same server is then refused.
+     * certificate for the same server is then put to the user.
      *
      * Not kept for a server with a chosen CA: that CA is what is trusted, and
      * the certificates it issues, such as Caddy's internal ones, are replaced
-     * within a day, which a leaf pin would refuse every time.
+     * within a day, which a leaf pin would refuse every time. Nor for a publicly
+     * trusted certificate, for the same reason at each renewal.
      */
     fun loadCert(server: String): String? =
         if (loadCa(server) != null) null
@@ -105,6 +106,10 @@ class DeviceStorage(context: Context) {
     fun saveCert(server: String, fingerprint: String) {
         if (loadCa(server) != null) return
         prefs.edit().putString("cert:$server", fingerprint).apply()
+    }
+
+    fun forgetCert(server: String) {
+        prefs.edit().remove("cert:$server").apply()
     }
 
     /**

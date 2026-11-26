@@ -78,18 +78,19 @@ object SealbookHttp {
     /** Built on first use, since reading the device trust store is slow. */
     fun client(): HttpClient =
         client ?: synchronized(this) {
-            client ?: HttpClient(debugPem, roots(), TIMEOUT_SECONDS).also { client = it }
+            client ?: HttpClient(debugPem, deviceRoots(), chosenRoots(), TIMEOUT_SECONDS).also { client = it }
         }
 
     /** As [client], with the web's two-minute timeout for 4 MiB attachment chunks. */
     fun attachmentClient(): HttpClient =
         attachmentClient ?: synchronized(this) {
-            attachmentClient ?: HttpClient(debugPem, roots(), ATTACHMENT_TIMEOUT_SECONDS).also { attachmentClient = it }
+            attachmentClient ?: HttpClient(debugPem, deviceRoots(), chosenRoots(), ATTACHMENT_TIMEOUT_SECONDS)
+                .also { attachmentClient = it }
         }
 
-    // The custom CA rides with the device roots rather than in the native client's
-    // single extra-PEM slot, which the debug build's certificate already holds.
-    private fun roots(): List<ByteArray> = deviceRoots() + customCa?.der.orEmpty()
+    // Kept apart from the device roots so the native client can tell a server the
+    // user vouched for from one a public authority vouches for.
+    private fun chosenRoots(): List<ByteArray> = customCa?.der.orEmpty()
 
     private fun deviceRoots(): List<ByteArray> = runCatching {
         val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }

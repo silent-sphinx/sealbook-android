@@ -9,6 +9,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.sealbook.app.ui.auth.AuthScreen
+import com.sealbook.app.ui.auth.CertificateChangeDialog
 import com.sealbook.app.ui.auth.PairScreen
 import com.sealbook.app.ui.auth.PhraseScreen
 import com.sealbook.app.ui.auth.RecoverScreen
@@ -107,6 +108,14 @@ fun SealbookNavGraph(
             // The idle lock drops the session without a screen asking for it.
             navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
         }
+    }
+
+    uiState.certificateChange?.let { change ->
+        CertificateChangeDialog(
+            change = change,
+            onAccept = { authViewModel.acceptCertificateChange() },
+            onDismiss = { authViewModel.dismissCertificateChange() },
+        )
     }
 
     LaunchedEffect(uiState.recoveryPhrase) {

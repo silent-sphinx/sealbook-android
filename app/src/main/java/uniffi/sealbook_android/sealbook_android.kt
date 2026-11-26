@@ -709,7 +709,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_method_httpclient_request_bytes(
     ): Int
-    external fun uniffi_sealbook_android_checksum_method_httpclient_server_fingerprint(
+    external fun uniffi_sealbook_android_checksum_method_httpclient_server_certificate(
     ): Int
     external fun uniffi_sealbook_android_checksum_constructor_httpclient_new(
     ): Int
@@ -737,13 +737,13 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sealbook_android_fn_free_httpclient(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_sealbook_android_fn_constructor_httpclient_new(`extraTrustPem`: RustBuffer.ByValue,`platformRoots`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_constructor_httpclient_new(`extraTrustPem`: RustBuffer.ByValue,`platformRoots`: RustBuffer.ByValue,`chosenRoots`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_sealbook_android_fn_method_httpclient_request(`ptr`: Long,`method`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`bearer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_method_httpclient_request_bytes(`ptr`: Long,`method`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`readHeader`: RustBuffer.ByValue,`bearer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_android_fn_method_httpclient_server_fingerprint(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_android_fn_method_httpclient_server_certificate(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_decrypt_contact(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,`paddedSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -945,10 +945,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_method_httpclient_request_bytes() and 0xFFFF) != 55912) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_method_httpclient_server_fingerprint() and 0xFFFF) != 39816) {
+    if ((lib.uniffi_sealbook_android_checksum_method_httpclient_server_certificate() and 0xFFFF) != 59120) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 7083) {
+    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 54632) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1394,14 +1394,13 @@ public interface HttpClientInterface {
     fun `requestBytes`(`method`: kotlin.String, `url`: kotlin.String, `body`: kotlin.ByteArray?, `headers`: List<HttpHeader>, `readHeader`: kotlin.String?, `bearer`: kotlin.String?): HttpBytesResponse
     
     /**
-     * The SHA-256 fingerprint of the certificate seen on the last handshake,
-     * formatted as the server logs it, or `None` before any request.
+     * The certificate seen on the last request, or `None` before any.
      *
-     * Read right after the pre-auth profile fetch: the app compares it to the
-     * certificate it pinned for this server and refuses a change before sending
-     * a credential, as the native client does over its own transport.
+     * Read right after the pre-auth profile fetch: the app compares it to what
+     * it trusts for this server and stops before sending a credential, as the
+     * native client does over its own transport.
      */
-    fun `serverFingerprint`(): kotlin.String?
+    fun `serverCertificate`(): ServerCertificate?
     
     companion object
 }
@@ -1432,10 +1431,12 @@ open class HttpClient: Disposable, AutoCloseable, HttpClientInterface
     }
     /**
      * Trusts the public roots, plus `extra_trust_pem` (a development server's
-     * certificate, debug builds only) and `platform_roots`, the DER
-     * certificates of the device's own trust store.
+     * certificate, debug builds only), `platform_roots`, the DER certificates
+     * of the device's own trust store, and `chosen_roots`, the DER of a
+     * certificate the user chose for the server. Only the public and platform
+     * roots make a certificate count as publicly trusted.
      */
-    constructor(`extraTrustPem`: kotlin.String?, `platformRoots`: List<kotlin.ByteArray>, `timeoutSeconds`: kotlin.UInt) :
+    constructor(`extraTrustPem`: kotlin.String?, `platformRoots`: List<kotlin.ByteArray>, `chosenRoots`: List<kotlin.ByteArray>, `timeoutSeconds`: kotlin.UInt) :
         this(UniffiWithHandle, 
     uniffiRustCallWithError(HttpException) { _status ->
     UniffiLib.uniffi_sealbook_android_fn_constructor_httpclient_new(
@@ -1443,6 +1444,7 @@ open class HttpClient: Disposable, AutoCloseable, HttpClientInterface
         
         FfiConverterOptionalString.lower(`extraTrustPem`),
         FfiConverterSequenceByteArray.lower(`platformRoots`),
+        FfiConverterSequenceByteArray.lower(`chosenRoots`),
         FfiConverterUInt.lower(`timeoutSeconds`),_status)
 }
     )
@@ -1574,17 +1576,16 @@ open class HttpClient: Disposable, AutoCloseable, HttpClientInterface
 
     
     /**
-     * The SHA-256 fingerprint of the certificate seen on the last handshake,
-     * formatted as the server logs it, or `None` before any request.
+     * The certificate seen on the last request, or `None` before any.
      *
-     * Read right after the pre-auth profile fetch: the app compares it to the
-     * certificate it pinned for this server and refuses a change before sending
-     * a credential, as the native client does over its own transport.
-     */override fun `serverFingerprint`(): kotlin.String? {
-            return FfiConverterOptionalString.lift(
+     * Read right after the pre-auth profile fetch: the app compares it to what
+     * it trusts for this server and stops before sending a credential, as the
+     * native client does over its own transport.
+     */override fun `serverCertificate`(): ServerCertificate? {
+            return FfiConverterOptionalTypeServerCertificate.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sealbook_android_fn_method_httpclient_server_fingerprint(
+    UniffiLib.uniffi_sealbook_android_fn_method_httpclient_server_certificate(
         it,
         _status)
 }
@@ -2210,6 +2211,56 @@ public object FfiConverterTypeSafetyVerdict: FfiConverterRustBuffer<SafetyVerdic
 
 
 /**
+ * The certificate a response arrived over.
+ */
+data class ServerCertificate (
+    /**
+     * SHA-256, formatted as the server logs it.
+     */
+    var `fingerprint`: kotlin.String
+    , 
+    /**
+     * Whether it chains to a public root or the device's system store, as
+     * opposed to a certificate the user chose or the debug build's own. A
+     * publicly trusted certificate is left to the CA system: pinning its leaf
+     * would refuse the server at every renewal.
+     */
+    var `publiclyTrusted`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeServerCertificate: FfiConverterRustBuffer<ServerCertificate> {
+    override fun read(buf: ByteBuffer): ServerCertificate {
+        return ServerCertificate(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ServerCertificate) = (
+            FfiConverterString.allocationSize(value.`fingerprint`) +
+            FfiConverterBoolean.allocationSize(value.`publiclyTrusted`)
+    )
+
+    override fun write(value: ServerCertificate, buf: ByteBuffer) {
+            FfiConverterString.write(value.`fingerprint`, buf)
+            FfiConverterBoolean.write(value.`publiclyTrusted`, buf)
+    }
+}
+
+
+
+/**
  * A collection key opened from a device wrap, and whether the wrap was the
  * unbound form, which the roster check refuses once an account has migrated.
  */
@@ -2573,6 +2624,38 @@ public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteA
         } else {
             buf.put(1)
             FfiConverterByteArray.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeServerCertificate: FfiConverterRustBuffer<ServerCertificate?> {
+    override fun read(buf: ByteBuffer): ServerCertificate? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeServerCertificate.read(buf)
+    }
+
+    override fun allocationSize(value: ServerCertificate?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeServerCertificate.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ServerCertificate?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeServerCertificate.write(value, buf)
         }
     }
 }

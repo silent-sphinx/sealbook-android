@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.HttpClient
+import uniffi.sealbook_android.ServerCertificate
 import uniffi.sealbook_core.AuthRequest
 
 class ApiError(message: String, val status: Int = 0) : Exception(message) {
@@ -122,11 +123,10 @@ class SealbookApi(private val injected: HttpClient? = null) {
     suspend fun cryptoProfile(server: String): String = send("GET", "$server/health/crypto")
 
     /**
-     * The SHA-256 fingerprint of the certificate seen on the last request, for
-     * the preflight to pin or compare. Read right after [cryptoProfile], whose
-     * handshake captured it.
+     * The certificate seen on the last request, for the preflight to pin or
+     * compare. Read right after [cryptoProfile], whose handshake captured it.
      */
-    fun serverFingerprint(): String? = client.serverFingerprint()
+    fun serverCertificate(): ServerCertificate? = client.serverCertificate()
 
     // -- Registration, login, recovery and account operations --
 
