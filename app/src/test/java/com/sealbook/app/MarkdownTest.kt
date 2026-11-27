@@ -157,15 +157,16 @@ class MarkdownTest {
             | a | b |
             | --- | --- |
             | 1 | 2 |
-            <!-- sealbook:table h=1:48 bg=0.0:amber rs=1.0:2 -->
+            <!-- sealbook:table h=1:48 bg=0.0:amber rs=1.0:2 w=0:700,1:300 -->
         """.trimIndent()
         val table = Markdown.parse(source).single() as Markdown.Block.Table
 
         assertEquals(48, table.layout.heights[1])
         assertEquals("amber", table.layout.fills["0.0"])
         assertEquals(2, table.layout.rowspans["1.0"])
+        assertEquals(mapOf(0 to 700, 1 to 300), table.layout.widths)
         assertEquals(
-            "<!-- sealbook:table h=1:48 bg=0.0:amber rs=1.0:2 -->",
+            "<!-- sealbook:table h=1:48 bg=0.0:amber rs=1.0:2 w=0:700,1:300 -->",
             Markdown.writeTableLayout(table.layout),
         )
     }

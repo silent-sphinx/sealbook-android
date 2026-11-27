@@ -41,6 +41,12 @@ object Markdown {
         val heights: Map<Int, Int> = emptyMap(),
         val fills: Map<String, String> = emptyMap(),
         val rowspans: Map<String, Int> = emptyMap(),
+        /**
+         * Each grid column's share of the table's width, relative to the
+         * others, as pixels would not suit every screen. A column without one
+         * takes the average of those that have one.
+         */
+        val widths: Map<Int, Int> = emptyMap(),
     )
 
     data class TableCell(
@@ -442,7 +448,7 @@ object Markdown {
     private val POSITION = Regex("^\\d+\\.\\d+$")
 
     /**
-     * `<!-- sealbook:table h=0:44 bg=1.2:amber rs=1.0:2 -->`, the line a table
+     * `<!-- sealbook:table h=0:44 bg=1.2:amber rs=1.0:2 w=0:600,1:400 -->`, the line a table
      * may be followed by. Each key holds a comma-separated list of
      * `index:value`, and anything unreadable is dropped rather than failing the
      * line, so a note written by a later version loses the attribute instead of
@@ -455,6 +461,7 @@ object Markdown {
         val heights = mutableMapOf<Int, Int>()
         val fills = mutableMapOf<String, String>()
         val rowspans = mutableMapOf<String, Int>()
+        val widths = mutableMapOf<Int, Int>()
         for (group in match.groupValues[1].split(Regex("[ \t]+"))) {
             val split = group.indexOf('=')
             if (split < 1) continue
@@ -476,10 +483,15 @@ object Markdown {
                         val span = value.toIntOrNull()
                         if (span != null && span in 2..1000) rowspans[index] = span
                     }
+                    key == "w" && INDEX.matches(index) && INDEX.matches(value) -> {
+                        val share = value.toIntOrNull()
+                        val column = index.toIntOrNull()
+                        if (column != null && share != null && share in 1..1000) widths[column] = share
+                    }
                 }
             }
         }
-        return TableLayout(heights, fills, rowspans)
+        return TableLayout(heights, fills, rowspans, widths)
     }
 
     /** The sidecar for a table, or an empty string where it would carry nothing. */
@@ -500,6 +512,10 @@ object Markdown {
             .sortedWith(byPosition())
             .map { it.key to (it.value as Any) }
         if (rowspans.isNotEmpty()) groups.add("rs=${list(rowspans)}")
+        val widths = layout.widths.entries
+            .sortedBy { it.key }
+            .map { it.key.toString() to (it.value as Any) }
+        if (widths.isNotEmpty()) groups.add("w=${list(widths)}")
 
         return if (groups.isEmpty()) "" else "<!-- sealbook:table ${groups.joinToString(" ")} -->"
     }

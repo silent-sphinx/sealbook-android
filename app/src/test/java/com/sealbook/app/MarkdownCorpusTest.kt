@@ -59,6 +59,7 @@ class MarkdownCorpusTest {
                 "heights" to block.layout.heights.mapKeys { it.key.toString() },
                 "fills" to block.layout.fills,
                 "rowspans" to block.layout.rowspans,
+                "widths" to block.layout.widths.mapKeys { it.key.toString() },
             ),
             "line" to null,
         )

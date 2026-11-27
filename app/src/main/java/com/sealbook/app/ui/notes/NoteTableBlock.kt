@@ -65,8 +65,6 @@ internal fun tableFill(name: String?): Color? = when (name) {
     else -> null
 }
 
-private val MIN_COLUMN = 48.dp
-
 /**
  * A pipe table, drawn and edited as the web's is: bordered cells in a rounded
  * frame, a filled header, and the cell fills and row heights its layout comment
@@ -127,7 +125,7 @@ internal fun NoteTableBlock(
             )
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val column = maxOf(MIN_COLUMN, maxWidth / model.columns)
+            val widths = NoteTables.fitColumns(model.layout.widths, model.columns, maxWidth.value)
             val frame = Radius.Md
             Box(
                 modifier = Modifier
@@ -139,8 +137,7 @@ internal fun NoteTableBlock(
                 val rows = listOf(model.header) + model.rows
                 val covered = coveredCells(model, rows.size)
                 TableGrid(
-                    columns = model.columns,
-                    column = column,
+                    widths = widths,
                     rowCount = rows.size,
                     minHeights = model.layout.heights,
                 ) {
@@ -210,17 +207,20 @@ private class GridCell(val row: Int, val position: Int, val columns: Int, val ro
  */
 @Composable
 private fun TableGrid(
-    columns: Int,
-    column: androidx.compose.ui.unit.Dp,
+    widths: List<Float>,
     rowCount: Int,
     minHeights: Map<Int, Int>,
     content: @Composable () -> Unit,
 ) {
-    androidx.compose.ui.layout.Layout(content = content, modifier = Modifier.width(column * columns)) { measurables, _ ->
-        val columnPx = column.roundToPx()
+    val total = widths.sum().dp
+    androidx.compose.ui.layout.Layout(content = content, modifier = Modifier.width(total)) { measurables, _ ->
+        // Each edge is rounded from the running total, so rounding cannot add up across columns.
+        val edges = widths.runningFold(0f) { at, width -> at + width }.map { it.dp.roundToPx() }
+        fun left(cell: GridCell) = edges[minOf(widths.size, cell.position)]
+        fun widthOf(cell: GridCell) = edges[minOf(widths.size, cell.position + cell.columns)] - left(cell)
         val cells = measurables.map { it to (it.parentData as GridCell) }
         val heights = IntArray(rowCount) { (minHeights[it] ?: 0).dp.roundToPx() }
-        val natural = cells.map { (m, d) -> m.maxIntrinsicHeight(columnPx * d.columns) }
+        val natural = cells.map { (m, d) -> m.maxIntrinsicHeight(widthOf(d)) }
         cells.forEachIndexed { i, (_, d) ->
             if (d.rows == 1) heights[d.row] = maxOf(heights[d.row], natural[i])
         }
@@ -235,11 +235,11 @@ private fun TableGrid(
         for (r in 0 until rowCount) tops[r + 1] = tops[r] + heights[r]
         val placed = cells.map { (m, d) ->
             val end = minOf(rowCount, d.row + d.rows)
-            val width = columnPx * d.columns
+            val width = widthOf(d)
             m.measure(androidx.compose.ui.unit.Constraints.fixed(width, tops[end] - tops[d.row])) to d
         }
-        layout(columnPx * columns, tops[rowCount]) {
-            placed.forEach { (p, d) -> p.place(d.position * columnPx, tops[d.row]) }
+        layout(edges.last(), tops[rowCount]) {
+            placed.forEach { (p, d) -> p.place(left(d), tops[d.row]) }
         }
     }
 }

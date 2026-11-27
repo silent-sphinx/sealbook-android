@@ -221,6 +221,7 @@ object NoteTables {
             heights = model.layout.heights.mapKeys { (r, _) -> if (r >= index) r + 1 else r },
             fills = model.layout.fills.mapKeys { (k, _) -> shiftRow(k, index, 1) },
             rowspans = model.layout.rowspans.mapKeys { (k, _) -> shiftRow(k, index, 1) },
+            widths = model.layout.widths,
         )
         return withLayout(source, model, lines, layout)
     }
@@ -253,6 +254,7 @@ object NoteTables {
             heights = model.layout.heights,
             fills = model.layout.fills.mapKeys { (k, _) -> shiftColumn(k, position, 1) },
             rowspans = model.layout.rowspans.mapKeys { (k, _) -> shiftColumn(k, position, 1) },
+            widths = model.layout.widths.mapKeys { (c, _) -> if (c >= position) c + 1 else c },
         )
         return withLayout(source, model, lines, layout)
     }
@@ -270,6 +272,7 @@ object NoteTables {
                 .mapKeys { (k, _) -> shiftRow(k, gone + 1, -1) },
             rowspans = model.layout.rowspans.filterKeys { it.substringBefore('.').toInt() != gone }
                 .mapKeys { (k, _) -> shiftRow(k, gone + 1, -1) },
+            widths = model.layout.widths,
         )
         return withLayout(source, model, lines, layout)
     }
@@ -300,7 +303,39 @@ object NoteTables {
                 .mapKeys { (k, _) -> shiftColumn(k, gone + 1, -1) },
             rowspans = model.layout.rowspans.filterKeys { it.substringAfter('.').toInt() != gone }
                 .mapKeys { (k, _) -> shiftColumn(k, gone + 1, -1) },
+            widths = model.layout.widths.filterKeys { it != gone }.mapKeys { (c, _) -> if (c > gone) c - 1 else c },
         )
         return withLayout(source, model, lines, layout)
+    }
+
+    /** The narrowest a column is drawn, in dp, where there is room for every one to be. */
+    private const val COMFORTABLE = 64f
+
+    /** The narrowest with many columns, past which the table scrolls sideways. */
+    private const val NARROWEST = 48f
+
+    /**
+     * Widths in dp for [columns] columns in [available] dp, from the shares a
+     * layout comment gives them. The web and desktop apps size columns by the
+     * same rule.
+     */
+    fun fitColumns(shares: Map<Int, Int>, columns: Int, available: Float): List<Float> {
+        val minimum = (available / columns).coerceIn(NARROWEST, COMFORTABLE)
+        if (columns * minimum >= available) return List(columns) { minimum }
+
+        val listed = (0 until columns).mapNotNull { shares[it] }
+        val average = if (listed.isEmpty()) 1f else listed.sum().toFloat() / listed.size
+        val weights = List(columns) { shares[it]?.toFloat() ?: average }
+        // Columns too narrow at their share are held at the minimum, and the
+        // rest share what is left.
+        val held = mutableSetOf<Int>()
+        while (true) {
+            val spare = available - held.size * minimum
+            val total = weights.filterIndexed { i, _ -> i !in held }.sum()
+            val widths = List(columns) { if (it in held) minimum else spare * weights[it] / total }
+            val narrow = (0 until columns).filter { it !in held && widths[it] < minimum }
+            if (narrow.isEmpty()) return widths
+            held += narrow
+        }
     }
 }
