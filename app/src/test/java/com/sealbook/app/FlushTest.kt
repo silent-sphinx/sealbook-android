@@ -328,6 +328,30 @@ class FlushTest {
     }
 
     @Test
+    fun anEditMadeWhileAMergeIsSentKeepsTheOtherDevicesChange() = runBlocking {
+        opened()
+        queue.queue(id, NOTE_CONTENT_TYPE, false, note("Plan A", "one\ntwo", "2026-11-02T09:00:00.000Z"))
+        server.remote(id, note("Plan", "one\nTWO", "2026-11-02T10:00:00.000Z"))
+        var edited = false
+        server.onWrite = {
+            if (!edited) {
+                edited = true
+                runBlocking {
+                    queue.queue(id, NOTE_CONTENT_TYPE, false, note("Plan AB", "one\ntwo", "2026-11-02T09:01:00.000Z"))
+                }
+            }
+            null
+        }
+
+        assertNull(client.flush(queue).stopped)
+
+        val stored = server.payloadOf(id)
+        assertEquals("Plan AB", stored.getString("title"))
+        assertEquals("one\nTWO", stored.getString("body"))
+        assertTrue(queue.outbox.writes.isEmpty())
+    }
+
+    @Test
     fun aRelaunchedClientReadsOnlyTheTailAndKeepsEveryObject() = runBlocking {
         val store = MemoryOfflineStore()
         val first = server.ids().size

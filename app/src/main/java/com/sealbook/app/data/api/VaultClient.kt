@@ -41,7 +41,7 @@ import uniffi.sealbook_core.flushFailure
 import uniffi.sealbook_core.flushPlan
 import uniffi.sealbook_core.localVaultApply
 import uniffi.sealbook_core.outboxFail
-import uniffi.sealbook_core.outboxSettle
+import uniffi.sealbook_core.outboxSettleSent
 import uniffi.sealbook_core.writeGuard
 import uniffi.sealbook_core.ManifestContext
 import uniffi.sealbook_core.ManifestOutcome
@@ -967,30 +967,10 @@ class VaultClient(
         return writes.subList(0, end)
     }
 
-    /**
-     * Takes these entries out of the queue, unless one was edited again while it
-     * was being sent: that edit stays, rebased on what the server now holds.
-     */
+    /** Takes these entries out of the queue, keeping any edited again while they were being sent. */
     private suspend fun settle(queue: OfflineQueue, planned: Outbox, ids: List<String>) {
-        val sent = planned.writes.associateBy { it.id }
         val vault = queue.vault
-        queue.mutate { current ->
-            val done = mutableListOf<String>()
-            val writes = current.writes.map { write ->
-                val was = sent[write.id]
-                when {
-                    write.id !in ids || was == null -> write
-                    was.payload == write.payload && was.tombstone == write.tombstone -> {
-                        done.add(write.id)
-                        write
-                    }
-                    else -> write.copy(
-                        base = vault.objects.firstOrNull { it.id == write.id && !it.tombstone },
-                    )
-                }
-            }
-            outboxSettle(current.copy(writes = writes), done)
-        }
+        queue.mutate { outboxSettleSent(it, planned, vault, ids) }
     }
 
     /** Seals and sends one batch at the next manifest sequence, then records it. */
