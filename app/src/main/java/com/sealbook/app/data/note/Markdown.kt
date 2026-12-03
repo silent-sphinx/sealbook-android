@@ -957,6 +957,8 @@ object Markdown {
         return i
     }
 
+    private val NOTE_LINK = Regex("sealbook:note/[A-Za-z0-9_-]+")
+
     /**
      * The only way a [Inline.Link] is created. An allow-list of schemes, so
      * `javascript:`, `data:`, `vbscript:`, `blob:` and anything exotic are
@@ -965,6 +967,8 @@ object Markdown {
     fun safeHref(raw: String, base: String = PARSE_BASE): String? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it in "<>\"" }) return null
+        // A link to another note, kept as written so that saving never breaks it.
+        if (NOTE_LINK.matches(trimmed)) return trimmed
         return try {
             // Resolving against a base is what gives a relative target a scheme
             // to check; a bare `foo` would pass a naive prefix test.
