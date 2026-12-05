@@ -723,6 +723,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_sweep_start(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_upload_header(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_upload_secret(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_verify(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_open_attachment_chunk(
@@ -1270,6 +1274,10 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_attachment_sweep_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_sweep_start(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_upload_header(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_attachment_upload_secret(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_verify(`attachmentId`: RustBuffer.ByValue,`expectedHashB64`: RustBuffer.ByValue,`digests`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1916,6 +1924,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_start() and 0xFFFF) != 8537) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_upload_header() and 0xFFFF) != 11418) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_upload_secret() and 0xFFFF) != 8713) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_verify() and 0xFFFF) != 17615) {
@@ -18097,6 +18111,28 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     UniffiLib.uniffi_sealbook_core_fn_func_attachment_sweep_start(
     
         _status)
+}
+    )
+    }
+    
+ fun `attachmentUploadHeader`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_upload_header(
+    
+        _status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `attachmentUploadSecret`(`body`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_upload_secret(
+    
+        
+        FfiConverterString.lower(`body`),_status)
 }
     )
     }

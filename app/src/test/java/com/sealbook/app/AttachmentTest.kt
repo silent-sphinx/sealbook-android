@@ -1,7 +1,10 @@
 package com.sealbook.app
 
+import com.sealbook.app.data.api.chunkPlaintext
+import com.sealbook.app.data.api.unpadded
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -167,6 +170,28 @@ class AttachmentTest {
                 assertEquals(index, range.index.toInt())
             }
             assertEquals(size, ranges.last().end.toLong())
+        }
+    }
+
+    @Test
+    fun `chunks are sent padded and the padding comes off again`() {
+        val chunk = attachmentLimits().chunkSize.toInt()
+        for (size in listOf(1_000_003, chunk + 1)) {
+            val file = ByteArray(size) { (it % 251 + 1).toByte() }
+            val plan = attachmentPlan(size.toULong())
+            val sent = attachmentRanges(plan).map { chunkPlaintext(file, it) }
+            val padded = sent.fold(ByteArray(0)) { all, next -> all + next }
+
+            assertTrue(plan.paddedSize.toInt() > size)
+            assertEquals(plan.paddedSize.toInt(), padded.size)
+            assertTrue(padded.drop(size).all { it == 0.toByte() })
+            assertArrayEquals(file, unpadded(attachmentId, size.toULong(), padded))
+            // A photo uploaded before padding decrypts to exactly its size.
+            assertArrayEquals(file, unpadded(attachmentId, size.toULong(), file))
+            assertEquals(
+                "Integrity",
+                refusalOf { unpadded(attachmentId, size.toULong(), file.copyOf(size - 1)) },
+            )
         }
     }
 

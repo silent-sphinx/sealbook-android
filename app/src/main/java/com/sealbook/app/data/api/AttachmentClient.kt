@@ -10,6 +10,7 @@ import uniffi.sealbook_android.HttpClient
 import uniffi.sealbook_android.HttpHeader
 import uniffi.sealbook_core.AttachmentPlan
 import uniffi.sealbook_core.AttachmentRow
+import uniffi.sealbook_core.ChunkRange
 import uniffi.sealbook_core.CoreNoteAttachment
 import uniffi.sealbook_core.HttpRequest
 import uniffi.sealbook_core.attachmentChallengeRequest
@@ -25,10 +26,13 @@ import uniffi.sealbook_core.attachmentDeleteRequest
 import uniffi.sealbook_core.attachmentLimits
 import uniffi.sealbook_core.attachmentPlan
 import uniffi.sealbook_core.attachmentRanges
+import uniffi.sealbook_core.attachmentReadLen
 import uniffi.sealbook_core.attachmentSweepOrphans
 import uniffi.sealbook_core.attachmentSweepPage
 import uniffi.sealbook_core.attachmentSweepRequest
 import uniffi.sealbook_core.attachmentSweepStart
+import uniffi.sealbook_core.attachmentUploadHeader
+import uniffi.sealbook_core.attachmentUploadSecret
 import uniffi.sealbook_core.attachmentVerify
 import uniffi.sealbook_core.openAttachmentChunk
 import uniffi.sealbook_core.sealAttachmentChunk
@@ -51,16 +55,20 @@ class AttachmentClient(
     suspend fun upload(bytes: ByteArray): Uploaded = withContext(Dispatchers.IO) {
         val collectionId = session.state.collectionId
         val plan = attachmentPlan(bytes.size.toULong())
-        attachmentCreateAccept(
-            plan,
-            sendCore(attachmentCreateRequest(session.state.core(), collectionId, plan, challenge())),
+        val created = sendCore(
+            attachmentCreateRequest(session.state.core(), collectionId, plan, challenge()),
+        )
+        attachmentCreateAccept(plan, created)
+        // Without it the server takes no chunk, whatever the session token.
+        val capability = listOfNotNull(
+            attachmentUploadSecret(created)?.let { HttpHeader(attachmentUploadHeader(), it) },
         )
         try {
             val nonceLen = attachmentLimits().nonceLen.toInt()
             val header = attachmentLimits().nonceHeader
             val digests = mutableListOf<String>()
             for (range in attachmentRanges(plan)) {
-                val plaintext = bytes.copyOfRange(range.start.toInt(), range.end.toInt())
+                val plaintext = chunkPlaintext(bytes, range)
                 digests += attachmentChunkDigest(plaintext)
                 val sealed = sealAttachmentChunk(
                     plan.key, plan.attachmentId, collectionId, range.index, plan.chunkCount, plaintext,
@@ -71,7 +79,7 @@ class AttachmentClient(
                         "PUT",
                         attachmentChunkPath(collectionId, plan.attachmentId, range.index),
                         sealed.copyOfRange(nonceLen, sealed.size),
-                        listOf(HttpHeader(header, nonce)),
+                        listOf(HttpHeader(header, nonce)) + capability,
                     ),
                 )
             }
@@ -108,7 +116,10 @@ class AttachmentClient(
             out.write(plaintext)
         }
         attachmentVerify(attachment.id, attachment.contentHash, digests)
-        out.toByteArray().also { if (it.size <= MAX_CACHED_SIZE) cache.put(attachment.id, it) }
+        // The hash covers the padded chunks, so the padding comes off only after
+        // it has matched.
+        unpadded(attachment.id, attachment.byteSize, out.toByteArray())
+            .also { if (it.size <= MAX_CACHED_SIZE) cache.put(attachment.id, it) }
     }
 
     suspend fun delete(attachmentId: String) {
@@ -188,4 +199,17 @@ class AttachmentClient(
             override fun sizeOf(key: String, value: ByteArray): Int = value.size
         }
     }
+}
+
+/**
+ * One chunk's plaintext: its slice of the file, zero filled to the padded
+ * length, so the server does not learn the file's exact size.
+ */
+internal fun chunkPlaintext(file: ByteArray, range: ChunkRange): ByteArray =
+    file.copyOfRange(range.start.toInt(), range.end.toInt()).copyOf(range.len.toInt())
+
+/** The file within what a download decrypted to, refusing any other length. */
+internal fun unpadded(attachmentId: String, byteSize: ULong, decrypted: ByteArray): ByteArray {
+    val length = attachmentReadLen(attachmentId, byteSize, decrypted.size.toULong()).toInt()
+    return if (length == decrypted.size) decrypted else decrypted.copyOf(length)
 }
