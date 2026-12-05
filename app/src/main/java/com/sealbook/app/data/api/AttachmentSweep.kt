@@ -2,17 +2,14 @@ package com.sealbook.app.data.api
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
-import com.sealbook.app.data.model.NOTE_CONTENT_TYPE
 import com.sealbook.app.data.model.Session
-import org.json.JSONArray
-import org.json.JSONObject
 import uniffi.sealbook_core.LocalObject
+import uniffi.sealbook_core.attachmentReferences
 
 /**
- * Deletes stored photos no note or contact references any more, at most once a
- * day per collection, as the web client's `attachmentSweep.ts` does. The server
- * is content-blind, so only a client can tell which photos are orphaned.
+ * Deletes stored files nothing in the vault references any more, at most once a
+ * day per collection. The server is content-blind, so only a client can tell
+ * which files are orphaned.
  */
 object AttachmentSweep {
 
@@ -27,27 +24,16 @@ object AttachmentSweep {
     }
 
     /**
-     * Every attachment id the objects carry, or null when a note or contact
-     * could not be read as JSON, since it may reference a photo.
+     * Every attachment id the objects carry, whatever their kind, or null when
+     * an entry could not be read, since it may name a file.
      */
     fun referencedIds(objects: List<LocalObject>): Set<String>? {
         val ids = HashSet<String>()
         for (obj in objects) {
             if (obj.tombstone) continue
-            val key = when (obj.contentType) {
-                NOTE_CONTENT_TYPE -> "attachments"
-                JSCONTACT_CONTENT_TYPE -> "sealbook:attachments"
-                else -> continue
-            }
-            val entries = try {
-                JSONObject(obj.payload).optJSONArray(key) ?: JSONArray()
-            } catch (_: Exception) {
-                return null
-            }
-            for (index in 0 until entries.length()) {
-                val id = entries.optJSONObject(index)?.optString("id").orEmpty()
-                if (id.isNotEmpty()) ids += id
-            }
+            val found = attachmentReferences(obj.contentType, obj.payload)
+            if (found.unread > 0u) return null
+            ids += found.ids
         }
         return ids
     }
@@ -55,7 +41,7 @@ object AttachmentSweep {
     /**
      * Sweeps if a day has passed since the last attempt. [objects] must be the
      * server's copy and this device's queued view together, so a write not yet
-     * sent keeps its photos. Returns the number removed, or null when skipped.
+     * sent keeps its files. Returns the number removed, or null when skipped.
      */
     suspend fun sweepIfDue(
         session: Session,
