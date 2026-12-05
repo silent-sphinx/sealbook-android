@@ -715,6 +715,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_read_len(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_references(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_sweep_orphans(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_sweep_page(
@@ -1267,6 +1269,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_read_len(`attachmentId`: RustBuffer.ByValue,`byteSize`: Long,`decryptedLen`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    external fun uniffi_sealbook_core_fn_func_attachment_references(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_sweep_orphans(`rows`: RustBuffer.ByValue,`referenced`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_sweep_page(`cursor`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1912,6 +1916,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_read_len() and 0xFFFF) != 28440) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_references() and 0xFFFF) != 37633) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_orphans() and 0xFFFF) != 22456) {
@@ -3823,6 +3830,51 @@ public object FfiConverterTypeAttachmentPlan: FfiConverterRustBuffer<AttachmentP
             FfiConverterUInt.write(value.`chunkCount`, buf)
             FfiConverterULong.write(value.`byteSize`, buf)
             FfiConverterULong.write(value.`paddedSize`, buf)
+    }
+}
+
+
+
+/**
+ * What one stored payload says about the attachments it names.
+ */
+data class AttachmentReferences (
+    var `ids`: List<Uuid>
+    , 
+    /**
+     * Entries that could not be read, any of which may name an attachment. A
+     * sweep must not run while any payload reports one.
+     */
+    var `unread`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAttachmentReferences: FfiConverterRustBuffer<AttachmentReferences> {
+    override fun read(buf: ByteBuffer): AttachmentReferences {
+        return AttachmentReferences(
+            FfiConverterSequenceTypeUuid.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AttachmentReferences) = (
+            FfiConverterSequenceTypeUuid.allocationSize(value.`ids`) +
+            FfiConverterUInt.allocationSize(value.`unread`)
+    )
+
+    override fun write(value: AttachmentReferences, buf: ByteBuffer) {
+            FfiConverterSequenceTypeUuid.write(value.`ids`, buf)
+            FfiConverterUInt.write(value.`unread`, buf)
     }
 }
 
@@ -18063,6 +18115,18 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterTypeUuid.lower(`attachmentId`),
         FfiConverterULong.lower(`byteSize`),
         FfiConverterULong.lower(`decryptedLen`),_status)
+}
+    )
+    }
+    
+ fun `attachmentReferences`(`contentType`: kotlin.String, `raw`: kotlin.String): AttachmentReferences {
+            return FfiConverterTypeAttachmentReferences.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_references(
+    
+        
+        FfiConverterString.lower(`contentType`),
+        FfiConverterString.lower(`raw`),_status)
 }
     )
     }
