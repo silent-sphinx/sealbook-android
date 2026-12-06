@@ -239,6 +239,36 @@ class AttachmentClient(
         attachmentReadLen(attachment.id, attachment.byteSize, decrypted)
     }
 
+    /**
+     * The first [limit] bytes of a file, for a preview. Each chunk is authentic,
+     * but the whole is never checked, so this must not be taken for the file:
+     * [Prefix.truncated] says whether more follows.
+     */
+    suspend fun readPrefix(attachment: CoreNoteAttachment, limit: Int): Prefix = withContext(Dispatchers.IO) {
+        val collectionId = session.state.collectionId
+        val header = attachmentLimits().nonceHeader
+        val out = java.io.ByteArrayOutputStream()
+        var index = 0u
+        while (index < attachment.chunkCount && out.size().toULong() < minOf(limit.toULong(), attachment.byteSize)) {
+            coroutineContext.ensureActive()
+            val response = retrying {
+                check(send("GET", attachmentChunkPath(collectionId, attachment.id, index), null, emptyList(), header))
+            }
+            out.write(
+                openAttachmentChunk(
+                    attachment.adk, attachment.id, collectionId, index, attachment.chunkCount,
+                    attachmentChunkNonce(response.header), response.body,
+                ),
+            )
+            index++
+        }
+        val bytes = out.toByteArray()
+        val keep = minOf(bytes.size.toULong(), attachment.byteSize, limit.toULong()).toInt()
+        Prefix(bytes.copyOf(keep), truncated = keep.toULong() < attachment.byteSize)
+    }
+
+    class Prefix(val bytes: ByteArray, val truncated: Boolean)
+
     /** Retries a request the network or the server's rate limit turned away, a few times. */
     private suspend fun <T> retrying(block: () -> T): T {
         var wait = 1_000L

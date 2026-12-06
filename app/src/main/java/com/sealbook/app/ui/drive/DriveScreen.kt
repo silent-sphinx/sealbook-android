@@ -47,7 +47,9 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.drive.DriveFileNames
 import com.sealbook.app.data.drive.DriveTransfer
+import com.sealbook.app.data.drive.DrivePreview
 import com.sealbook.app.data.drive.DriveTransfers
+import com.sealbook.app.data.drive.PreviewKind
 import com.sealbook.app.data.drive.DriveTree
 import com.sealbook.app.data.drive.TransferState
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
@@ -78,9 +80,10 @@ import java.util.Date
 /**
  * The drive: folders and files, as a list or a grid of previews.
  *
- * Files open in another app, since that is the one thing every file type has in
- * common. They are fetched whole into a private cache folder first, checked
- * against their hash, and wiped on lock.
+ * Pictures and text open in the app. Every other type opens in another app,
+ * since that is the one thing every file type has in common: it is fetched
+ * whole into a private cache folder first, checked against its hash, and
+ * wiped on lock.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,6 +107,7 @@ fun DriveScreen(
     var deleting by remember { mutableStateOf<Any?>(null) }
     var risky by remember { mutableStateOf<DriveFile?>(null) }
     var saving by remember { mutableStateOf<DriveFile?>(null) }
+    var viewing by remember { mutableStateOf<DriveFile?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
@@ -122,8 +126,17 @@ fun DriveScreen(
         }
     }
 
-    val open = { file: DriveFile ->
+    val openElsewhere = { file: DriveFile ->
         DriveTransfers.download(context, session, file) { opened -> view(context, opened, file) }
+        Unit
+    }
+    // Pictures and text open in the app; anything else, and anything that can run, goes to another app.
+    val open = { file: DriveFile ->
+        if (DriveFileNames.isRisky(file.name) || DrivePreview.kindOf(file.name, file.size) == PreviewKind.EXTERNAL) {
+            openElsewhere(file)
+        } else {
+            viewing = file
+        }
         Unit
     }
 
@@ -303,6 +316,19 @@ fun DriveScreen(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel", color = TextMuted) } },
         )
     }
+    viewing?.let { file ->
+        DriveViewer(
+            session = session,
+            file = file,
+            kind = DrivePreview.kindOf(file.name, file.size),
+            onSave = {
+                saving = file
+                saver.launch(DriveFileNames.forDisk(file.name))
+            },
+            onOpenElsewhere = { openElsewhere(file) },
+            onDismiss = { viewing = null },
+        )
+    }
     risky?.let { file ->
         AlertDialog(
             onDismissRequest = { risky = null },
@@ -314,7 +340,7 @@ fun DriveScreen(
                     color = TextMuted, fontSize = FontSize.Body,
                 )
             },
-            confirmButton = { TextButton(onClick = { open(file); risky = null }) { Text("Open anyway", color = Danger) } },
+            confirmButton = { TextButton(onClick = { openElsewhere(file); risky = null }) { Text("Open anyway", color = Danger) } },
             dismissButton = { TextButton(onClick = { risky = null }) { Text("Cancel", color = TextMuted) } },
         )
     }
