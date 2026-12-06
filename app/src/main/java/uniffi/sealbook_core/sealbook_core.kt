@@ -715,6 +715,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_read_len(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_attachment_received_chunks(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_references(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_sweep_orphans(
@@ -730,6 +732,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sealbook_core_checksum_func_attachment_upload_secret(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_attachment_verify(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_file_attachment_plan(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_open_attachment_chunk(
     ): Int
@@ -1293,6 +1297,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_read_len(`attachmentId`: RustBuffer.ByValue,`byteSize`: Long,`decryptedLen`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    external fun uniffi_sealbook_core_fn_func_attachment_received_chunks(`attachmentId`: RustBuffer.ByValue,`chunkCount`: Int,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_references(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_sweep_orphans(`rows`: RustBuffer.ByValue,`referenced`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1309,6 +1315,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_attachment_verify(`attachmentId`: RustBuffer.ByValue,`expectedHashB64`: RustBuffer.ByValue,`digests`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_sealbook_core_fn_func_file_attachment_plan(`byteSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_open_attachment_chunk(`keyB64`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`index`: Int,`chunkCount`: Int,`nonceB64`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_seal_attachment_chunk(`keyB64`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`index`: Int,`chunkCount`: Int,`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1966,6 +1974,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_read_len() and 0xFFFF) != 28440) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_received_chunks() and 0xFFFF) != 51950) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_references() and 0xFFFF) != 37633) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1988,6 +1999,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_attachment_verify() and 0xFFFF) != 17615) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_file_attachment_plan() and 0xFFFF) != 36065) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_open_attachment_chunk() and 0xFFFF) != 527) {
@@ -3725,12 +3739,14 @@ public object FfiConverterTypeAppliedManifest: FfiConverterRustBuffer<AppliedMan
 /**
  * The ceilings and shapes a host needs to police its own input.
  *
- * `max_size` is the protocol's. A host that wants a lower one of its own, as
- * the web does because it assembles a download in memory, applies it before
- * calling [`attachment_plan`].
+ * `max_size` is the ceiling for an attachment inside a note or a contact, which
+ * every host reads whole into memory. `max_file_size` is the ceiling for a
+ * drive file, which is streamed: see [`file_attachment_plan`].
  */
 data class AttachmentLimits (
     var `maxSize`: kotlin.ULong
+    , 
+    var `maxFileSize`: kotlin.ULong
     , 
     var `chunkSize`: kotlin.UInt
     , 
@@ -3756,6 +3772,7 @@ public object FfiConverterTypeAttachmentLimits: FfiConverterRustBuffer<Attachmen
     override fun read(buf: ByteBuffer): AttachmentLimits {
         return AttachmentLimits(
             FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterString.read(buf),
             FfiConverterUInt.read(buf),
@@ -3765,6 +3782,7 @@ public object FfiConverterTypeAttachmentLimits: FfiConverterRustBuffer<Attachmen
 
     override fun allocationSize(value: AttachmentLimits) = (
             FfiConverterULong.allocationSize(value.`maxSize`) +
+            FfiConverterULong.allocationSize(value.`maxFileSize`) +
             FfiConverterUInt.allocationSize(value.`chunkSize`) +
             FfiConverterString.allocationSize(value.`nonceHeader`) +
             FfiConverterUInt.allocationSize(value.`nonceLen`) +
@@ -3773,6 +3791,7 @@ public object FfiConverterTypeAttachmentLimits: FfiConverterRustBuffer<Attachmen
 
     override fun write(value: AttachmentLimits, buf: ByteBuffer) {
             FfiConverterULong.write(value.`maxSize`, buf)
+            FfiConverterULong.write(value.`maxFileSize`, buf)
             FfiConverterUInt.write(value.`chunkSize`, buf)
             FfiConverterString.write(value.`nonceHeader`, buf)
             FfiConverterUInt.write(value.`nonceLen`, buf)
@@ -18628,6 +18647,20 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
+
+    @Throws(CoreException::class) fun `attachmentReceivedChunks`(`attachmentId`: Uuid, `chunkCount`: kotlin.UInt, `body`: kotlin.String): List<kotlin.UInt> {
+            return FfiConverterSequenceUInt.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_attachment_received_chunks(
+    
+        
+        FfiConverterTypeUuid.lower(`attachmentId`),
+        FfiConverterUInt.lower(`chunkCount`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
  fun `attachmentReferences`(`contentType`: kotlin.String, `raw`: kotlin.String): AttachmentReferences {
             return FfiConverterTypeAttachmentReferences.lift(
     uniffiRustCall() { _status ->
@@ -18722,6 +18755,18 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterSequenceString.lower(`digests`),_status)
 }
     
+    
+
+    @Throws(CoreException::class) fun `fileAttachmentPlan`(`byteSize`: kotlin.ULong): AttachmentPlan {
+            return FfiConverterTypeAttachmentPlan.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_file_attachment_plan(
+    
+        
+        FfiConverterULong.lower(`byteSize`),_status)
+}
+    )
+    }
     
 
     @Throws(CoreException::class) fun `openAttachmentChunk`(`keyB64`: kotlin.String, `attachmentId`: Uuid, `collectionId`: Uuid, `index`: kotlin.UInt, `chunkCount`: kotlin.UInt, `nonceB64`: kotlin.String, `ciphertext`: kotlin.ByteArray): kotlin.ByteArray {
