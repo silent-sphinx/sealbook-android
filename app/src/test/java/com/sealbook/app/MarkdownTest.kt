@@ -1,6 +1,7 @@
 package com.sealbook.app
 
 import com.sealbook.app.data.note.Markdown
+import com.sealbook.app.data.note.NoteTables
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -117,6 +118,32 @@ class MarkdownTest {
         assertNull(Markdown.safeHref("javascript:alert(1)"))
         assertNull(Markdown.safeHref("data:text/html,<script>"))
         assertNull(Markdown.safeHref(""))
+    }
+
+    @Test
+    fun aLinkToANoteIsKeptAsWritten() {
+        val href = "sealbook:note/0b7e-A_1"
+        assertEquals(href, Markdown.safeHref(href))
+        listOf(
+            "sealbook:note/",
+            "sealbook:note/a/b",
+            "sealbook:note/a?x=1",
+            "sealbook:note/a%2F",
+            "sealbook:contact/a",
+            "sealbook://note/a",
+            "SEALBOOK:note/a",
+        ).forEach { assertNull(it, Markdown.safeHref(it)) }
+
+        val paragraph = Markdown.parse("See [Plan](sealbook:note/abc).").single()
+            as Markdown.Block.Paragraph
+        val link = paragraph.children.filterIsInstance<Markdown.Inline.Link>().single()
+        assertEquals("sealbook:note/abc", link.href)
+    }
+
+    @Test
+    fun editingATableKeepsALinkToANote() {
+        val source = "| a | b |\n| --- | --- |\n| [Plan](sealbook:note/abc) | x |"
+        assertTrue(NoteTables.addRow(source).contains("[Plan](sealbook:note/abc)"))
     }
 
     @Test
