@@ -17,6 +17,8 @@ object ViewSelectionStore {
     private const val TAG = "ViewSelectionStore"
 
     const val BOOKMARK_SORT = "bookmark_sort"
+    const val DRIVE_SORT = "drive_sort"
+    const val DRIVE_GRID = "drive_grid"
     const val CONTACT_BOOKS = "contact_books"
     const val HIDDEN_CALENDARS = "hidden_calendars"
     const val SHOWN_ARCHIVED_CALENDARS = "shown_archived_calendars"

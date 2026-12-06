@@ -3,6 +3,9 @@ package com.sealbook.app.data.api
 import android.util.LruCache
 import com.sealbook.app.data.model.Session
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.HttpBytesResponse
@@ -21,6 +24,8 @@ import uniffi.sealbook_core.attachmentCommitAccept
 import uniffi.sealbook_core.attachmentCommitRequest
 import uniffi.sealbook_core.attachmentContentHash
 import uniffi.sealbook_core.attachmentCreateAccept
+import uniffi.sealbook_core.attachmentMetaRequest
+import uniffi.sealbook_core.attachmentReceivedChunks
 import uniffi.sealbook_core.attachmentCreateRequest
 import uniffi.sealbook_core.attachmentDeleteRequest
 import uniffi.sealbook_core.attachmentLimits
@@ -122,6 +127,133 @@ class AttachmentClient(
             .also { if (it.size <= MAX_CACHED_SIZE) cache.put(attachment.id, it) }
     }
 
+    /**
+     * Uploads a file of any size one chunk at a time, and commits it.
+     *
+     * Running it again with the same [plan] resumes: the server says which
+     * chunks it holds and only the rest are sent. The source is read in full
+     * either way, since the content hash covers every chunk. A failure or a
+     * cancel leaves the reservation in place for that resume; only [delete]
+     * cancels it.
+     */
+    suspend fun uploadFile(
+        plan: AttachmentPlan,
+        source: ChunkSource,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Uploaded = withContext(Dispatchers.IO) {
+        val collectionId = session.state.collectionId
+        val created = sendCore(
+            attachmentCreateRequest(session.state.core(), collectionId, plan, challenge()),
+        )
+        // A commit whose answer was lost leaves the file committed, and there is then
+        // nothing more to send; any other state is not one an upload can continue.
+        val reply = JSONObject(created)
+        check(reply.optString("attachment_id") == plan.attachmentId) { "The server answered for a different file." }
+        val committed = when (reply.optString("state")) {
+            "pending" -> false
+            "committed" -> true
+            else -> throw ApiError("The server did not accept the upload.", 0)
+        }
+        val capability = listOfNotNull(
+            attachmentUploadSecret(created)?.let { HttpHeader(attachmentUploadHeader(), it) },
+        )
+        val held = attachmentReceivedChunks(
+            plan.attachmentId,
+            plan.chunkCount,
+            sendCore(attachmentMetaRequest(collectionId, plan.attachmentId)),
+        ).toSet()
+        val limits = attachmentLimits()
+        val nonceLen = limits.nonceLen.toInt()
+        val digests = mutableListOf<String>()
+        for (range in attachmentRanges(plan)) {
+            coroutineContext.ensureActive()
+            val plaintext = source.read(range.start.toLong(), range.end.toLong()).copyOf(range.len.toInt())
+            digests += attachmentChunkDigest(plaintext)
+            if (range.index !in held) {
+                val sealed = sealAttachmentChunk(
+                    plan.key, plan.attachmentId, collectionId, range.index, plan.chunkCount, plaintext,
+                )
+                val nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(sealed.copyOfRange(0, nonceLen))
+                val body = sealed.copyOfRange(nonceLen, sealed.size)
+                retrying {
+                    check(
+                        send(
+                            "PUT",
+                            attachmentChunkPath(collectionId, plan.attachmentId, range.index),
+                            body,
+                            listOf(HttpHeader(limits.nonceHeader, nonce)) + capability,
+                        ),
+                    )
+                }
+            }
+            onProgress(range.index.toInt() + 1, plan.chunkCount.toInt())
+        }
+        if (!committed) {
+            attachmentCommitAccept(
+                plan.attachmentId,
+                sendCore(
+                    attachmentCommitRequest(session.state.core(), collectionId, plan.attachmentId, challenge()),
+                ),
+            )
+        }
+        Uploaded(plan, attachmentContentHash(digests))
+    }
+
+    /**
+     * Streams a file into [sink] one chunk at a time and checks the whole
+     * against the hash the record carries once the last chunk is in.
+     *
+     * Every chunk is authentic when [sink] gets it, but only the whole is known
+     * to be the file: one may be withheld or the file cut short. So the caller
+     * writes to a scratch place and keeps the result only when this returns.
+     */
+    suspend fun downloadFile(
+        attachment: CoreNoteAttachment,
+        sink: java.io.OutputStream,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ) = withContext(Dispatchers.IO) {
+        val collectionId = session.state.collectionId
+        val header = attachmentLimits().nonceHeader
+        val digests = mutableListOf<String>()
+        var decrypted = 0UL
+        var written = 0UL
+        for (index in 0u until attachment.chunkCount) {
+            coroutineContext.ensureActive()
+            val response = retrying {
+                check(send("GET", attachmentChunkPath(collectionId, attachment.id, index), null, emptyList(), header))
+            }
+            val plaintext = openAttachmentChunk(
+                attachment.adk, attachment.id, collectionId, index, attachment.chunkCount,
+                attachmentChunkNonce(response.header), response.body,
+            )
+            digests += attachmentChunkDigest(plaintext)
+            decrypted += plaintext.size.toULong()
+            // The hash covers the padded chunks, so the padding is left off here
+            // and the whole is still checked below.
+            val keep = minOf(plaintext.size.toULong(), attachment.byteSize - written).toInt()
+            sink.write(plaintext, 0, keep)
+            written += keep.toULong()
+            onProgress(index.toInt() + 1, attachment.chunkCount.toInt())
+        }
+        attachmentVerify(attachment.id, attachment.contentHash, digests)
+        attachmentReadLen(attachment.id, attachment.byteSize, decrypted)
+    }
+
+    /** Retries a request the network or the server's rate limit turned away, a few times. */
+    private suspend fun <T> retrying(block: () -> T): T {
+        var wait = 1_000L
+        repeat(RETRIES) {
+            try {
+                return block()
+            } catch (e: ApiError) {
+                if (e.status != 0 && e.status != 429 && e.status < 500) throw e
+            }
+            delay(wait)
+            wait *= 2
+        }
+        return block()
+    }
+
     suspend fun delete(attachmentId: String) {
         cache.remove(attachmentId)
         withContext(Dispatchers.IO) {
@@ -192,6 +324,7 @@ class AttachmentClient(
     companion object {
         /** This client's own ceiling, as the web's `MAX_ATTACHMENT_SIZE`: a photo is held whole in memory. */
         const val MAX_SIZE = 64 * 1024 * 1024
+        private const val RETRIES = 3
         private const val MAX_CACHED_SIZE = 16 * 1024 * 1024
 
         /** Opened photos, in memory only, so nothing decrypted is written to disk. */
@@ -199,6 +332,11 @@ class AttachmentClient(
             override fun sizeOf(key: String, value: ByteArray): Int = value.size
         }
     }
+}
+
+/** A file read in byte ranges, so an upload never holds more than one chunk. */
+fun interface ChunkSource {
+    fun read(start: Long, end: Long): ByteArray
 }
 
 /**
