@@ -7,6 +7,8 @@ import com.sealbook.app.data.model.BOOKMARK_COLLECTION_CONTENT_TYPE
 import com.sealbook.app.data.model.BOOKMARK_CONTENT_TYPE
 import com.sealbook.app.data.model.CALENDAR_CONTENT_TYPE
 import com.sealbook.app.data.model.CALENDAR_EVENT_CONTENT_TYPE
+import com.sealbook.app.data.model.DRIVE_FILE_CONTENT_TYPE
+import com.sealbook.app.data.model.DRIVE_FOLDER_CONTENT_TYPE
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
 import com.sealbook.app.data.model.NOTEBOOK_CONTENT_TYPE
 import com.sealbook.app.data.model.NOTE_CONTENT_TYPE
@@ -29,6 +31,8 @@ internal val KINDS_BY_CONTENT_TYPE: Map<String, CorePayloadKind> = mapOf(
     TASK_LIST_CONTENT_TYPE to CorePayloadKind.TASK_LIST,
     ACCOUNT_SETTINGS_CONTENT_TYPE to CorePayloadKind.ACCOUNT_SETTINGS,
     DeviceLabels.CONTENT_TYPE to CorePayloadKind.DEVICE_LABEL,
+    DRIVE_FOLDER_CONTENT_TYPE to CorePayloadKind.DRIVE_FOLDER,
+    DRIVE_FILE_CONTENT_TYPE to CorePayloadKind.DRIVE_FILE,
 )
 
 /**

@@ -21,6 +21,8 @@ import uniffi.sealbook_core.CoreAccountSettingsDraft
 import uniffi.sealbook_core.CoreAddressBookDraft
 import uniffi.sealbook_core.CoreBookmarkCollection
 import uniffi.sealbook_core.CoreBookmarkCollectionDraft
+import uniffi.sealbook_core.CoreDriveFileDraft
+import uniffi.sealbook_core.CoreDriveFolderDraft
 import uniffi.sealbook_core.CoreBookmarkDraft
 import uniffi.sealbook_core.CoreCalendarDraft
 import uniffi.sealbook_core.CoreCalendarEventDraft
@@ -43,6 +45,10 @@ import uniffi.sealbook_core.addressBookParse
 import uniffi.sealbook_core.addressBookWrite
 import uniffi.sealbook_core.payloadUpgrade
 import uniffi.sealbook_core.bookmarkCollectionParse
+import uniffi.sealbook_core.driveFileParse
+import uniffi.sealbook_core.driveFileWrite
+import uniffi.sealbook_core.driveFolderParse
+import uniffi.sealbook_core.driveFolderWrite
 import uniffi.sealbook_core.bookmarkCollectionTone
 import uniffi.sealbook_core.bookmarkCollectionWrite
 import uniffi.sealbook_core.bookmarkParse
@@ -157,6 +163,10 @@ class CorpusTest {
         "contact.write" to { a -> contactWrite(record<CoreContactDraft>(a[0]), a[1] as String) },
         "contact.parse" to { a -> contactParse(a[0] as String, a[1] as String) },
         "address_book.write" to { a -> addressBookWrite(record<CoreAddressBookDraft>(a[0]), a[1] as String) },
+        "drive_file.write" to { a -> driveFileWrite(record<CoreDriveFileDraft>(a[0]), a[1] as String) },
+        "drive_file.parse" to { a -> driveFileParse(a[0] as String, a[1] as String) },
+        "drive_folder.write" to { a -> driveFolderWrite(record<CoreDriveFolderDraft>(a[0]), a[1] as String) },
+        "drive_folder.parse" to { a -> driveFolderParse(a[0] as String, a[1] as String) },
         "payload.upgrade" to { a -> payloadUpgrade(a[0] as String, a[1] as String) },
         "address_book.parse" to { a -> addressBookParse(a[0] as String, a[1] as String) },
         "settings.write" to { a -> settingsWrite(record<CoreAccountSettingsDraft>(a[0])) },

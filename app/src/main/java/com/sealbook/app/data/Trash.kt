@@ -14,6 +14,8 @@ import uniffi.sealbook_core.bookmarkCollectionParse
 import uniffi.sealbook_core.bookmarkParse
 import uniffi.sealbook_core.calendarParse
 import uniffi.sealbook_core.contactParse
+import uniffi.sealbook_core.driveFileParse
+import uniffi.sealbook_core.driveFolderParse
 import uniffi.sealbook_core.eventParse
 import uniffi.sealbook_core.noteParse
 import uniffi.sealbook_core.notebookParse
@@ -63,6 +65,7 @@ object TrashRules {
         "00000000-0000-0000-0000-000000000003",
         "00000000-0000-0000-0000-000000000005",
         "00000000-0000-0000-0000-000000000006",
+        "00000000-0000-0000-0000-000000000007",
     )
 
     private val CONTENT_TYPES = KINDS_BY_CONTENT_TYPE.entries.associate { (type, kind) -> kind to type }
@@ -118,6 +121,8 @@ object TrashRules {
         CorePayloadKind.TASK -> taskParse(obj.id, obj.payload).title
         CorePayloadKind.BOOKMARK_COLLECTION -> bookmarkCollectionParse(obj.id, obj.payload).name
         CorePayloadKind.BOOKMARK -> bookmarkParse(obj.id, obj.payload).title
+        CorePayloadKind.DRIVE_FOLDER -> driveFolderParse(obj.id, obj.payload).name
+        CorePayloadKind.DRIVE_FILE -> driveFileParse(obj.id, obj.payload).name
         else -> obj.id
     }
 

@@ -897,6 +897,22 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_stale_device_labels(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_default_drive_folder_id(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_drive_file_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_drive_file_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_drive_file_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_drive_folder_keys(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_drive_folder_parse(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_drive_folder_write(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_resolve_drive_folder_id(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_flush_batch_len(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_flush_failure(
@@ -1181,6 +1197,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_trash_write(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_ancestor_ids(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_may_reparent(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_resolved_parents(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_subtree_ids(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_vcard_import(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_vcard_write(
@@ -1450,6 +1474,22 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_normalize_device_name(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_stale_device_labels(`roster`: RustBuffer.ByValue,`labels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_default_drive_folder_id(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_drive_file_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_drive_file_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_drive_file_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_drive_folder_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_drive_folder_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_drive_folder_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_resolve_drive_folder_id(`folderId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_flush_batch_len(`writes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
@@ -1734,6 +1774,14 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_trash_roots(`nodes`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_trash_write(`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_ancestor_ids(`items`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_may_reparent(`items`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_sealbook_core_fn_func_resolved_parents(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_subtree_ids(`items`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_vcard_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2191,6 +2239,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_stale_device_labels() and 0xFFFF) != 59178) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_default_drive_folder_id() and 0xFFFF) != 18151) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_file_keys() and 0xFFFF) != 64481) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_file_parse() and 0xFFFF) != 1307) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_file_write() and 0xFFFF) != 25521) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_folder_keys() and 0xFFFF) != 7945) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_folder_parse() and 0xFFFF) != 12169) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_folder_write() and 0xFFFF) != 45186) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_drive_folder_id() and 0xFFFF) != 42409) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_flush_batch_len() and 0xFFFF) != 13222) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2615,6 +2687,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_trash_write() and 0xFFFF) != 57715) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_ancestor_ids() and 0xFFFF) != 52050) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_may_reparent() and 0xFFFF) != 31506) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_resolved_parents() and 0xFFFF) != 25883) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_subtree_ids() and 0xFFFF) != 20630) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_vcard_import() and 0xFFFF) != 25176) {
@@ -6872,6 +6956,288 @@ public object FfiConverterTypeCoreDeviceState: FfiConverterRustBuffer<CoreDevice
 
 
 
+data class CoreDriveFile (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `folderId`: kotlin.String
+    , 
+    /**
+     * `None` when the stored entry cannot name its bytes in full.
+     */
+    var `file`: CoreNoteAttachment?
+    , 
+    var `preview`: CoreNoteAttachment?
+    , 
+    var `createdAt`: kotlin.String?
+    , 
+    var `updatedAt`: kotlin.String?
+    , 
+    /**
+     * When it went into the trash: see `crate::trash`.
+     */
+    var `trashedAt`: kotlin.String?
+    , 
+    /**
+     * False when the payload declares a schema major this build does not write.
+     */
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDriveFile: FfiConverterRustBuffer<CoreDriveFile> {
+    override fun read(buf: ByteBuffer): CoreDriveFile {
+        return CoreDriveFile(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeCoreNoteAttachment.read(buf),
+            FfiConverterOptionalTypeCoreNoteAttachment.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDriveFile) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`folderId`) +
+            FfiConverterOptionalTypeCoreNoteAttachment.allocationSize(value.`file`) +
+            FfiConverterOptionalTypeCoreNoteAttachment.allocationSize(value.`preview`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreDriveFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`folderId`, buf)
+            FfiConverterOptionalTypeCoreNoteAttachment.write(value.`file`, buf)
+            FfiConverterOptionalTypeCoreNoteAttachment.write(value.`preview`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+data class CoreDriveFileDraft (
+    var `name`: kotlin.String
+    , 
+    var `folderId`: kotlin.String
+    , 
+    /**
+     * `None` keeps the stored `file` and `preview`. A new file needs one.
+     */
+    var `file`: CoreNoteAttachment?
+    , 
+    /**
+     * Written only beside a `file`, where `None` removes the stored one.
+     */
+    var `preview`: CoreNoteAttachment?
+    , 
+    /**
+     * The payload this draft came from, when it came from one.
+     */
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDriveFileDraft: FfiConverterRustBuffer<CoreDriveFileDraft> {
+    override fun read(buf: ByteBuffer): CoreDriveFileDraft {
+        return CoreDriveFileDraft(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeCoreNoteAttachment.read(buf),
+            FfiConverterOptionalTypeCoreNoteAttachment.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDriveFileDraft) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`folderId`) +
+            FfiConverterOptionalTypeCoreNoteAttachment.allocationSize(value.`file`) +
+            FfiConverterOptionalTypeCoreNoteAttachment.allocationSize(value.`preview`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreDriveFileDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`folderId`, buf)
+            FfiConverterOptionalTypeCoreNoteAttachment.write(value.`file`, buf)
+            FfiConverterOptionalTypeCoreNoteAttachment.write(value.`preview`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
+data class CoreDriveFolder (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `parentId`: kotlin.String?
+    , 
+    var `color`: kotlin.String?
+    , 
+    var `createdAt`: kotlin.String?
+    , 
+    var `updatedAt`: kotlin.String?
+    , 
+    /**
+     * When it went into the trash: see `crate::trash`.
+     */
+    var `trashedAt`: kotlin.String?
+    , 
+    /**
+     * False when the payload declares a schema major this build does not write.
+     */
+    var `readable`: kotlin.Boolean
+    , 
+    var `raw`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDriveFolder: FfiConverterRustBuffer<CoreDriveFolder> {
+    override fun read(buf: ByteBuffer): CoreDriveFolder {
+        return CoreDriveFolder(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDriveFolder) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterOptionalString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`trashedAt`) +
+            FfiConverterBoolean.allocationSize(value.`readable`) +
+            FfiConverterString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreDriveFolder, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterOptionalString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`updatedAt`, buf)
+            FfiConverterOptionalString.write(value.`trashedAt`, buf)
+            FfiConverterBoolean.write(value.`readable`, buf)
+            FfiConverterString.write(value.`raw`, buf)
+    }
+}
+
+
+
+data class CoreDriveFolderDraft (
+    var `name`: kotlin.String
+    , 
+    /**
+     * `None`, or the root's id, is a top-level folder.
+     */
+    var `parentId`: kotlin.String?
+    , 
+    var `color`: kotlin.String?
+    , 
+    /**
+     * The payload this draft came from, when it came from one.
+     */
+    var `raw`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDriveFolderDraft: FfiConverterRustBuffer<CoreDriveFolderDraft> {
+    override fun read(buf: ByteBuffer): CoreDriveFolderDraft {
+        return CoreDriveFolderDraft(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDriveFolderDraft) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`) +
+            FfiConverterOptionalString.allocationSize(value.`color`) +
+            FfiConverterOptionalString.allocationSize(value.`raw`)
+    )
+
+    override fun write(value: CoreDriveFolderDraft, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
+            FfiConverterOptionalString.write(value.`color`, buf)
+            FfiConverterOptionalString.write(value.`raw`, buf)
+    }
+}
+
+
+
 /**
  * One reminder on an event.
  *
@@ -9154,8 +9520,8 @@ public object FfiConverterTypeCoreSealedRow: FfiConverterRustBuffer<CoreSealedRo
 
 
 /**
- * A notebook, task list, collection or calendar name, shown beside a result
- * and searched last.
+ * A notebook, task list, collection or calendar name, or a drive folder's path,
+ * shown beside a result and searched last.
  */
 data class CoreSearchContainer (
     var `kind`: CoreSearchKind
@@ -9258,7 +9624,7 @@ public object FfiConverterTypeCoreSearchHit: FfiConverterRustBuffer<CoreSearchHi
 
 
 /**
- * A stored note, task, bookmark or event, as a host holds it.
+ * A stored note, task, bookmark, event or drive file, as a host holds it.
  */
 data class CoreSearchSource (
     var `kind`: CoreSearchKind
@@ -10238,6 +10604,47 @@ public object FfiConverterTypeCoreTaskWrite: FfiConverterRustBuffer<CoreTaskWrit
     override fun write(value: CoreTaskWrite, buf: ByteBuffer) {
             FfiConverterString.write(value.`id`, buf)
             FfiConverterTypeCoreTaskDraft.write(value.`draft`, buf)
+    }
+}
+
+
+
+/**
+ * One item of a parent-pointer tree.
+ */
+data class CoreTreeItem (
+    var `id`: kotlin.String
+    , 
+    var `parentId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreTreeItem: FfiConverterRustBuffer<CoreTreeItem> {
+    override fun read(buf: ByteBuffer): CoreTreeItem {
+        return CoreTreeItem(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreTreeItem) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterOptionalString.allocationSize(value.`parentId`)
+    )
+
+    override fun write(value: CoreTreeItem, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterOptionalString.write(value.`parentId`, buf)
     }
 }
 
@@ -13904,6 +14311,8 @@ enum class CorePayloadKind {
     TASK_LIST,
     ACCOUNT_SETTINGS,
     DEVICE_LABEL,
+    DRIVE_FOLDER,
+    DRIVE_FILE,
     UNKNOWN;
 
     
@@ -14109,7 +14518,8 @@ enum class CoreSearchKind {
     EVENT,
     NOTE,
     BOOKMARK,
-    TASK;
+    TASK,
+    FILE;
 
     
 
@@ -15585,6 +15995,38 @@ public object FfiConverterOptionalTypeCoreDeviceLabelObject: FfiConverterRustBuf
         } else {
             buf.put(1)
             FfiConverterTypeCoreDeviceLabelObject.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCoreNoteAttachment: FfiConverterRustBuffer<CoreNoteAttachment?> {
+    override fun read(buf: ByteBuffer): CoreNoteAttachment? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCoreNoteAttachment.read(buf)
+    }
+
+    override fun allocationSize(value: CoreNoteAttachment?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCoreNoteAttachment.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CoreNoteAttachment?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCoreNoteAttachment.write(value, buf)
         }
     }
 }
@@ -17535,6 +17977,34 @@ public object FfiConverterSequenceTypeCoreTaskWrite: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreTreeItem: FfiConverterRustBuffer<List<CoreTreeItem>> {
+    override fun read(buf: ByteBuffer): List<CoreTreeItem> {
+        val len = buf.getInt()
+        return List<CoreTreeItem>(len) {
+            FfiConverterTypeCoreTreeItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreTreeItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreTreeItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreTreeItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreTreeItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFailedWrite: FfiConverterRustBuffer<List<FailedWrite>> {
     override fun read(buf: ByteBuffer): List<FailedWrite> {
         val len = buf.getInt()
@@ -17861,6 +18331,45 @@ public object FfiConverterSequenceTypeUuid: FfiConverterRustBuffer<List<Uuid>> {
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeUuid.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringOptionalString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String?>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String?> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.String?>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterOptionalString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.String?>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterOptionalString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.String?>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterOptionalString.write(v, buf)
         }
     }
 }
@@ -19233,6 +19742,97 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterSequenceTypeUuid.lower(`roster`),
         FfiConverterSequenceTypeCoreDeviceLabelObject.lower(`labels`),_status)
+}
+    )
+    }
+    
+ fun `defaultDriveFolderId`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_default_drive_folder_id(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `driveFileKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_drive_file_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `driveFileParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreDriveFile {
+            return FfiConverterTypeCoreDriveFile.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_drive_file_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `driveFileWrite`(`draft`: CoreDriveFileDraft, `now`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_drive_file_write(
+    
+        
+        FfiConverterTypeCoreDriveFileDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
+}
+    )
+    }
+    
+ fun `driveFolderKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_drive_folder_keys(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `driveFolderParse`(`id`: kotlin.String, `raw`: kotlin.String): CoreDriveFolder {
+            return FfiConverterTypeCoreDriveFolder.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_drive_folder_parse(
+    
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `driveFolderWrite`(`draft`: CoreDriveFolderDraft, `now`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_drive_folder_write(
+    
+        
+        FfiConverterTypeCoreDriveFolderDraft.lower(`draft`),
+        FfiConverterString.lower(`now`),_status)
+}
+    )
+    }
+    
+ fun `resolveDriveFolderId`(`folderId`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_resolve_drive_folder_id(
+    
+        
+        FfiConverterOptionalString.lower(`folderId`),_status)
 }
     )
     }
@@ -21015,6 +21615,54 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         FfiConverterTypeCorePayloadKind.lower(`kind`),
         FfiConverterString.lower(`raw`),
         FfiConverterString.lower(`now`),_status)
+}
+    )
+    }
+    
+ fun `ancestorIds`(`items`: List<CoreTreeItem>, `id`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_ancestor_ids(
+    
+        
+        FfiConverterSequenceTypeCoreTreeItem.lower(`items`),
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+ fun `mayReparent`(`items`: List<CoreTreeItem>, `id`: kotlin.String, `parentId`: kotlin.String?): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_may_reparent(
+    
+        
+        FfiConverterSequenceTypeCoreTreeItem.lower(`items`),
+        FfiConverterString.lower(`id`),
+        FfiConverterOptionalString.lower(`parentId`),_status)
+}
+    )
+    }
+    
+ fun `resolvedParents`(`items`: List<CoreTreeItem>): Map<kotlin.String, kotlin.String?> {
+            return FfiConverterMapStringOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_resolved_parents(
+    
+        
+        FfiConverterSequenceTypeCoreTreeItem.lower(`items`),_status)
+}
+    )
+    }
+    
+ fun `subtreeIds`(`items`: List<CoreTreeItem>, `id`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_subtree_ids(
+    
+        
+        FfiConverterSequenceTypeCoreTreeItem.lower(`items`),
+        FfiConverterString.lower(`id`),_status)
 }
     )
     }
