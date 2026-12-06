@@ -17,6 +17,7 @@ import com.sealbook.app.ui.auth.ServerSettingsScreen
 import com.sealbook.app.ui.auth.ServerSetupScreen
 import com.sealbook.app.ui.auth.WelcomeScreen
 import com.sealbook.app.ui.bookmarks.BookmarksScreen
+import com.sealbook.app.ui.drive.DriveScreen
 import com.sealbook.app.ui.calendar.CalendarScreen
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.contacts.ContactsScreen
@@ -51,6 +52,7 @@ object Routes {
     const val NOTES = "notes"
     const val BOOKMARKS = "bookmarks"
     const val TASKS = "tasks"
+    const val DRIVE = "drive"
     const val SETTINGS = "settings"
     const val ACCOUNT_SETTINGS = "account-settings"
     const val FEATURES_SETTINGS = "features-settings"
@@ -84,6 +86,7 @@ fun routeOf(tab: SealbookTab): String = when (tab) {
     SealbookTab.NOTES -> Routes.NOTES
     SealbookTab.BOOKMARKS -> Routes.BOOKMARKS
     SealbookTab.TASKS -> Routes.TASKS
+    SealbookTab.DRIVE -> Routes.DRIVE
 }
 
 private fun NavHostController.switchTab(route: String) {
@@ -326,6 +329,24 @@ fun SealbookNavGraph(
                 TasksScreen(
                     session = session,
                     onTrash = { navController.navigate(Routes.trash(TrashTab.TASKS)) },
+                    onLock = {
+                        authViewModel.lock()
+                        navController.navigate(Routes.AUTH) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    },
+                    onSettings = { navController.navigate(Routes.SETTINGS) },
+                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
+                )
+            }
+        }
+
+        composable(Routes.DRIVE) {
+            val session = uiState.currentSession
+            if (session != null) {
+                DriveScreen(
+                    session = session,
+                    onTrash = { navController.navigate(Routes.trash(TrashTab.DRIVE)) },
                     onLock = {
                         authViewModel.lock()
                         navController.navigate(Routes.AUTH) {

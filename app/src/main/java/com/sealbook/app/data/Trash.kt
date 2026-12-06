@@ -44,6 +44,7 @@ enum class TrashTab(val kinds: Set<CorePayloadKind>) {
     NOTES(setOf(CorePayloadKind.NOTE, CorePayloadKind.NOTEBOOK)),
     BOOKMARKS(setOf(CorePayloadKind.BOOKMARK, CorePayloadKind.BOOKMARK_COLLECTION)),
     TASKS(setOf(CorePayloadKind.TASK, CorePayloadKind.TASK_LIST)),
+    DRIVE(setOf(CorePayloadKind.DRIVE_FILE, CorePayloadKind.DRIVE_FOLDER)),
 }
 
 /** One row of a tab's trash. */

@@ -675,6 +675,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         // The shared vault cache belongs to this session; the next one reads fresh.
         active?.let { VaultStore.release(it) }
         AccountSettingsStore.reset()
+        // Stops transfers and wipes the decrypted copies of opened files.
+        com.sealbook.app.data.drive.DriveTransfers.onLock(getApplication())
         // An offline session holds no token, so there is nothing to revoke.
         if (active != null && !active.offline) {
             viewModelScope.launch {

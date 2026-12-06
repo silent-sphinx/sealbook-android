@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,13 +38,14 @@ import com.sealbook.app.ui.theme.Space
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
 
-/** The five things the vault holds, and the five screens that show them. */
+/** The six things the vault holds, and the six screens that show them. */
 enum class SealbookTab(val label: String, val icon: ImageVector, val feature: FeatureKey) {
     CONTACTS("Contacts", Icons.Default.Contacts, FeatureKey.CONTACTS),
     CALENDAR("Calendar", Icons.Default.CalendarMonth, FeatureKey.CALENDAR),
     NOTES("Notes", Icons.AutoMirrored.Filled.StickyNote2, FeatureKey.NOTES),
     BOOKMARKS("Bookmarks", Icons.Default.Bookmarks, FeatureKey.BOOKMARKS),
     TASKS("Tasks", Icons.Default.Checklist, FeatureKey.TASKS),
+    DRIVE("Drive", Icons.Default.Folder, FeatureKey.DRIVE),
 }
 
 /**

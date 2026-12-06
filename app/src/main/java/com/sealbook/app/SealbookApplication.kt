@@ -22,6 +22,8 @@ class SealbookApplication : Application() {
         ReminderScheduler.init(this)
         ViewSelectionStore.init(this)
         AttachmentSweep.init(this)
+        // A copy opened last run may outlive it if the process was killed.
+        com.sealbook.app.data.drive.DriveTransfers.wipeOpened(this)
         TrashSweep.init(this)
     }
 }

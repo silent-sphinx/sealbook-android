@@ -11,3 +11,16 @@ v1.0.1	email	an edit to a card with eleven emails keeps them in order
 # v1.0.1 writes a nameless card as {"full":""} itself and shows that JSON as the name.
 # Core writes the same bytes, so this is v1.0.1's own display, not a change.
 v1.0.1	name	a nameless card edited without being named
+
+# v3.0.1 has no Drive screen, so it carries the "drive" flag in its unknown list. This tree has one, so the
+# flag is a known feature here and the list is empty. The value is the same either way.
+v3.0.1	unknownFeatures	a feature the draft does not name is on
+v3.0.1	unknownFeatures	a known feature the host has no screen for rides in the unknown list
+v3.0.1	unknownFeatures	a newer minor keeps its version and its keys
+v3.0.1	unknownFeatures	an unknown flag cannot overwrite a known one
+v3.0.1	unknownFeatures	an unknown mode and accent are the defaults
+v3.0.1	unknownFeatures	an unreadable stored payload is replaced
+v3.0.1	unknownFeatures	defaults
+v3.0.1	unknownFeatures	every feature off is repaired to the first
+v3.0.1	unknownFeatures	flags of any type from a newer build survive, with other keys
+v3.0.1	unknownFeatures	some features off, detailed contacts, rose

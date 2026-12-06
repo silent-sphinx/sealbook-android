@@ -58,6 +58,8 @@ private val KIND_LABEL = mapOf(
     CorePayloadKind.BOOKMARK_COLLECTION to "Collection",
     CorePayloadKind.TASK to "Task",
     CorePayloadKind.TASK_LIST to "List",
+    CorePayloadKind.DRIVE_FILE to "File",
+    CorePayloadKind.DRIVE_FOLDER to "Folder",
 )
 
 /** The second line under an item: what it is, what it took, and when it goes for good. */
