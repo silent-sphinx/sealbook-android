@@ -19,7 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealbook.app.ui.theme.*
 
 /** The web's `tonePill`: a collection name on a soft wash of its colour. */
@@ -75,11 +74,10 @@ fun ScopeBar(name: String, tone: Color?, count: Int, onClick: () -> Unit) {
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, color: Color = TextMuted) {
     Text(
-        text = text.uppercase(),
+        text = text,
         color = color,
         fontSize = FontSize.Caption,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.2.sp,
+        fontWeight = FontWeight.Medium,
         modifier = modifier,
     )
 }

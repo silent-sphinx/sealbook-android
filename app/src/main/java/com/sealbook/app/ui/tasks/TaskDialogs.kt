@@ -556,5 +556,7 @@ private fun DeleteListDialog(
 }
 
 /** The due line's colour: red once a task is overdue. */
+@Composable
+@ReadOnlyComposable
 internal fun dueTone(task: Task, now: java.time.Instant, zone: ZoneId): Color =
     if (TaskTime.isOverdue(task, now, zone)) Danger else TextMuted

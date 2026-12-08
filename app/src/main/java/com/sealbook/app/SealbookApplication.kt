@@ -4,6 +4,7 @@ import android.app.Application
 import com.sealbook.app.data.api.AttachmentSweep
 import com.sealbook.app.data.TrashSweep
 import com.sealbook.app.data.api.SealbookHttp
+import com.sealbook.app.data.storage.ThemeModeStore
 import com.sealbook.app.data.storage.ViewSelectionStore
 import com.sealbook.app.reminders.ReminderScheduler
 
@@ -21,6 +22,7 @@ class SealbookApplication : Application() {
         SealbookHttp.init(this)
         ReminderScheduler.init(this)
         ViewSelectionStore.init(this)
+        ThemeModeStore.init(this)
         AttachmentSweep.init(this)
         // A copy opened last run may outlive it if the process was killed.
         com.sealbook.app.data.drive.DriveTransfers.wipeOpened(this)
