@@ -413,7 +413,6 @@ fun EventDialog(
     if (confirmDelete && onDelete != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = Panel,
             title = { Text("Delete event", color = TextPrimary) },
             text = {
                 Text(
@@ -559,7 +558,6 @@ internal fun CalendarTimePicker(initial: LocalTime, onDismiss: () -> Unit, onPic
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         title = { Text("Pick a time", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

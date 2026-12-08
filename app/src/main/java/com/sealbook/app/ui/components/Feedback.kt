@@ -14,9 +14,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,19 +24,21 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.ui.theme.Accent
+import com.sealbook.app.ui.theme.AccentSoft
 import com.sealbook.app.ui.theme.Danger
 import com.sealbook.app.ui.theme.FontSize
 import com.sealbook.app.ui.theme.IconSize
-import com.sealbook.app.ui.theme.Panel
 import com.sealbook.app.ui.theme.Radius
-import com.sealbook.app.ui.theme.Surface
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
 
 /** How loudly a [Banner] or [ConfirmDialog] speaks. Danger is never conveyed by colour alone. */
 enum class Tone { Neutral, Danger }
 
-/** A dismissible strip under the top bar. The icon carries the tone as well as the colour. */
+/**
+ * A dismissible strip under the top bar, tinted like desktop's banner: accent-soft,
+ * or danger at 16% when something is wrong. The icon carries the tone as well as the colour.
+ */
 @Composable
 fun Banner(text: String, tone: Tone, icon: ImageVector, onDismiss: () -> Unit) {
     val tint: Color = if (tone == Tone.Danger) Danger else Accent
@@ -47,8 +47,8 @@ fun Banner(text: String, tone: Tone, icon: ImageVector, onDismiss: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(Radius.Md)
-            .background(Surface)
-            .padding(start = 10.dp, end = 2.dp),
+            .background(if (tone == Tone.Danger) Danger.copy(alpha = 0.16f) else AccentSoft)
+            .padding(start = 12.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(IconSize.Sm))
@@ -56,7 +56,7 @@ fun Banner(text: String, tone: Tone, icon: ImageVector, onDismiss: () -> Unit) {
         Text(
             text = text,
             color = if (tone == Tone.Danger) Danger else TextPrimary,
-            style = MaterialTheme.typography.bodySmall,
+            fontSize = FontSize.Small,
             modifier = Modifier.weight(1f).padding(vertical = 8.dp),
         )
         IconButton(onClick = onDismiss) {
@@ -88,9 +88,8 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         title = { Text(heading, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = FontSize.Title) },
-        text = { Text(body, color = TextMuted, style = MaterialTheme.typography.bodyMedium) },
+        text = { Text(body, color = TextMuted, fontSize = FontSize.Small) },
         confirmButton = {
             SbButton(
                 text = confirmLabel,
@@ -99,9 +98,7 @@ fun ConfirmDialog(
             )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(dismissLabel, color = TextMuted)
-            }
+            SbButton(text = dismissLabel, onClick = onDismiss, tone = ButtonTone.Secondary)
         },
     )
 }

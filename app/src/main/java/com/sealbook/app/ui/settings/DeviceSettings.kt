@@ -209,7 +209,6 @@ private fun RenameDeviceDialog(
     var name by remember { mutableStateOf(if (device.label != null) device.name else "") }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Rename device", color = TextPrimary) },
         text = {
@@ -366,7 +365,6 @@ private fun RotationDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text(title, color = TextPrimary) },
         text = {

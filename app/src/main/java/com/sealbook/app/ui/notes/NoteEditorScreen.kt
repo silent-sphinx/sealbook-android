@@ -674,7 +674,6 @@ private fun NotebookPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move to notebook", color = TextPrimary, fontSize = FontSize.Title) },
         text = {

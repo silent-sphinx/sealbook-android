@@ -132,7 +132,6 @@ private fun MoveNotebookDialog(
     }
     AlertDialog(
         onDismissRequest = close,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move ${notebook.name}", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -169,7 +168,6 @@ private fun DeleteNotebookDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete notebook", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -243,7 +241,6 @@ fun DeleteNoteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete note", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -284,7 +281,6 @@ fun MoveNoteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move \"${note.title}\"", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -403,7 +399,6 @@ fun NotesImportExportDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Import and export notes", color = TextPrimary, fontSize = FontSize.Title) },
         text = {

@@ -19,14 +19,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.sealbook.app.ui.theme.Accent
-import com.sealbook.app.ui.theme.Control
 import com.sealbook.app.ui.theme.FontSize
-import com.sealbook.app.ui.theme.Line
-import com.sealbook.app.ui.theme.Panel
 import com.sealbook.app.ui.theme.Radius
-import com.sealbook.app.ui.theme.Surface
-import com.sealbook.app.ui.theme.TextMuted
+import com.sealbook.app.ui.theme.SealbookTheme
 
 /**
  * A row of mutually exclusive choices sharing one container, with the
@@ -43,14 +38,15 @@ fun <T> SegmentedControl(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = SealbookTheme.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(Control.Regular)
+            .height(36.dp)
             .clip(Radius.Md)
-            .background(Panel)
-            .border(1.dp, Line, Radius.Md)
-            .padding(2.dp)
+            .background(colors.surface)
+            .border(1.dp, colors.dividerStrong, Radius.Md)
+            .padding(3.dp)
             .selectableGroup(),
     ) {
         options.forEach { option ->
@@ -59,16 +55,16 @@ fun <T> SegmentedControl(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(Radius.Md)
-                    .background(if (active) Surface else Color.Transparent)
+                    .clip(Radius.Sm)
+                    .background(if (active) colors.accentSoft else Color.Transparent)
                     .selectable(selected = active, role = Role.RadioButton) { if (!active) onSelect(option) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label(option),
-                    color = if (active) Accent else TextMuted,
+                    color = if (active) colors.accent else colors.text,
                     fontSize = FontSize.Caption,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                 )
             }

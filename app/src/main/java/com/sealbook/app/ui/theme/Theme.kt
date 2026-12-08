@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import com.sealbook.app.data.model.AccentKey
 import com.sealbook.app.data.model.DEFAULT_ACCENT
 
@@ -25,7 +26,13 @@ private fun materialScheme(colors: SealbookColors): ColorScheme {
         onSurface = colors.text,
         surfaceVariant = colors.surface,
         onSurfaceVariant = colors.mute,
+        // Dialogs and menus float on `elevated`, as desktop's modals do; sheets sit on `panel`.
         surfaceContainerHighest = colors.surface,
+        surfaceContainerHigh = colors.elevated,
+        surfaceContainer = colors.elevated,
+        surfaceContainerLow = colors.panel,
+        surfaceContainerLowest = colors.background,
+        surfaceTint = Color.Transparent,
         outline = colors.line,
         outlineVariant = colors.lineLight,
         error = colors.danger,

@@ -44,7 +44,6 @@ import com.sealbook.app.ui.auth.rememberBiometricLauncher
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Danger
-import com.sealbook.app.ui.theme.Panel
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
 import com.sealbook.app.viewmodel.AuthViewModel
@@ -140,7 +139,6 @@ fun FingerprintUnlockSection(authViewModel: AuthViewModel) {
     if (passwordPrompt) {
         var password by remember { mutableStateOf("") }
         AlertDialog(
-            containerColor = Panel,
             onDismissRequest = { passwordPrompt = false },
             title = { Text("Confirm your password", color = TextPrimary) },
             text = {

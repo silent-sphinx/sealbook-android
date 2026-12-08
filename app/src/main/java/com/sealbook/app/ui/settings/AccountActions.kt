@@ -110,7 +110,6 @@ fun DeleteAccountSection(
     if (confirming) {
         AlertDialog(
             onDismissRequest = { if (!uiState.deleting) confirming = false },
-            containerColor = Panel,
             shape = Radius.Lg,
             title = { Text("Delete account?", color = TextPrimary) },
             text = {

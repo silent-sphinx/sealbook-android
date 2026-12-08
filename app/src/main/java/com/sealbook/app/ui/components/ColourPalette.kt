@@ -75,7 +75,6 @@ fun ColourPaletteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text(title, color = TextPrimary, fontSize = FontSize.Title) },
         text = { PaletteGrid(selected = current, onPick = onPick) },

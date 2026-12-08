@@ -353,7 +353,6 @@ fun MoveTaskDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move \"${task.title}\"", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -400,7 +399,6 @@ internal fun MoveOption(label: String, depth: Int, tone: Color?, onClick: () -> 
 fun DeleteTaskDialog(task: Task, subtaskCount: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete task", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -489,7 +487,6 @@ private fun MoveListDialog(
     }
     AlertDialog(
         onDismissRequest = close,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move ${list.name}", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -525,7 +522,6 @@ private fun DeleteListDialog(
     val childCount = lists.count { it.parentId == list.id }
     AlertDialog(
         onDismissRequest = close,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete list", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
