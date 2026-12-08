@@ -371,7 +371,6 @@ fun CalendarEditDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-        containerColor = Panel,
         title = {
             Text(
                 text = if (editing != null) "Edit calendar" else "New calendar",
@@ -505,7 +504,6 @@ fun CalendarEditDialog(
     if (confirmDelete && onDelete != null && editing != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = Panel,
             title = { Text("Delete calendar", color = TextPrimary) },
             text = {
                 Text(
@@ -545,7 +543,6 @@ fun CalendarEditDialog(
 fun CalendarProgressDialog(title: String, description: String, current: Int, total: Int) {
     AlertDialog(
         onDismissRequest = {},
-        containerColor = Panel,
         title = { Text(title, color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column {

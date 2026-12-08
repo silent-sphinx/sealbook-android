@@ -77,7 +77,6 @@ private fun DeleteAddressBookDialog(
     var moveMenuExpanded by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = close,
-        containerColor = Panel,
         title = { Text("Delete address book?", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
         text = {
             Column {

@@ -2,6 +2,7 @@ package com.sealbook.app.ui.contacts
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.PrimaryAction
 import com.sealbook.app.ui.components.sealbookFieldColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -238,14 +239,7 @@ fun ContactsScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { viewModel.openAddContact() },
-                containerColor = Accent,
-                contentColor = Background,
-                shape = Radius.Lg,
-            ) {
-                Icon(Icons.Default.PersonAdd, contentDescription = "New contact")
-            }
+            PrimaryAction(text = "New contact", icon = Icons.Default.PersonAdd, onClick = { viewModel.openAddContact() })
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {

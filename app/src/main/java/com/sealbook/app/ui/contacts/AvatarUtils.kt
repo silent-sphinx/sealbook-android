@@ -32,6 +32,7 @@ import androidx.core.graphics.ColorUtils
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Background
 import com.sealbook.app.ui.theme.Line
+import com.sealbook.app.ui.theme.SealbookTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -121,6 +122,21 @@ fun rememberAvatarBitmap(avatarString: String?): ImageBitmap? {
     return bitmap
 }
 
+/**
+ * Background and initials colours for a name. Dark is the web's hsl(h 30% 25%) and
+ * hsl(h 40% 75%); light swaps the two lightnesses so the initials keep their contrast
+ * on a pale ground, as desktop's `display::avatar_colours` does.
+ */
+fun avatarColours(name: String, dark: Boolean): Pair<Color, Color> {
+    var hash = 0
+    for (c in name) {
+        hash = c.code + ((hash shl 5) - hash)
+    }
+    val hue = (kotlin.math.abs(hash) % 360).toFloat()
+    fun hsl(saturation: Float, lightness: Float) = Color(ColorUtils.HSLToColor(floatArrayOf(hue, saturation, lightness)))
+    return if (dark) hsl(0.30f, 0.25f) to hsl(0.40f, 0.75f) else hsl(0.40f, 0.85f) to hsl(0.45f, 0.28f)
+}
+
 @Composable
 fun ContactAvatar(
     name: String,
@@ -132,16 +148,8 @@ fun ContactAvatar(
 ) {
     val imageBitmap = rememberAvatarBitmap(avatar)
 
-    val (bgHsl, textHsl) = remember(name) {
-        var hash = 0
-        for (c in name) {
-            hash = c.code + ((hash shl 5) - hash)
-        }
-        val hue = (kotlin.math.abs(hash) % 360).toFloat()
-        val bgArgb = ColorUtils.HSLToColor(floatArrayOf(hue, 0.30f, 0.25f))
-        val textArgb = ColorUtils.HSLToColor(floatArrayOf(hue, 0.40f, 0.75f))
-        Pair(Color(bgArgb), Color(textArgb))
-    }
+    val dark = SealbookTheme.colors.isDark
+    val (bgHsl, textHsl) = remember(name, dark) { avatarColours(name, dark) }
 
     val initials = remember(name) {
         val parts = name.trim().split(Regex("\\s+"))

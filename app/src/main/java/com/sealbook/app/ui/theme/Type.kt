@@ -72,7 +72,10 @@ object FontSize {
     /** Secondary text. */
     val Caption = 12.sp
 
-    /** The UI base: rows, fields, buttons. */
+    /** Buttons, chips, segmented controls and other dense controls, as on desktop. */
+    val Small = 13.sp
+
+    /** The UI base: rows and fields. */
     val Body = 15.sp
 
     /** Pane, sheet and dialog titles. */

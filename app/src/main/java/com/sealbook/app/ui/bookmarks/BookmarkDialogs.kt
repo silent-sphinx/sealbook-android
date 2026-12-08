@@ -284,7 +284,6 @@ fun MoveBookmarkDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move bookmark", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -337,7 +336,6 @@ private fun MoveCollectionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move collection", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -403,7 +401,6 @@ private fun DeleteCollectionDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete collection", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -442,7 +439,6 @@ fun DeleteBookmarkDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete bookmark", color = TextPrimary, fontSize = FontSize.Title) },
         text = {

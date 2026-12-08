@@ -2,6 +2,7 @@ package com.sealbook.app.ui.calendar
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.PrimaryAction
 import com.sealbook.app.ui.components.SbButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -241,14 +242,7 @@ fun CalendarScreen(
         },
         floatingActionButton = {
             if (uiState.orderedCalendars.isNotEmpty()) {
-                FloatingActionButton(
-                    onClick = { openNewEvent() },
-                    containerColor = Accent,
-                    contentColor = Background,
-                    shape = Radius.Lg,
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "New event")
-                }
+                PrimaryAction(text = "New event", icon = Icons.Default.Add, onClick = { openNewEvent() })
             }
         },
     ) { innerPadding ->

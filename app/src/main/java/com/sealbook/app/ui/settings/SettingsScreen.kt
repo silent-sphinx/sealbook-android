@@ -351,7 +351,6 @@ fun SettingsScreen(
     if (showSignOutConfirm) {
         AlertDialog(
             onDismissRequest = { showSignOutConfirm = false },
-            containerColor = Panel,
             shape = Radius.Lg,
             title = { Text("Sign out of this device?", color = TextPrimary) },
             text = {

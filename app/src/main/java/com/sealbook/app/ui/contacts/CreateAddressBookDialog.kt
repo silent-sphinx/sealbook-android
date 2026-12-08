@@ -23,7 +23,6 @@ fun CreateAddressBookDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-        containerColor = Panel,
         title = { Text("New address book", color = TextPrimary) },
         text = {
             OutlinedTextField(
