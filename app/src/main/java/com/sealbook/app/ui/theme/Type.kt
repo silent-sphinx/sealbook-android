@@ -38,19 +38,19 @@ private fun style(size: Int, line: TextUnit, weight: FontWeight, tracking: TextU
     letterSpacing = tracking,
 )
 
-/** The web's compact scale: 11 label, 12 caption, 13 body, 15 title, 17 headline, 20 large, 28 display. */
+/** Desktop's scale (`ui/theme.slint`): 11 label, 12 caption, 13 dense, 15 body and title, 20 large, 26 display; 17 headline is phone-only. */
 val SealbookTypography = Typography(
-    displayLarge = style(28, 36.sp, FontWeight.SemiBold, Tight),
-    displayMedium = style(28, 36.sp, FontWeight.SemiBold, Tight),
-    displaySmall = style(28, 36.sp, FontWeight.SemiBold, Tight),
+    displayLarge = style(26, 34.sp, FontWeight.SemiBold, Tight),
+    displayMedium = style(26, 34.sp, FontWeight.SemiBold, Tight),
+    displaySmall = style(26, 34.sp, FontWeight.SemiBold, Tight),
     headlineLarge = style(20, 28.sp, FontWeight.SemiBold, Tight),
     headlineMedium = style(20, 28.sp, FontWeight.SemiBold, Tight),
     headlineSmall = style(17, 24.sp, FontWeight.SemiBold, Tight),
     titleLarge = style(17, 24.sp, FontWeight.SemiBold, Tight),
     titleMedium = style(15, 22.sp, FontWeight.SemiBold, Tight),
     titleSmall = style(13, 20.sp, FontWeight.SemiBold),
-    bodyLarge = style(13, 20.sp, FontWeight.Normal),
-    bodyMedium = style(13, 20.sp, FontWeight.Normal),
+    bodyLarge = style(15, 22.sp, FontWeight.Normal),
+    bodyMedium = style(15, 22.sp, FontWeight.Normal),
     bodySmall = style(12, 16.sp, FontWeight.Normal),
     labelLarge = style(13, 20.sp, FontWeight.Medium),
     labelMedium = style(12, 16.sp, FontWeight.Medium),
@@ -73,7 +73,7 @@ object FontSize {
     val Caption = 12.sp
 
     /** The UI base: rows, fields, buttons. */
-    val Body = 13.sp
+    val Body = 15.sp
 
     /** Pane, sheet and dialog titles. */
     val Title = 15.sp
@@ -85,5 +85,5 @@ object FontSize {
     val Large = 20.sp
 
     /** Hero text. */
-    val Display = 28.sp
+    val Display = 26.sp
 }
