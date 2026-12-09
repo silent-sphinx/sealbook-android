@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.FontSize
@@ -41,6 +42,7 @@ fun Tag(text: String, modifier: Modifier = Modifier, tone: Color = Accent) {
         color = ink,
         fontSize = FontSize.Label,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .clip(Radius.Sm)
             .background(ink.copy(alpha = 0.08f))

@@ -6,14 +6,13 @@ import com.sealbook.app.ui.components.PrimaryAction
 import com.sealbook.app.ui.components.SbButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Layers
@@ -24,6 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +49,7 @@ import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
-import com.sealbook.app.ui.components.sealbookFieldColors
+import com.sealbook.app.ui.components.SearchField
 import com.sealbook.app.ui.components.nextPaletteColor
 import com.sealbook.app.ui.components.MessageBanners
 import com.sealbook.app.ui.theme.*
@@ -57,7 +59,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 
-enum class CalendarMode(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Month"), YEAR("Year") }
+enum class CalendarMode(val label: String) { AGENDA("Agenda"), DAY("Day"), WEEK("Week"), MONTH("Month"), YEAR("Year") }
 
 /**
  * The calendar.
@@ -78,7 +80,7 @@ fun CalendarScreen(
     val zone = remember { CalendarTime.deviceZone() }
     val today = remember { LocalDate.now(zone) }
 
-    var mode by remember { mutableStateOf(CalendarMode.MONTH) }
+    var mode by remember { mutableStateOf(CalendarMode.AGENDA) }
     var anchorMonth by remember { mutableStateOf(today.withDayOfMonth(1)) }
     var selected by remember { mutableStateOf(today) }
     var showSearch by remember { mutableStateOf(false) }
@@ -121,6 +123,7 @@ fun CalendarScreen(
     // Keyed on the range rather than the selected day, so picking a day inside
     // the month on screen does not expand every repeat rule again.
     val range = when (mode) {
+        CalendarMode.AGENDA -> selected to selected.plusDays(AGENDA_SPAN_DAYS - 1L)
         CalendarMode.DAY -> selected to selected
         CalendarMode.WEEK -> week.first() to week.last()
         CalendarMode.MONTH -> days.first() to days.last()
@@ -128,6 +131,11 @@ fun CalendarScreen(
     }
     val window = remember(range, visibleEvents, zone) {
         EventSpans.inWindow(visibleEvents, range.first, range.second, zone)
+    }
+
+    val weekMarked = remember(week, visibleEvents, taskMarks, zone) {
+        val spans = EventSpans.inWindow(visibleEvents, week.first(), week.last(), zone).spans.values
+        week.filter { day -> spans.any { it.covers(day) } || taskMarks[day].orEmpty().isNotEmpty() }.toSet()
     }
 
     val searchResults = remember(
@@ -154,7 +162,7 @@ fun CalendarScreen(
         when (mode) {
             CalendarMode.MONTH -> anchorMonth = anchorMonth.plusMonths(direction)
             CalendarMode.YEAR -> anchorMonth = anchorMonth.plusYears(direction)
-            CalendarMode.WEEK -> selectDay(selected.plusDays(direction * 7))
+            CalendarMode.AGENDA, CalendarMode.WEEK -> selectDay(selected.plusDays(direction * 7))
             CalendarMode.DAY -> selectDay(selected.plusDays(direction))
         }
     }
@@ -188,19 +196,30 @@ fun CalendarScreen(
     }
 
     val heading = when (mode) {
+        CalendarMode.AGENDA -> formatMonthYear(selected)
         CalendarMode.YEAR -> anchorMonth.year.toString()
-        CalendarMode.DAY -> formatFullDate(selected)
-        CalendarMode.WEEK -> formatWeekRange(week.first(), week.last())
+        CalendarMode.DAY -> formatMonthYear(selected)
+        CalendarMode.WEEK -> formatMonthSpan(week.first(), week.last())
         CalendarMode.MONTH -> formatMonthYear(anchorMonth)
     }
 
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
+            val showingToday = when (mode) {
+                CalendarMode.AGENDA, CalendarMode.DAY -> selected == today
+                CalendarMode.WEEK -> week.contains(today)
+                CalendarMode.MONTH -> anchorMonth.month == today.month && anchorMonth.year == today.year
+                CalendarMode.YEAR -> anchorMonth.year == today.year
+            }
             SealbookTopBar(
-                title = "Calendar",
+                title = heading,
                 busy = uiState.isLoading,
                 actions = {
+                    TodayButton(highlighted = !showingToday) {
+                        anchorMonth = today.withDayOfMonth(1)
+                        selected = today
+                    }
                     SealbookTopBarAction(
                         icon = if (showSearch) Icons.Default.Close else Icons.Default.Search,
                         contentDescription = if (showSearch) "Close search" else "Search events",
@@ -209,22 +228,24 @@ fun CalendarScreen(
                 },
             ) {
                 CappedFontScale {
-                    CalendarPeriodBar(
-                        heading = heading,
-                        mode = mode,
-                        showingToday = when (mode) {
-                            CalendarMode.DAY -> selected == today
-                            CalendarMode.WEEK -> week.contains(today)
-                            CalendarMode.MONTH -> anchorMonth.month == today.month && anchorMonth.year == today.year
-                            CalendarMode.YEAR -> anchorMonth.year == today.year
-                        },
-                        onShift = { shiftView(it) },
-                        onToday = {
-                            anchorMonth = today.withDayOfMonth(1)
-                            selected = today
-                        },
-                        onMode = { mode = it },
-                    )
+                    Column {
+                        SegmentedControl(
+                            options = CalendarMode.entries,
+                            selected = mode,
+                            label = { it.label },
+                            onSelect = { mode = it },
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                        )
+                        if (mode == CalendarMode.AGENDA || mode == CalendarMode.DAY) {
+                            WeekStrip(
+                                days = week,
+                                selected = selected,
+                                today = today,
+                                marked = weekMarked,
+                                onSelect = { selectDay(it) },
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -263,8 +284,28 @@ fun CalendarScreen(
                     onOpenCalendars = { showCalendarSheet = true },
                 )
             } else {
-                HorizontalSwipePaging(onPage = { shiftView(it) }) {
+                val unit = mode.label.lowercase()
+                HorizontalSwipePaging(
+                    onPage = { shiftView(it) },
+                    modifier = Modifier.semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction("Previous $unit") { shiftView(-1); true },
+                            CustomAccessibilityAction("Next $unit") { shiftView(1); true },
+                        )
+                    },
+                ) {
                     when (mode) {
+                        CalendarMode.AGENDA -> AgendaView(
+                            from = selected,
+                            today = today,
+                            occurrences = window.events,
+                            spans = window.spans,
+                            calendars = uiState.calendars,
+                            taskMarks = taskMarks,
+                            onEditEvent = { openEditEvent(it) },
+                            onOpenTask = openTask,
+                        )
+
                         // Chips and rows are fixed in dp, so the grid keeps its text at
                         // design size; the day and agenda views follow the system scale.
                         CalendarMode.MONTH -> CappedFontScale(max = 1f) {
@@ -428,86 +469,25 @@ fun CalendarScreen(
     }
 }
 
-/**
- * The period heading, its navigation, and the view switch.
- *
- * The two step arrows sit together rather than either side of the heading, so
- * paging through months is one thumb position instead of a reach across the
- * screen each time, and "Today" sits between them where it reads as the reset
- * it is. It takes the accent only when there is somewhere to go back to, which
- * is the one bit of state this row can usefully carry.
- */
+/** Back to today; takes the accent only when there is somewhere to come back from. */
 @Composable
-private fun CalendarPeriodBar(
-    heading: String,
-    mode: CalendarMode,
-    showingToday: Boolean,
-    onShift: (Long) -> Unit,
-    onToday: () -> Unit,
-    onMode: (CalendarMode) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(36.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = heading,
-                color = TextPrimary,
-                fontSize = FontSize.Title,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.2).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StepButton(
-                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Previous ${mode.label.lowercase()}",
-                    onClick = { onShift(-1) },
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(Radius.Md)
-                        .clickable(onClick = onToday)
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        text = "Today",
-                        color = if (showingToday) TextMuted else Accent,
-                        fontSize = FontSize.Caption,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                StepButton(
-                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Next ${mode.label.lowercase()}",
-                    onClick = { onShift(1) },
-                )
-            }
-        }
-
-        SegmentedControl(
-            options = CalendarMode.entries,
-            selected = mode,
-            label = { it.label },
-            onSelect = onMode,
+private fun TodayButton(highlighted: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(end = 4.dp)
+            .height(32.dp)
+            .clip(Radius.Sm)
+            .border(1.dp, SealbookTheme.colors.dividerStrong, Radius.Sm)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "Today",
+            color = if (highlighted) Accent else TextPrimary,
+            fontSize = FontSize.Caption,
+            fontWeight = FontWeight.Medium,
         )
-
-        Spacer(modifier = Modifier.height(6.dp))
-    }
-}
-
-@Composable
-private fun StepButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick) {
-        Icon(icon, contentDescription = contentDescription, tint = TextMuted, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -585,26 +565,12 @@ private fun EventSearchPanel(
     onQueryChange: (String) -> Unit,
     onPick: (EventSearchResult) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().background(Panel.copy(alpha = 0.6f))) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("Search events", color = TextMuted, fontSize = FontSize.Body) },
-            leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextMuted, modifier = Modifier.size(15.dp))
-                    }
-                }
-            },
-            singleLine = true,
-            shape = Radius.Md,
-            colors = sealbookFieldColors(),
-            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            placeholder = "Search events",
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
         )
 
         if (query.isNotBlank()) {
@@ -663,6 +629,6 @@ private fun EventSearchPanel(
                 }
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = Line)
+        HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
     }
 }

@@ -33,6 +33,8 @@ fun ListRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    /** A quieter word after the title, such as a nickname. */
+    titleSuffix: String? = null,
     selected: Boolean = false,
     leading: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
@@ -57,7 +59,19 @@ fun ListRow(
     ) {
         leading?.invoke()
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.Xs)) {
+                Text(
+                    title,
+                    color = TextPrimary,
+                    fontSize = FontSize.Body,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (titleSuffix != null) {
+                    Text(titleSuffix, color = TextMuted, fontSize = FontSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             if (subtitle != null) {
                 Text(subtitle, color = TextMuted, fontSize = FontSize.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

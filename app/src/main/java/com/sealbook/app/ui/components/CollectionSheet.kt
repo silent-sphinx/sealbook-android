@@ -95,7 +95,7 @@ fun CollectionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Line) },
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Faint) },
     ) {
         Column(
             modifier = Modifier

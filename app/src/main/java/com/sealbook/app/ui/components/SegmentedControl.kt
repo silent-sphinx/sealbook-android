@@ -39,13 +39,15 @@ fun <T> SegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val colors = SealbookTheme.colors
+    val well = if (colors.isDark) Color.Black.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.04f)
+    val chosen = if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.elevated
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(36.dp)
             .clip(Radius.Md)
-            .background(colors.surface)
-            .border(1.dp, colors.dividerStrong, Radius.Md)
+            .background(well)
+            .border(1.dp, colors.divider, Radius.Md)
             .padding(3.dp)
             .selectableGroup(),
     ) {
@@ -56,15 +58,15 @@ fun <T> SegmentedControl(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(Radius.Sm)
-                    .background(if (active) colors.accentSoft else Color.Transparent)
+                    .background(if (active) chosen else Color.Transparent)
                     .selectable(selected = active, role = Role.RadioButton) { if (!active) onSelect(option) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label(option),
-                    color = if (active) colors.accent else colors.text,
+                    color = if (active) colors.text else colors.mute,
                     fontSize = FontSize.Caption,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                 )
             }

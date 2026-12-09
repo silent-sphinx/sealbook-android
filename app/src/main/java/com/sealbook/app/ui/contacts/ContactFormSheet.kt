@@ -273,7 +273,7 @@ fun ContactFormBody(
                 }
             }
 
-            FormSection("Social Profiles") {
+            FormSection("Social profiles") {
                 RowList(
                     rows = state.socials,
                     addLabel = "Social Profile",
@@ -381,26 +381,15 @@ private fun FormSection(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (!first) {
-            Spacer(Modifier.height(24.dp))
-            HorizontalDivider(thickness = 1.dp, color = Line)
-            Spacer(Modifier.height(20.dp))
-        }
+        if (!first) Spacer(Modifier.height(24.dp))
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .width(2.dp)
-                    .height(14.dp)
-                    .background(Accent.copy(alpha = 0.4f))
-            )
-            Spacer(Modifier.width(12.dp))
             SectionLabel(title, Modifier.weight(1f))
             action?.invoke()
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         content()
     }
 }
@@ -445,7 +434,7 @@ private fun FormField(
                     .heightIn(min = minHeight)
                     .clip(shape)
                     .background(Background)
-                    .border(1.dp, if (focused) AccentDim else Line, shape)
+                    .border(1.dp, if (focused) Accent else SealbookTheme.colors.dividerStrong, shape)
                     .padding(start = 12.dp, end = if (trailing != null) 4.dp else 12.dp),
                 verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
             ) {
@@ -455,7 +444,7 @@ private fun FormField(
                         .padding(vertical = if (singleLine) 8.dp else 10.dp),
                 ) {
                     if (value.isEmpty() && placeholder != null) {
-                        Text(placeholder, color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Body, lineHeight = 20.sp)
+                        Text(placeholder, color = Faint, fontSize = FontSize.Body, lineHeight = 20.sp)
                     }
                     inner()
                 }
@@ -482,7 +471,7 @@ private fun <T> SelectField(
                 .height(40.dp)
                 .clip(shape)
                 .background(Background)
-                .border(1.dp, if (expanded) AccentDim else Line, shape)
+                .border(1.dp, if (expanded) Accent else SealbookTheme.colors.dividerStrong, shape)
                 .clickable { expanded = true }
                 .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -704,7 +693,7 @@ private fun PeriodFields(
         Row(
             modifier = Modifier
                 .clip(Radius.Md)
-                .border(1.dp, if (period.current) AccentDim else Line, Radius.Md)
+                .border(1.dp, if (period.current) Accent else SealbookTheme.colors.dividerStrong, Radius.Md)
                 .background(if (period.current) Accent.copy(alpha = 0.1f) else Background)
                 .toggleable(
                     value = period.current,
@@ -748,7 +737,7 @@ private fun DateRow(row: ContactDate, onChange: (ContactDate) -> Unit, onRemove:
                     .height(40.dp)
                     .clip(shape)
                     .background(Background)
-                    .border(1.dp, if (showPicker) AccentDim else Line, shape)
+                    .border(1.dp, if (showPicker) Accent else SealbookTheme.colors.dividerStrong, shape)
                     .clickable { showPicker = true }
                     .padding(start = 12.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,

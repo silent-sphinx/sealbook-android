@@ -210,6 +210,10 @@ private const val MAX_MONTH_TASK_MARKS = 2
 private val MONTH_CHIP_GAP = 2.dp
 private val MONTH_CHIP_RADIUS = 2.dp
 
+/** Chip label colours: fixed, since the fill is the calendar's colour in either theme. */
+private val CHIP_INK_DARK = Color(0xFF161616)
+private val CHIP_INK_LIGHT = Color.White
+
 /** The ring around a day number, and the row it sits in. */
 private val MONTH_DATE_CIRCLE = 18.dp
 
@@ -341,7 +345,7 @@ fun MonthView(
                 )
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = Line)
+        HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val weeks = days.chunked(7)
@@ -378,7 +382,7 @@ fun MonthView(
                             )
                         }
                     }
-                    HorizontalDivider(thickness = MONTH_ROW_RULE, color = Line.copy(alpha = 0.6f))
+                    HorizontalDivider(thickness = MONTH_ROW_RULE, color = SealbookTheme.colors.dividerSoft)
                 }
             }
 
@@ -440,8 +444,8 @@ private fun MonthDayBubble(
         modifier = modifier
             .shadow(8.dp, Radius.Md)
             .clip(Radius.Md)
-            .background(Surface)
-            .border(1.dp, LineLight, Radius.Md)
+            .background(Elevated)
+            .border(1.dp, SealbookTheme.colors.dividerStrong, Radius.Md)
             // Swallows taps on the bubble's own padding, which would otherwise
             // fall through to whichever cell is underneath it.
             .pointerInput(Unit) { detectTapGestures { } }
@@ -573,7 +577,7 @@ private fun MonthCell(
                     else -> Color.Transparent
                 },
                 textColor = when {
-                    isToday -> Background
+                    isToday -> SealbookTheme.colors.onAccent
                     !inMonth -> TextMuted.copy(alpha = 0.45f)
                     else -> TextPrimary
                 },
@@ -651,14 +655,17 @@ private fun MonthChip(
                 text = event.title,
                 // Calendar colours are user-chosen, so the label takes whichever
                 // of the two theme extremes the fill can actually carry.
-                color = if (isLegibleOnDark(color)) Background else TextPrimary,
+                color = if (isLegibleOnDark(color)) CHIP_INK_DARK else CHIP_INK_LIGHT,
                 fontSize = FontSize.Label,
                 lineHeight = GRID_LABEL_LINE,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                // Clipped at the cell edge rather than ellipsised: in a seventh of
+                // a phone's width the ellipsis costs most of what little title fits.
+                softWrap = false,
+                overflow = TextOverflow.Clip,
                 style = GRID_LABEL_STYLE,
-                modifier = Modifier.padding(horizontal = 3.dp),
+                modifier = Modifier.padding(horizontal = 2.dp),
             )
         }
     }
@@ -860,7 +867,7 @@ private fun AllDayStrip(
             }
         }
     }
-    HorizontalDivider(thickness = 1.dp, color = Line)
+    HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
 }
 
 /**
@@ -927,7 +934,7 @@ private fun DayColumn(
                         .height(HOUR_HEIGHT_DP.dp)
                         .clickable { onAddEvent(day, hour) },
                 ) {
-                    HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.5f))
+                    HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft)
                 }
             }
         }
@@ -1041,7 +1048,7 @@ fun DayTimelineView(
         AllDayStrip(listOf(day), occurrences, spans, calendars, null, onEditEvent, taskMarks, onOpenTask)
         Row(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
             HourGutter()
-            VerticalDivider(thickness = 1.dp, color = Line)
+            VerticalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
             DayColumn(
                 day = day,
                 occurrences = occurrences,
@@ -1087,7 +1094,7 @@ fun WeekTimelineView(
     Column(modifier = modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(horizontalScroll)) {
             Column {
-                Row(modifier = Modifier.background(Panel.copy(alpha = 0.5f))) {
+                Row {
                     Spacer(modifier = Modifier.width(52.dp))
                     days.forEach { day ->
                         Column(
@@ -1098,28 +1105,27 @@ fun WeekTimelineView(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = formatWeekdayShort(day).uppercase(),
-                                color = TextMuted,
+                                text = formatWeekdayShort(day),
+                                color = if (day == today) Accent else TextMuted,
                                 fontSize = FontSize.Label,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.sp,
+                                fontWeight = if (day == today) FontWeight.SemiBold else FontWeight.Normal,
                             )
                             DayNumberBadge(
                                 day = day,
                                 diameter = 24.dp,
                                 fontSize = FontSize.Caption,
                                 fill = if (day == today) Accent else Color.Transparent,
-                                textColor = if (day == today) Background else TextPrimary,
+                                textColor = if (day == today) SealbookTheme.colors.onAccent else TextPrimary,
                                 bold = day == today || day == selected,
                             )
                         }
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = Line)
+                HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
                 AllDayStrip(days, occurrences, spans, calendars, columnWidth, onEditEvent, taskMarks, onOpenTask)
                 Row(modifier = Modifier.verticalScroll(verticalScroll)) {
                     HourGutter()
-                    VerticalDivider(thickness = 1.dp, color = Line)
+                    VerticalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
                     days.forEach { day ->
                         DayColumn(
                             day = day,
@@ -1132,7 +1138,7 @@ fun WeekTimelineView(
                             onEditEvent = onEditEvent,
                             modifier = Modifier.width(columnWidth),
                         )
-                        VerticalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
+                        VerticalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
                     }
                 }
             }
@@ -1257,7 +1263,7 @@ private fun YearMonth(
                                     day == selected -> Surface
                                     else -> Color.Transparent
                                 },
-                                textColor = if (day == today) Background else TextPrimary,
+                                textColor = if (day == today) SealbookTheme.colors.onAccent else TextPrimary,
                                 bold = day == today,
                             )
                             Spacer(modifier = Modifier.height(2.dp))

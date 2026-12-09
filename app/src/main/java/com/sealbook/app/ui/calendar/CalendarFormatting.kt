@@ -42,14 +42,14 @@ fun formatDayMonth(date: LocalDate): String = date.format(DAY_MONTH)
 
 fun formatFullDate(date: LocalDate): String = "${formatWeekdayLong(date)}, ${date.format(DAY_MONTH_YEAR)}"
 
-/** "5 – 11 October 2026", collapsing the parts the two ends share. */
-fun formatWeekRange(start: LocalDate, end: LocalDate): String {
-    val startLabel = when {
-        start.month == end.month && start.year == end.year -> start.dayOfMonth.toString()
-        start.year == end.year -> start.format(DAY_SHORT_MONTH)
-        else -> "${start.format(DAY_SHORT_MONTH)} ${start.year}"
+/** "December 2026", or "Nov – Dec 2026" for a week that crosses into the next month. */
+fun formatMonthSpan(start: LocalDate, end: LocalDate): String {
+    val short = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
+    return when {
+        start.month == end.month && start.year == end.year -> formatMonthYear(start)
+        start.year == end.year -> "${start.format(short)} – ${end.format(short)} ${end.year}"
+        else -> "${start.format(short)} ${start.year} – ${end.format(short)} ${end.year}"
     }
-    return "$startLabel – ${end.format(DAY_MONTH_YEAR)}"
 }
 
 /** A date label that leaves the year off when it is the current one. */

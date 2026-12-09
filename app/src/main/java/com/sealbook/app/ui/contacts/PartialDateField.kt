@@ -80,16 +80,15 @@ internal fun PartialDateField(
             .height(40.dp)
             .fillMaxWidth()
             .clip(Radius.Md)
-            .border(1.dp, if (active) AccentDim else Line, Radius.Md)
+            .border(1.dp, if (active) Accent else SealbookTheme.colors.dividerStrong, Radius.Md)
             .background(Background),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = label.uppercase(),
-            color = TextMuted.copy(alpha = 0.8f),
+            text = label,
+            color = TextMuted,
             fontSize = FontSize.Caption,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             modifier = Modifier
                 .padding(start = 6.dp)
@@ -160,7 +159,7 @@ internal fun PartialDateField(
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.Center) {
                     if (shown.year.isEmpty()) {
-                        Text("Year", color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Body)
+                        Text("Year", color = Faint, fontSize = FontSize.Body)
                     }
                     inner()
                 }
@@ -212,7 +211,7 @@ private fun Divider() {
         Modifier
             .width(1.dp)
             .height(20.dp)
-            .background(Line.copy(alpha = 0.6f)),
+            .background(SealbookTheme.colors.divider),
     )
 }
 
