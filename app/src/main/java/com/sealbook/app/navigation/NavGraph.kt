@@ -334,7 +334,9 @@ fun SealbookNavGraph(
                     }
 
                     composable(Routes.HOME) {
-                        if (uiState.currentSession != null) HomeScreen()
+                        uiState.currentSession?.let { session ->
+                            HomeScreen(session = session, onOpen = { navController.openSection(routeOf(SealbookTab.of(it))) })
+                        }
                     }
 
                     composable(Routes.CONTACTS) {
