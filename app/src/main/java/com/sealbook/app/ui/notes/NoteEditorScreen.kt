@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
@@ -36,7 +37,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,24 +71,30 @@ import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTables
 import com.sealbook.app.data.note.NoteTree
 import com.sealbook.app.data.note.noteSaveLabel
+import com.sealbook.app.ui.components.SealbookMenuItem
+import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.theme.*
 import java.time.OffsetDateTime
-import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_core.CoreNoteAttachment
 
-private val EDITED_FORMAT: DateTimeFormatter =
-    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-
-private fun editedLabel(iso: String?): String =
-    iso?.let {
-        runCatching { OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault()).format(EDITED_FORMAT) }.getOrNull()
-    } ?: "Not saved yet"
+/** "Edited 14:05" today, "Edited 20 Oct" this year, the full date before that; null when never saved. */
+internal fun editedLabel(iso: String?, now: ZonedDateTime = ZonedDateTime.now()): String? {
+    val at = iso?.let { runCatching { OffsetDateTime.parse(it).atZoneSameInstant(now.zone) }.getOrNull() } ?: return null
+    val format = when {
+        at.toLocalDate() == now.toLocalDate() -> DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+        at.year == now.year -> DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+        else -> DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+    }
+    return "Edited ${at.format(format)}"
+}
 
 /** The block menu a `/` on an empty line opens, as the web editor's slash menu does. */
 private enum class SlashBlock(val label: String) {
@@ -232,89 +241,76 @@ fun NoteEditorScreen(
     }
     val palette = MarkdownPalette(
         accent = Accent,
-        accentDim = AccentDim,
+        accentDim = Accent.copy(alpha = 0.55f),
         muted = TextMuted,
         text = TextPrimary,
-        surface = Surface,
-        line = Line,
+        surface = if (SealbookTheme.colors.isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f),
+        line = SealbookTheme.colors.divider,
         checked = Accent,
+        onAccent = SealbookTheme.colors.onAccent,
     )
     val activeSelected = fields[activeText]?.selection?.collapsed == false
+
+    val failed = saveState is NoteSaveState.Failed || refusal != null
+    val status = when {
+        failed || saveState != NoteSaveState.Clean || queuedLocally -> noteSaveLabel(saveState, queuedLocally, refusal)
+        else -> editedLabel(lastEdited) ?: "Not saved yet"
+    }
+    val focusManager = LocalFocusManager.current
+    var editing by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Background,
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth().background(Background).statusBarsPadding()) {
+            Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onClose) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to notes",
-                            tint = TextPrimary,
-                        )
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to notes", tint = TextPrimary)
                     }
-                    Row(
-                        modifier = Modifier.weight(1f).padding(start = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(Radius.Sm)
+                            .clickable(onClickLabel = "Move to notebook") { showNotebookPicker = true }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
                     ) {
-                        ancestors.forEach { ancestor ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = ancestor.title.ifBlank { "Untitled note" },
-                                color = TextMuted,
-                                fontSize = FontSize.Body,
+                                text = NoteSerialization.notebookNameById(notebooks, draft.notebookId),
+                                color = TextPrimary,
+                                fontSize = FontSize.Small,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .widthIn(max = 96.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .clickable { onOpenNote(ancestor) },
+                                modifier = Modifier.weight(1f, fill = false),
                             )
-                            Text(" / ", color = TextMuted, fontSize = FontSize.Body)
+                            Icon(Icons.Default.ExpandMore, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
                         }
-                        Text(
-                            text = draft.title.ifBlank { "Untitled note" },
-                            color = TextPrimary,
-                            fontSize = FontSize.Body,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .clip(Radius.Sm)
-                            .background(Surface)
-                            .clickable { showNotebookPicker = true }
-                            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = NoteSerialization.notebookNameById(notebooks, draft.notebookId),
-                            color = TextMuted,
-                            fontSize = FontSize.Caption,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 84.dp),
-                        )
-                        Icon(
-                            Icons.Default.ExpandMore,
-                            contentDescription = "Move to notebook",
-                            tint = TextMuted,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            val note = Note(
-                                id = noteId,
-                                title = draft.title,
-                                body = draft.body,
-                                notebookId = draft.notebookId,
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (saveState != NoteSaveState.Clean || failed) {
+                                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (failed) Danger else Accent))
+                                Spacer(modifier = Modifier.width(5.dp))
+                            }
+                            Text(
+                                text = "$words word${if (words == 1) "" else "s"} · $status",
+                                color = if (failed) Danger else TextMuted,
+                                fontSize = FontSize.Label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                    }
+                    SealbookMoreAction { dismiss ->
+                        SealbookMenuItem("Move to notebook", icon = Icons.AutoMirrored.Filled.DriveFileMove) {
+                            dismiss()
+                            showNotebookPicker = true
+                        }
+                        SealbookMenuItem("Export as Markdown", icon = Icons.Default.Share) {
+                            dismiss()
+                            val note = Note(id = noteId, title = draft.title, body = draft.body, notebookId = draft.notebookId)
                             val data = NoteExport.generateSingle(note)
                             context.startActivity(
                                 Intent.createChooser(
@@ -327,88 +323,58 @@ fun NoteEditorScreen(
                                     "Export as Markdown",
                                 )
                             )
-                        },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.Share,
-                            contentDescription = "Export as Markdown",
-                            tint = TextMuted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "Delete note",
-                            tint = TextMuted,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        }
+                        SealbookMenuItem("Delete note", icon = Icons.Default.Delete) {
+                            dismiss()
+                            onDelete()
+                        }
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = Line)
+                HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
             }
         },
         bottomBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Background)
+                    .background(SealbookTheme.colors.panel)
                     .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
             ) {
-                HorizontalDivider(thickness = 1.dp, color = Line)
-                FormatToolbar(
-                    uploadingPhoto = uploadingPhoto,
-                    hasSelection = activeSelected,
-                    onHeading = { apply(MarkdownEditing::heading) },
-                    onWrap = { marker -> apply { MarkdownEditing.wrap(it, marker) } },
-                    onPrefix = { prefix -> apply { MarkdownEditing.linePrefix(it, prefix) } },
-                    onCodeBlock = { apply(MarkdownEditing::codeBlock) },
-                    onLink = { apply(MarkdownEditing::link) },
-                    onTable = {
-                        awaitingTable = true
-                        apply(MarkdownEditing::table)
-                    },
-                    onPhoto = ::pickPhoto,
-                )
-                HorizontalDivider(thickness = 1.dp, color = Line)
-                val failed = saveState is NoteSaveState.Failed || refusal != null
-                val dot = when {
-                    failed -> Danger
-                    saveState == NoteSaveState.Clean -> LineLight
-                    else -> Accent
-                }
+                HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = editedLabel(lastEdited),
-                        color = TextMuted,
-                        fontSize = FontSize.Caption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "$words word${if (words == 1) "" else "s"}",
-                        color = TextMuted,
-                        fontSize = FontSize.Caption,
-                        maxLines = 1,
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(dot))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = noteSaveLabel(saveState, queuedLocally, refusal),
-                        color = if (failed) Danger else TextMuted,
-                        fontSize = FontSize.Caption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 150.dp),
-                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        FormatToolbar(
+                            uploadingPhoto = uploadingPhoto,
+                            hasSelection = activeSelected,
+                            onHeading = { apply(MarkdownEditing::heading) },
+                            onWrap = { marker -> apply { MarkdownEditing.wrap(it, marker) } },
+                            onPrefix = { prefix -> apply { MarkdownEditing.linePrefix(it, prefix) } },
+                            onCodeBlock = { apply(MarkdownEditing::codeBlock) },
+                            onLink = { apply(MarkdownEditing::link) },
+                            onTable = {
+                                awaitingTable = true
+                                apply(MarkdownEditing::table)
+                            },
+                            onPhoto = ::pickPhoto,
+                        )
+                    }
+                    if (editing) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(Radius.Md)
+                                .background(SealbookTheme.colors.accentSoft)
+                                .clickable(role = Role.Button) { focusManager.clearFocus() }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Done", color = Accent, fontSize = FontSize.Small, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             }
         },
@@ -419,14 +385,37 @@ fun NoteEditorScreen(
             }
 
             // Title and body scroll together, as the web's note column does.
-            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onFocusChanged { editing = it.hasFocus }
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Column(
                     modifier = Modifier
                         .widthIn(max = 768.dp)
                         .fillMaxWidth()
                         .align(Alignment.CenterHorizontally)
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 24.dp),
                 ) {
+                    if (ancestors.isNotEmpty()) {
+                        Row(modifier = Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ancestors.forEach { ancestor ->
+                                Text(
+                                    text = ancestor.title.ifBlank { "Untitled note" },
+                                    color = TextMuted,
+                                    fontSize = FontSize.Caption,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .widthIn(max = 120.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .clickable { onOpenNote(ancestor) },
+                                )
+                                Text(" / ", color = Faint, fontSize = FontSize.Caption)
+                            }
+                        }
+                    }
                     BasicTextField(
                         value = draft.title,
                         onValueChange = { title -> onEdit { it.copy(title = title.replace("\n", " ")) } },
@@ -443,10 +432,10 @@ fun NoteEditorScreen(
                             bodyFocus.requestFocus()
                             fields[0] = valueAt(0).copy(selection = TextRange(0))
                         }),
-                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = if (ancestors.isEmpty()) 22.dp else 4.dp, bottom = 8.dp),
                         decorationBox = { inner ->
                             if (draft.title.isEmpty()) {
-                                Text("Untitled note", color = TextMuted, fontSize = FontSize.Display, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Untitled note", color = Faint, fontSize = FontSize.Display, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
                             }
                             inner()
                         },
@@ -629,7 +618,7 @@ private fun NoteTextBlock(
                 if (showPlaceholder) {
                     Text(
                         "Write something. Press / for blocks, or type markdown.",
-                        color = TextMuted,
+                        color = Faint,
                         fontSize = FontSize.Title,
                         lineHeight = 26.sp,
                     )
@@ -683,7 +672,7 @@ private fun NotebookPickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(Radius.Md)
-                            .background(if (notebook.id == selectedId) AccentGlow else Panel)
+                            .background(if (notebook.id == selectedId) AccentGlow else Color.Transparent)
                             .selectable(selected = notebook.id == selectedId, role = Role.RadioButton) { onSelect(notebook.id) }
                             .padding(horizontal = 10.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,

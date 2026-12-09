@@ -398,7 +398,12 @@ fun SealbookNavGraph(
                         val session = uiState.currentSession
                         val tab = entry.arguments?.getString("tab")?.let { name -> TrashTab.entries.firstOrNull { it.name == name } }
                         if (session != null && tab != null) {
-                            TrashScreen(session = session, tab = tab, onBack = { navController.popBackStack() })
+                            TrashScreen(
+                                session = session,
+                                initial = tab,
+                                tabs = TrashTab.entries.filter { trashTab -> sections.any { it.name == trashTab.name } || trashTab == tab },
+                                onBack = { navController.popBackStack() },
+                            )
                         }
                     }
 

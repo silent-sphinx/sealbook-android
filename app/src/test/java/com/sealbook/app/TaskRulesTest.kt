@@ -1,5 +1,6 @@
 package com.sealbook.app
 
+import com.sealbook.app.data.model.DEFAULT_TASK_LIST_ID
 import com.sealbook.app.data.model.Task
 import com.sealbook.app.data.model.TaskScope
 import com.sealbook.app.data.task.TaskRules
@@ -294,5 +295,25 @@ class TaskRulesTest {
         ).copy(dueDate = null)
         assertEquals("Set a due date to repeat a task.", TaskRules.problemWith(repeating))
         assertNull(TaskRules.problemWith(repeating.copy(dueDate = "2026-11-09")))
+    }
+
+    @Test
+    fun quickDraftKeepsTheTrimmedTitleAndJoinsTheOpenList() {
+        val draft = TaskRules.quickDraft("  Call Sam  ", "list-1")!!
+        assertEquals("Call Sam", draft.title)
+        assertEquals("list-1", draft.taskListId)
+        assertNull(draft.dueDate)
+        assertNull(draft.parentId)
+    }
+
+    @Test
+    fun quickDraftUnderAViewAcrossListsJoinsTheDefaultList() {
+        assertEquals(DEFAULT_TASK_LIST_ID, TaskRules.quickDraft("Call Sam", TaskScope.UP_NEXT.key)!!.taskListId)
+        assertEquals(DEFAULT_TASK_LIST_ID, TaskRules.quickDraft("Call Sam", TaskScope.ALL.key)!!.taskListId)
+    }
+
+    @Test
+    fun quickDraftIgnoresABlankTitle() {
+        assertNull(TaskRules.quickDraft("   ", "list-1"))
     }
 }

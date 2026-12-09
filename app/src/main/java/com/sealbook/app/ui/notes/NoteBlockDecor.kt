@@ -7,6 +7,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextLayoutResult
@@ -55,7 +57,7 @@ internal fun Modifier.noteBlockDecor(
     for ((from, to) in groups(Kind.CODE_FENCE, Kind.CODE_BLOCK)) {
         val top = lineTop(from)
         val bottom = lineBottom(to.coerceAtLeast(from))
-        val spill = 8.dp.toPx()
+        val spill = 10.dp.toPx()
         val box = Rect(-spill, top, size.width + spill, bottom)
         drawRoundRect(palette.surface, box.topLeft, box.size, CornerRadius(8.dp.toPx()))
         drawRoundRect(palette.line, box.topLeft, box.size, CornerRadius(8.dp.toPx()), style = Stroke(1.dp.toPx()))
@@ -84,8 +86,9 @@ internal fun Modifier.noteBlockDecor(
             Kind.TASK_BOX, Kind.TASK_DONE -> {
                 val first = result.getBoundingBox(span.start.coerceAtMost(length - 1))
                 val last = result.getBoundingBox((span.end - 1).coerceIn(0, length - 1))
+                // Nudged towards the hidden "- " so the box keeps a gap before the text.
                 checkbox(
-                    centerX = (first.left + last.right) / 2,
+                    centerX = (first.left + last.right) / 2 - 2.dp.toPx(),
                     centerY = (lineTop(span.start) + lineBottom(span.start)) / 2,
                     checked = span.kind == Kind.TASK_DONE,
                     palette = palette,
@@ -96,19 +99,21 @@ internal fun Modifier.noteBlockDecor(
     }
 }
 
+/** Desktop's round tick box, as the task list draws it. */
 private fun DrawScope.checkbox(centerX: Float, centerY: Float, checked: Boolean, palette: MarkdownPalette) {
-    val side = 15.dp.toPx()
-    val topLeft = Offset(centerX - side / 2, centerY - side / 2)
-    val corner = CornerRadius(3.5.dp.toPx())
+    val side = 16.dp.toPx()
+    val center = Offset(centerX, centerY)
     if (checked) {
-        drawRoundRect(palette.checked, topLeft, Size(side, side), corner)
+        drawCircle(palette.checked, side / 2, center)
+        val topLeft = Offset(centerX - side / 2, centerY - side / 2)
         val tick = Path().apply {
-            moveTo(topLeft.x + side * 0.24f, topLeft.y + side * 0.52f)
-            lineTo(topLeft.x + side * 0.43f, topLeft.y + side * 0.72f)
-            lineTo(topLeft.x + side * 0.77f, topLeft.y + side * 0.30f)
+            moveTo(topLeft.x + side * 0.28f, topLeft.y + side * 0.52f)
+            lineTo(topLeft.x + side * 0.44f, topLeft.y + side * 0.68f)
+            lineTo(topLeft.x + side * 0.73f, topLeft.y + side * 0.35f)
         }
-        drawPath(tick, palette.surface, style = Stroke(2.dp.toPx()))
+        drawPath(tick, palette.onAccent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     } else {
-        drawRoundRect(palette.muted, topLeft, Size(side, side), corner, style = Stroke(1.5.dp.toPx()))
+        val stroke = 1.5.dp.toPx()
+        drawCircle(palette.muted, side / 2 - stroke / 2, center, style = Stroke(stroke))
     }
 }

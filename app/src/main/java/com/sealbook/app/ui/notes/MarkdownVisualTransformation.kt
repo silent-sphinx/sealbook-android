@@ -25,6 +25,7 @@ internal data class MarkdownPalette(
     val surface: Color,
     val line: Color,
     val checked: Color,
+    val onAccent: Color,
 )
 
 /** The highlighter's spans for the latest text, shared by the styling and the block decoration. */
@@ -116,11 +117,11 @@ internal class MarkdownVisualTransformation(
         Kind.HEADING2 -> SpanStyle(fontSize = FontSize.Large, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
         Kind.HEADING3 -> SpanStyle(fontSize = FontSize.Headline, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.17).sp)
         Kind.HEADING4 -> SpanStyle(fontSize = FontSize.Body, fontWeight = FontWeight.SemiBold, color = palette.muted)
-        Kind.QUOTE -> SpanStyle(color = palette.muted)
+        Kind.QUOTE -> SpanStyle(color = palette.text.copy(alpha = 0.8f))
         Kind.RULE -> SpanStyle(color = if (shown) palette.muted else Color.Transparent)
-        Kind.CODE_BLOCK -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = FontSize.Body)
+        Kind.CODE_BLOCK -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = FontSize.Small)
         Kind.CODE_FENCE -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = FontSize.Caption, color = palette.muted)
-        Kind.INLINE_CODE -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = FontSize.Body, background = palette.surface)
+        Kind.INLINE_CODE -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = FontSize.Small, background = palette.surface)
         Kind.STRONG -> SpanStyle(fontWeight = FontWeight.Bold)
         Kind.EM -> SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
         Kind.STRIKE -> SpanStyle(textDecoration = TextDecoration.LineThrough)
