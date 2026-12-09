@@ -3,20 +3,16 @@ package com.sealbook.app.ui.contacts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.sealbook.app.ui.components.PrimaryAction
-import com.sealbook.app.ui.components.sealbookFieldColors
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
@@ -27,16 +23,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.ARCHIVE_VIEW_NAME
@@ -46,12 +37,15 @@ import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.DEFAULT_ADDRESS_BOOK_ID
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
-import com.sealbook.app.ui.components.SegmentedControl
 import com.sealbook.app.ui.components.CappedFontScale
 import com.sealbook.app.ui.components.RotationOwedBanner
+import com.sealbook.app.ui.components.ListRow
+import com.sealbook.app.ui.components.SbChip
+import com.sealbook.app.ui.components.SealbookMenuItem
+import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookTopBar
-import com.sealbook.app.ui.components.SealbookTopBarAction
-import com.sealbook.app.ui.components.TonePill
+import com.sealbook.app.ui.components.SearchField
+import com.sealbook.app.ui.components.Tag
 import com.sealbook.app.ui.components.MessageBanners
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.components.EmptyStateButton
@@ -89,7 +83,6 @@ fun ContactsScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    var showSearch by remember { mutableStateOf(false) }
     var showBookSheet by remember { mutableStateOf(false) }
     var showNewAddressBook by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf(ContactSortMode.NAME) }
@@ -187,29 +180,42 @@ fun ContactsScreen(
         else -> "${books.size} books"
     }
 
-    fun closeSearch() {
-        showSearch = false
-        viewModel.setSearchQuery("")
-    }
+    fun closeSearch() = viewModel.setSearchQuery("")
 
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
-                title = "Contacts",
+                title = selectedBookName,
                 busy = uiState.isLoading,
+                onTitleClick = { showBookSheet = true },
+                titleCount = inBook.size,
                 actions = {
-                    SealbookTopBarAction(
-                        icon = if (showSearch) Icons.Default.Close else Icons.Default.Search,
-                        contentDescription = if (showSearch) "Close search" else "Search contacts",
-                    ) { if (showSearch) closeSearch() else showSearch = true }
-                    SealbookTopBarAction(Icons.Default.Book, "Address books") { showBookSheet = true }
+                    SealbookMoreAction { dismiss ->
+                        ContactSortMode.entries.forEach { mode ->
+                            SealbookMenuItem("Sort by ${mode.label.lowercase()}", checked = mode == sortMode) {
+                                dismiss()
+                                sortMode = mode
+                            }
+                        }
+                    }
                 },
             ) {
                 CappedFontScale {
-                    ContactsFilterBar(
-                        sortMode = sortMode,
-                        onSortMode = { sortMode = it },
+                    SearchField(
+                        query = query,
+                        onQueryChange = { viewModel.setSearchQuery(it) },
+                        placeholder = "Search contacts",
+                        modifier = Modifier.padding(start = Space.Lg, end = Space.Lg, top = Space.Xs, bottom = 10.dp),
+                    )
+                    BookChips(
+                        books = uiState.addressBooks.filter { !it.archived },
+                        selected = books,
+                        archiveCount = archived.size,
+                        showArchive = showArchive,
+                        onAll = { viewModel.showAllBooks() },
+                        onToggle = { viewModel.toggleSelectedBook(it) },
+                        onArchive = { viewModel.setShowArchive(!showArchive) },
                     )
                 }
             }
@@ -219,12 +225,10 @@ fun ContactsScreen(
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            AnimatedVisibility(visible = showSearch) {
-                ContactSearchPanel(
-                    query = query,
+            if (searching) {
+                SearchSummary(
                     resultCount = results.size,
                     matchesElsewhere = matchesElsewhere,
-                    onQueryChange = { viewModel.setSearchQuery(it) },
                     onSearchAllBooks = { viewModel.showAllBooks() },
                 )
             }
@@ -251,29 +255,27 @@ fun ContactsScreen(
                 Row(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.weight(1f).padding(start = 16.dp),
+                        modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(bottom = 88.dp),
                     ) {
-                        itemsIndexed(
+                        items(
                             items = entries,
-                            key = { _, entry ->
+                            key = { entry ->
                                 when (entry) {
                                     is ContactListEntry.Header -> "header-${entry.label}"
                                     is ContactListEntry.Person -> entry.contact.id
                                 }
                             },
-                        ) { index, entry ->
+                        ) { entry ->
                             when (entry) {
                                 is ContactListEntry.Header -> SectionHeader(entry.label)
                                 is ContactListEntry.Person -> ContactRow(
                                     contact = entry.contact,
-                                    // In the archive the book is where a restore
-                                    // would put the contact back, so it is worth
-                                    // showing whatever the filter is.
+                                    // The book is worth naming whenever the list could hold
+                                    // more than one; in the archive it is where a restore goes.
                                     book = uiState.addressBooks
                                         .firstOrNull { it.id == entry.contact.addressBookId }
-                                        ?.takeIf { showArchive || (searching && books.size != 1) },
-                                    showDivider = entries.getOrNull(index + 1) is ContactListEntry.Person,
+                                        ?.takeIf { showArchive || (books.size != 1 && uiState.addressBooks.size > 1) },
                                     onClick = { viewModel.selectContact(entry.contact) },
                                 )
                             }
@@ -372,138 +374,83 @@ private fun flattenGroups(groups: List<ContactGroup>, showHeaders: Boolean): Lis
         }
     }
 
-/** How the list is ordered. */
+/** "All", each address book, and the Archive when it holds anything. */
 @Composable
-private fun ContactsFilterBar(
-    sortMode: ContactSortMode,
-    onSortMode: (ContactSortMode) -> Unit,
+private fun BookChips(
+    books: List<AddressBook>,
+    selected: Set<String>,
+    archiveCount: Int,
+    showArchive: Boolean,
+    onAll: () -> Unit,
+    onToggle: (String) -> Unit,
+    onArchive: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-        SegmentedControl(
-            options = ContactSortMode.entries,
-            selected = sortMode,
-            label = { it.label },
-            onSelect = onSortMode,
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
+    if (books.size < 2 && archiveCount == 0) return
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = Space.Lg),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(bottom = Space.Sm),
+    ) {
+        item(key = "all") { SbChip("All", selected = selected.isEmpty() && !showArchive, onClick = onAll) }
+        items(books, key = { it.id }) { book ->
+            SbChip(
+                text = book.name,
+                selected = book.id in selected,
+                dot = Color(ContactSerialization.addressBookTone(book)),
+                onClick = { onToggle(book.id) },
+            )
+        }
+        if (archiveCount > 0) {
+            item(key = "archive") { SbChip(ARCHIVE_VIEW_NAME, selected = showArchive, icon = Icons.Default.Archive, onClick = onArchive) }
+        }
     }
 }
 
-/**
- * Search, as a panel under the header.
- *
- * It filters the list in place rather than drawing its own results, because
- * unlike the calendar's grid the list underneath is already the right shape to
- * show them. The field takes focus on open, so the panel costs one tap.
- */
+/** The result count, or a way out of a book filter that hides matches. */
 @Composable
-private fun ContactSearchPanel(
-    query: String,
-    resultCount: Int,
-    matchesElsewhere: Int,
-    onQueryChange: (String) -> Unit,
-    onSearchAllBooks: () -> Unit,
-) {
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-
-    Column(modifier = Modifier.fillMaxWidth().background(Panel.copy(alpha = 0.6f))) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("Name, email, phone, company", color = TextMuted, fontSize = FontSize.Body) },
-            leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextMuted, modifier = Modifier.size(15.dp))
-                    }
-                }
-            },
-            singleLine = true,
-            shape = Radius.Md,
-            colors = sealbookFieldColors(),
-            textStyle = LocalTextStyle.current.copy(fontSize = FontSize.Body),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+private fun SearchSummary(resultCount: Int, matchesElsewhere: Int, onSearchAllBooks: () -> Unit) {
+    if (matchesElsewhere > 0) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .focusRequester(focusRequester),
-        )
-
-        if (query.isNotBlank() && matchesElsewhere > 0) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onSearchAllBooks)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (matchesElsewhere == 1) {
-                        "1 more match in another address book"
-                    } else {
-                        "$matchesElsewhere more matches in other address books"
-                    },
-                    color = TextMuted,
-                    fontSize = FontSize.Caption,
-                    modifier = Modifier.weight(1f),
-                )
-                Text("Search all", color = Accent, fontSize = FontSize.Caption, fontWeight = FontWeight.Medium)
-            }
-        } else if (query.isNotBlank()) {
+                .clickable(onClick = onSearchAllBooks)
+                .padding(horizontal = Space.Xl, vertical = Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = if (resultCount == 1) "1 contact" else "$resultCount contacts",
+                text = if (matchesElsewhere == 1) {
+                    "1 more match in another address book"
+                } else {
+                    "$matchesElsewhere more matches in other address books"
+                },
                 color = TextMuted,
                 fontSize = FontSize.Caption,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f),
             )
+            Text("Search all", color = Accent, fontSize = FontSize.Caption, fontWeight = FontWeight.Medium)
         }
-
-        HorizontalDivider(thickness = 1.dp, color = Line)
+    } else {
+        Text(
+            text = if (resultCount == 1) "1 contact" else "$resultCount contacts",
+            color = TextMuted,
+            fontSize = FontSize.Caption,
+            modifier = Modifier.padding(horizontal = Space.Xl, vertical = 6.dp),
+        )
     }
 }
 
 /** The initial, or whatever the current sort calls this section. */
 @Composable
 private fun SectionHeader(label: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (label.length == 1) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(Surface)
-                    .border(1.dp, Line, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(label, color = Accent, fontSize = FontSize.Caption, fontWeight = FontWeight.Bold)
-            }
-        } else {
-            Text(
-                text = label,
-                color = Accent,
-                fontSize = FontSize.Caption,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 220.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.5f), modifier = Modifier.weight(1f))
-    }
+    Text(
+        text = label,
+        color = TextMuted,
+        fontSize = FontSize.Caption,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = Space.Xl, end = Space.Xl, top = 10.dp, bottom = Space.Xs),
+    )
 }
 
 /**
@@ -595,70 +542,23 @@ private fun ContactsEmptyState(
 
 
 /**
- * One contact, as the web client's card: avatar, name, and the first of
- * whatever else identifies them. [book] is shown only when a result could
- * have come from any book, so it answers "which book is this one in" without
- * repeating the filter you are already looking at.
+ * One contact: avatar, name with any nickname, and the first of whatever else
+ * identifies them. [book] is shown only when the list could hold several books.
  */
 @Composable
-fun ContactRow(contact: Contact, book: AddressBook? = null, showDivider: Boolean = true, onClick: () -> Unit) {
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(top = 10.dp, bottom = if (showDivider) 10.dp else 4.dp, end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ContactAvatar(name = contact.displayName(), avatar = contact.avatar, size = 36.dp)
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = contact.displayName(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = TextPrimary,
-                        letterSpacing = (-0.2).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (!contact.nickname.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "\"${contact.nickname}\"",
-                            color = TextMuted,
-                            fontSize = FontSize.Caption,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                val sub = contact.companyName()
-                    ?: contact.email
-                    ?: contact.emails.firstOrNull()?.value?.takeIf { it.isNotBlank() }
-                    ?: contact.phones.firstOrNull()?.value?.takeIf { it.isNotBlank() }
-                if (sub != null) {
-                    Text(
-                        text = sub,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                        fontSize = FontSize.Caption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            if (book != null) {
-                Spacer(Modifier.width(8.dp))
-                TonePill(text = book.name, tone = Color(ContactSerialization.addressBookTone(book)), maxWidth = 100.dp)
-            }
-        }
-        if (showDivider) HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
-    }
+fun ContactRow(contact: Contact, book: AddressBook? = null, onClick: () -> Unit) {
+    val sub = contact.companyName()
+        ?: contact.email
+        ?: contact.emails.firstOrNull()?.value?.takeIf { it.isNotBlank() }
+        ?: contact.phones.firstOrNull()?.value?.takeIf { it.isNotBlank() }
+    ListRow(
+        title = contact.displayName(),
+        titleSuffix = contact.nickname?.takeIf { it.isNotBlank() }?.let { "\u201c$it\u201d" },
+        subtitle = sub,
+        leading = { ContactAvatar(name = contact.displayName(), avatar = contact.avatar, size = 40.dp) },
+        trailing = book?.let {
+            { Tag(it.name, tone = Color(ContactSerialization.addressBookTone(it)), modifier = Modifier.widthIn(max = 110.dp)) }
+        },
+        onClick = onClick,
+    )
 }

@@ -66,7 +66,7 @@ fun AddressBookSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Line) },
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Faint) },
     ) {
         Column(
             modifier = Modifier
@@ -129,7 +129,7 @@ fun AddressBookSheet(
                 HorizontalDivider(
                     modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
                     thickness = 1.dp,
-                    color = Line,
+                    color = SealbookTheme.colors.divider,
                 )
                 BookRow(
                     name = ARCHIVE_VIEW_NAME,
@@ -195,7 +195,7 @@ private fun BookRow(
                 .size(26.dp)
                 .clip(badgeShape)
                 .background(if (selected) tone else Color.Transparent)
-                .border(1.dp, if (selected) tone else Line, badgeShape),
+                .border(1.dp, if (selected) tone else SealbookTheme.colors.dividerStrong, badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {

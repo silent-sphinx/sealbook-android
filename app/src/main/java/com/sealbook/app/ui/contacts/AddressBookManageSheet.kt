@@ -91,7 +91,7 @@ private fun DeleteAddressBookDialog(
                         onClick = { moveMenuExpanded = true },
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.outlinedCardColors(containerColor = Background),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, SealbookTheme.colors.dividerStrong)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),

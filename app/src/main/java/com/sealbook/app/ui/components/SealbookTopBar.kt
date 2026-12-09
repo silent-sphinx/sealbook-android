@@ -1,12 +1,14 @@
 package com.sealbook.app.ui.components
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -24,8 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +64,10 @@ fun SealbookTopBar(
     subtitle: String? = null,
     /** Home's greeting size rather than a section title. */
     large: Boolean = false,
+    /** Makes the title a picker, such as the address books, with a chevron after it. */
+    onTitleClick: (() -> Unit)? = null,
+    /** A count shown beside a picker title. */
+    titleCount: Int? = null,
     divider: Boolean = false,
     /** Shows a thin accent sweep at the top while the vault is being read. */
     busy: Boolean = false,
@@ -100,15 +108,33 @@ fun SealbookTopBar(
                 }
             }
             Column(modifier = Modifier.weight(1f).padding(vertical = if (subtitle != null) Space.Sm else 0.dp)) {
-                Text(
-                    text = title,
-                    fontSize = if (large) 26.sp else 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
-                    letterSpacing = (-0.3).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = if (onTitleClick != null) {
+                        Modifier
+                            .clip(Radius.Sm)
+                            .clickable(role = Role.Button, onClickLabel = "Change", onClick = onTitleClick)
+                            .heightIn(min = 44.dp)
+                    } else {
+                        Modifier
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = if (large) 26.sp else 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        letterSpacing = (-0.3).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (titleCount != null) CountBadge(titleCount)
+                    if (onTitleClick != null) {
+                        Icon(Icons.Default.ExpandMore, contentDescription = null, tint = TextMuted, modifier = Modifier.size(IconSize.Sm))
+                    }
+                }
                 if (subtitle != null) {
                     Text(subtitle, color = TextMuted, fontSize = FontSize.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

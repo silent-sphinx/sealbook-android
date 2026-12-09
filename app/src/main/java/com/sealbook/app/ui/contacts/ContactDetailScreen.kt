@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -29,6 +29,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,7 +41,14 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.components.ConfirmDialog
 import com.sealbook.app.ui.components.Tone
+import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.SbButton
+import com.sealbook.app.ui.components.SealbookMenuItem
+import com.sealbook.app.ui.components.SealbookMoreAction
+import com.sealbook.app.ui.components.SealbookTopBar
+import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.SectionLabel
+import com.sealbook.app.ui.components.Tag
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PickedAttachment
 
@@ -95,70 +104,52 @@ fun ContactDetailScreen(
         addressBooks.find { it.id == contact.addressBookId }
     }
     val bookName = book?.name ?: DEFAULT_ADDRESS_BOOK_NAME
+    val bookTone = book?.let { Color(ContactSerialization.addressBookTone(it)) }
 
     fun openExternal(uri: Uri) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
     }
 
     Scaffold(
-        containerColor = Background,
+        containerColor = Color.Transparent,
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth().background(Background).statusBarsPadding()) {
-                if (!editing) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back to contacts",
-                                tint = TextPrimary,
-                            )
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        HeaderAction(
-                            icon = Icons.Default.Edit,
-                            label = "Edit contact",
-                            tint = Accent,
-                            container = Accent.copy(alpha = 0.1f),
-                            border = AccentDim.copy(alpha = 0.4f),
-                            onClick = { onEditingChange(true) },
-                        )
-                        if (onArchive != null) {
-                            HeaderAction(
-                                icon = if (contact.archived) Icons.Default.Unarchive else Icons.Default.Archive,
-                                label = if (contact.archived) "Restore contact" else "Archive contact",
-                                tint = TextMuted,
-                                container = Surface.copy(alpha = 0.4f),
-                                border = Line,
-                                enabled = !isLoading,
-                                onClick = onArchive,
-                            )
-                        }
-                        HeaderAction(
-                            icon = Icons.Default.Delete,
-                            label = "Delete contact",
-                            tint = Danger.copy(alpha = 0.7f),
-                            container = Danger.copy(alpha = 0.05f),
-                            border = Danger.copy(alpha = 0.2f),
-                            enabled = !isLoading,
-                            onClick = { showDeleteConfirm = true },
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (form == null) {
+                    SealbookTopBar(
+                        title = "",
+                        onBack = onBack,
+                        actions = {
+                            SealbookTopBarAction(Icons.Default.Edit, "Edit contact") { onEditingChange(true) }
+                            SealbookMoreAction { dismiss ->
+                                if (onArchive != null) {
+                                    SealbookMenuItem(
+                                        if (contact.archived) "Restore from archive" else "Archive",
+                                        icon = if (contact.archived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                    ) {
+                                        dismiss()
+                                        if (!isLoading) onArchive()
+                                    }
+                                }
+                                SealbookMenuItem("Move to trash", icon = Icons.Default.Delete) {
+                                    dismiss()
+                                    if (!isLoading) showDeleteConfirm = true
+                                }
+                            }
+                        },
+                    )
+                } else {
+                    Spacer(Modifier.statusBarsPadding())
                 }
 
-                ContactIdentityHeader(
-                    contact = contact,
-                    bookName = bookName,
-                    bookTone = book?.let { Color(ContactSerialization.addressBookTone(it)) },
-                    isLoading = isLoading,
-                    onSaveAvatar = onSaveAvatar,
-                )
-                HorizontalDivider(thickness = 1.dp, color = Line)
-
                 if (form != null) {
+                    ContactIdentityHeader(
+                        contact = contact,
+                        bookName = bookName,
+                        bookTone = bookTone,
+                        isLoading = isLoading,
+                        onSaveAvatar = onSaveAvatar,
+                        compact = true,
+                    )
                     EditingBar(
                         isLoading = isLoading,
                         onCancel = { onEditingChange(false) },
@@ -197,94 +188,58 @@ fun ContactDetailScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState()),
         ) {
-            // Emails
-            if (contact.emails.isNotEmpty()) {
-                DetailSection("Emails") {
-                    contact.emails.forEach { e ->
-                        val label = e.label?.ifBlank { null } ?: when (e.kind) {
-                            ChannelKind.WORK -> "Work"
-                            ChannelKind.HOME -> "Home"
-                            ChannelKind.MOBILE -> "Mobile"
-                            ChannelKind.CUSTOM -> "Custom"
-                        }
-                        DetailRow(
-                            label = label,
-                            value = e.value,
-                            trailingIcon = {
-                                Icon(Icons.Default.Email, contentDescription = null, tint = TextMuted.copy(alpha = 0.4f), modifier = Modifier.size(16.dp))
-                            },
-                            onClick = {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_SENDTO).apply {
-                                        data = Uri.parse("mailto:${Uri.encode(e.value)}")
-                                    }
-                                )
-                            },
-                        )
-                    }
-                }
-            }
+            ContactIdentityHeader(
+                contact = contact,
+                bookName = bookName,
+                bookTone = bookTone,
+                isLoading = isLoading,
+                onSaveAvatar = onSaveAvatar,
+            )
+            QuickActions(contact, context)
 
-            // Phones
-            if (contact.phones.isNotEmpty()) {
-                DetailSection("Phones") {
-                    contact.phones.forEach { p ->
-                        val label = p.label?.ifBlank { null } ?: when (p.kind) {
-                            ChannelKind.WORK -> "Work"
-                            ChannelKind.HOME -> "Home"
-                            ChannelKind.MOBILE -> "Mobile"
-                            ChannelKind.CUSTOM -> "Custom"
-                        }
+            fun channelLabel(label: String?, kind: ChannelKind, noun: String): String =
+                label?.ifBlank { null } ?: when (kind) {
+                    ChannelKind.WORK -> "Work $noun"
+                    ChannelKind.HOME -> "Home $noun"
+                    ChannelKind.MOBILE -> "Mobile"
+                    ChannelKind.CUSTOM -> noun.replaceFirstChar { it.uppercase() }
+                }
+
+            val phones = contact.phones.filter { it.value.isNotBlank() }
+            val emails = contact.emails.filter { it.value.isNotBlank() }
+            if (phones.isNotEmpty() || emails.isNotEmpty() || contact.socials.isNotEmpty()) {
+                DetailSection("Contact") {
+                    var first = true
+                    fun divider(): Boolean = (!first).also { first = false }
+                    phones.forEach { p ->
+                        if (divider()) CardDivider()
                         DetailRow(
-                            label = label,
+                            label = channelLabel(p.label, p.kind, "phone"),
                             value = p.value,
-                            trailingIcon = {
-                                Icon(Icons.Default.Phone, contentDescription = null, tint = TextMuted.copy(alpha = 0.4f), modifier = Modifier.size(16.dp))
-                            },
                             onClick = {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_DIAL).apply {
-                                        data = Uri.parse("tel:${Uri.encode(p.value)}")
-                                    }
-                                )
+                                context.startActivity(Intent(Intent.ACTION_DIAL).apply { data = Uri.parse("tel:${Uri.encode(p.value)}") })
                             },
                         )
                     }
-                }
-            }
-
-            // Dates
-            if (contact.dates.isNotEmpty()) {
-                DetailSection("Dates") {
-                    contact.dates.forEach { d ->
-                        val label = d.label?.ifBlank { null } ?: when (d.kind) {
-                            ContactDateKind.BIRTHDAY -> "Birthday"
-                            ContactDateKind.ANNIVERSARY -> "Anniversary"
-                            ContactDateKind.CUSTOM -> "Event"
-                        }
-                        EntryRow(
-                            title = ContactProfileSerialization.formatPartialDate(d.date),
-                            leadingIcon = Icons.Default.Event,
-                            trailingMeta = label,
+                    emails.forEach { e ->
+                        if (divider()) CardDivider()
+                        DetailRow(
+                            label = channelLabel(e.label, e.kind, "email"),
+                            value = e.value,
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_SENDTO).apply { data = Uri.parse("mailto:${Uri.encode(e.value)}") })
+                                }
+                            },
                         )
-                        HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
                     }
-                }
-            }
-
-            // Social profiles
-            if (contact.socials.isNotEmpty()) {
-                DetailSection("Social Profiles") {
                     contact.socials.forEach { s ->
+                        if (divider()) CardDivider()
                         val url = socialUrl(s.platform, s.handle)
                         DetailRow(
                             label = s.platform,
                             value = s.handle,
-                            trailingIcon = if (url != null) {
-                                {
-                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = TextMuted.copy(alpha = 0.4f), modifier = Modifier.size(14.dp))
-                                }
-                            } else null,
+                            link = url != null,
                             onClick = url?.let { { openExternal(Uri.parse(it)) } },
                         )
                     }
@@ -296,16 +251,33 @@ fun ContactDetailScreen(
                 detailed,
             )
             if (work.isNotEmpty()) {
-                DetailSection("Workplace") {
-                    work.forEach { w ->
+                DetailSection("Work") {
+                    work.forEachIndexed { index, w ->
+                        if (index > 0) CardDivider()
                         EntryRow(
                             title = w.organization.ifBlank { w.title.orEmpty() },
-                            leadingIcon = Icons.Default.Work,
-                            trailingMeta = if (detailed) periodOf(w) else null,
-                            subtitle = w.title?.takeIf { w.organization.isNotBlank() && it.isNotBlank() },
+                            subtitle = listOfNotNull(
+                                w.title?.takeIf { w.organization.isNotBlank() && it.isNotBlank() },
+                                if (detailed) periodOf(w) else null,
+                            ).joinToString(" · ").ifEmpty { null },
                             note = if (detailed) w.note else null,
                         )
-                        HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
+                    }
+                }
+            }
+
+            if (contact.dates.isNotEmpty()) {
+                DetailSection("Dates") {
+                    contact.dates.forEachIndexed { index, d ->
+                        if (index > 0) CardDivider()
+                        DetailRow(
+                            label = d.label?.ifBlank { null } ?: when (d.kind) {
+                                ContactDateKind.BIRTHDAY -> "Birthday"
+                                ContactDateKind.ANNIVERSARY -> "Anniversary"
+                                ContactDateKind.CUSTOM -> "Event"
+                            },
+                            value = ContactProfileSerialization.formatPartialDate(d.date),
+                        )
                     }
                 }
             }
@@ -313,7 +285,8 @@ fun ContactDetailScreen(
             val addresses = ongoingFirst(contact.addresses.filter { it.lines.isNotEmpty() }, detailed)
             if (addresses.isNotEmpty()) {
                 DetailSection("Addresses") {
-                    addresses.forEach { addr ->
+                    addresses.forEachIndexed { index, addr ->
+                        if (index > 0) CardDivider()
                         val lines = addr.lines
                         val kindLabel = addr.label?.takeIf { addr.kind == ChannelKind.CUSTOM }?.ifBlank { null }
                             ?: when (addr.kind) {
@@ -321,34 +294,26 @@ fun ContactDetailScreen(
                                 ChannelKind.CUSTOM -> "Custom"
                                 else -> "Home"
                             }
-                        EntryRow(
-                            modifier = Modifier.clickable {
-                                openExternal(Uri.parse("geo:0,0?q=${Uri.encode(lines.joinToString(", "))}"))
-                            },
-                            title = lines.first(),
-                            leadingIcon = Icons.Default.Place,
-                            inlineMeta = kindLabel,
-                            trailingMeta = if (detailed) periodOf(addr) else null,
-                            subtitle = lines.drop(1).joinToString(", ").ifEmpty { null },
+                        DetailRow(
+                            label = listOfNotNull(kindLabel, if (detailed) periodOf(addr) else null).joinToString(" · "),
+                            value = lines.joinToString("\n"),
+                            onClick = { openExternal(Uri.parse("geo:0,0?q=${Uri.encode(lines.joinToString(", "))}")) },
                         )
-                        HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
                     }
                 }
             }
 
-            // Notes
             if (!contact.notes.isNullOrBlank()) {
                 DetailSection("Notes") {
                     Text(
                         text = contact.notes,
                         color = TextPrimary,
                         fontSize = FontSize.Body,
-                        lineHeight = 20.sp,
+                        lineHeight = 22.sp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(horizontal = CARD_PADDING, vertical = 10.dp),
                     )
-                    HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
                 }
             }
 
@@ -366,26 +331,24 @@ fun ContactDetailScreen(
                 load = loadAttachment,
             )
 
-            // Timestamps
             val createdAt = contact.createdAt
             val updatedAt = contact.updatedAt?.takeIf { it != createdAt }
             if (createdAt != null || updatedAt != null) {
-                HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.5f))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     if (createdAt != null) {
                         Column {
-                            Text("Created", color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Caption, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+                            Text("Created", color = Faint, fontSize = FontSize.Caption)
                             Text(formatTimestamp(createdAt), color = TextMuted, fontSize = FontSize.Caption)
                         }
                     }
                     if (updatedAt != null) {
                         Column {
-                            Text("Modified", color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Caption, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+                            Text("Modified", color = Faint, fontSize = FontSize.Caption)
                             Text(formatTimestamp(updatedAt), color = TextMuted, fontSize = FontSize.Caption)
                         }
                     }
@@ -431,6 +394,7 @@ fun ContactDetailScreen(
  * and is where the photo is changed: that writes straight to the vault, as on
  * the web, rather than waiting for the form's Save.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ContactIdentityHeader(
     contact: Contact,
@@ -438,6 +402,8 @@ private fun ContactIdentityHeader(
     bookTone: Color?,
     isLoading: Boolean,
     onSaveAvatar: (String?) -> Unit,
+    /** While the form is open: a smaller header, so the fields get the room. */
+    compact: Boolean = false,
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -456,25 +422,21 @@ private fun ContactIdentityHeader(
         }
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 20.dp, end = 20.dp, top = if (compact) 8.dp else 4.dp, bottom = if (compact) 12.dp else 0.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
             ContactAvatar(
                 name = contact.name,
                 avatar = contact.avatar,
-                size = 56.dp,
+                size = if (compact) 56.dp else 88.dp,
                 showCameraBadge = contact.avatar == null,
                 onClick = { menuOpen = true },
             )
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                containerColor = Elevated,
-            ) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
                     text = { Text(if (contact.avatar != null) "Replace photo" else "Upload photo", color = TextPrimary, fontSize = FontSize.Body) },
                     onClick = { picker.launch("image/*") },
@@ -490,51 +452,30 @@ private fun ContactIdentityHeader(
             }
         }
 
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = contact.displayName(),
-                color = TextPrimary,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = FontSize.Large,
-                letterSpacing = (-0.3).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val aside = listOfNotNull(
-                contact.nickname?.takeIf { it.isNotBlank() },
-                contact.pronouns?.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            if (aside.isNotEmpty()) {
-                Text(
-                    text = aside,
-                    color = TextMuted,
-                    fontSize = FontSize.Body,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(bookTone ?: TextMuted),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (contact.archived) "$bookName · Archived" else bookName,
-                    color = TextMuted,
-                    fontSize = FontSize.Caption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        Text(
+            text = contact.displayName(),
+            color = TextPrimary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = if (compact) 18.sp else 22.sp,
+            letterSpacing = (-0.2).sp,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = if (compact) 8.dp else 14.dp),
+        )
+        val aside = listOfNotNull(
+            contact.nickname?.takeIf { it.isNotBlank() }?.let { "\u201c$it\u201d" },
+            contact.pronouns?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        FlowRow(
+            modifier = Modifier.padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (aside.isNotEmpty()) Text(aside, color = TextMuted, fontSize = FontSize.Small)
+            Tag(bookName, tone = bookTone ?: TextMuted)
+            if (contact.archived) Tag("Archived", tone = TextMuted)
         }
     }
 
@@ -566,82 +507,68 @@ private fun ContactIdentityHeader(
 }
 
 @Composable
-private fun HeaderAction(
-    icon: ImageVector,
-    label: String,
-    tint: Color,
-    container: Color,
-    border: Color,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val shape = Radius.Sm
-    Box(
+private fun EditingBar(isLoading: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
+    Row(
         modifier = Modifier
-            .padding(start = 6.dp)
-            .minimumInteractiveComponentSize()
-            .size(36.dp)
-            .clip(shape)
-            .background(container)
-            .border(1.dp, border, shape)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .fillMaxWidth()
+            .background(AccentSoft)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (enabled) tint else tint.copy(alpha = 0.5f),
-            modifier = Modifier.size(18.dp),
+        Text(
+            "Editing contact",
+            color = Accent,
+            fontSize = FontSize.Small,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
         )
+        SbButton("Cancel", onClick = onCancel, enabled = !isLoading, tone = ButtonTone.Secondary, compact = true)
+        SbButton(if (isLoading) "Saving" else "Save", onClick = onSave, enabled = !isLoading, busy = isLoading, compact = true)
+    }
+}
+
+/** Call, Text and Email, for whichever the contact has. */
+@Composable
+private fun QuickActions(contact: Contact, context: android.content.Context) {
+    val phone = contact.phones.firstOrNull { it.value.isNotBlank() }?.value
+    val email = contact.emails.firstOrNull { it.value.isNotBlank() }?.value ?: contact.email?.takeIf { it.isNotBlank() }
+    if (phone == null && email == null) {
+        Spacer(Modifier.height(8.dp))
+        return
+    }
+    fun launch(intent: Intent) {
+        runCatching { context.startActivity(intent) }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    ) {
+        if (phone != null) {
+            QuickAction("Call", Icons.Default.Call) { launch(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(phone)}"))) }
+            QuickAction("Text", Icons.AutoMirrored.Filled.Message) { launch(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(phone)}"))) }
+        }
+        if (email != null) {
+            QuickAction("Email", Icons.Default.Email) { launch(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(email)}"))) }
+        }
     }
 }
 
 @Composable
-private fun EditingBar(isLoading: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Accent.copy(alpha = 0.1f))
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "Editing contact",
-                color = Accent,
-                fontSize = FontSize.Caption,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            val shape = Radius.Sm
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .height(32.dp)
-                    .clip(shape)
-                    .background(Surface)
-                    .border(1.dp, Line, shape)
-                    .clickable(enabled = !isLoading, onClick = onCancel)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Cancel", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.Medium)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .height(32.dp)
-                    .clip(shape)
-                    .background(if (isLoading) Accent.copy(alpha = 0.5f) else Accent)
-                    .clickable(enabled = !isLoading, onClick = onSave)
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(if (isLoading) "Saving" else "Save", color = Background, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        HorizontalDivider(thickness = 1.dp, color = AccentDim.copy(alpha = 0.5f))
+private fun QuickAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    val colors = SealbookTheme.colors
+    Column(
+        modifier = Modifier
+            .size(width = 76.dp, height = 56.dp)
+            .clip(Radius.Md)
+            .background(colors.panelTint)
+            .border(1.dp, colors.divider, Radius.Md)
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+        Text(label, color = Accent, fontSize = FontSize.Label, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -660,68 +587,68 @@ private fun periodOf(row: Period): String? {
     return period.ifEmpty { if (row.current) "Current" else null }
 }
 
+/** The inside padding of a detail card, after desktop's 14px. */
+internal val CARD_PADDING = 14.dp
+
+/** A sentence-case label over a card, after desktop's overview card. */
 @Composable
 internal fun DetailSection(
     title: String,
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column {
+    val colors = SealbookTheme.colors
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = if (action != null) 14.dp else 20.dp, top = 8.dp)
-                .heightIn(min = 28.dp),
+                .padding(start = 4.dp, bottom = 6.dp)
+                .heightIn(min = if (action != null) 32.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SectionLabel(title, Modifier.weight(1f))
             action?.invoke()
         }
-        HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
-        content()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(Radius.Md)
+                .background(colors.panelTint)
+                .border(1.dp, colors.divider, Radius.Md),
+            content = content,
+        )
     }
 }
 
+/** The hairline between two rows in a detail card. */
+@Composable
+internal fun CardDivider() {
+    HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft)
+}
+
+/** A label over its value; [link] tints a value that opens elsewhere. */
 @Composable
 private fun DetailRow(
     label: String,
     value: String,
-    trailingIcon: (@Composable () -> Unit)? = null,
+    link: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
-    val modifier = if (onClick != null) {
-        Modifier.fillMaxWidth().clickable(onClick = onClick)
-    } else {
-        Modifier.fillMaxWidth()
-    }
-    Row(
-        modifier = modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = CARD_PADDING, vertical = 10.dp),
     ) {
-        Text(
-            text = label.uppercase(),
-            color = TextMuted.copy(alpha = 0.7f),
-            fontSize = FontSize.Caption,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.8.sp,
-            maxLines = 1,
-            modifier = Modifier.width(96.dp),
-        )
-        Spacer(modifier = Modifier.width(12.dp))
+        Text(label, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             text = value,
-            color = TextPrimary,
-            fontWeight = FontWeight.Medium,
+            color = if (link) Accent else TextPrimary,
             fontSize = FontSize.Body,
-            lineHeight = 20.sp,
-            modifier = Modifier.weight(1f),
+            lineHeight = 21.sp,
+            modifier = Modifier.padding(top = 2.dp),
         )
-        if (trailingIcon != null) {
-            Spacer(modifier = Modifier.width(8.dp))
-            trailingIcon()
-        }
     }
-    HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
 }
 
 private fun formatTimestamp(iso: String): String {

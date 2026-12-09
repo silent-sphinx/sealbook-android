@@ -68,7 +68,7 @@ fun CalendarListSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Line) },
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Faint) },
     ) {
         Column(
             modifier = Modifier
@@ -166,7 +166,7 @@ fun CalendarListSheet(
             }
 
             if (showTasks != null) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), thickness = 1.dp, color = Line)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), thickness = 1.dp, color = SealbookTheme.colors.divider)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -418,7 +418,7 @@ fun CalendarEditDialog(
                             checkedTrackColor = Accent,
                             uncheckedThumbColor = TextMuted,
                             uncheckedTrackColor = Surface,
-                            uncheckedBorderColor = Line,
+                            uncheckedBorderColor = SealbookTheme.colors.dividerStrong,
                         ),
                     )
                 }
@@ -472,7 +472,7 @@ fun CalendarEditDialog(
                                 checkedTrackColor = Accent,
                                 uncheckedThumbColor = TextMuted,
                                 uncheckedTrackColor = Surface,
-                                uncheckedBorderColor = Line,
+                                uncheckedBorderColor = SealbookTheme.colors.dividerStrong,
                             ),
                         )
                     }

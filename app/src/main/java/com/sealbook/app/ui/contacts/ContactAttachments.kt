@@ -90,7 +90,7 @@ internal fun ContactAttachmentsSection(
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { accept(it) }
 
     DetailSection(
-        title = "Photos & Attachments",
+        title = "Photos and attachments",
         action = if (readOnly) null else {
             {
                 Box {
@@ -123,14 +123,15 @@ internal fun ContactAttachmentsSection(
                 color = Accent,
                 fontSize = FontSize.Body,
                 modifier = Modifier
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .clickable { menuOpen = true },
+                    .fillMaxWidth()
+                    .clickable { menuOpen = true }
+                    .padding(horizontal = CARD_PADDING, vertical = 12.dp),
             )
         } else {
             val columns = 4
             val cells = attachments.size + if (uploading) 1 else 0
             val rows = (cells + columns - 1) / columns
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = CARD_PADDING, vertical = 10.dp)) {
                 val gap = 6.dp
                 val cell = (maxWidth - gap * (columns - 1)) / columns
                 LazyVerticalGrid(
@@ -160,7 +161,6 @@ internal fun ContactAttachmentsSection(
                 }
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
     }
 
     LaunchedEffect(attachments.isEmpty()) {
