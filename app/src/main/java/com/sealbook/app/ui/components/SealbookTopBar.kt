@@ -1,40 +1,31 @@
 package com.sealbook.app.ui.components
 
-import android.widget.Toast
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -43,69 +34,55 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.repository.VaultStore
+import com.sealbook.app.ui.contacts.ContactAvatar
+import com.sealbook.app.ui.shell.SyncTone
+import com.sealbook.app.ui.shell.syncSummary
 import com.sealbook.app.ui.theme.*
-import kotlinx.coroutines.launch
+
+/** The signed-in account, for the avatar every section's header ends with. */
+class ShellAccount(val session: Session, val onOpen: () -> Unit)
+
+val LocalShellAccount = staticCompositionLocalOf<ShellAccount?> { null }
 
 /**
- * The header both main screens wear.
- *
- * Contacts and calendar are sibling tabs, so their chrome has to be identical
- * rather than merely similar — and two copies of it drifted apart almost
- * immediately, down to different icon sizes and a stray box border on one of
- * them. One composable, and the metrics below are the only ones there are.
+ * The header every screen wears: title on the left, the screen's own actions,
+ * then the account avatar on a section screen. It is transparent so the shell's
+ * glow shows through.
  *
  * [content] is for whatever a screen needs under the title row, such as the
- * calendar's period navigation; the closing divider is drawn after it, so the
- * whole header reads as one block whether or not a screen uses it.
+ * calendar's period navigation.
  */
 @Composable
 fun SealbookTopBar(
     title: String,
     modifier: Modifier = Modifier,
-    /** Shows the session's connection and sync state under the title. */
-    session: Session? = null,
-    divider: Boolean = true,
-    /** Swaps the accent rule for a progress sweep while the vault is being read. */
+    divider: Boolean = false,
+    /** Shows a thin accent sweep at the top while the vault is being read. */
     busy: Boolean = false,
     /** Adds a back arrow before the title, for screens reached from another. */
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(Background)
-            .statusBarsPadding(),
-    ) {
-        // The glowing accent rule the web client puts above its header. It
-        // doubles as the refresh indicator so the action row never has to shift.
+    val account = LocalShellAccount.current
+    Column(modifier = modifier.fillMaxWidth().statusBarsPadding()) {
+        // Always 2dp tall, so the title row never shifts when a load starts.
         if (busy) {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = Accent,
-                trackColor = AccentSoft,
+                trackColor = Color.Transparent,
             )
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Accent.copy(alpha = 0.6f), Accent, Accent.copy(alpha = 0.6f))
-                        )
-                    )
-            )
+            Spacer(Modifier.height(2.dp))
         }
 
-        // Keeps the primary controls visible together on narrow screens. The
-        // scale is capped so a large system font cannot push them off.
+        // Capped so a large system font cannot push the actions off a narrow screen.
         CappedFontScale { Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = Control.TopBar)
-                .padding(start = if (onBack == null) Space.Lg else Space.Xs, end = Space.Xs),
+                .padding(start = if (onBack == null) Space.Xl else Space.Xs, end = Space.Sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
@@ -118,21 +95,52 @@ fun SealbookTopBar(
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
-                    letterSpacing = (-0.3).sp,
-                )
-                if (session != null) SyncStatus(session)
-            }
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             actions()
+            if (account != null && onBack == null) AccountButton(account)
         } }
 
         content()
-        if (divider) HorizontalDivider(thickness = 1.dp, color = Line)
+        if (divider) HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
+    }
+}
+
+/** The account avatar, with a dot for the sync state; it opens the More sheet. */
+@Composable
+private fun AccountButton(account: ShellAccount) {
+    val state by remember(account.session) { VaultStore.of(account.session) }.state.collectAsState()
+    val summary = syncSummary(state)
+    val dot = when (summary.tone) {
+        SyncTone.Synced -> Success
+        SyncTone.Busy -> Accent
+        SyncTone.Waiting -> Warning
+        SyncTone.Problem -> Danger
+    }
+    IconButton(
+        onClick = account.onOpen,
+        modifier = Modifier.semantics { stateDescription = summary.label },
+    ) {
+        Box {
+            ContactAvatar(name = account.session.state.username, avatar = null, size = 30.dp)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 2.dp, y = 2.dp)
+                    .size(11.dp)
+                    .border(2.dp, Background, CircleShape)
+                    .padding(2.dp)
+                    .background(dot, CircleShape),
+            )
+        }
     }
 }
 
@@ -149,60 +157,32 @@ fun SealbookTopBarAction(
 }
 
 /**
- * The header's overflow menu, the same on every screen.
- *
- * Screen-specific entries come first through [items], then Refresh, Trash,
- * Settings and, after a rule, Lock. Lock sits last and apart because it ends
- * the session, which does not earn it a filled button on every screen.
- * [highlighted] tints the icon while one of the entries is a filter that is
- * switched on.
+ * An overflow menu for a screen's own entries. Refresh, Trash, Settings and Lock
+ * live in the More sheet. [highlighted] tints the icon while one of the entries is
+ * a filter that is switched on.
  */
 @Composable
 fun SealbookMoreAction(
-    onSettings: () -> Unit,
-    onRefresh: () -> Unit,
-    onLock: () -> Unit,
     highlighted: Boolean = false,
-    /** Adds a Trash entry, opening this tab's trash. */
-    onTrash: (() -> Unit)? = null,
-    items: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = {},
+    items: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(
                 Icons.Default.MoreVert,
-                contentDescription = "More",
+                contentDescription = "More options",
                 tint = if (highlighted) Accent else TextMuted,
                 modifier = Modifier.size(IconSize.Md),
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Elevated) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             items { open = false }
-            SealbookMenuItem("Refresh vault", icon = Icons.Default.Refresh) {
-                open = false
-                onRefresh()
-            }
-            if (onTrash != null) {
-                SealbookMenuItem("Trash", icon = Icons.Default.Delete) {
-                    open = false
-                    onTrash()
-                }
-            }
-            SealbookMenuItem("Settings", icon = Icons.Default.Settings) {
-                open = false
-                onSettings()
-            }
-            HorizontalDivider(color = Line)
-            SealbookMenuItem("Lock", icon = Icons.Default.Lock) {
-                open = false
-                onLock()
-            }
         }
     }
 }
 
-/** One entry in [SealbookMoreAction]; [checked] adds a tick for a toggle. */
+/** One entry in a header menu; [checked] adds a tick for a toggle. */
 @Composable
 fun SealbookMenuItem(
     label: String,
@@ -221,76 +201,4 @@ fun SealbookMenuItem(
         modifier = if (checked == null) Modifier else Modifier.semantics { stateDescription = if (checked) "On" else "Off" },
         onClick = onClick,
     )
-}
-
-/** Offline and queued counts under the title, the refused writes, and the flush's notices. */
-@Composable
-private fun SyncStatus(session: Session) {
-    val repository = remember(session) { VaultStore.of(session) }
-    val state by repository.state.collectAsState()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var reviewing by remember { mutableStateOf(false) }
-
-    LaunchedEffect(repository) {
-        repository.notices.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-    }
-
-    val waiting = if (state.pending > 0) "${state.pending} waiting to sync" else null
-    val line = when {
-        state.offline -> listOfNotNull("offline", waiting).joinToString(", ")
-        else -> waiting
-    }
-    if (line != null) {
-        Text(
-            text = line,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (state.offline) Danger else TextMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    if (state.failed.isNotEmpty()) {
-        Text(
-            text = "${state.failed.size} couldn't sync, tap to review",
-            style = MaterialTheme.typography.labelSmall,
-            color = Danger,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable { reviewing = true },
-        )
-    }
-    if (reviewing && state.failed.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = { reviewing = false },
-            title = { Text("Changes that couldn't sync") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "The server refused these, so they are kept on this device only.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    state.failed.forEach { entry ->
-                        Text(
-                            "${if (entry.write.tombstone) "Delete" else "Edit"}: ${entry.reason}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    reviewing = false
-                    scope.launch { repository.retryFailed() }
-                }) { Text("Try again") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    reviewing = false
-                    scope.launch { repository.discardFailed(state.failed.map { it.write.id }) }
-                }) { Text("Discard") }
-            },
-        )
-    }
 }

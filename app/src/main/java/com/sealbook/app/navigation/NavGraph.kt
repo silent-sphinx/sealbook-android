@@ -1,5 +1,34 @@
 package com.sealbook.app.navigation
 
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.sealbook.app.data.model.FeatureKey
+import com.sealbook.app.data.repository.VaultStore
+import com.sealbook.app.data.settings.AccountSettingsStore
+import com.sealbook.app.data.storage.PinnedTabs
+import com.sealbook.app.data.storage.PinnedTabsStore
+import com.sealbook.app.sync.SealbookContactSources
+import com.sealbook.app.ui.components.AmbientGlow
+import com.sealbook.app.ui.components.LocalShellAccount
+import com.sealbook.app.ui.components.SealbookBottomBar
+import com.sealbook.app.ui.components.ShellAccount
+import com.sealbook.app.ui.home.HomeScreen
+import com.sealbook.app.ui.shell.MoreSheet
+import com.sealbook.app.ui.theme.Background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,6 +76,7 @@ object Routes {
     const val PAIR = "pair"
     const val RECOVER = "recover"
     const val SERVER_SETTINGS = "server-settings"
+    const val HOME = "home"
     const val CONTACTS = "contacts"
     const val CALENDAR = "calendar"
     const val NOTES = "notes"
@@ -89,9 +119,15 @@ fun routeOf(tab: SealbookTab): String = when (tab) {
     SealbookTab.DRIVE -> Routes.DRIVE
 }
 
-private fun NavHostController.switchTab(route: String) {
-    if (popBackStack(route, inclusive = false)) return
-    navigate(route) { launchSingleTop = true }
+private val sectionOf: Map<String, SealbookTab> = SealbookTab.entries.associateBy(::routeOf)
+
+/** Sections sit one level above Home, so back from any of them lands there. */
+private fun NavHostController.openSection(route: String) {
+    navigate(route) {
+        popUpTo(Routes.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 @Composable
@@ -104,7 +140,7 @@ fun SealbookNavGraph(
     // Reactive navigation effects based on state
     LaunchedEffect(uiState.currentSession) {
         if (uiState.currentSession != null) {
-            navController.navigate(Routes.CONTACTS) {
+            navController.navigate(Routes.HOME) {
                 popUpTo(Routes.AUTH) { inclusive = true }
             }
         } else if (navController.currentDestination?.route !in lockedRoutes) {
@@ -137,351 +173,383 @@ fun SealbookNavGraph(
         if (uiState.serverUrl.isBlank()) Routes.SERVER_SETTINGS else Routes.AUTH
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination
-    ) {
-        composable(Routes.AUTH) {
-            AuthScreen(
-                uiState = uiState,
-                onRegister = { u, p -> authViewModel.register(u, p) },
-                onLogin = { p -> authViewModel.login(p) },
-                onPairJoin = { u -> authViewModel.startPairJoin(u) },
-                onNavigateRecover = { navController.navigate(Routes.RECOVER) },
-                onOpenSettings = { navController.navigate(Routes.SERVER_SETTINGS) },
-                onResetDevice = { authViewModel.resetDevice() },
-                biometricEnrolled = uiState.biometric.isEnrolled,
-                biometricCipher = { authViewModel.biometricUnlockCipher() },
-                onBiometricUnlock = { authViewModel.unlockWithBiometric(it) },
-                onBiometricError = { authViewModel.reportBiometricUnlockFailure(it) }
-            )
-        }
+    val session = uiState.currentSession
+    val route = navController.currentBackStackEntryAsState().value?.destination?.route
+    val inShell = session != null && (route == Routes.HOME || route in sectionOf)
+    val current = sectionOf[route]
+    val settings by AccountSettingsStore.settings.collectAsState()
+    val savedPins by PinnedTabsStore.saved.collectAsState()
+    val sections = SealbookTab.entries.filter { settings.isEnabled(it.feature) || it == current }
+    val pinned = PinnedTabs.resolve(savedPins, settings.enabled).map(SealbookTab::of)
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
 
-        composable(Routes.PHRASE) {
-            PhraseScreen(
-                phrase = uiState.recoveryPhrase ?: "",
-                onContinue = {
-                    // A new account is set up before it is used; a recovered one
-                    // has been through this already.
-                    val next = if (uiState.isNewAccount) Routes.WELCOME else Routes.CONTACTS
-                    navController.navigate(next) {
-                        popUpTo(Routes.AUTH) { inclusive = true }
+    fun lock() {
+        moreOpen = false
+        authViewModel.lock()
+        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+    }
+
+    if (session != null) {
+        // Notices from a flush, such as a write the server refused, wherever the person is.
+        LaunchedEffect(session) {
+            VaultStore.of(session).notices.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    val account = remember(session) { session?.let { ShellAccount(it) { moreOpen = true } } }
+
+    Box(modifier = Modifier.fillMaxSize().background(Background)) {
+        if (inShell) AmbientGlow()
+        CompositionLocalProvider(LocalShellAccount provides account.takeIf { inShell }) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0),
+                bottomBar = {
+                    if (inShell) {
+                        SealbookBottomBar(
+                            pinned = pinned,
+                            current = current,
+                            moreOpen = moreOpen,
+                            onHome = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                            onTab = { navController.openSection(routeOf(it)) },
+                            onMore = { moreOpen = true },
+                        )
+                    }
+                },
+            ) { shellPadding ->
+                NavHost(
+                    navController = navController,
+                    startDestination = startDestination,
+                    modifier = Modifier.padding(shellPadding).consumeWindowInsets(shellPadding),
+                ) {
+                    composable(Routes.AUTH) {
+                        AuthScreen(
+                            uiState = uiState,
+                            onRegister = { u, p -> authViewModel.register(u, p) },
+                            onLogin = { p -> authViewModel.login(p) },
+                            onPairJoin = { u -> authViewModel.startPairJoin(u) },
+                            onNavigateRecover = { navController.navigate(Routes.RECOVER) },
+                            onOpenSettings = { navController.navigate(Routes.SERVER_SETTINGS) },
+                            onResetDevice = { authViewModel.resetDevice() },
+                            biometricEnrolled = uiState.biometric.isEnrolled,
+                            biometricCipher = { authViewModel.biometricUnlockCipher() },
+                            onBiometricUnlock = { authViewModel.unlockWithBiometric(it) },
+                            onBiometricError = { authViewModel.reportBiometricUnlockFailure(it) }
+                        )
+                    }
+
+                    composable(Routes.PHRASE) {
+                        PhraseScreen(
+                            phrase = uiState.recoveryPhrase ?: "",
+                            onContinue = {
+                                // A new account is set up before it is used; a recovered one
+                                // has been through this already.
+                                val next = if (uiState.isNewAccount) Routes.WELCOME else Routes.HOME
+                                navController.navigate(next) {
+                                    popUpTo(Routes.AUTH) { inclusive = true }
+                                }
+                            }
+                        )
+                    }
+
+                    composable(Routes.WELCOME) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            WelcomeScreen(
+                                session = session,
+                                onDone = {
+                                    authViewModel.welcomeFinished()
+                                    navController.navigate(Routes.HOME) {
+                                        popUpTo(Routes.WELCOME) { inclusive = true }
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    composable(Routes.PAIR) {
+                        val pairState = uiState.pairState
+                        if (pairState != null) {
+                            PairScreen(
+                                pairState = pairState,
+                                isLoading = uiState.isLoading,
+                                errorMessage = uiState.errorMessage,
+                                onFinishLogin = { p -> authViewModel.finishPairLogin(p) },
+                                onCancel = {
+                                    authViewModel.clearError()
+                                    navController.popBackStack()
+                                }
+                            )
+                        }
+                    }
+
+                    composable(Routes.RECOVER) {
+                        RecoverScreen(
+                            isLoading = uiState.isLoading,
+                            errorMessage = uiState.errorMessage,
+                            onRecover = { u, ph, p -> authViewModel.recover(u, ph, p) },
+                            onBack = {
+                                authViewModel.clearError()
+                                navController.popBackStack()
+                            }
+                        )
+                        uiState.phraseToConfirm?.let { replacement ->
+                            com.sealbook.app.ui.components.PhraseConfirmDialog(
+                                phrase = replacement,
+                                onConfirmed = authViewModel::phraseConfirmed,
+                                onAbandon = authViewModel::phraseAbandoned,
+                            )
+                        }
+                    }
+
+                    composable(Routes.SERVER_SETTINGS) {
+                        val firstRun = navController.previousBackStackEntry == null
+                        LaunchedEffect(firstRun, uiState.serverCheck.isReachable) {
+                            if (firstRun && uiState.serverCheck.isReachable == true) {
+                                authViewModel.clearServerCheck()
+                                navController.navigate(Routes.AUTH) {
+                                    popUpTo(Routes.SERVER_SETTINGS) { inclusive = true }
+                                }
+                            }
+                        }
+                        if (firstRun) {
+                            ServerSetupScreen(
+                                serverUrl = uiState.serverUrl,
+                                checkState = uiState.serverCheck,
+                                savedCa = uiState.customCa,
+                                onCheckAndSave = { url, ca -> authViewModel.checkAndSaveServerUrl(url, ca) },
+                                onClearCheck = { authViewModel.clearServerCheck() },
+                            )
+                        } else {
+                            ServerSettingsScreen(
+                                serverUrl = uiState.serverUrl,
+                                checkState = uiState.serverCheck,
+                                savedCa = uiState.customCa,
+                                onCheckAndSave = { url, ca -> authViewModel.checkAndSaveServerUrl(url, ca) },
+                                onClearCheck = { authViewModel.clearServerCheck() },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                    }
+
+                    composable(Routes.HOME) {
+                        if (uiState.currentSession != null) HomeScreen()
+                    }
+
+                    composable(Routes.CONTACTS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            ContactsScreen(
+                                session = session,
+                            )
+                        }
+                    }
+
+                    composable(Routes.CALENDAR) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            CalendarScreen(
+                                session = session,
+                                onNavigateTab = { tab -> navController.openSection(routeOf(tab)) },
+                            )
+                        }
+                    }
+
+                    composable(Routes.NOTES) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            NotesScreen(
+                                session = session,
+                            )
+                        }
+                    }
+
+                    composable(Routes.BOOKMARKS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            BookmarksScreen(
+                                session = session,
+                            )
+                        }
+                    }
+
+                    composable(Routes.TASKS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            TasksScreen(
+                                session = session,
+                            )
+                        }
+                    }
+
+                    composable(Routes.DRIVE) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            DriveScreen(
+                                session = session,
+                            )
+                        }
+                    }
+
+                    composable(Routes.TRASH) { entry ->
+                        val session = uiState.currentSession
+                        val tab = entry.arguments?.getString("tab")?.let { name -> TrashTab.entries.firstOrNull { it.name == name } }
+                        if (session != null && tab != null) {
+                            TrashScreen(session = session, tab = tab, onBack = { navController.popBackStack() })
+                        }
+                    }
+
+                    composable(Routes.SETTINGS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            SettingsMenuScreen(
+                                username = session.state.username,
+                                server = session.state.server,
+                                onBack = { navController.popBackStack() },
+                                onAccountSettings = { navController.navigate(Routes.ACCOUNT_SETTINGS) },
+                                onFeaturesSettings = { navController.navigate(Routes.FEATURES_SETTINGS) },
+                                onAppearanceSettings = { navController.navigate(Routes.APPEARANCE_SETTINGS) },
+                                onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) },
+                                onCalendarSettings = { navController.navigate(Routes.CALENDAR_SETTINGS) },
+                                onNotesSettings = { navController.navigate(Routes.NOTES_SETTINGS) },
+                                onTasksSettings = { navController.navigate(Routes.TASKS_SETTINGS) },
+                                onBookmarksSettings = { navController.navigate(Routes.BOOKMARKS_SETTINGS) },
+                            )
+                        }
+                    }
+
+                    composable(Routes.ACCOUNT_SETTINGS) {
+                        uiState.currentSession?.let { AccountSettingsRoute(SettingsSection.ACCOUNT, it, navController, authViewModel) }
+                    }
+
+                    composable(Routes.ACCOUNT_PAGE) { entry ->
+                        val page = entry.arguments?.getString("page")?.let { name ->
+                            SettingsSection.entries.firstOrNull { it.name == name && it != SettingsSection.CONTACTS }
+                        }
+                        val session = uiState.currentSession
+                        if (page != null && session != null) AccountSettingsRoute(page, session, navController, authViewModel)
+                    }
+
+                    composable(Routes.FEATURES_SETTINGS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            FeaturesSettingsScreen(
+                                session = session,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                    }
+
+                    composable(Routes.APPEARANCE_SETTINGS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            AppearanceSettingsScreen(
+                                session = session,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                    }
+
+                    composable(Routes.CONTACTS_SETTINGS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            SettingsScreen(
+                                session = session,
+                                section = SettingsSection.CONTACTS,
+                                onBack = { navController.popBackStack() },
+                                onPhoneSync = { navController.navigate(Routes.CONTACTS_SYNC) },
+                                onLock = {
+                                    authViewModel.lock()
+                                    navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+                                }
+                            )
+                        }
+                    }
+
+                    composable(Routes.CONTACTS_SYNC) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            ContactSyncScreen(
+                                session = session,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                    }
+
+                    composable(Routes.CALENDAR_SETTINGS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            CalendarSettingsScreen(
+                                session = session,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                    }
+
+                    composable(Routes.NOTES_SETTINGS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            NotesSettingsScreen(
+                                session = session,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                    }
+
+                    composable(Routes.TASKS_SETTINGS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            TasksSettingsScreen(
+                                session = session,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                    }
+
+                    composable(Routes.BOOKMARKS_SETTINGS) {
+                        val session = uiState.currentSession
+                        if (session != null) {
+                            BookmarksSettingsScreen(
+                                session = session,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
                     }
                 }
+            }
+        }
+
+        if (moreOpen && session != null && inShell) {
+            MoreSheet(
+                session = session,
+                sections = sections,
+                pinned = pinned,
+                onDismiss = { moreOpen = false },
+                onSection = {
+                    moreOpen = false
+                    navController.openSection(routeOf(it))
+                },
+                onSavePinned = { tabs -> PinnedTabsStore.save(tabs.map { it.feature }) },
+                onSyncNow = {
+                    VaultStore.of(session).refresh()
+                    if (settings.isEnabled(FeatureKey.CONTACTS)) SealbookContactSources.syncNow(context, session)
+                },
+                onLock = ::lock,
+                onAddDevice = {
+                    moreOpen = false
+                    navController.navigate(Routes.accountPage(SettingsSection.DEVICES))
+                },
+                onTrash = {
+                    moreOpen = false
+                    val tab = current ?: sections.firstOrNull() ?: SealbookTab.CONTACTS
+                    navController.navigate(Routes.trash(TrashTab.valueOf(tab.name)))
+                },
+                onSettings = {
+                    moreOpen = false
+                    navController.navigate(Routes.SETTINGS)
+                },
             )
-        }
-
-        composable(Routes.WELCOME) {
-            val session = uiState.currentSession
-            if (session != null) {
-                WelcomeScreen(
-                    session = session,
-                    onDone = {
-                        authViewModel.welcomeFinished()
-                        navController.navigate(Routes.CONTACTS) {
-                            popUpTo(Routes.WELCOME) { inclusive = true }
-                        }
-                    },
-                )
-            }
-        }
-
-        composable(Routes.PAIR) {
-            val pairState = uiState.pairState
-            if (pairState != null) {
-                PairScreen(
-                    pairState = pairState,
-                    isLoading = uiState.isLoading,
-                    errorMessage = uiState.errorMessage,
-                    onFinishLogin = { p -> authViewModel.finishPairLogin(p) },
-                    onCancel = {
-                        authViewModel.clearError()
-                        navController.popBackStack()
-                    }
-                )
-            }
-        }
-
-        composable(Routes.RECOVER) {
-            RecoverScreen(
-                isLoading = uiState.isLoading,
-                errorMessage = uiState.errorMessage,
-                onRecover = { u, ph, p -> authViewModel.recover(u, ph, p) },
-                onBack = {
-                    authViewModel.clearError()
-                    navController.popBackStack()
-                }
-            )
-            uiState.phraseToConfirm?.let { replacement ->
-                com.sealbook.app.ui.components.PhraseConfirmDialog(
-                    phrase = replacement,
-                    onConfirmed = authViewModel::phraseConfirmed,
-                    onAbandon = authViewModel::phraseAbandoned,
-                )
-            }
-        }
-
-        composable(Routes.SERVER_SETTINGS) {
-            val firstRun = navController.previousBackStackEntry == null
-            LaunchedEffect(firstRun, uiState.serverCheck.isReachable) {
-                if (firstRun && uiState.serverCheck.isReachable == true) {
-                    authViewModel.clearServerCheck()
-                    navController.navigate(Routes.AUTH) {
-                        popUpTo(Routes.SERVER_SETTINGS) { inclusive = true }
-                    }
-                }
-            }
-            if (firstRun) {
-                ServerSetupScreen(
-                    serverUrl = uiState.serverUrl,
-                    checkState = uiState.serverCheck,
-                    savedCa = uiState.customCa,
-                    onCheckAndSave = { url, ca -> authViewModel.checkAndSaveServerUrl(url, ca) },
-                    onClearCheck = { authViewModel.clearServerCheck() },
-                )
-            } else {
-                ServerSettingsScreen(
-                    serverUrl = uiState.serverUrl,
-                    checkState = uiState.serverCheck,
-                    savedCa = uiState.customCa,
-                    onCheckAndSave = { url, ca -> authViewModel.checkAndSaveServerUrl(url, ca) },
-                    onClearCheck = { authViewModel.clearServerCheck() },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-        }
-
-        composable(Routes.CONTACTS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                ContactsScreen(
-                    session = session,
-                    onTrash = { navController.navigate(Routes.trash(TrashTab.CONTACTS)) },
-                    onLock = {
-                        authViewModel.lock()
-                        navController.navigate(Routes.AUTH) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
-                    onSettings = { navController.navigate(Routes.SETTINGS) },
-                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
-                )
-            }
-        }
-
-        composable(Routes.CALENDAR) {
-            val session = uiState.currentSession
-            if (session != null) {
-                CalendarScreen(
-                    session = session,
-                    onTrash = { navController.navigate(Routes.trash(TrashTab.CALENDAR)) },
-                    onLock = {
-                        authViewModel.lock()
-                        navController.navigate(Routes.AUTH) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
-                    onSettings = { navController.navigate(Routes.SETTINGS) },
-                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
-                )
-            }
-        }
-
-        composable(Routes.NOTES) {
-            val session = uiState.currentSession
-            if (session != null) {
-                NotesScreen(
-                    session = session,
-                    onTrash = { navController.navigate(Routes.trash(TrashTab.NOTES)) },
-                    onLock = {
-                        authViewModel.lock()
-                        navController.navigate(Routes.AUTH) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
-                    onSettings = { navController.navigate(Routes.SETTINGS) },
-                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
-                )
-            }
-        }
-
-        composable(Routes.BOOKMARKS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                BookmarksScreen(
-                    session = session,
-                    onTrash = { navController.navigate(Routes.trash(TrashTab.BOOKMARKS)) },
-                    onLock = {
-                        authViewModel.lock()
-                        navController.navigate(Routes.AUTH) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
-                    onSettings = { navController.navigate(Routes.SETTINGS) },
-                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
-                )
-            }
-        }
-
-        composable(Routes.TASKS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                TasksScreen(
-                    session = session,
-                    onTrash = { navController.navigate(Routes.trash(TrashTab.TASKS)) },
-                    onLock = {
-                        authViewModel.lock()
-                        navController.navigate(Routes.AUTH) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
-                    onSettings = { navController.navigate(Routes.SETTINGS) },
-                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
-                )
-            }
-        }
-
-        composable(Routes.DRIVE) {
-            val session = uiState.currentSession
-            if (session != null) {
-                DriveScreen(
-                    session = session,
-                    onTrash = { navController.navigate(Routes.trash(TrashTab.DRIVE)) },
-                    onLock = {
-                        authViewModel.lock()
-                        navController.navigate(Routes.AUTH) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
-                    onSettings = { navController.navigate(Routes.SETTINGS) },
-                    onNavigateTab = { tab -> navController.switchTab(routeOf(tab)) },
-                )
-            }
-        }
-
-        composable(Routes.TRASH) { entry ->
-            val session = uiState.currentSession
-            val tab = entry.arguments?.getString("tab")?.let { name -> TrashTab.entries.firstOrNull { it.name == name } }
-            if (session != null && tab != null) {
-                TrashScreen(session = session, tab = tab, onBack = { navController.popBackStack() })
-            }
-        }
-
-        composable(Routes.SETTINGS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                SettingsMenuScreen(
-                    username = session.state.username,
-                    server = session.state.server,
-                    onBack = { navController.popBackStack() },
-                    onAccountSettings = { navController.navigate(Routes.ACCOUNT_SETTINGS) },
-                    onFeaturesSettings = { navController.navigate(Routes.FEATURES_SETTINGS) },
-                    onAppearanceSettings = { navController.navigate(Routes.APPEARANCE_SETTINGS) },
-                    onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) },
-                    onCalendarSettings = { navController.navigate(Routes.CALENDAR_SETTINGS) },
-                    onNotesSettings = { navController.navigate(Routes.NOTES_SETTINGS) },
-                    onTasksSettings = { navController.navigate(Routes.TASKS_SETTINGS) },
-                    onBookmarksSettings = { navController.navigate(Routes.BOOKMARKS_SETTINGS) },
-                )
-            }
-        }
-
-        composable(Routes.ACCOUNT_SETTINGS) {
-            uiState.currentSession?.let { AccountSettingsRoute(SettingsSection.ACCOUNT, it, navController, authViewModel) }
-        }
-
-        composable(Routes.ACCOUNT_PAGE) { entry ->
-            val page = entry.arguments?.getString("page")?.let { name ->
-                SettingsSection.entries.firstOrNull { it.name == name && it != SettingsSection.CONTACTS }
-            }
-            val session = uiState.currentSession
-            if (page != null && session != null) AccountSettingsRoute(page, session, navController, authViewModel)
-        }
-
-        composable(Routes.FEATURES_SETTINGS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                FeaturesSettingsScreen(
-                    session = session,
-                    onBack = { navController.popBackStack() },
-                )
-            }
-        }
-
-        composable(Routes.APPEARANCE_SETTINGS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                AppearanceSettingsScreen(
-                    session = session,
-                    onBack = { navController.popBackStack() },
-                )
-            }
-        }
-
-        composable(Routes.CONTACTS_SETTINGS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                SettingsScreen(
-                    session = session,
-                    section = SettingsSection.CONTACTS,
-                    onBack = { navController.popBackStack() },
-                    onPhoneSync = { navController.navigate(Routes.CONTACTS_SYNC) },
-                    onLock = {
-                        authViewModel.lock()
-                        navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-                    }
-                )
-            }
-        }
-
-        composable(Routes.CONTACTS_SYNC) {
-            val session = uiState.currentSession
-            if (session != null) {
-                ContactSyncScreen(
-                    session = session,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-        }
-
-        composable(Routes.CALENDAR_SETTINGS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                CalendarSettingsScreen(
-                    session = session,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-        }
-
-        composable(Routes.NOTES_SETTINGS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                NotesSettingsScreen(
-                    session = session,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-        }
-
-        composable(Routes.TASKS_SETTINGS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                TasksSettingsScreen(
-                    session = session,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-        }
-
-        composable(Routes.BOOKMARKS_SETTINGS) {
-            val session = uiState.currentSession
-            if (session != null) {
-                BookmarksSettingsScreen(
-                    session = session,
-                    onBack = { navController.popBackStack() }
-                )
-            }
         }
     }
 }

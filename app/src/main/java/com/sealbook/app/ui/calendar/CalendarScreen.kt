@@ -22,6 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,9 +44,7 @@ import java.time.Instant
 import com.sealbook.app.ui.components.SegmentedControl
 import com.sealbook.app.ui.components.CappedFontScale
 import com.sealbook.app.ui.components.RotationOwedBanner
-import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookTab
-import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.sealbookFieldColors
@@ -72,9 +71,6 @@ enum class CalendarMode(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Mo
 @Composable
 fun CalendarScreen(
     session: Session,
-    onLock: () -> Unit,
-    onSettings: () -> Unit,
-    onTrash: (() -> Unit)? = null,
     onNavigateTab: (SealbookTab) -> Unit,
     viewModel: CalendarViewModel = viewModel(factory = CalendarViewModelFactory(session)),
 ) {
@@ -199,19 +195,17 @@ fun CalendarScreen(
     }
 
     Scaffold(
-        containerColor = Background,
+        containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
                 title = "Calendar",
                 busy = uiState.isLoading,
-                session = session,
                 actions = {
                     SealbookTopBarAction(
                         icon = if (showSearch) Icons.Default.Close else Icons.Default.Search,
                         contentDescription = if (showSearch) "Close search" else "Search events",
                     ) { showSearch = !showSearch }
                     SealbookTopBarAction(Icons.Default.Layers, "Calendars") { showCalendarSheet = true }
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = { viewModel.loadVault() }, onLock = onLock)
                 },
             ) {
                 CappedFontScale {
@@ -233,12 +227,6 @@ fun CalendarScreen(
                     )
                 }
             }
-        },
-        bottomBar = {
-            SealbookTabBar(
-                current = SealbookTab.CALENDAR,
-                onSelect = { tab -> if (tab != SealbookTab.CALENDAR) onNavigateTab(tab) },
-            )
         },
         floatingActionButton = {
             if (uiState.orderedCalendars.isNotEmpty()) {
