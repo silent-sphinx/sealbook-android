@@ -49,9 +49,6 @@ import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.components.ScopeBar
-import com.sealbook.app.ui.components.SealbookMoreAction
-import com.sealbook.app.ui.components.SealbookTab
-import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.TonePill
@@ -75,10 +72,6 @@ import kotlinx.coroutines.delay
 @Composable
 fun TasksScreen(
     session: Session,
-    onLock: () -> Unit,
-    onSettings: () -> Unit,
-    onTrash: (() -> Unit)? = null,
-    onNavigateTab: (SealbookTab) -> Unit,
     viewModel: TasksViewModel = viewModel(factory = TasksViewModelFactory(session)),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -150,12 +143,11 @@ fun TasksScreen(
     }
 
     Scaffold(
-        containerColor = Background,
+        containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
                 title = "Tasks",
                 busy = uiState.isLoading,
-                session = session,
                 actions = {
                     SealbookTopBarAction(
                         icon = Icons.Default.Search,
@@ -170,7 +162,6 @@ fun TasksScreen(
                         contentDescription = "Task lists",
                         onClick = { showLists = true },
                     )
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = viewModel::loadVault, onLock = onLock)
                 },
                 content = {
                     AnimatedVisibility(visible = showSearch) {
@@ -205,12 +196,6 @@ fun TasksScreen(
                         onClick = { showLists = true },
                     )
                 },
-            )
-        },
-        bottomBar = {
-            SealbookTabBar(
-                current = SealbookTab.TASKS,
-                onSelect = { tab -> if (tab != SealbookTab.TASKS) onNavigateTab(tab) },
             )
         },
         floatingActionButton = {

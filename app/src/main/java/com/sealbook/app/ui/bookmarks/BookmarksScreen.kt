@@ -50,9 +50,6 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookMenuItem
-import com.sealbook.app.ui.components.SealbookMoreAction
-import com.sealbook.app.ui.components.SealbookTab
-import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.SectionLabel
@@ -77,10 +74,6 @@ import com.sealbook.app.viewmodel.BookmarksViewModelFactory
 @Composable
 fun BookmarksScreen(
     session: Session,
-    onLock: () -> Unit,
-    onSettings: () -> Unit,
-    onTrash: (() -> Unit)? = null,
-    onNavigateTab: (SealbookTab) -> Unit,
     viewModel: BookmarksViewModel = viewModel(factory = BookmarksViewModelFactory(session)),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -95,12 +88,11 @@ fun BookmarksScreen(
     var moveTarget by remember { mutableStateOf<Bookmark?>(null) }
 
     Scaffold(
-        containerColor = Background,
+        containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
                 title = "Bookmarks",
                 busy = uiState.isLoading,
-                session = session,
                 actions = {
                     SealbookTopBarAction(
                         icon = Icons.Default.Search,
@@ -116,7 +108,6 @@ fun BookmarksScreen(
                         contentDescription = "Collections",
                         onClick = { showCollectionSheet = true },
                     )
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = viewModel::loadVault, onLock = onLock)
                 },
                 content = {
                     AnimatedVisibility(visible = showSearch) {
@@ -145,12 +136,6 @@ fun BookmarksScreen(
                         )
                     }
                 },
-            )
-        },
-        bottomBar = {
-            SealbookTabBar(
-                current = SealbookTab.BOOKMARKS,
-                onSelect = { tab -> if (tab != SealbookTab.BOOKMARKS) onNavigateTab(tab) },
             )
         },
         floatingActionButton = {

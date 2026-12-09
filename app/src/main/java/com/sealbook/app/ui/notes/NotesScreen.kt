@@ -41,8 +41,6 @@ import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookMenuItem
-import com.sealbook.app.ui.components.SealbookTab
-import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.TonePill
@@ -66,10 +64,6 @@ import com.sealbook.app.viewmodel.NotesViewModelFactory
 @Composable
 fun NotesScreen(
     session: Session,
-    onLock: () -> Unit,
-    onSettings: () -> Unit,
-    onTrash: (() -> Unit)? = null,
-    onNavigateTab: (SealbookTab) -> Unit,
     viewModel: NotesViewModel = viewModel(factory = NotesViewModelFactory(session)),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -120,12 +114,11 @@ fun NotesScreen(
     }
 
     Scaffold(
-        containerColor = Background,
+        containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
                 title = "Notes",
                 busy = uiState.isLoading,
-                session = session,
                 actions = {
                     SealbookTopBarAction(
                         icon = Icons.Default.Search,
@@ -140,7 +133,7 @@ fun NotesScreen(
                         contentDescription = "Notebooks",
                         onClick = { showNotebookSheet = true },
                     )
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = viewModel::loadVault, onLock = onLock) { dismiss ->
+                    SealbookMoreAction { dismiss ->
                         SealbookMenuItem("Import and export") {
                             dismiss()
                             viewModel.openImportExportDialog()
@@ -168,12 +161,6 @@ fun NotesScreen(
                         onClick = { showNotebookSheet = true },
                     )
                 },
-            )
-        },
-        bottomBar = {
-            SealbookTabBar(
-                current = SealbookTab.NOTES,
-                onSelect = { tab -> if (tab != SealbookTab.NOTES) onNavigateTab(tab) },
             )
         },
         floatingActionButton = {

@@ -38,6 +38,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -62,9 +63,6 @@ import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.components.FormSheet
 import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.SealbookMenuItem
-import com.sealbook.app.ui.components.SealbookMoreAction
-import com.sealbook.app.ui.components.SealbookTab
-import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.sealbookFieldColors
@@ -89,10 +87,6 @@ import java.util.Date
 @Composable
 fun DriveScreen(
     session: Session,
-    onLock: () -> Unit,
-    onSettings: () -> Unit,
-    onTrash: (() -> Unit)? = null,
-    onNavigateTab: (SealbookTab) -> Unit,
     viewModel: DriveViewModel = viewModel(factory = DriveViewModelFactory(session)),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -146,12 +140,11 @@ fun DriveScreen(
     }
 
     Scaffold(
-        containerColor = Background,
+        containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
                 title = "Drive",
                 busy = state.isLoading,
-                session = session,
                 actions = {
                     SealbookTopBarAction(
                         icon = Icons.Default.Search,
@@ -167,7 +160,6 @@ fun DriveScreen(
                         onClick = { viewModel.setGrid(!state.grid) },
                     )
                     DriveSortAction(state.sort, viewModel::setSort)
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = viewModel::loadVault, onLock = onLock)
                 },
                 content = {
                     if (showSearch) {
@@ -183,12 +175,6 @@ fun DriveScreen(
                     }
                     Breadcrumb(state.path, onOpen = viewModel::openFolder)
                 },
-            )
-        },
-        bottomBar = {
-            SealbookTabBar(
-                current = SealbookTab.DRIVE,
-                onSelect = { tab -> if (tab != SealbookTab.DRIVE) onNavigateTab(tab) },
             )
         },
         floatingActionButton = {
