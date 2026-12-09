@@ -284,9 +284,7 @@ class TasksViewModel(
     fun newTask(parentId: String? = null, dueInDays: Long? = null) {
         val state = _uiState.value
         val parent = parentId?.let { id -> state.tasks.firstOrNull { it.id == id } }
-        val listId = parent?.let { TaskRules.resolveListId(it.taskListId) }
-            ?: state.scope.takeIf { TaskScope.from(it) == null }
-            ?: DEFAULT_TASK_LIST_ID
+        val listId = parent?.let { TaskRules.resolveListId(it.taskListId) } ?: TaskRules.listForScope(state.scope)
         var draft = TaskRules.emptyDraft(listId, parent?.id)
         if (parent == null && dueInDays != null) {
             val day = clock().atZone(zone()).toLocalDate().plusDays(dueInDays)
@@ -301,6 +299,22 @@ class TasksViewModel(
                 expanded = if (parent != null) it.expanded + parent.id else it.expanded,
             )
         }
+    }
+
+    /** Adds a task with only a title, from the field above the list. False when there was nothing to add. */
+    fun quickAdd(title: String): Boolean {
+        val draft = TaskRules.quickDraft(title, _uiState.value.scope) ?: return false
+        write(
+            fallback = "Failed to add task",
+            after = { _uiState.update { it.copy(successMessage = "Task added") } },
+        ) { putTask(newUuid(), draft) }
+        return writable
+    }
+
+    /** Opens the full form with what was typed in the quick-add field. */
+    fun newTaskTitled(title: String) {
+        newTask()
+        editDraft { it.copy(title = title.trim()) }
     }
 
     fun editTask(task: Task) {

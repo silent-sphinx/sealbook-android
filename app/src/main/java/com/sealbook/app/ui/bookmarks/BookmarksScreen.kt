@@ -2,35 +2,28 @@ package com.sealbook.app.ui.bookmarks
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import com.sealbook.app.ui.components.sealbookFieldColors
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,12 +40,14 @@ import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.bookmark.CollectionTree
 import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.components.RotationOwedBanner
-import com.sealbook.app.ui.components.ScopeBar
+import com.sealbook.app.ui.components.CappedFontScale
+import com.sealbook.app.ui.components.PrimaryAction
+import com.sealbook.app.ui.components.SbChip
+import com.sealbook.app.ui.components.SearchField
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.SectionLabel
-import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.BookmarksViewModel
@@ -79,7 +73,6 @@ fun BookmarksScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    var showSearch by remember { mutableStateOf(false) }
     var showCollectionSheet by remember { mutableStateOf(false) }
     val counts = remember(uiState.bookmarks) {
         uiState.bookmarks.groupingBy { BookmarkSerialization.resolveCollectionId(it.collectionId) }.eachCount()
@@ -87,45 +80,26 @@ fun BookmarksScreen(
     var toDelete by remember { mutableStateOf<Bookmark?>(null) }
     var moveTarget by remember { mutableStateOf<Bookmark?>(null) }
 
+    val selectedCollection = uiState.collections.firstOrNull { it.id == uiState.selectedCollectionId }
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
-                title = "Bookmarks",
+                title = selectedCollection?.name ?: "All bookmarks",
                 busy = uiState.isLoading,
+                onTitleClick = { showCollectionSheet = true },
+                titleCount = selectedCollection?.let { counts[it.id] ?: 0 } ?: uiState.liveBookmarks.size,
                 actions = {
-                    SealbookTopBarAction(
-                        icon = Icons.Default.Search,
-                        contentDescription = "Search bookmarks",
-                        onClick = {
-                            showSearch = !showSearch
-                            if (!showSearch) viewModel.setSearchQuery("")
-                        },
-                    )
                     BookmarkSortAction(current = uiState.sort, onSelect = viewModel::setSort)
-                    SealbookTopBarAction(
-                        icon = Icons.Default.Folder,
-                        contentDescription = "Collections",
-                        onClick = { showCollectionSheet = true },
-                    )
                 },
-                content = {
-                    AnimatedVisibility(visible = showSearch) {
-                        BookmarkSearchField(
-                            query = uiState.searchQuery,
-                            onQueryChange = viewModel::setSearchQuery,
-                            onClose = {
-                                showSearch = false
-                                viewModel.setSearchQuery("")
-                            },
-                        )
-                    }
-                    val selected = uiState.collections.firstOrNull { it.id == uiState.selectedCollectionId }
-                    ScopeBar(
-                        name = selected?.name ?: "All bookmarks",
-                        tone = selected?.let { Color(BookmarkSerialization.collectionTone(uiState.collections, it.id)) },
-                        count = selected?.let { counts[it.id] ?: 0 } ?: uiState.liveBookmarks.size,
-                        onClick = { showCollectionSheet = true },
+            ) {
+                CappedFontScale {
+                    SearchField(
+                        query = uiState.searchQuery,
+                        onQueryChange = viewModel::setSearchQuery,
+                        placeholder = "Search bookmarks",
+                        modifier = Modifier.padding(start = Space.Lg, end = Space.Lg, top = Space.Xs, bottom = 10.dp),
                     )
                     val tags = remember(uiState.bookmarks, uiState.collections) { uiState.tags }
                     if (tags.isNotEmpty()) {
@@ -135,26 +109,11 @@ fun BookmarksScreen(
                             onSelect = viewModel::selectTag,
                         )
                     }
-                },
-            )
+                }
+            }
         },
         floatingActionButton = {
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 4.dp)
-                    .size(52.dp)
-                    .clip(Radius.Lg)
-                    .background(Accent)
-                    .clickable { viewModel.newBookmark() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = "New bookmark",
-                    tint = Background,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
+            PrimaryAction(text = "New bookmark", icon = Icons.Default.Add, onClick = { viewModel.newBookmark() })
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -199,10 +158,10 @@ fun BookmarksScreen(
                     contentPadding = PaddingValues(bottom = 92.dp),
                 ) {
                     if (topCollections.isNotEmpty()) {
-                        item { SectionLabel("Collections", Modifier.padding(start = 14.dp, top = 12.dp, bottom = 8.dp)) }
+                        item { SectionLabel("Collections", Modifier.padding(start = Space.Lg, top = 12.dp, bottom = 8.dp)) }
                         items(topCollections.chunked(2)) { pair ->
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
+                                modifier = Modifier.padding(horizontal = Space.Lg).padding(bottom = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 pair.forEach { collection ->
@@ -217,11 +176,11 @@ fun BookmarksScreen(
                                 if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
                         }
-                        item { SectionLabel("Bookmarks", Modifier.padding(start = 14.dp, top = 8.dp, bottom = 6.dp)) }
+                        item { SectionLabel("Bookmarks", Modifier.padding(start = Space.Lg, top = 8.dp, bottom = 2.dp)) }
                         if (rows.isEmpty()) {
                             item {
                                 Text(
-                                    text = if (uiState.selectedTag != null) "No bookmarks match that." else "No bookmarks yet. Tap the plus to save one.",
+                                    text = if (uiState.selectedTag != null) "No bookmarks match that." else "No bookmarks yet. Tap New bookmark to save one.",
                                     color = TextMuted,
                                     fontSize = FontSize.Body,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -243,7 +202,11 @@ fun BookmarksScreen(
                             onMove = { moveTarget = bookmark },
                             onDelete = { toDelete = bookmark },
                         )
-                        HorizontalDivider(thickness = 1.dp, color = Line)
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = SealbookTheme.colors.dividerSoft,
+                            modifier = Modifier.padding(horizontal = Space.Lg),
+                        )
                     }
                 }
             }
@@ -329,55 +292,14 @@ private fun copyUrl(context: Context, url: String) {
 }
 
 @Composable
-private fun BookmarkSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
-) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-        placeholder = { Text("Search bookmarks", color = TextMuted, fontSize = FontSize.Body) },
-        singleLine = true,
-        leadingIcon = {
-            Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
-        },
-        trailingIcon = {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "Close search", tint = TextMuted, modifier = Modifier.size(18.dp))
-            }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = {}),
-        colors = sealbookFieldColors(),
-        shape = Radius.Md,
-    )
-}
-
-@Composable
 private fun TagFilterRow(tags: List<String>, selected: String?, onSelect: (String) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp)
-            .padding(bottom = 6.dp),
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = Space.Lg),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(bottom = Space.Sm),
     ) {
-        tags.forEach { tag ->
-            val active = tag.equals(selected, ignoreCase = true)
-            Text(
-                text = "#$tag",
-                color = if (active) Accent else TextMuted,
-                fontSize = FontSize.Caption,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier
-                    .clip(Radius.Sm)
-                    .background(if (active) AccentGlow else Surface)
-                    .clickable { onSelect(tag) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+        items(tags, key = { it }) { tag ->
+            SbChip(text = "#$tag", selected = tag.equals(selected, ignoreCase = true), onClick = { onSelect(tag) })
         }
     }
 }
@@ -386,19 +308,20 @@ private fun TagFilterRow(tags: List<String>, selected: String?, onSelect: (Strin
 private fun CollectionCard(name: String, tone: Color, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clip(Radius.Lg)
-            .background(Panel.copy(alpha = 0.6f))
-            .border(1.dp, Line, Radius.Lg)
+            .clip(Radius.Md)
+            .background(SealbookTheme.colors.panelTint)
+            .border(1.dp, SealbookTheme.colors.divider, Radius.Md)
             .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(tone))
+        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(tone))
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = name,
             color = TextPrimary,
-            fontSize = FontSize.Caption,
+            fontSize = FontSize.Small,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -433,49 +356,47 @@ private fun BookmarkRow(
                     onLongClick = { showActions = true },
                     onLongClickLabel = "Bookmark actions",
                 )
-                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                .heightIn(min = 60.dp)
+                .padding(start = Space.Lg + 4.dp, end = Space.Lg + 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val tone = Color(BookmarkSerialization.collectionTone(collections, collectionId))
             Box(
                 modifier = Modifier
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(Color(BookmarkSerialization.collectionTone(collections, collectionId))),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
+                    .size(32.dp)
+                    .clip(Radius.Sm)
+                    .background(tone.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = host.firstOrNull()?.uppercase() ?: "#",
+                    color = toneOnSurface(tone, SealbookTheme.colors.isDark),
+                    fontSize = FontSize.Small,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = bookmark.title,
                     color = TextPrimary,
                     fontSize = FontSize.Body,
-                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val details = buildList {
+                    add(host)
+                    if (showCollection) add(BookmarkSerialization.collectionNameById(collections, collectionId))
+                    if (bookmark.tags.isNotEmpty()) add(bookmark.tags.joinToString(" ") { "#$it" })
+                }
                 Text(
-                    text = host,
+                    text = details.joinToString(" · "),
                     color = TextMuted,
                     fontSize = FontSize.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-                if (bookmark.tags.isNotEmpty()) {
-                    Text(
-                        text = bookmark.tags.joinToString(" ") { "#$it" },
-                        color = AccentDim,
-                        fontSize = FontSize.Caption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            if (showCollection) {
-                Spacer(modifier = Modifier.width(8.dp))
-                TonePill(
-                    text = BookmarkSerialization.collectionNameById(collections, collectionId),
-                    tone = Color(BookmarkSerialization.collectionTone(collections, collectionId)),
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
         }
@@ -521,7 +442,7 @@ private fun BookmarksEmptyState(filtered: Boolean, loading: Boolean) {
     EmptyState(
         icon = Icons.Default.Bookmarks,
         title = if (filtered) "No bookmarks match that." else "No bookmarks yet.",
-        body = if (!filtered) "Tap the plus to save one." else null,
+        body = if (!filtered) "Tap New bookmark to save one." else null,
         loading = loading,
     )
 }

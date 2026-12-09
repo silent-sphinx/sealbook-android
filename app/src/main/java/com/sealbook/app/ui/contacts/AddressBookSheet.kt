@@ -2,6 +2,7 @@ package com.sealbook.app.ui.contacts
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -13,11 +14,18 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -111,16 +119,50 @@ fun AddressBookSheet(
                     onClick = onShowAll,
                     onEdit = null,
                 )
-                addressBooks.forEach { book ->
+                val (archivedBooks, liveBooks) = addressBooks.partition { it.archived }
+                val bookRow: @Composable (AddressBook) -> Unit = { book ->
                     BookRow(
                         name = book.name,
                         tone = Color(ContactSerialization.addressBookTone(book)),
                         caption = contactCaption(contactCounts[book.id] ?: 0),
                         selected = selectedBookIds.contains(book.id),
                         tag = "Default".takeIf { book.id == DEFAULT_ADDRESS_BOOK_ID },
+                        dimmed = book.archived,
                         onClick = { onToggle(book.id) },
                         onEdit = onManage,
                     )
+                }
+                liveBooks.forEach { bookRow(it) }
+
+                if (archivedBooks.isNotEmpty()) {
+                    // Open from the start when an archived book is being shown, so it can be switched off.
+                    var archivedOpen by rememberSaveable { mutableStateOf(archivedBooks.any { it.id in selectedBookIds }) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(Radius.Md)
+                            .clickable(onClickLabel = if (archivedOpen) "Hide archived books" else "Show archived books") {
+                                archivedOpen = !archivedOpen
+                            }
+                            .heightIn(min = 44.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Archived books · ${archivedBooks.size}",
+                            color = TextMuted,
+                            fontSize = FontSize.Caption,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            if (archivedOpen) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = Faint,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    if (archivedOpen) archivedBooks.forEach { bookRow(it) }
                 }
 
                 // Below the line rather than in a section of its own: the
@@ -176,6 +218,8 @@ private fun BookRow(
     selected: Boolean,
     tone: Color = Accent,
     tag: String? = null,
+    /** An archived book: still pickable, drawn quieter than the live ones. */
+    dimmed: Boolean = false,
     icon: ImageVector = Icons.Default.Book,
     /** Square marks the row that is not a book; the books keep the circle. */
     badgeShape: Shape = CircleShape,
@@ -187,6 +231,7 @@ private fun BookRow(
             .fillMaxWidth()
             .clip(Radius.Md)
             .selectable(selected = selected, onClick = onClick)
+            .alpha(if (dimmed && !selected) 0.6f else 1f)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

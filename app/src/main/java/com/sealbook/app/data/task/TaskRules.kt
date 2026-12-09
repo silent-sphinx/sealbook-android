@@ -4,6 +4,7 @@ import com.sealbook.app.data.model.DEFAULT_TASK_LIST_ID
 import com.sealbook.app.data.model.Task
 import com.sealbook.app.data.model.TaskDraft
 import com.sealbook.app.data.model.TaskList
+import com.sealbook.app.data.model.TaskScope
 import com.sealbook.app.data.model.TaskWrite
 import com.sealbook.app.data.orderedContainers
 import java.time.Instant
@@ -115,6 +116,13 @@ object TaskRules {
     }
 
     /** Why a form cannot be saved, or null when it can. */
+    /** The list a new top-level task joins: the open list, or the default one under a view across lists. */
+    fun listForScope(scope: String): String = if (TaskScope.from(scope) == null) scope else DEFAULT_TASK_LIST_ID
+
+    /** A task from the quick-add field: the typed title alone, or null when nothing was typed. */
+    fun quickDraft(title: String, scope: String): TaskDraft? =
+        title.trim().takeIf { it.isNotEmpty() }?.let { emptyDraft(listForScope(scope)).copy(title = it) }
+
     fun problemWith(draft: TaskDraft): String? = when {
         draft.title.isBlank() -> "Give the task a title."
         draft.recurrence != null && draft.dueDate == null -> "Set a due date to repeat a task."

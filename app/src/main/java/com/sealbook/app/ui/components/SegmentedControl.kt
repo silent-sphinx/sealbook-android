@@ -7,11 +7,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +36,8 @@ import com.sealbook.app.ui.theme.SealbookTheme
  *
  * One container rather than separate slabs, so the options read as a group and
  * the chosen one reads as chosen. Exposed to accessibility as a radio group.
+ * Past [MAX_SHARED] options the segments take their own width and the row
+ * scrolls, since a phone cannot fit more evenly shared labels.
  */
 @Composable
 fun <T> SegmentedControl(
@@ -41,6 +50,7 @@ fun <T> SegmentedControl(
     val colors = SealbookTheme.colors
     val well = if (colors.isDark) Color.Black.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.04f)
     val chosen = if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.elevated
+    val shared = options.size <= MAX_SHARED
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -48,14 +58,18 @@ fun <T> SegmentedControl(
             .clip(Radius.Md)
             .background(well)
             .border(1.dp, colors.divider, Radius.Md)
+            .then(if (shared) Modifier else Modifier.horizontalScroll(rememberScrollState()))
             .padding(3.dp)
             .selectableGroup(),
     ) {
         options.forEach { option ->
             val active = option == selected
+            // A scrolling row keeps the chosen segment in sight, including the one it opens on.
+            val reveal = remember { BringIntoViewRequester() }
+            if (!shared && active) LaunchedEffect(option) { reveal.bringIntoView() }
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .then(if (shared) Modifier.weight(1f) else Modifier.widthIn(min = 64.dp).bringIntoViewRequester(reveal))
                     .fillMaxHeight()
                     .clip(Radius.Sm)
                     .background(if (active) chosen else Color.Transparent)
@@ -63,6 +77,7 @@ fun <T> SegmentedControl(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
+                    modifier = if (shared) Modifier else Modifier.padding(horizontal = 12.dp),
                     text = label(option),
                     color = if (active) colors.text else colors.mute,
                     fontSize = FontSize.Caption,
@@ -73,3 +88,5 @@ fun <T> SegmentedControl(
         }
     }
 }
+
+private const val MAX_SHARED = 4

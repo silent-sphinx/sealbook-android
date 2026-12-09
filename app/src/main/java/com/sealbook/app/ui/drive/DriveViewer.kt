@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -17,9 +18,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -39,6 +41,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,7 +91,10 @@ fun DriveViewer(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        // A picture sits on black, as photo viewers do; a text file reads as a page of the app.
+        val page = viewed is Viewed.Words
+        val ink = if (page) TextPrimary else Color.White
+        Box(modifier = Modifier.fillMaxSize().background(if (page) Background else Color.Black)) {
             when (val shown = viewed) {
                 Viewed.Loading -> CircularProgressIndicator(
                     color = Color.White.copy(alpha = 0.8f), strokeWidth = 2.dp,
@@ -102,26 +109,35 @@ fun DriveViewer(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (page) Background else Color.Black.copy(alpha = 0.55f))
+                    .statusBarsPadding(),
             ) {
-                Text(
-                    DriveFileNames.forDisplay(file.name),
-                    color = Color.White.copy(alpha = 0.85f), fontSize = FontSize.Body,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
-                )
-                IconButton(onClick = onOpenElsewhere) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app", tint = Color.White.copy(alpha = 0.8f))
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close", tint = ink)
+                    }
+                    Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text(
+                            DriveFileNames.forDisplay(file.name),
+                            color = ink, fontSize = FontSize.Small, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(formatSize(file.size), color = ink.copy(alpha = 0.6f), fontSize = FontSize.Label, maxLines = 1)
+                    }
+                    IconButton(onClick = onOpenElsewhere) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(IconSize.Md))
+                    }
+                    IconButton(onClick = onSave) {
+                        Icon(Icons.Default.Download, contentDescription = "Save a copy", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(IconSize.Md))
+                    }
                 }
-                IconButton(onClick = onSave) {
-                    Icon(Icons.Default.Download, contentDescription = "Save a copy", tint = Color.White.copy(alpha = 0.8f))
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
-                }
+                if (page) HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
             }
         }
     }
@@ -155,16 +171,16 @@ private fun ZoomableImage(image: ImageBitmap, description: String) {
 
 @Composable
 private fun TextPage(words: Viewed.Words) {
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 48.dp).verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 56.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
         if (words.truncated) {
             Text(
                 "Showing the start of this file. Save a copy to read the rest.",
-                color = Color.White.copy(alpha = 0.5f), fontSize = FontSize.Caption,
+                color = TextMuted, fontSize = FontSize.Caption,
                 modifier = Modifier.padding(bottom = 12.dp),
             )
         }
         SelectionContainer {
-            Text(words.text, color = Color.White.copy(alpha = 0.9f), fontSize = FontSize.Body, fontFamily = FontFamily.Monospace)
+            Text(words.text, color = TextPrimary, fontSize = FontSize.Small, lineHeight = 20.sp, fontFamily = FontFamily.Monospace)
         }
     }
 }

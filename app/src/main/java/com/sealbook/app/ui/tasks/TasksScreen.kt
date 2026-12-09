@@ -1,8 +1,12 @@
 package com.sealbook.app.ui.tasks
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,27 +15,32 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,14 +53,13 @@ import com.sealbook.app.data.task.TaskRules
 import com.sealbook.app.data.task.TaskTime
 import com.sealbook.app.data.task.TaskTree
 import com.sealbook.app.ui.bookmarks.BookmarkBanner
-import com.sealbook.app.ui.components.sealbookFieldColors
-import com.sealbook.app.ui.components.SectionLabel
+import com.sealbook.app.ui.components.CappedFontScale
+import com.sealbook.app.ui.components.RoundCheck
+import com.sealbook.app.ui.components.SearchField
 import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.CollectionView
-import com.sealbook.app.ui.components.ScopeBar
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
-import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PendingTaskOpen
@@ -131,7 +139,7 @@ fun TasksScreen(
             onMove = { moving = row.task },
             onDelete = { deleting = row.task },
         )
-        HorizontalDivider(thickness = 1.dp, color = Line)
+        HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft, modifier = Modifier.padding(horizontal = Space.Lg))
     }
     val views = remember(overviewTasks, now) { scopeViews(overviewTasks, now, zone) }
 
@@ -142,73 +150,48 @@ fun TasksScreen(
         viewModel.editTask(task)
     }
 
+    val view = TaskScope.from(uiState.scope)
+    val openList = uiState.lists.firstOrNull { it.id == uiState.scope }
+    val canAdd = view != TaskScope.COMPLETED && openList?.archived != true
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
-                title = "Tasks",
+                title = view?.label ?: openList?.name ?: TaskScope.ALL.label,
                 busy = uiState.isLoading,
+                onTitleClick = { showLists = true },
+                titleCount = views.firstOrNull { it.id == uiState.scope }?.count
+                    ?: uiState.tasks.count { !it.done && TaskRules.resolveListId(it.taskListId) == uiState.scope },
                 actions = {
                     SealbookTopBarAction(
-                        icon = Icons.Default.Search,
-                        contentDescription = "Search tasks",
+                        icon = if (showSearch) Icons.Default.Close else Icons.Default.Search,
+                        contentDescription = if (showSearch) "Close search" else "Search tasks",
                         onClick = {
                             showSearch = !showSearch
                             if (!showSearch) viewModel.setSearchQuery("")
                         },
                     )
-                    SealbookTopBarAction(
-                        icon = Icons.Default.Folder,
-                        contentDescription = "Task lists",
-                        onClick = { showLists = true },
-                    )
                 },
-                content = {
-                    AnimatedVisibility(visible = showSearch) {
-                        OutlinedTextField(
-                            value = uiState.searchQuery,
-                            onValueChange = viewModel::setSearchQuery,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                            placeholder = { Text("Search tasks", color = TextMuted, fontSize = FontSize.Body) },
-                            singleLine = true,
-                            leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
-                            },
-                            trailingIcon = {
-                                IconButton(onClick = {
-                                    showSearch = false
-                                    viewModel.setSearchQuery("")
-                                }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Close search", tint = TextMuted, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            colors = sealbookFieldColors(),
-                            shape = Radius.Md,
+            ) {
+                CappedFontScale {
+                    val fieldPadding = Modifier.padding(start = Space.Lg, end = Space.Lg, top = Space.Xs, bottom = 10.dp)
+                    if (showSearch) {
+                        SearchField(
+                            query = uiState.searchQuery,
+                            onQueryChange = viewModel::setSearchQuery,
+                            placeholder = "Search tasks",
+                            modifier = fieldPadding,
+                        )
+                    } else if (canAdd) {
+                        QuickAddField(
+                            enabled = !uiState.saving,
+                            onAdd = viewModel::quickAdd,
+                            onDetails = viewModel::newTaskTitled,
+                            modifier = fieldPadding,
                         )
                     }
-                    val view = TaskScope.from(uiState.scope)
-                    val list = uiState.lists.firstOrNull { it.id == uiState.scope }
-                    ScopeBar(
-                        name = view?.label ?: list?.name ?: TaskScope.ALL.label,
-                        tone = list?.let { Color(TaskRules.listTone(uiState.lists, it.id)) },
-                        count = views.firstOrNull { it.id == uiState.scope }?.count
-                            ?: uiState.tasks.count { !it.done && TaskRules.resolveListId(it.taskListId) == uiState.scope },
-                        onClick = { showLists = true },
-                    )
-                },
-            )
-        },
-        floatingActionButton = {
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 4.dp)
-                    .size(52.dp)
-                    .clip(Radius.Lg)
-                    .background(Accent)
-                    .clickable { viewModel.newTask() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "New task", tint = Background, modifier = Modifier.size(26.dp))
+                }
             }
         },
     ) { padding ->
@@ -233,7 +216,7 @@ fun TasksScreen(
             if (showAgenda && !uiState.isLoading && AgendaGroup.entries.none { it.open && it.ids(agenda).isNotEmpty() }) {
                 AllClear(doneToday = agenda.doneToday.size)
             } else if (showAgenda) {
-                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 92.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                     for (group in AgendaGroup.entries) {
                         val ids = group.ids(agenda)
                         if (ids.isEmpty() && group != AgendaGroup.TODAY) continue
@@ -252,9 +235,9 @@ fun TasksScreen(
                             item(key = "group-${group.name}-empty") {
                                 Text(
                                     "Nothing due today.",
-                                    color = TextMuted,
-                                    fontSize = FontSize.Caption,
-                                    modifier = Modifier.padding(start = 52.dp, top = 8.dp, bottom = 10.dp),
+                                    color = Faint,
+                                    fontSize = FontSize.Small,
+                                    modifier = Modifier.padding(start = Space.Lg + 4.dp, top = 6.dp, bottom = 10.dp),
                                 )
                             }
                             continue
@@ -265,7 +248,7 @@ fun TasksScreen(
                         }
                         if (shown.size < ids.size) {
                             item(key = "group-${group.name}-more") {
-                                TextButton(onClick = { allUndated = true }, modifier = Modifier.padding(start = 40.dp)) {
+                                TextButton(onClick = { allUndated = true }, modifier = Modifier.padding(start = Space.Sm)) {
                                     Text("Show all ${ids.size}", color = Accent, fontSize = FontSize.Caption)
                                 }
                             }
@@ -275,7 +258,7 @@ fun TasksScreen(
             } else if (rows.isEmpty()) {
                 TasksEmptyState(scope = uiState.scope, searching = uiState.searchQuery.isNotBlank(), loading = uiState.isLoading)
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 92.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(rows, key = { it.task.id }) { row -> drawRow(row, null) }
                 }
             }
@@ -383,6 +366,7 @@ private fun TaskRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .combinedClickable(
                 onClick = onEdit,
                 onLongClick = {
@@ -391,72 +375,70 @@ private fun TaskRow(
                 },
                 onLongClickLabel = "Task actions",
             )
-            .padding(start = (row.depth * 18).dp, end = 12.dp),
+            .padding(start = Space.Sm + (row.depth * 20).dp, end = Space.Lg + 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (canFold) {
-            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(width = 28.dp, height = 44.dp), contentAlignment = Alignment.Center) {
                 if (row.hasChildren) {
-                    IconButton(onClick = onFold) {
-                        Icon(
-                            if (row.expanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
-                            contentDescription = if (row.expanded) "Hide subtasks" else "Show subtasks",
-                            tint = TextMuted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Icon(
+                        if (row.expanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
+                        contentDescription = if (row.expanded) "Hide subtasks" else "Show subtasks",
+                        tint = TextMuted,
+                        modifier = Modifier.size(18.dp).clip(Radius.Sm).clickable(onClick = onFold),
+                    )
                 }
             }
-        } else {
-            Spacer(modifier = Modifier.width(4.dp))
         }
-        IconButton(onClick = onToggle, enabled = enabled && task.readable) {
-            Icon(
-                if (task.done) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-                contentDescription = if (task.done) "Mark as not done" else "Mark as done",
-                tint = if (task.done) Accent else TextMuted,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
+        RoundCheck(
+            checked = task.done,
+            label = if (task.done) "Mark as not done: ${task.title}" else "Mark as done: ${task.title}",
+            onToggle = onToggle,
+            enabled = enabled && task.readable,
+            ring = priorityRing(task.priority),
+        )
+        Spacer(modifier = Modifier.width(Space.Xs))
         Column(modifier = Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(
                 text = task.title,
                 color = if (task.done) TextMuted else TextPrimary,
                 fontSize = FontSize.Body,
-                fontWeight = FontWeight.Medium,
                 textDecoration = if (task.done) TextDecoration.LineThrough else null,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             val details = buildList {
+                if (showList) add(TaskRules.listName(lists, listId))
                 parentTitle?.let { add("in $it") }
-                TaskTime.dueLabel(task, now, zone)?.let { add(it) }
                 TaskRules.priorityLabel(task.priority)?.let { add(it) }
-                count?.let { add("${it.done}/${it.total}") }
+                count?.let { add("${it.done} of ${it.total} subtasks") }
+                if (task.recurrence != null || task.unreadableRecurrence != null) add("Repeats")
                 if (task.tags.isNotEmpty()) add(task.tags.joinToString(" ") { "#$it" })
             }
-            if (details.isNotEmpty() || task.recurrence != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (task.recurrence != null || task.unreadableRecurrence != null) {
-                        Icon(Icons.Default.Repeat, contentDescription = "Repeats", tint = TextMuted, modifier = Modifier.size(12.dp))
-                    }
-                    if (details.isNotEmpty()) {
-                        Text(
-                            text = details.joinToString("  ·  "),
-                            color = dueTone(task, now, zone),
-                            fontSize = FontSize.Caption,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+            if (details.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    if (showList) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(TaskRules.listTone(lists, listId))),
                         )
                     }
+                    Text(
+                        text = details.joinToString(" · "),
+                        color = TextMuted,
+                        fontSize = FontSize.Caption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
-        if (showList) {
-            Spacer(modifier = Modifier.width(8.dp))
-            TonePill(TaskRules.listName(lists, listId), Color(TaskRules.listTone(lists, listId)), maxWidth = 120.dp)
+        TaskTime.dueLabel(task, now, zone)?.takeIf { !task.done }?.let { due ->
+            Spacer(modifier = Modifier.width(Space.Sm))
+            Text(text = due, color = dueTone(task, now, zone), fontSize = FontSize.Caption, maxLines = 1)
         }
         Box {
             DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }, containerColor = Elevated) {
@@ -517,7 +499,7 @@ private fun TasksEmptyState(scope: String, searching: Boolean, loading: Boolean)
             scope == TaskScope.COMPLETED.key -> "No completed tasks."
             else -> "No tasks here yet."
         },
-        body = if (!searching && scope != TaskScope.COMPLETED.key) "Tap the plus to add one." else null,
+        body = if (!searching && scope != TaskScope.COMPLETED.key) "Type in the field above to add one." else null,
         loading = loading,
     )
 }
@@ -551,26 +533,31 @@ private enum class AgendaGroup(
 
 @Composable
 private fun AgendaHeader(group: AgendaGroup, count: Int, closed: Boolean, onToggle: () -> Unit, onAdd: (() -> Unit)?) {
+    val tone = if (group == AgendaGroup.OVERDUE) Danger else TextMuted
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(start = 12.dp, end = 4.dp, top = 8.dp)
-            .heightIn(min = 36.dp),
+            .clickable(
+                onClickLabel = if (closed) "Show ${group.label}" else "Hide ${group.label}",
+                onClick = onToggle,
+            )
+            .padding(start = Space.Lg + 4.dp, end = Space.Sm, top = 12.dp)
+            .heightIn(min = 32.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(
+            text = if (count > 0) "${group.label} · $count" else group.label,
+            color = tone,
+            fontSize = FontSize.Caption,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(modifier = Modifier.width(4.dp))
         Icon(
             if (closed) Icons.Default.ChevronRight else Icons.Default.ExpandMore,
-            contentDescription = if (closed) "Show ${group.label}" else "Hide ${group.label}",
-            tint = TextMuted,
-            modifier = Modifier.size(16.dp),
+            contentDescription = null,
+            tint = Faint,
+            modifier = Modifier.size(14.dp),
         )
-        Spacer(modifier = Modifier.width(6.dp))
-        SectionLabel(group.label, color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted)
-        if (count > 0) {
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(text = count.toString(), color = if (group == AgendaGroup.OVERDUE) Danger else TextMuted, fontSize = FontSize.Caption)
-        }
         Spacer(modifier = Modifier.weight(1f))
         if (onAdd != null) {
             IconButton(onClick = onAdd) {
@@ -581,6 +568,64 @@ private fun AgendaHeader(group: AgendaGroup, count: Int, closed: Boolean, onTogg
                     modifier = Modifier.size(16.dp),
                 )
             }
+        }
+    }
+}
+
+/** The ring a task's priority tints, as desktop's. */
+@Composable
+private fun priorityRing(priority: UInt?): Color = when (priority?.toInt() ?: 0) {
+    0 -> SealbookTheme.colors.dividerStrong
+    1 -> Accent
+    2 -> Warning
+    else -> Danger
+}
+
+/**
+ * The field above the list that adds a task from its title alone. The button
+ * at its end opens the full form with what was typed.
+ */
+@Composable
+private fun QuickAddField(
+    enabled: Boolean,
+    onAdd: (String) -> Boolean,
+    onDetails: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val colors = SealbookTheme.colors
+    val well = if (colors.isDark) Color.Black.copy(alpha = 0.25f) else colors.surface
+    val submit = { if (onAdd(text)) text = "" }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(well, Radius.Md)
+            .border(1.dp, Accent.copy(alpha = 0.4f), Radius.Md)
+            .padding(start = Space.Md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(IconSize.Sm))
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (text.isEmpty()) Text("Add a task", color = Faint, fontSize = FontSize.Body, maxLines = 1)
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                enabled = enabled,
+                singleLine = true,
+                textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body),
+                cursorBrush = SolidColor(Accent),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Add a task" },
+            )
+        }
+        IconButton(onClick = {
+            onDetails(text)
+            text = ""
+        }) {
+            Icon(Icons.Default.Tune, contentDescription = "New task with details", tint = TextMuted, modifier = Modifier.size(IconSize.Sm))
         }
     }
 }
@@ -600,7 +645,7 @@ private fun AllClear(doneToday: Int) {
             text = if (doneToday > 0) {
                 "$doneToday ${if (doneToday == 1) "task" else "tasks"} done today. Nothing else is open."
             } else {
-                "No open tasks. Tap the plus to add one."
+                "No open tasks. Type in the field above to add one."
             },
             color = TextMuted,
             fontSize = FontSize.Caption,

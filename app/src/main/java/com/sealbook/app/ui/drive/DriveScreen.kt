@@ -31,9 +31,10 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,6 +61,9 @@ import com.sealbook.app.data.model.DriveSort
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.bookmarks.BookmarkBanner
 import com.sealbook.app.ui.components.EmptyState
+import com.sealbook.app.ui.components.CappedFontScale
+import com.sealbook.app.ui.components.PrimaryAction
+import com.sealbook.app.ui.components.SearchField
 import com.sealbook.app.ui.components.FormSheet
 import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.SealbookMenuItem
@@ -93,7 +97,6 @@ fun DriveScreen(
     val transfers by DriveTransfers.all.collectAsState()
     val context = LocalContext.current
 
-    var showSearch by remember { mutableStateOf(false) }
     var newFolder by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Any?>(null) }
@@ -135,7 +138,7 @@ fun DriveScreen(
     }
 
     // Back climbs the folders before it leaves the screen.
-    BackHandler(enabled = state.currentFolderId != null && !showSearch) {
+    BackHandler(enabled = state.currentFolderId != null) {
         viewModel.openFolder(DriveTree.parents(state.folders)[state.currentFolderId])
     }
 
@@ -143,53 +146,36 @@ fun DriveScreen(
         containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
-                title = "Drive",
+                title = state.path.lastOrNull()?.let { DriveFileNames.forDisplay(it.name) } ?: "Drive",
                 busy = state.isLoading,
+                onBack = if (state.currentFolderId != null) {
+                    { viewModel.openFolder(DriveTree.parents(state.folders)[state.currentFolderId]) }
+                } else {
+                    null
+                },
                 actions = {
                     SealbookTopBarAction(
-                        icon = Icons.Default.Search,
-                        contentDescription = "Search files",
-                        onClick = {
-                            showSearch = !showSearch
-                            if (!showSearch) viewModel.setSearchQuery("")
-                        },
-                    )
-                    SealbookTopBarAction(
-                        icon = if (state.grid) Icons.Default.ViewList else Icons.Default.GridView,
+                        icon = if (state.grid) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
                         contentDescription = if (state.grid) "Show as a list" else "Show as a grid",
                         onClick = { viewModel.setGrid(!state.grid) },
                     )
                     DriveSortAction(state.sort, viewModel::setSort)
                 },
-                content = {
-                    if (showSearch) {
-                        OutlinedTextField(
-                            value = state.searchQuery,
-                            onValueChange = viewModel::setSearchQuery,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                            placeholder = { Text("Search files", color = TextMuted, fontSize = FontSize.Body) },
-                            singleLine = true,
-                            colors = sealbookFieldColors(),
-                            shape = Radius.Md,
-                        )
-                    }
-                    Breadcrumb(state.path, onOpen = viewModel::openFolder)
-                },
-            )
+            ) {
+                CappedFontScale {
+                    SearchField(
+                        query = state.searchQuery,
+                        onQueryChange = viewModel::setSearchQuery,
+                        placeholder = "Search files",
+                        modifier = Modifier.padding(start = Space.Lg, end = Space.Lg, top = Space.Xs, bottom = if (state.path.isEmpty()) 10.dp else 4.dp),
+                    )
+                    if (state.path.isNotEmpty()) Breadcrumb(state.path, onOpen = viewModel::openFolder)
+                }
+            }
         },
         floatingActionButton = {
             Box {
-                Box(
-                    modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .size(52.dp)
-                        .clip(Radius.Lg)
-                        .background(Accent)
-                        .clickable { addMenu = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add to the drive", tint = Background, modifier = Modifier.size(26.dp))
-                }
+                PrimaryAction(text = "Add", icon = Icons.Default.Add, onClick = { addMenu = true })
                 DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }, containerColor = Elevated) {
                     SealbookMenuItem("Upload files", icon = Icons.Default.UploadFile) {
                         addMenu = false
@@ -215,16 +201,14 @@ fun DriveScreen(
                 EmptyState(
                     icon = Icons.Default.Folder,
                     title = if (state.searchQuery.isNotBlank()) "Nothing matches that." else "This folder is empty.",
-                    body = if (state.searchQuery.isBlank()) "Tap the plus to upload files or make a folder." else null,
+                    body = if (state.searchQuery.isBlank()) "Tap Add to upload files or make a folder." else null,
                     loading = state.isLoading,
                 )
             } else if (state.grid) {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(128.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 92.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 92.dp),
                 ) {
                     items(folders, key = { it.id }, span = { GridItemSpan(1) }) { folder ->
                         FolderTile(folder, onOpen = { viewModel.openFolder(folder.id) },
@@ -242,14 +226,14 @@ fun DriveScreen(
                     items(folders, key = { it.id }) { folder ->
                         FolderRow(folder, onOpen = { viewModel.openFolder(folder.id) },
                             onRename = { renaming = folder }, onMove = { moving = folder }, onDelete = { deleting = folder })
-                        HorizontalDivider(thickness = 1.dp, color = Line)
+                        HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft, modifier = Modifier.padding(horizontal = Space.Lg))
                     }
                     items(files, key = { it.id }) { file ->
                         FileRow(session, file,
                             onOpen = { if (DriveFileNames.isRisky(file.name)) risky = file else open(file) },
                             onSave = { saving = file; saver.launch(DriveFileNames.forDisk(file.name)) },
                             onRename = { renaming = file }, onMove = { moving = file }, onDelete = { deleting = file })
-                        HorizontalDivider(thickness = 1.dp, color = Line)
+                        HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft, modifier = Modifier.padding(horizontal = Space.Lg))
                     }
                 }
             }
@@ -288,7 +272,7 @@ fun DriveScreen(
             title = { Text("Move to the trash?", color = TextPrimary, fontSize = FontSize.Title) },
             text = {
                 Text(
-                    "\"${DriveFileNames.forDisplay(name)}\"" + if (target is DriveFolder) " and everything in it" else "" +
+                    "\"${DriveFileNames.forDisplay(name)}\"" + (if (target is DriveFolder) " and everything in it" else "") +
                         " can be restored from the trash.",
                     color = TextMuted, fontSize = FontSize.Body,
                 )
@@ -351,12 +335,12 @@ private fun view(context: Context, file: File, entry: DriveFile) {
 @Composable
 private fun Breadcrumb(path: List<DriveFolder>, onOpen: (String?) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = Space.Md, end = Space.Md, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Crumb("Drive", active = path.isEmpty()) { onOpen(null) }
         path.forEachIndexed { index, folder ->
-            Text("/", color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.padding(horizontal = 4.dp))
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Faint, modifier = Modifier.size(14.dp))
             Crumb(DriveFileNames.forDisplay(folder.name), active = index == path.lastIndex) { onOpen(folder.id) }
         }
     }
@@ -366,11 +350,11 @@ private fun Breadcrumb(path: List<DriveFolder>, onOpen: (String?) -> Unit) {
 private fun Crumb(label: String, active: Boolean, onClick: () -> Unit) {
     Text(
         text = label,
-        color = if (active) TextPrimary else Accent,
+        color = if (active) TextPrimary else TextMuted,
         fontSize = FontSize.Caption,
-        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+        fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
         maxLines = 1,
-        modifier = Modifier.clip(Radius.Sm).clickable(enabled = !active, onClick = onClick).padding(horizontal = 4.dp, vertical = 2.dp),
+        modifier = Modifier.clip(Radius.Sm).clickable(enabled = !active, onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
     )
 }
 
@@ -418,14 +402,17 @@ private fun FolderRow(folder: DriveFolder, onOpen: () -> Unit, onRename: () -> U
         Row(
             modifier = Modifier.fillMaxWidth()
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Folder actions")
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = Space.Lg + 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Folder, contentDescription = null, tint = Accent, modifier = Modifier.size(28.dp))
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Folder, contentDescription = null, tint = Accent, modifier = Modifier.size(26.dp))
+            }
             Spacer(Modifier.width(12.dp))
             Text(
                 DriveFileNames.forDisplay(folder.name), color = TextPrimary, fontSize = FontSize.Body,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         ItemMenu(menu, { menu = false }, null, onRename, onMove, onDelete)
@@ -443,17 +430,18 @@ private fun FileRow(
         Row(
             modifier = Modifier.fillMaxWidth()
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "File actions")
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = Space.Lg + 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DriveThumb(session, file, Modifier.size(44.dp).clip(Radius.Sm))
+            DriveThumb(session, file, Modifier.size(40.dp).clip(Radius.Sm), iconSize = 22)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     DriveFileNames.forDisplay(file.name), color = TextPrimary, fontSize = FontSize.Body,
-                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Text(describe(file), color = TextMuted, fontSize = FontSize.Caption, maxLines = 1)
+                Text(describe(file), color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
             }
         }
         ItemMenu(menu, { menu = false }, onSave, onRename, onMove, onDelete)
@@ -466,13 +454,18 @@ private fun FolderTile(folder: DriveFolder, onOpen: () -> Unit, onRename: () -> 
     var menu by remember { mutableStateOf(false) }
     Box {
         Column(
-            modifier = Modifier.fillMaxWidth().clip(Radius.Md).background(Surface)
+            modifier = Modifier.fillMaxWidth().clip(Radius.Md)
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Folder actions")
-                .padding(12.dp),
+                .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(Icons.Default.Folder, contentDescription = null, tint = Accent, modifier = Modifier.size(32.dp))
-            Spacer(Modifier.height(6.dp))
-            Text(DriveFileNames.forDisplay(folder.name), color = TextPrimary, fontSize = FontSize.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(
+                Modifier.fillMaxWidth().height(TILE_IMAGE_HEIGHT).clip(Radius.Md).background(SealbookTheme.colors.hover),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Folder, contentDescription = null, tint = Accent, modifier = Modifier.size(36.dp))
+            }
+            TileName(DriveFileNames.forDisplay(folder.name))
         }
         ItemMenu(menu, { menu = false }, null, onRename, onMove, onDelete)
     }
@@ -487,17 +480,26 @@ private fun FileTile(
     var menu by remember { mutableStateOf(false) }
     Box {
         Column(
-            modifier = Modifier.fillMaxWidth().clip(Radius.Md).background(Surface)
-                .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "File actions"),
+            modifier = Modifier.fillMaxWidth().clip(Radius.Md)
+                .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "File actions")
+                .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            DriveThumb(session, file, Modifier.fillMaxWidth().height(96.dp), iconSize = 36)
-            Text(
-                DriveFileNames.forDisplay(file.name), color = TextPrimary, fontSize = FontSize.Caption,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            )
+            DriveThumb(session, file, Modifier.fillMaxWidth().height(TILE_IMAGE_HEIGHT).clip(Radius.Md), iconSize = 36)
+            TileName(DriveFileNames.forDisplay(file.name))
         }
         ItemMenu(menu, { menu = false }, onSave, onRename, onMove, onDelete)
     }
+}
+
+private val TILE_IMAGE_HEIGHT = 96.dp
+
+@Composable
+private fun TileName(name: String) {
+    Text(
+        name, color = TextPrimary, fontSize = FontSize.Caption, textAlign = TextAlign.Center,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+    )
 }
 
 private fun describe(file: DriveFile): String {
@@ -516,7 +518,7 @@ internal fun formatSize(bytes: Long): String = when {
 @Composable
 private fun TransferList(transfers: List<DriveTransfer>) {
     if (transfers.isEmpty()) return
-    Column(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().background(SealbookTheme.colors.panelTint).padding(start = Space.Lg, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
         transfers.forEach { t ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -527,7 +529,7 @@ private fun TransferList(transfers: List<DriveTransfer>) {
                     when (t.state) {
                         TransferState.RUNNING -> LinearProgressIndicator(
                             progress = { t.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            color = Accent, trackColor = Line,
+                            color = Accent, trackColor = SealbookTheme.colors.divider,
                         )
                         TransferState.FAILED -> Text(t.error ?: "Failed", color = Danger, fontSize = FontSize.Caption, maxLines = 2)
                         TransferState.DONE -> Text("Done", color = Success, fontSize = FontSize.Caption)

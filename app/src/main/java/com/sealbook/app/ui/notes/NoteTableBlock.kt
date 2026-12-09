@@ -50,18 +50,17 @@ import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.note.Markdown
 import com.sealbook.app.data.note.NoteTables
 import com.sealbook.app.ui.theme.Danger
-import com.sealbook.app.ui.theme.Line
-import com.sealbook.app.ui.theme.Panel
+import com.sealbook.app.ui.theme.SealbookTheme
 import com.sealbook.app.ui.theme.TextMuted
 
-/** The web's cell fills (`--fill-*` in index.css), so a filled cell reads the same in both clients. */
+/** Desktop's cell fills: translucent, so the text stays readable on a dark or light page. */
 internal fun tableFill(name: String?): Color? = when (name) {
-    "grey" -> Color(0xFF33373D)
-    "red" -> Color(0xFF4A2B2F)
-    "amber" -> Color(0xFF4A3A22)
-    "green" -> Color(0xFF2B4030)
-    "blue" -> Color(0xFF28384F)
-    "purple" -> Color(0xFF3C2F4D)
+    "grey" -> Color(0x388F8F8F)
+    "red" -> Color(0x38D27A7A)
+    "amber" -> Color(0x38E0AF68)
+    "green" -> Color(0x388FBF73)
+    "blue" -> Color(0x387AA2F7)
+    "purple" -> Color(0x38BB9AF7)
     else -> null
 }
 
@@ -369,8 +368,8 @@ private fun TableTools(
         modifier = Modifier
             .padding(bottom = 6.dp)
             .clip(shape)
-            .background(Panel)
-            .border(1.dp, Line, shape)
+            .background(SealbookTheme.colors.elevated)
+            .border(1.dp, SealbookTheme.colors.dividerStrong, shape)
             .horizontalScroll(rememberScrollState())
             .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -413,7 +412,7 @@ private fun TableMenu(label: String, choices: List<MenuChoice>) {
                                     .size(14.dp)
                                     .clip(RoundedCornerShape(3.dp))
                                     .background(choice.swatch ?: Color.Transparent)
-                                    .border(1.dp, Line, RoundedCornerShape(3.dp)),
+                                    .border(1.dp, SealbookTheme.colors.dividerStrong, RoundedCornerShape(3.dp)),
                             )
                             Text(
                                 choice.label,
