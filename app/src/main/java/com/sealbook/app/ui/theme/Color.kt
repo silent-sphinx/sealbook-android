@@ -114,8 +114,10 @@ val Background: Color @Composable @ReadOnlyComposable get() = LocalSealbookColor
 val Panel: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.panel
 val Surface: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.surface
 val Elevated: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.elevated
-val Line: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.line
-val LineLight: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.lineLight
+
+/** Desktop's translucent rules: [Divider] between rows, [DividerStrong] round fields and cards. */
+val Divider: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.divider
+val DividerStrong: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.dividerStrong
 val TextPrimary: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.text
 val TextMuted: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.mute
 
@@ -125,9 +127,6 @@ val Faint: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.cur
 val Danger: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.danger
 val Warning: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.warning
 val Success: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.success
-val DangerSoft: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.dangerSoft
-val WarningSoft: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.warningSoft
-val SuccessSoft: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.successSoft
 
 val Accent: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.accent
 val AccentDim: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.accentDim

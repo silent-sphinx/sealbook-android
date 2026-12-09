@@ -109,7 +109,7 @@ fun BookmarkFormSheet(
                     .fillMaxWidth()
                     .clip(Radius.Md)
                     .background(Background)
-                    .border(1.dp, Line, Radius.Md)
+                    .border(1.dp, DividerStrong, Radius.Md)
                     .clickable { showCollections = true }
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

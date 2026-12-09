@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Background
-import com.sealbook.app.ui.theme.Line
+import com.sealbook.app.ui.theme.DividerStrong
 import com.sealbook.app.ui.theme.SealbookTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -175,7 +175,7 @@ fun ContactAvatar(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .border(1.dp, Line, CircleShape),
+                    .border(1.dp, DividerStrong, CircleShape),
                 contentScale = ContentScale.Crop
             )
         } else {
@@ -184,7 +184,7 @@ fun ContactAvatar(
                     .fillMaxSize()
                     .clip(CircleShape)
                     .background(bgHsl)
-                    .border(1.dp, Line.copy(alpha = 0.5f), CircleShape),
+                    .border(1.dp, DividerStrong.copy(alpha = 0.5f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

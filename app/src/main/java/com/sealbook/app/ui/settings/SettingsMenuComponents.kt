@@ -36,7 +36,7 @@ internal fun AccountHeader(
             .fillMaxWidth()
             .clip(shape)
             .background(Panel)
-            .border(1.dp, Line, shape)
+            .border(1.dp, DividerStrong, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -88,7 +88,7 @@ internal fun MenuGroup(content: @Composable ColumnScope.() -> Unit) {
             .fillMaxWidth()
             .clip(shape)
             .background(Panel)
-            .border(1.dp, Line, shape),
+            .border(1.dp, DividerStrong, shape),
         content = content,
     )
 }
@@ -96,7 +96,7 @@ internal fun MenuGroup(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun MenuDivider() {
     // Inset to start under the title, so the icon column reads as one strip.
-    HorizontalDivider(color = Line, thickness = 1.dp, modifier = Modifier.padding(start = 68.dp))
+    HorizontalDivider(color = Divider, thickness = 1.dp, modifier = Modifier.padding(start = 68.dp))
 }
 
 @Composable

@@ -24,6 +24,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.ui.components.SealbookTopBar
+import com.sealbook.app.ui.components.SegmentedControl
+import com.sealbook.app.data.storage.ThemeMode
+import com.sealbook.app.data.storage.ThemeModeStore
 import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
@@ -67,7 +70,17 @@ fun AppearanceSettingsScreen(
                 VaultSettingsNotice(message = message, tone = Success, onDismiss = viewModel::clearMessages)
             }
 
-            VaultSettingsCard(title = "Accent", subtitle = "Tints this app and the web client.") {
+            val mode by ThemeModeStore.mode.collectAsState()
+            VaultSettingsCard(title = "Theme", subtitle = "On this device only.") {
+                SegmentedControl(
+                    options = ThemeMode.entries,
+                    selected = mode,
+                    label = { it.label },
+                    onSelect = ThemeModeStore::save,
+                )
+            }
+
+            VaultSettingsCard(title = "Accent", subtitle = "Tints Sealbook on every device.") {
                 Column(
                     modifier = Modifier.selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(Space.Sm),
@@ -104,8 +117,8 @@ private fun AccentTile(
         modifier = modifier
             .heightIn(min = Control.TouchTarget)
             .clip(shape)
-            .background(if (selected) AccentFaint else Surface)
-            .border(1.dp, if (selected) AccentLine else Line, shape)
+            .background(if (selected) AccentFaint else Color.Transparent)
+            .border(1.dp, if (selected) AccentLine else SealbookTheme.colors.dividerStrong, shape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = Space.Sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -115,7 +128,14 @@ private fun AccentTile(
             modifier = Modifier
                 .size(IconSize.Sm)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(accent.base), Color(accent.dim)))),
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            accentSwatch(accent, SealbookTheme.colors.isDark),
+                            accentSwatchDim(accent, SealbookTheme.colors.isDark),
+                        ),
+                    ),
+                ),
         )
         Text(
             text = accent.label,

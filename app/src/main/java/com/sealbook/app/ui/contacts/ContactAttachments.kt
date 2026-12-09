@@ -150,7 +150,7 @@ internal fun ContactAttachmentsSection(
                                 modifier = Modifier
                                     .size(cell)
                                     .clip(Radius.Md)
-                                    .border(1.dp, Line, Radius.Md)
+                                    .border(1.dp, DividerStrong, Radius.Md)
                                     .background(Surface.copy(alpha = 0.5f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -185,7 +185,7 @@ private fun AttachmentTile(attachment: ContactAttachment, modifier: Modifier, on
     Box(
         modifier = modifier
             .clip(Radius.Md)
-            .border(1.dp, Line, Radius.Md)
+            .border(1.dp, DividerStrong, Radius.Md)
             .background(Surface)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

@@ -55,7 +55,7 @@ fun ServerSettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Panel),
                 shape = Radius.Lg,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                border = androidx.compose.foundation.BorderStroke(1.dp, DividerStrong),
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -75,7 +75,7 @@ fun ServerSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AccentDim,
-                            unfocusedBorderColor = Line,
+                            unfocusedBorderColor = DividerStrong,
                             focusedContainerColor = Background,
                             unfocusedContainerColor = Background,
                             focusedTextColor = TextPrimary,

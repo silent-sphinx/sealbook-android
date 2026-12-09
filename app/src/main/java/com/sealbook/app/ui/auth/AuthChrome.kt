@@ -1,7 +1,14 @@
 package com.sealbook.app.ui.auth
 
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.InfiniteTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -19,6 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -33,44 +48,117 @@ import androidx.compose.ui.unit.dp
 import com.sealbook.app.R
 import com.sealbook.app.ui.theme.*
 
-/** The accent glow the pre-sign-in screens share, centred behind the logo. */
+/** Desktop's `accent-alt` and `accent-warm`: the accent turned round the colour wheel. */
+private fun shiftHue(color: Color, degrees: Float, saturation: Float = 1f): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    hsv[0] = (hsv[0] + degrees) % 360f
+    hsv[1] = (hsv[1] * saturation).coerceIn(0f, 1f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+/** An angle that turns once every [periodMs], for slow drifting motion with no seam. */
+@Composable
+private fun InfiniteTransition.turn(periodMs: Int): State<Float> =
+    animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(periodMs, easing = LinearEasing)), label = "turn")
+
+/**
+ * The pre-sign-in screens' backdrop, after desktop's auth hero: three soft glows
+ * in the accent and its neighbouring hues, drifting slowly near the top.
+ */
 @Composable
 fun Modifier.accentBackdrop(): Modifier {
-    val glow = Accent.copy(alpha = 0.14f)
+    val colors = SealbookTheme.colors
+    val dark = colors.isDark
+    val accent = colors.accent
+    val alt = shiftHue(accent, 38f)
+    val warm = shiftHue(accent, 310f, saturation = 0.9f)
+    val drift = rememberInfiniteTransition(label = "backdrop")
+    val a by drift.turn(33_000)
+    val b by drift.turn(45_000)
+    val c by drift.turn(60_000)
     return this
-        .background(Background)
+        .background(colors.background)
         .drawBehind {
-            drawRect(
-                Brush.radialGradient(
-                    colors = listOf(glow, Color.Transparent),
-                    center = Offset(size.width / 2, size.height * 0.2f),
-                    radius = size.width,
+            fun orb(tint: Color, alpha: Float, x: Float, y: Float, radius: Float) {
+                val center = Offset(size.width * x, size.height * y)
+                drawCircle(
+                    Brush.radialGradient(listOf(tint.copy(alpha = alpha), Color.Transparent), center, size.width * radius),
+                    radius = size.width * radius,
+                    center = center,
                 )
-            )
+            }
+            orb(accent, if (dark) 0.30f else 0.22f, 0.22f + 0.12f * sin(a), 0.12f + 0.05f * cos(b), 0.62f)
+            orb(alt, if (dark) 0.24f else 0.18f, 0.88f + 0.10f * cos(c), 0.22f + 0.05f * sin(a), 0.55f)
+            orb(warm, if (dark) 0.18f else 0.14f, 0.40f + 0.15f * sin(b), 0.36f + 0.04f * cos(c), 0.50f)
         }
 }
 
+/** The ink the seal is drawn in: near white on dark, the text colour on light. */
+@Composable
+private fun sealInk(): Color = if (SealbookTheme.colors.isDark) Color(0xFFF4F5F8) else TextPrimary
+
+/** The seal logo, tinted so it shows on either theme. */
+@Composable
+fun SealMark(size: Dp, modifier: Modifier = Modifier, contentDescription: String? = null) {
+    Image(
+        painter = painterResource(R.drawable.ic_sealbook_logo),
+        contentDescription = contentDescription,
+        colorFilter = ColorFilter.tint(sealInk()),
+        modifier = modifier.size(size),
+    )
+}
+
+/**
+ * Desktop's seal: a frosted disc that breathes, with rings pulsing out from it.
+ * [haloSize] is the space it takes in the layout; the rings spread past it.
+ */
 @Composable
 fun LogoHalo(haloSize: Dp, logoSize: Dp) {
+    val ink = sealInk()
+    val dark = SealbookTheme.colors.isDark
+    val pulse = rememberInfiniteTransition(label = "seal")
+    val phase by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(4_500, easing = LinearEasing)), label = "phase")
+    val disc = haloSize * 0.78f
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(haloSize)
-            .clip(CircleShape)
-            .background(Brush.radialGradient(listOf(AccentRing, AccentGlow, Color.Transparent))),
+            .drawBehind {
+                val base = disc.toPx()
+                for (i in 0 until 3) {
+                    val p = (phase + i / 3f) % 1f
+                    drawCircle(
+                        color = ink.copy(alpha = (1f - p) * 0.22f),
+                        radius = (base + p * base * 1.1f) / 2,
+                        style = Stroke(1.5.dp.toPx()),
+                    )
+                }
+            },
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_sealbook_logo),
-            contentDescription = "Sealbook logo",
-            modifier = Modifier.size(logoSize),
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(disc)
+                .graphicsLayer {
+                    val scale = 1f + 0.03f * sin(phase * 2 * PI.toFloat())
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .shadow(28.dp, CircleShape, ambientColor = Accent, spotColor = Accent.copy(alpha = 0.45f))
+                .clip(CircleShape)
+                .background(if (dark) ink.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.6f))
+                .border(1.dp, ink.copy(alpha = 0.18f), CircleShape),
+        ) {
+            SealMark(size = logoSize * 0.6f, contentDescription = "Sealbook logo")
+        }
     }
 }
 
 @Composable
 fun authFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = AccentDim,
-    unfocusedBorderColor = Line,
+    unfocusedBorderColor = DividerStrong,
     focusedContainerColor = Background,
     unfocusedContainerColor = Background,
     focusedTextColor = TextPrimary,

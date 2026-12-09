@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.ui.theme.Danger
 import com.sealbook.app.ui.theme.FontSize
-import com.sealbook.app.ui.theme.Line
+import com.sealbook.app.ui.theme.DividerStrong
 import com.sealbook.app.ui.theme.Panel
 import com.sealbook.app.ui.theme.Space
 import com.sealbook.app.ui.theme.TextMuted
@@ -132,7 +132,7 @@ private fun FormFooter(
 ) {
     androidx.compose.material3.HorizontalDivider(
         thickness = 1.dp,
-        color = Line,
+        color = DividerStrong,
         modifier = Modifier.padding(top = Space.Md),
     )
     Row(
