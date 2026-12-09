@@ -158,7 +158,7 @@ fun ContactSyncScreen(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = Surface)
                     }
                     state.books.forEachIndexed { index, row ->
-                        if (index > 0) HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 12.dp))
+                        if (index > 0) HorizontalDivider(color = Divider, modifier = Modifier.padding(vertical = 12.dp))
                         BookRow(
                             row = row,
                             now = now,
@@ -179,7 +179,7 @@ fun ContactSyncScreen(
                 SettingsSection {
                     Text("Names are always included.", color = TextMuted, style = MaterialTheme.typography.bodySmall)
                     ContactSyncField.entries.forEach { field ->
-                        HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = 12.dp))
+                        HorizontalDivider(color = Divider, modifier = Modifier.padding(vertical = 12.dp))
                         FieldRow(
                             field = field,
                             checked = field in state.fields,

@@ -82,7 +82,7 @@ fun NotesOverview(
                 notebookName = NoteSerialization.notebookNameById(notebooks, note.notebookId),
                 onOpen = { onOpenNote(note) },
             )
-            HorizontalDivider(thickness = 1.dp, color = Line)
+            HorizontalDivider(thickness = 1.dp, color = Divider)
         }
     }
 }
@@ -95,7 +95,7 @@ private fun NotebookCover(notebook: Notebook, tone: Color, count: Int, onOpen: (
             .aspectRatio(3f / 4f)
             .clip(shape)
             .background(Surface)
-            .border(1.dp, Line, shape)
+            .border(1.dp, DividerStrong, shape)
             .clickable(onClick = onOpen),
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -117,7 +117,7 @@ private fun NotebookCover(notebook: Notebook, tone: Color, count: Int, onOpen: (
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(2.dp))
                         .background(Background.copy(alpha = 0.6f))
-                        .border(1.dp, Line, RoundedCornerShape(2.dp))
+                        .border(1.dp, DividerStrong, RoundedCornerShape(2.dp))
                         .padding(6.dp),
                 )
                 Text(text = "$count note${if (count == 1) "" else "s"}", color = TextMuted, fontSize = FontSize.Caption)

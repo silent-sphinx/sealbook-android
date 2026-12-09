@@ -138,7 +138,7 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Panel),
                 shape = Radius.Lg,
-                border = BorderStroke(1.dp, Line)
+                border = BorderStroke(1.dp, DividerStrong)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
 
@@ -198,7 +198,7 @@ fun AuthScreen(
                                 onClick = promptFingerprint,
                                 enabled = !uiState.isLoading,
                                 shape = Radius.Lg,
-                                border = BorderStroke(1.dp, LineLight),
+                                border = BorderStroke(1.dp, DividerStrong),
                                 modifier = Modifier.fillMaxWidth().height(50.dp)
                             ) {
                                 Icon(
@@ -341,7 +341,7 @@ private fun ServerChip(serverUrl: String, onClick: () -> Unit) {
         modifier = Modifier
             .clip(Radius.Full)
             .background(Panel)
-            .border(1.dp, Line, Radius.Full)
+            .border(1.dp, DividerStrong, Radius.Full)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {

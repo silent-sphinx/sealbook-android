@@ -155,10 +155,10 @@ fun WelcomeScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(Color(accent.base))
+                                .background(accentSwatch(accent, SealbookTheme.colors.isDark))
                                 .border(
                                     width = if (selected) 2.dp else 1.dp,
-                                    color = if (selected) TextPrimary else Line,
+                                    color = if (selected) TextPrimary else DividerStrong,
                                     shape = CircleShape,
                                 )
                                 .clickable { viewModel.setAccent(accent) },
@@ -185,7 +185,7 @@ fun WelcomeScreen(
             )
         }
 
-        HorizontalDivider(thickness = 1.dp, color = Line)
+        HorizontalDivider(thickness = 1.dp, color = Divider)
         SbButton(
             text = "Start using Sealbook",
             onClick = onDone,
@@ -209,7 +209,7 @@ private fun WelcomeCard(
             .fillMaxWidth()
             .clip(Radius.Lg)
             .background(Panel)
-            .border(1.dp, Line, Radius.Lg)
+            .border(1.dp, DividerStrong, Radius.Lg)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

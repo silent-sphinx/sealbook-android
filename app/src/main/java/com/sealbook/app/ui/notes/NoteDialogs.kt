@@ -431,7 +431,7 @@ fun NotesImportExportDialog(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(thickness = 1.dp, color = Line)
+                HorizontalDivider(thickness = 1.dp, color = Divider)
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text("Import into", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)

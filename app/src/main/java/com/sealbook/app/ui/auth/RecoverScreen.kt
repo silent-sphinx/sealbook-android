@@ -87,7 +87,7 @@ fun RecoverScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Panel),
                 shape = Radius.Lg,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+                border = androidx.compose.foundation.BorderStroke(1.dp, DividerStrong)
             ) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     // Brand matching web
@@ -95,11 +95,7 @@ fun RecoverScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_sealbook_logo),
-                            contentDescription = null,
-                            modifier = Modifier.size(44.dp)
-                        )
+                        SealMark(size = 44.dp)
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text(
@@ -128,7 +124,7 @@ fun RecoverScreen(
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AccentDim,
-                            unfocusedBorderColor = Line,
+                            unfocusedBorderColor = DividerStrong,
                             focusedContainerColor = Background,
                             unfocusedContainerColor = Background,
                             focusedTextColor = TextPrimary,
@@ -164,7 +160,7 @@ fun RecoverScreen(
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AccentDim,
-                            unfocusedBorderColor = Line,
+                            unfocusedBorderColor = DividerStrong,
                             focusedContainerColor = Background,
                             unfocusedContainerColor = Background,
                             focusedTextColor = TextPrimary,
@@ -219,7 +215,7 @@ fun RecoverScreen(
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AccentDim,
-                            unfocusedBorderColor = Line,
+                            unfocusedBorderColor = DividerStrong,
                             focusedContainerColor = Background,
                             unfocusedContainerColor = Background,
                             focusedTextColor = TextPrimary,

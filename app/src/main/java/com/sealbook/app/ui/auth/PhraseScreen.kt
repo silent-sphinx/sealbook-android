@@ -55,11 +55,7 @@ fun PhraseScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Image(
-                painter = painterResource(R.drawable.ic_sealbook_logo),
-                contentDescription = null,
-                modifier = Modifier.size(44.dp)
-            )
+            SealMark(size = 44.dp)
             Spacer(modifier = Modifier.width(14.dp))
             Column {
                 Text(
@@ -92,7 +88,7 @@ fun PhraseScreen(
                     modifier = Modifier
                         .clip(Radius.Md)
                         .background(Panel)
-                        .border(1.dp, Line, Radius.Md)
+                        .border(1.dp, DividerStrong, Radius.Md)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

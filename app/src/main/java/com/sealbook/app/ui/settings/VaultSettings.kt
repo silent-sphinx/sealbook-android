@@ -350,7 +350,7 @@ internal fun VaultSettingsCard(
             .fillMaxWidth()
             .clip(Radius.Lg)
             .background(Panel)
-            .border(1.dp, Line, Radius.Lg)
+            .border(1.dp, DividerStrong, Radius.Lg)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

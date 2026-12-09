@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.FontSize
-import com.sealbook.app.ui.theme.Line
+import com.sealbook.app.ui.theme.DividerStrong
 import com.sealbook.app.ui.theme.Surface
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
@@ -51,7 +51,7 @@ fun EmptyState(
                 .size(64.dp)
                 .clip(CircleShape)
                 .background(Surface)
-                .border(1.dp, Line, CircleShape),
+                .border(1.dp, DividerStrong, CircleShape),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

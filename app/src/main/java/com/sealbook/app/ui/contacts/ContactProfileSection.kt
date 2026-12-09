@@ -132,7 +132,7 @@ fun ContactProfileEditor(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         ordered.forEachIndexed { index, section ->
-            if (index > 0) HorizontalDivider(color = Line.copy(alpha = 0.6f))
+            if (index > 0) HorizontalDivider(color = Divider.copy(alpha = 0.6f))
             ProfileSectionHeader(
                 title = section.label,
                 onAdd = if (section == ProfileSection.HOW_WE_MET ||
@@ -148,7 +148,7 @@ fun ContactProfileEditor(
         }
 
         profile.custom.forEach { cs ->
-            HorizontalDivider(color = Line.copy(alpha = 0.6f))
+            HorizontalDivider(color = Divider.copy(alpha = 0.6f))
             ProfileSectionHeader(
                 title = "Custom section",
                 onRemove = { onChange(profile.copy(custom = profile.custom.filter { it.id != cs.id })) },
@@ -159,7 +159,7 @@ fun ContactProfileEditor(
             Spacer(Modifier.height(12.dp))
         }
 
-        HorizontalDivider(color = Line, modifier = Modifier.padding(top = 8.dp))
+        HorizontalDivider(color = Divider, modifier = Modifier.padding(top = 8.dp))
         Box(modifier = Modifier.padding(top = 4.dp)) {
             TextButton(onClick = { picking = !picking }) {
                 Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(14.dp))
@@ -178,7 +178,7 @@ fun ContactProfileEditor(
                     )
                 }
                 if (available.isNotEmpty()) {
-                    HorizontalDivider(color = Line.copy(alpha = 0.4f))
+                    HorizontalDivider(color = Divider.copy(alpha = 0.4f))
                 }
                 DropdownMenuItem(
                     text = { Text("Custom section…", color = TextPrimary, fontSize = FontSize.Body) },
@@ -438,7 +438,7 @@ private fun TagsInputEditor(
         modifier = Modifier
             .fillMaxWidth()
             .clip(Radius.Md)
-            .border(1.dp, Line, Radius.Md)
+            .border(1.dp, DividerStrong, Radius.Md)
             .background(Background)
             .clickable(
                 interactionSource = tapInteractionSource,
@@ -502,7 +502,7 @@ private fun TagChip(text: String, modifier: Modifier = Modifier, onRemove: () ->
     Row(
         modifier = modifier
             .clip(Radius.Sm)
-            .border(1.dp, Line, Radius.Sm)
+            .border(1.dp, DividerStrong, Radius.Sm)
             .background(Surface.copy(alpha = 0.5f))
             .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -596,7 +596,7 @@ private fun FoodPolarityGroup(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(Radius.Md)
-                .border(1.dp, Line, Radius.Md)
+                .border(1.dp, DividerStrong, Radius.Md)
                 .background(Background)
                 .clickable(
                     interactionSource = tapInteractionSource,
@@ -731,7 +731,7 @@ private fun RelationshipRowsEditor(
             Row(
                 modifier = Modifier
                     .clip(Radius.Lg)
-                    .border(1.dp, Line.copy(alpha = 0.6f), Radius.Lg)
+                    .border(1.dp, DividerStrong.copy(alpha = 0.6f), Radius.Lg)
                     .background(Surface.copy(alpha = 0.4f))
                     .height(IntrinsicSize.Min),
             ) {
@@ -761,7 +761,7 @@ private fun RelationshipRowsEditor(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(Radius.Md)
-                            .border(1.dp, Line, Radius.Md)
+                            .border(1.dp, DividerStrong, Radius.Md)
                             .background(Background)
                             .toggleable(
                                 value = row.current == true,
@@ -1131,7 +1131,7 @@ private val TimelineDotTop = 5.dp
 @Composable
 private fun LifeEventTimeline(rows: List<ContactLifeEvent>) {
     val ordered = remember(rows) { ContactProfileSerialization.chronological(rows) }
-    val railColor = Line.copy(alpha = 0.7f)
+    val railColor = Divider.copy(alpha = 0.7f)
     val dotFill = Accent.copy(alpha = 0.4f)
     val dotBorder = AccentDim
 
@@ -1219,7 +1219,7 @@ private fun TagChipsLine(values: List<String>) {
                 fontSize = FontSize.Caption,
                 modifier = Modifier
                     .clip(Radius.Sm)
-                    .border(1.dp, Line, Radius.Sm)
+                    .border(1.dp, DividerStrong, Radius.Sm)
                     .background(Surface.copy(alpha = 0.5f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )

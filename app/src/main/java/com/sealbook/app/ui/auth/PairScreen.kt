@@ -241,7 +241,7 @@ private fun StepCard(
         modifier = Modifier.fillMaxWidth().alpha(if (active) 1f else 0.6f),
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = Radius.Lg,
-        border = BorderStroke(1.dp, Line),
+        border = BorderStroke(1.dp, DividerStrong),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

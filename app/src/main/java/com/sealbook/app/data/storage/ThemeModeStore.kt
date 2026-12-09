@@ -19,8 +19,8 @@ enum class ThemeMode(val key: String, val label: String) {
     }
 
     companion object {
-        /** Dark until every screen has been checked in light; then System, as on desktop. */
-        val DEFAULT = DARK
+        /** Follows the device, as on desktop. */
+        val DEFAULT = SYSTEM
 
         fun from(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: DEFAULT
     }

@@ -84,7 +84,7 @@ fun SettingsMenuScreen(
                 MenuRow(
                     icon = Icons.Default.Palette,
                     title = "Appearance",
-                    description = "Accent colour, shared with the web client",
+                    description = "Theme and accent colour",
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TrailingText(settings.accent.label)
@@ -93,7 +93,7 @@ fun SettingsMenuScreen(
                                 modifier = Modifier
                                     .size(12.dp)
                                     .clip(CircleShape)
-                                    .background(Color(settings.accent.base))
+                                    .background(accentSwatch(settings.accent, SealbookTheme.colors.isDark))
                             )
                         }
                     },

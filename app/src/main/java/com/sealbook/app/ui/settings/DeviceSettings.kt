@@ -154,7 +154,7 @@ private fun DeviceRow(device: CoreDeviceEntry, enabled: Boolean, onRename: () ->
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .border(1.dp, Line, Radius.Md),
+                .border(1.dp, DividerStrong, Radius.Md),
             contentAlignment = Alignment.Center,
         ) {
             Icon(iconFor(device.kind), contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))

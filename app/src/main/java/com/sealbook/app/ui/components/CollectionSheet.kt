@@ -124,7 +124,7 @@ fun CollectionSheet(
             views.forEach { view ->
                 ViewRow(view, selected = view.id == selectedId) { pick?.invoke(view.id) }
             }
-            if (views.isNotEmpty()) HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = Line)
+            if (views.isNotEmpty()) HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = Divider)
             val selectedArchived = archivedRows.any { it.id == selectedId }
             val sheetRow: @Composable (CollectionRow) -> Unit = { row ->
                 val archived = row.archive == ArchiveState.ARCHIVED
@@ -154,7 +154,7 @@ fun CollectionSheet(
                     onArchive = { onArchive?.invoke(row.id, !archived) },
                     onDelete = { deleting = row.id },
                 )
-                if (pick == null) HorizontalDivider(thickness = 1.dp, color = Line)
+                if (pick == null) HorizontalDivider(thickness = 1.dp, color = Divider)
             }
             liveRows.forEach { sheetRow(it) }
             if (onArchive != null && archivedRows.isNotEmpty()) {
@@ -378,7 +378,7 @@ private fun NameDialog(
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
                     focusedBorderColor = Accent,
-                    unfocusedBorderColor = Line,
+                    unfocusedBorderColor = DividerStrong,
                     cursorColor = Accent,
                 ),
                 shape = Radius.Md,
