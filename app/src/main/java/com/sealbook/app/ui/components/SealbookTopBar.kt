@@ -56,6 +56,10 @@ val LocalShellAccount = staticCompositionLocalOf<ShellAccount?> { null }
 fun SealbookTopBar(
     title: String,
     modifier: Modifier = Modifier,
+    /** A quieter line under the title, such as Home's date. */
+    subtitle: String? = null,
+    /** Home's greeting size rather than a section title. */
+    large: Boolean = false,
     divider: Boolean = false,
     /** Shows a thin accent sweep at the top while the vault is being read. */
     busy: Boolean = false,
@@ -95,16 +99,20 @@ fun SealbookTopBar(
                     )
                 }
             }
-            Text(
-                text = title,
-                modifier = Modifier.weight(1f),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
-                letterSpacing = (-0.3).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(modifier = Modifier.weight(1f).padding(vertical = if (subtitle != null) Space.Sm else 0.dp)) {
+                Text(
+                    text = title,
+                    fontSize = if (large) 26.sp else 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    letterSpacing = (-0.3).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(subtitle, color = TextMuted, fontSize = FontSize.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             actions()
             if (account != null && onBack == null) AccountButton(account)
         } }
