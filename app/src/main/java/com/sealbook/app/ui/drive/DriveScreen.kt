@@ -78,6 +78,9 @@ import java.io.File
 import java.text.DateFormat
 import java.time.Instant
 import java.util.Date
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.OnFilesPicked
+import com.sealbook.app.ui.components.PickSlot
 
 /**
  * The drive: folders and files, as a list or a grid of previews.
@@ -106,10 +109,9 @@ fun DriveScreen(
     var saving by remember { mutableStateOf<DriveFile?>(null) }
     var viewing by remember { mutableStateOf<DriveFile?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        uris.forEach { uri ->
-            DriveTransfers.upload(context, session, viewModel.repository, uri, state.currentFolderId ?: DEFAULT_DRIVE_FOLDER_ID)
-        }
+    val picks = LocalFilePicks.current
+    OnFilesPicked(PickSlot.DRIVE_UPLOAD) { uris, (folderId) ->
+        uris.forEach { DriveTransfers.upload(context, session, viewModel.repository, it, folderId) }
     }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val file = saving
@@ -179,7 +181,8 @@ fun DriveScreen(
                 DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }, containerColor = Elevated) {
                     SealbookMenuItem("Upload files", icon = Icons.Default.UploadFile) {
                         addMenu = false
-                        picker.launch(arrayOf("*/*"))
+                        val folderId = state.currentFolderId ?: DEFAULT_DRIVE_FOLDER_ID
+                        picks.pick(PickSlot.DRIVE_UPLOAD, listOf(folderId)) { documents.launch(arrayOf("*/*")) }
                     }
                     SealbookMenuItem("New folder", icon = Icons.Default.CreateNewFolder) {
                         addMenu = false

@@ -89,6 +89,9 @@ fun NotesSettingsScreen(
                         null
                     }
                 },
+                ready = uiState.notebooks.isNotEmpty(),
+                selection = listOf(importTarget),
+                onRestoreSelection = { (id) -> importTarget = id },
                 targets = {
                     SettingsDropdown(
                         label = "Import into",

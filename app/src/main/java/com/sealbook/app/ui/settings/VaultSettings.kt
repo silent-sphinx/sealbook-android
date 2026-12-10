@@ -32,6 +32,9 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
 import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.OnFilesPicked
+import com.sealbook.app.ui.components.PickSlot
 
 /**
  * The section toggles that decide which tabs the account shows.
@@ -187,12 +190,10 @@ fun AccountRestoreSection(
     val picked = uiState.pickedRestore
     var overwrite by remember(picked) { mutableStateOf(false) }
 
-    val openLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val picks = LocalFilePicks.current
+    OnFilesPicked(PickSlot.ACCOUNT_RESTORE) { uris, _ ->
         try {
-            val document = context.contentResolver.openInputStream(uri)?.use {
+            val document = context.contentResolver.openInputStream(uris.first())?.use {
                 it.readBytes().toString(Charsets.UTF_8)
             } ?: throw IllegalStateException("The chosen file could not be opened.")
             viewModel.pickRestore(document)
@@ -210,7 +211,11 @@ fun AccountRestoreSection(
         if (picked == null) {
             SbButton(
                 text = "Choose export file",
-                onClick = { openLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                onClick = {
+                    picks.pick(PickSlot.ACCOUNT_RESTORE) {
+                        document.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                },
                 enabled = !uiState.restoring,
                 tone = ButtonTone.Secondary,
             )

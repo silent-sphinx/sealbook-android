@@ -87,6 +87,9 @@ fun TasksSettingsScreen(
                         null
                     }
                 },
+                ready = uiState.lists.isNotEmpty(),
+                selection = listOf(importListId),
+                onRestoreSelection = { (id) -> importListId = id },
                 targets = {
                     SettingsDropdown(
                         label = "Import into",

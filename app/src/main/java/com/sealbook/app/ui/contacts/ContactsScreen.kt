@@ -55,6 +55,8 @@ import com.sealbook.app.viewmodel.ContactsViewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.PickSlot
 
 /**
  * The contacts list.
@@ -86,6 +88,16 @@ fun ContactsScreen(
     var showBookSheet by remember { mutableStateOf(false) }
     var showNewAddressBook by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf(ContactSortMode.NAME) }
+
+    // After a lock, reopens the contact that a picked file is waiting for.
+    val picks = LocalFilePicks.current
+    val pickedFor = (picks.waiting(PickSlot.CONTACT_FILES) ?: picks.waiting(PickSlot.CONTACT_PHOTO))?.first()
+    LaunchedEffect(pickedFor, uiState.contacts, uiState.isLoading) {
+        if (pickedFor == null || uiState.selectedContact?.id == pickedFor) return@LaunchedEffect
+        // The cached copy shows first, and writing from it could undo a newer change.
+        if (uiState.isLoading) return@LaunchedEffect
+        uiState.contacts.firstOrNull { it.id == pickedFor }?.let(viewModel::selectContact)
+    }
 
     // A selected contact takes the whole screen rather than a dialog: a card
     // with a profile and several blocks outgrows one, and the list's scroll and

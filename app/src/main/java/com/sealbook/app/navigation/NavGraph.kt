@@ -68,6 +68,8 @@ import com.sealbook.app.data.TrashTab
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.trash.TrashScreen
 import com.sealbook.app.viewmodel.AuthViewModel
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.rememberFilePicks
 
 object Routes {
     const val AUTH = "auth"
@@ -130,6 +132,14 @@ private fun NavHostController.openSection(route: String) {
     }
 }
 
+/** The current route with its arguments filled in, so that it can be navigated to again. */
+private fun NavHostController.currentRoute(): String? {
+    val entry = currentBackStackEntry ?: return null
+    val route = entry.destination.route
+    if (route != Routes.ACCOUNT_PAGE) return route
+    return entry.arguments?.getString("page")?.let { Routes.accountPage(SettingsSection.valueOf(it)) }
+}
+
 @Composable
 fun SealbookNavGraph(
     navController: NavHostController,
@@ -148,6 +158,13 @@ fun SealbookNavGraph(
             navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
         }
     }
+
+    val filePicks = rememberFilePicks(
+        session = uiState.currentSession,
+        liveSession = { authViewModel.uiState.value.currentSession },
+        currentRoute = { navController.currentRoute() },
+        openRoute = { if (it in sectionOf) navController.openSection(it) else navController.navigate(it) },
+    )
 
     uiState.certificateChange?.let { change ->
         CertificateChangeDialog(
@@ -201,7 +218,10 @@ fun SealbookNavGraph(
 
     Box(modifier = Modifier.fillMaxSize().background(Background)) {
         if (inShell) AmbientGlow()
-        CompositionLocalProvider(LocalShellAccount provides account.takeIf { inShell }) {
+        CompositionLocalProvider(
+            LocalShellAccount provides account.takeIf { inShell },
+            LocalFilePicks provides filePicks,
+        ) {
             Scaffold(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0),

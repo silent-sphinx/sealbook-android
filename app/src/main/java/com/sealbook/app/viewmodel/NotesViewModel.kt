@@ -347,12 +347,15 @@ class NotesViewModel(val session: Session) : ViewModel() {
      * repeated writes are updates to one object instead of a race to create
      * several.
      */
-    fun newNote(parentId: String? = null) {
-        val notebookId = _uiState.value.selectedNotebookId.takeIf { it != ALL_NOTEBOOKS }
-            ?: DEFAULT_NOTEBOOK_ID
+    fun newNote(
+        parentId: String? = null,
+        id: String = newUuid(),
+        notebookId: String = _uiState.value.selectedNotebookId.takeIf { it != ALL_NOTEBOOKS }
+            ?: DEFAULT_NOTEBOOK_ID,
+    ) {
         _uiState.update {
             it.copy(
-                openNoteId = newUuid(),
+                openNoteId = id,
                 draft = NoteSerialization.emptyNoteDraft(notebookId).copy(parentId = parentId),
                 errorMessage = null,
                 saveState = NoteSaveState.Clean,
@@ -437,6 +440,16 @@ class NotesViewModel(val session: Session) : ViewModel() {
         val shown = Markdown.attachmentIds(draft.body)
         val kept = draft.attachments.filter { it.id in shown }
         return if (kept.size == draft.attachments.size) draft else draft.copy(attachments = kept)
+    }
+
+    /** Writes anything unsaved now, ahead of leaving for another app. */
+    fun saveUnsavedDraft() {
+        val state = _uiState.value
+        val draft = state.draft ?: return
+        val id = state.openNoteId ?: return
+        if (state.saveState == NoteSaveState.Clean || !isWorthSaving(draft)) return
+        autosave?.cancel()
+        saveNow(id, draft, announce = false)
     }
 
     /** Flips the task on [line] of the open note's body. */

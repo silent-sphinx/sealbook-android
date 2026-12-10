@@ -50,6 +50,9 @@ import com.sealbook.app.viewmodel.PickedAttachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.OnFilesPicked
+import com.sealbook.app.ui.components.PickSlot
 
 /**
  * The contact's photos and files, as the web's `ContactAttachmentsSection`:
@@ -58,6 +61,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun ContactAttachmentsSection(
+    contactId: String,
     attachments: List<ContactAttachment>,
     readOnly: Boolean,
     uploading: Boolean,
@@ -66,8 +70,6 @@ internal fun ContactAttachmentsSection(
     onDelete: (String) -> Unit,
     load: suspend (ContactAttachment) -> ByteArray,
 ) {
-    if (readOnly && attachments.isEmpty()) return
-
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
@@ -86,8 +88,12 @@ internal fun ContactAttachmentsSection(
         }
     }
 
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { accept(it) }
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { accept(it) }
+    val picks = LocalFilePicks.current
+    OnFilesPicked(PickSlot.CONTACT_FILES, ready = picks.waiting(PickSlot.CONTACT_FILES)?.first() == contactId) { uris, _ ->
+        accept(uris)
+    }
+
+    if (readOnly && attachments.isEmpty()) return
 
     DetailSection(
         title = "Photos and attachments",
@@ -102,14 +108,16 @@ internal fun ContactAttachmentsSection(
                             text = { Text("Photos", color = TextPrimary, fontSize = FontSize.Body) },
                             onClick = {
                                 menuOpen = false
-                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                picks.pick(PickSlot.CONTACT_FILES, listOf(contactId)) {
+                                    photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }
                             },
                         )
                         DropdownMenuItem(
                             text = { Text("Files", color = TextPrimary, fontSize = FontSize.Body) },
                             onClick = {
                                 menuOpen = false
-                                filePicker.launch("*/*")
+                                picks.pick(PickSlot.CONTACT_FILES, listOf(contactId)) { contents.launch("*/*") }
                             },
                         )
                     }

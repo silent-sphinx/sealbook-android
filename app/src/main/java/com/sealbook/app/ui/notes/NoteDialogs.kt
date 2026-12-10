@@ -33,6 +33,8 @@ import com.sealbook.app.ui.components.CollectionRow
 import com.sealbook.app.ui.components.CollectionSheet
 import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.theme.*
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.PickSlot
 
 /** The notebook list, on the shared [CollectionSheet], and the notebook picker. */
 @Composable
@@ -364,7 +366,6 @@ fun NotesImportExportDialog(
     noteCount: Int,
     onDismiss: () -> Unit,
     onExport: (NoteExport.Format, String?) -> NoteExport.ExportData,
-    onImport: (String, String, String) -> Unit,
 ) {
     val context = LocalContext.current
     var pending by remember { mutableStateOf<NoteExport.ExportData?>(null) }
@@ -385,17 +386,7 @@ fun NotesImportExportDialog(
         onDismiss()
     }
 
-    val openLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "import.md"
-            val content = context.contentResolver.openInputStream(uri)?.use { stream ->
-                stream.readBytes().toString(Charsets.UTF_8)
-            }
-            if (content != null) onImport(name, content, target)
-        }
-    }
+    val picks = LocalFilePicks.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -455,7 +446,9 @@ fun NotesImportExportDialog(
                 SbButton(
                     text = "Choose a file",
                     onClick = {
-                        openLauncher.launch(arrayOf("text/markdown", "text/plain", "application/json", "*/*"))
+                        picks.pick(PickSlot.NOTES_FILE, listOf(target)) {
+                            document.launch(arrayOf("text/markdown", "text/plain", "application/json", "*/*"))
+                        }
                     },
                 )
             }

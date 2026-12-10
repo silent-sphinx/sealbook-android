@@ -134,6 +134,12 @@ fun CalendarSettingsScreen(
                 mimeTypes = arrayOf("text/calendar", "application/json", "*/*"),
                 enabled = !uiState.isLoading,
                 onFile = ::readImport,
+                ready = uiState.calendars.isNotEmpty(),
+                selection = listOf(targetCalendarId.orEmpty(), newCalendarName),
+                onRestoreSelection = { (id, name) ->
+                    targetCalendarId = id.ifEmpty { null }
+                    newCalendarName = name
+                },
                 targets = {
                     if (uiState.orderedCalendars.isEmpty()) {
                         OutlinedTextField(

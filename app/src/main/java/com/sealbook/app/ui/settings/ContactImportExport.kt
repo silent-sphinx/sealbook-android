@@ -57,6 +57,9 @@ internal fun ContactImportExport(
                 null
             }
         },
+        ready = addressBooks.isNotEmpty(),
+        selection = listOf(importBookId),
+        onRestoreSelection = { (id) -> importBookId = id },
         targets = {
             SettingsDropdown(
                 label = "Import into",

@@ -6,8 +6,6 @@ import androidx.compose.runtime.setValue
 import com.sealbook.app.data.contact.socialUrl
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +49,9 @@ import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.components.Tag
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PickedAttachment
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.OnFilesPicked
+import com.sealbook.app.ui.components.PickSlot
 
 /**
  * One contact, open as its own screen, and edited in place on it.
@@ -322,6 +323,7 @@ fun ContactDetailScreen(
             }
 
             ContactAttachmentsSection(
+                contactId = contact.id,
                 attachments = contact.attachments,
                 readOnly = attachmentsReadOnly,
                 uploading = uploadingAttachments,
@@ -410,10 +412,9 @@ private fun ContactIdentityHeader(
     var confirmRemove by remember { mutableStateOf(false) }
     var avatarError by remember { mutableStateOf<String?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        menuOpen = false
-        if (uri == null) return@rememberLauncherForActivityResult
-        val avatar = uriToOptimizedBase64(context, uri)
+    val picks = LocalFilePicks.current
+    OnFilesPicked(PickSlot.CONTACT_PHOTO, ready = picks.waiting(PickSlot.CONTACT_PHOTO)?.first() == contact.id) { uris, _ ->
+        val avatar = uriToOptimizedBase64(context, uris.first())
         if (avatar == null) {
             avatarError = "Couldn't process that image. Try a different file."
         } else {
@@ -439,7 +440,10 @@ private fun ContactIdentityHeader(
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
                     text = { Text(if (contact.avatar != null) "Replace photo" else "Upload photo", color = TextPrimary, fontSize = FontSize.Body) },
-                    onClick = { picker.launch("image/*") },
+                    onClick = {
+                        menuOpen = false
+                        picks.pick(PickSlot.CONTACT_PHOTO, listOf(contact.id)) { content.launch("image/*") }
+                    },
                 )
                 DropdownMenuItem(
                     text = { Text("Remove photo", color = Danger, fontSize = FontSize.Body) },
