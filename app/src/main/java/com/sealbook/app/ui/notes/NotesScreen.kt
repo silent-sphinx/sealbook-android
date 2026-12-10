@@ -41,6 +41,11 @@ import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.NotesViewModel
 import com.sealbook.app.viewmodel.NotesViewModelFactory
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.OnFilesPicked
+import com.sealbook.app.ui.components.PickSlot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * The notes list, and the editor it opens into.
@@ -68,6 +73,30 @@ fun NotesScreen(
     val draft = uiState.draft
     val openId = uiState.openNoteId
 
+    // After a lock, reopens the note that a picked photo is waiting for.
+    val picks = LocalFilePicks.current
+    val photoTarget = picks.waiting(PickSlot.NOTE_PHOTO)?.let(PhotoTarget::of)
+    LaunchedEffect(photoTarget, uiState.notes, uiState.notebooks, uiState.isLoading) {
+        if (photoTarget == null || uiState.openNoteId == photoTarget.noteId) return@LaunchedEffect
+        // The cached copy shows first, and editing from it could undo a newer change.
+        if (uiState.isLoading) return@LaunchedEffect
+        val note = uiState.notes.firstOrNull { it.id == photoTarget.noteId }
+        if (note != null) {
+            viewModel.openNote(note)
+        } else if (photoTarget.blank && uiState.notebooks.isNotEmpty()) {
+            // A note with nothing in it was never written, so it is started again.
+            viewModel.newNote(photoTarget.parentId, photoTarget.noteId, photoTarget.notebookId)
+        }
+    }
+
+    val context = LocalContext.current
+    OnFilesPicked(PickSlot.NOTES_FILE, ready = uiState.notebooks.isNotEmpty()) { uris, (notebookId) ->
+        val uri = uris.first()
+        val name = uri.lastPathSegment?.substringAfterLast('/') ?: "import.md"
+        val content = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        if (content != null) viewModel.importNotes(name, content, notebookId)
+    }
+
     if (draft != null && openId != null) {
         NoteEditorScreen(
             draft = draft,
@@ -89,6 +118,7 @@ fun NotesScreen(
             onAddPhoto = viewModel::addPhoto,
             loadPhoto = viewModel::loadPhoto,
             onPhotoTooLarge = viewModel::photoTooLarge,
+            onBeforePickPhoto = viewModel::saveUnsavedDraft,
         )
 
         noteToDelete?.let { note ->
@@ -229,7 +259,6 @@ fun NotesScreen(
             noteCount = uiState.notes.size,
             onDismiss = viewModel::closeImportExportDialog,
             onExport = viewModel::exportNotes,
-            onImport = viewModel::importNotes,
         )
     }
 

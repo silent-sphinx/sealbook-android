@@ -1,7 +1,6 @@
 package com.sealbook.app.ui.notes
 
 import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -84,6 +83,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_core.CoreNoteAttachment
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.OnFilesPicked
+import com.sealbook.app.ui.components.PickSlot
 
 /** "Edited 14:05" today, "Edited 20 Oct" this year, the full date before that; null when never saved. */
 internal fun editedLabel(iso: String?, now: ZonedDateTime = ZonedDateTime.now()): String? {
@@ -159,6 +161,7 @@ fun NoteEditorScreen(
     onAddPhoto: (ByteArray, String, String, (String, String) -> Unit) -> Unit = { _, _, _, _ -> },
     loadPhoto: suspend (CoreNoteAttachment) -> ByteArray = { error("No photo loader") },
     onPhotoTooLarge: () -> Unit = {},
+    onBeforePickPhoto: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -221,17 +224,38 @@ fun NoteEditorScreen(
         }
     }
 
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val picks = LocalFilePicks.current
+    val photoTarget = picks.waiting(PickSlot.NOTE_PHOTO)?.let(PhotoTarget::of)
+    OnFilesPicked(PickSlot.NOTE_PHOTO, ready = photoTarget?.noteId == noteId) { uris, saved ->
+        // A reopened editor has lost the cursor, which is where the photo goes.
+        val target = PhotoTarget.of(saved)
+        textAt(target.segment)?.let { text ->
+            activeText = target.segment
+            fields[target.segment] = TextFieldValue(text, TextRange(target.cursor.coerceAtMost(text.length)))
+        }
         scope.launch {
-            val picked = withContext(Dispatchers.IO) { readPicked(context, uri) }
+            val picked = withContext(Dispatchers.IO) { readPicked(context, uris.first()) }
             val bytes = picked?.bytes
             if (picked != null && bytes == null) onPhotoTooLarge()
             if (picked == null || bytes == null) return@launch
             onAddPhoto(bytes, picked.name, picked.mime) { id, alt -> apply { MarkdownEditing.photo(it, alt, id) } }
         }
     }
-    fun pickPhoto() = photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    fun pickPhoto() {
+        onBeforePickPhoto()
+        val index = if (textAt(activeText) != null) activeText else segments.indexOfLast { it is NoteSegments.Segment.Text }
+        val target = PhotoTarget(
+            noteId = noteId,
+            segment = index,
+            cursor = valueAt(index).selection.max,
+            blank = draft.title.isBlank() && draft.body.isBlank() && notes.none { it.id == noteId },
+            notebookId = draft.notebookId,
+            parentId = draft.parentId,
+        )
+        picks.pick(PickSlot.NOTE_PHOTO, target.toList()) {
+            photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+    }
 
     val words = remember(draft.body) { NoteSerialization.noteWordCount(draft.body) }
     val ancestors = remember(draft.parentId, notes) { NoteTree.ancestors(notes, draft.parentId) }
@@ -691,4 +715,29 @@ private fun NotebookPickerDialog(
             TextButton(onClick = onDismiss) { Text("Close", color = TextMuted) }
         },
     )
+}
+
+/** Where a picked photo goes, kept with the pick in case the editor is gone when it returns. */
+internal data class PhotoTarget(
+    val noteId: String,
+    val segment: Int,
+    val cursor: Int,
+    /** A new note with nothing typed, which exists nowhere but in the editor. */
+    val blank: Boolean,
+    val notebookId: String,
+    val parentId: String?,
+) {
+    fun toList(): List<String> =
+        listOf(noteId, segment.toString(), cursor.toString(), blank.toString(), notebookId, parentId.orEmpty())
+
+    companion object {
+        fun of(saved: List<String>) = PhotoTarget(
+            noteId = saved[0],
+            segment = saved[1].toInt(),
+            cursor = saved[2].toInt(),
+            blank = saved[3].toBoolean(),
+            notebookId = saved[4],
+            parentId = saved[5].ifEmpty { null },
+        )
+    }
 }
