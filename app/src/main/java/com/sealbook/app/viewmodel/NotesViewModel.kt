@@ -261,6 +261,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
     private fun applyLoaded(loaded: LoadedNotes, vs: VaultState) {
         _uiState.update { state ->
             val ids = loaded.notebooks.map { it.id }.toSet()
+            val openRemoved = state.openNoteId?.let { NoteTree.wasRemoved(it, state.notes, loaded.notes) } == true
             state.copy(
                 isLoading = vs.isLoading,
                 // A fresh read clears the previous load error; a failed one shows it.
@@ -286,12 +287,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 },
                 // Likewise a note deleted elsewhere closes the editor rather
                 // than leaving it on a note that no longer exists.
-                openNoteId = state.openNoteId?.takeIf { id -> loaded.notes.any { it.id == id } },
-                draft = if (state.openNoteId != null && loaded.notes.none { it.id == state.openNoteId }) {
-                    null
-                } else {
-                    state.draft
-                },
+                openNoteId = state.openNoteId.takeUnless { openRemoved },
+                draft = state.draft.takeUnless { openRemoved },
             )
         }
     }

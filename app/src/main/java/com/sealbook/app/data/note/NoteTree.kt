@@ -20,6 +20,13 @@ object NoteTree {
     )
 
     /**
+     * Whether the note [id] was deleted between two reads of the vault. A new note
+     * is missing from both until its first save lands, which is not a deletion.
+     */
+    fun wasRemoved(id: String, before: List<Note>, after: List<Note>): Boolean =
+        before.any { it.id == id } && after.none { it.id == id }
+
+    /**
      * The parent to actually use for a note: its own, unless that is missing, is
      * itself, or sits on a chain that leads back to it.
      */
