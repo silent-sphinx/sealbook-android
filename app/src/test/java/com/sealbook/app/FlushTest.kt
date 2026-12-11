@@ -403,9 +403,9 @@ class FlushTest {
         val store = MemoryOfflineStore()
         server.remote(id, note("One", "a", "2026-11-01T08:00:00.000Z"))
         VaultClient(SealbookApi(server), session, store).readVault()
-        val snapshot = JSONObject(store.loadSealed()!!)
+        val snapshot = JSONObject(store.readSealed { it.readBytes().toString(Charsets.UTF_8) }!!)
         snapshot.getJSONArray("rows").getJSONObject(0).put("revision", 7)
-        store.saveSealed(snapshot.toString())
+        store.saveSealed { it.write(snapshot.toString().toByteArray(Charsets.UTF_8)) }
         server.remote(UUID.randomUUID().toString(), note("Two", "b", "2026-11-01T08:00:00.000Z"))
         server.asked.clear()
 

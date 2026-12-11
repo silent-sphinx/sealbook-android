@@ -9,8 +9,12 @@ import uniffi.sealbook_core.localVaultRead
 import uniffi.sealbook_core.localVaultWrite
 import uniffi.sealbook_core.outboxRead
 import uniffi.sealbook_core.outboxWrite
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 /** The outbox could not be stored, so an edit would be lost when the app closes. */
 class OutboxStorageException(cause: Throwable) : Exception(
@@ -27,9 +31,15 @@ interface OfflinePersistence {
     fun loadOutbox(): Outbox
     /** Throws [OutboxStorageException] when the queue could not be stored. */
     fun saveOutbox(outbox: Outbox)
-    /** The verified sealed rows of the last read, so the next one fetches only the change log tail. */
-    fun loadSealed(): String?
-    fun saveSealed(snapshot: String)
+    /**
+     * The verified sealed rows of the last read, so the next one fetches only the
+     * change log tail. Streamed, as the snapshot holds every ciphertext in the vault
+     * and one string of it can outgrow the heap. Null when there is none or it
+     * cannot be read.
+     */
+    fun <T> readSealed(read: (InputStream) -> T): T?
+    /** Throws when the snapshot could not be stored; the previous one is kept. */
+    fun saveSealed(body: (OutputStream) -> Unit)
     fun clear()
 }
 
@@ -41,7 +51,7 @@ fun emptyOutbox() = Outbox(version = 1u, writes = emptyList(), failed = emptyLis
 class MemoryOfflineStore : OfflinePersistence {
     private var vault: LocalVault? = null
     private var outbox: Outbox = emptyOutbox()
-    private var sealed: String? = null
+    private var sealed: ByteArray? = null
     override val hasVault get() = vault != null
     override fun loadVault() = vault
     override fun saveVault(vault: LocalVault): Boolean {
@@ -52,9 +62,10 @@ class MemoryOfflineStore : OfflinePersistence {
     override fun saveOutbox(outbox: Outbox) {
         this.outbox = outbox
     }
-    override fun loadSealed() = sealed
-    override fun saveSealed(snapshot: String) {
-        sealed = snapshot
+    override fun <T> readSealed(read: (InputStream) -> T): T? =
+        sealed?.let { read(ByteArrayInputStream(it)) }
+    override fun saveSealed(body: (OutputStream) -> Unit) {
+        sealed = ByteArrayOutputStream().also(body).toByteArray()
     }
     override fun clear() {
         vault = null
@@ -118,11 +129,18 @@ class OfflineStore(context: Context) : OfflinePersistence {
      * same name in another directory, then renamed over the target so a failed write
      * keeps the old copy.
      */
-    private fun write(file: File, text: String) {
+    private fun write(file: File, text: String) = write(file) { it.write(text.toByteArray(Charsets.UTF_8)) }
+
+    private fun write(file: File, body: (OutputStream) -> Unit) {
         stagingDir.mkdirs()
         val next = File(stagingDir, file.name)
         if (next.exists()) next.delete()
-        encrypted(next).openFileOutput().use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        try {
+            encrypted(next).openFileOutput().use(body)
+        } catch (t: Throwable) {
+            next.delete()
+            throw t
+        }
         if (!next.renameTo(file)) {
             next.delete()
             throw IOException("could not replace ${file.name}")
@@ -156,15 +174,17 @@ class OfflineStore(context: Context) : OfflinePersistence {
         }
     }
 
-    override fun loadSealed(): String? = try {
-        read(sealedFile)
-    } catch (_: Throwable) {
-        null
+    /** A snapshot that cannot be read only costs a full read, so any failure reads as none. */
+    override fun <T> readSealed(read: (InputStream) -> T): T? {
+        if (!sealedFile.exists()) return null
+        return try {
+            encrypted(sealedFile).openFileInput().use(read)
+        } catch (_: Throwable) {
+            null
+        }
     }
 
-    override fun saveSealed(snapshot: String) {
-        runCatching { write(sealedFile, snapshot) }
-    }
+    override fun saveSealed(body: (OutputStream) -> Unit) = write(sealedFile, body)
 
     override fun clear() {
         runCatching { sealedFile.delete() }
