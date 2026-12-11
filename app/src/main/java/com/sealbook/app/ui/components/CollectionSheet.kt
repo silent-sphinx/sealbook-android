@@ -94,6 +94,7 @@ fun CollectionSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Panel,
         dragHandle = { BottomSheetDefaults.DragHandle(color = Faint) },
     ) {
