@@ -5,12 +5,14 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import com.sealbook.app.reminders.ReminderScheduler
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.PasswordPolicy
 import com.sealbook.app.data.PhraseGate
+import com.sealbook.app.data.UnlockRules
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.CertificateChange
 import com.sealbook.app.data.api.CertificateChangedException
@@ -34,6 +36,7 @@ import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.offline.OfflineStore
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -129,6 +132,9 @@ private fun networkErrorMessage(error: Throwable): String {
 /** Core takes these as UUIDs and replaces them with the server's at login. */
 private const val UNKNOWN_ID = "00000000-0000-0000-0000-000000000000"
 
+private const val OFFLINE_NOTICE =
+    "The server could not be reached. Changes are kept on this device and sync once it can be."
+
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val storage = DeviceStorage(application)
 
@@ -170,28 +176,137 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Whether [password] matches the check from this device's last sign-in; null when there is none. */
+    private fun localMatch(device: DeviceState, password: String): Boolean? {
+        val record = storage.loadPasswordCheck() ?: return null
+        return passwordCheckMatches(record, password, UnlockRules.checkContext(device))
+    }
+
     /**
-     * Opens a session, falling back to this device's vault copy when the server
-     * cannot be reached.
-     *
-     * Only a transport failure takes the offline path: a refused password or a
-     * revoked device is an answer from the server, and showing the vault anyway
-     * would turn a rejection into a successful unlock.
+     * Seals a check of [password] once the server has accepted it, so the next
+     * unlock can open the vault copy before the server answers. Best effort: a
+     * device without one waits for the server instead.
      */
-    private suspend fun openSessionOrOffline(device: DeviceState, password: String): Session {
+    private fun rememberPassword(state: DeviceState, password: String) {
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                storage.savePasswordCheck(passwordCheckSeal(password, UnlockRules.checkContext(state)))
+            } catch (t: Throwable) {
+                Log.w("SealbookAuth", "the password check could not be stored", t)
+            }
+        }
+    }
+
+    /**
+     * Opens the vault for [password].
+     *
+     * A password that matches this device's check opens the vault copy at once,
+     * and the caller signs in behind it with [connectBehind]. Otherwise the
+     * server decides, and nothing opens without it: a copy opened on a password
+     * nobody checked would make the server's refusal meaningless.
+     */
+    private suspend fun unlock(device: DeviceState, password: String): Session {
+        val matches = withContext(Dispatchers.Default) { localMatch(device, password) }
+        if (matches == true) offlineSession(device)?.let { return it }
         val session = try {
             withContext(Dispatchers.IO) { persisting(auth.login(device, password)) }
         } catch (error: Exception) {
-            // A changed certificate is an answer too: the server was reached and
-            // has to be confirmed, not papered over with the vault copy.
-            val unreachable = error is IOException || (error is ApiError && error.status == 0)
-            if (!unreachable || error is CertificateChangedException) throw error
-            offlineSession(device) ?: throw error
+            if (!UnlockRules.unreachable(error) || !localCopy.hasVault) throw error
+            throw IOException(
+                if (matches == false) {
+                    "That is not the password last used on this device, and the server can't be reached to check it."
+                } else {
+                    "The server can't be reached. This device has to sign in with it once before it can unlock offline."
+                },
+                error,
+            )
         }
-        // Held only while the session is offline, to sign in again once the
-        // network returns.
-        reconnectPassword = if (session.offline) password else null
+        rememberPassword(session.state, password)
         return session
+    }
+
+    /** The background sign-in for a session opened from the vault copy, while one runs. */
+    private var connectJob: Job? = null
+
+    /** The next sign-in retry for an offline session, waiting out its backoff. */
+    private var retryJob: Job? = null
+
+    /**
+     * Signs [session], opened from the vault copy, in with the server and hands
+     * every screen the connection. Failing for now leaves the copy open and
+     * tries again after a backoff, or sooner when the network returns or the
+     * user syncs; a refusal locks. [attempt] counts the failures so far.
+     */
+    private fun connectBehind(session: Session, password: String, attempt: Int = 0) {
+        if (connectJob?.isActive == true) return
+        retryJob?.cancel()
+        val vault = VaultStore.of(session)
+        vault.connecting(true)
+        connectJob = viewModelScope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) { persisting(auth.login(session.state, password)) }
+                if (_uiState.value.currentSession !== session) {
+                    // Locked while signing in, so the new token is not wanted.
+                    revoke(fresh)
+                    return@launch
+                }
+                vault.reconnect(fresh)
+                reconnectPassword = null
+                _uiState.update { it.copy(offlineNotice = null) }
+            } catch (t: Throwable) {
+                if (_uiState.value.currentSession !== session) return@launch
+                vault.connecting(false)
+                if (UnlockRules.retryLater(t)) {
+                    reconnectPassword = password
+                    _uiState.update { it.copy(offlineNotice = OFFLINE_NOTICE) }
+                    retryJob = viewModelScope.launch {
+                        delay(UnlockRules.reconnectDelayMs(attempt))
+                        if (_uiState.value.currentSession === session && session.offline) {
+                            connectBehind(session, password, attempt + 1)
+                        }
+                    }
+                } else {
+                    refusedBehind(t)
+                }
+            }
+        }
+    }
+
+    /**
+     * Locks after the server refused a sign-in the vault copy was already open
+     * for. A refused password means it was changed on another device, so the
+     * check and the fingerprint enrollment holding it both go.
+     */
+    private fun refusedBehind(error: Throwable) {
+        lock()
+        val stale = error is ApiError && error.status == 401
+        val hadFingerprint = biometrics.isEnrolled
+        if (stale) {
+            storage.clearPasswordCheck()
+            biometrics.clear()
+        }
+        _uiState.update {
+            it.copy(
+                certificateChange = error.certificateChange(),
+                errorMessage = when {
+                    stale && hadFingerprint ->
+                        "Your password was changed on another device. Fingerprint unlock is off; unlock with the new password."
+                    stale -> "Your password was changed on another device. Unlock with the new password."
+                    else -> error.message ?: "The server refused the sign-in"
+                },
+                biometric = it.biometric.copy(isEnrolled = biometrics.isEnrolled),
+            )
+        }
+    }
+
+    private fun revoke(session: Session) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { api.revokeSession(session.state.server, session.token) }
+            } catch (_: Throwable) {
+                // The server expires an unused token on its own.
+            }
+        }
     }
 
     /**
@@ -204,17 +319,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             VaultStore.of(current).sync()
             return
         }
-        val password = reconnectPassword ?: return
-        viewModelScope.launch {
-            try {
-                val fresh = withContext(Dispatchers.IO) { persisting(auth.login(current.state, password)) }
-                if (_uiState.value.currentSession !== current) return@launch
-                VaultStore.of(current).reconnect(fresh)
-                reconnectPassword = null
-                _uiState.update { it.copy(offlineNotice = null) }
-            } catch (_: Throwable) {
-                // Still unreachable, or refused: the vault copy stays open.
-            }
+        connectBehind(current, reconnectPassword ?: return)
+    }
+
+    /**
+     * The user asked to sync: an offline session tries signing in at once
+     * rather than waiting out its backoff, and an online one sends and re-reads.
+     */
+    fun syncNow() {
+        val current = _uiState.value.currentSession ?: return
+        if (current.offline) {
+            connectBehind(current, reconnectPassword ?: return)
+        } else {
+            VaultStore.of(current).refresh()
         }
     }
 
@@ -430,6 +547,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         password = password,
                     )
                     persisting(registered.session)
+                    rememberPassword(registered.session.state, password)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -462,24 +580,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                val session = openSessionOrOffline(device, password)
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        currentSession = session,
-                        offlineNotice = if (session.offline) {
-                            "The server could not be reached. Changes are kept on this device and sync once it can be."
-                        } else {
-                            null
-                        },
-                    )
-                }
+                showSession(unlock(device, password), password)
             } catch (t: Throwable) {
                 _uiState.update {
                     it.copy(isLoading = false, errorMessage = t.message ?: "Authentication failed", certificateChange = t.certificateChange())
                 }
             }
         }
+    }
+
+    /** Shows [session], and signs in behind it when it opened from the vault copy. */
+    private fun showSession(session: Session, password: String) {
+        _uiState.update { it.copy(isLoading = false, currentSession = session, offlineNotice = null) }
+        if (session.offline) connectBehind(session, password)
     }
 
     fun startPairJoin(username: String) {
@@ -588,6 +701,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     )
 
                     val session = persisting(auth.login(devState, password))
+                    rememberPassword(session.state, password)
 
                     _uiState.update {
                         it.copy(
@@ -638,6 +752,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         },
                     )
                     persisting(recovered.session)
+                    rememberPassword(recovered.session.state, password)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -671,6 +786,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     fun lock() {
         val active = _uiState.value.currentSession
         reconnectPassword = null
+        connectJob = null
+        retryJob?.cancel()
+        retryJob = null
         _uiState.update { it.copy(currentSession = null, queuedChanges = queuedChanges()) }
         // The shared vault cache belongs to this session; the next one reads fresh.
         active?.let { VaultStore.release(it) }
@@ -705,6 +823,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     fun persistPasswordChange(state: DeviceState) {
         _uiState.value.currentSession?.let { VaultStore.release(it) }
         storage.save(state)
+        // The old password must stop opening the vault copy. The next unlock
+        // signs in with the server and seals a check of the new one.
+        storage.clearPasswordCheck()
         // The sealed password is now the old one, and nothing on the device can tell
         // that apart from a wrong password, so the enrollment goes rather than rot.
         biometrics.clear()
@@ -879,18 +1000,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                val session = openSessionOrOffline(device, password)
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        currentSession = session,
-                        offlineNotice = if (session.offline) {
-                            "The server could not be reached. Changes are kept on this device and sync once it can be."
-                        } else {
-                            null
-                        },
-                    )
-                }
+                showSession(unlock(device, password), password)
             } catch (t: Throwable) {
                 val stale = t is ApiError && t.status == 401
                 if (stale) biometrics.clear()

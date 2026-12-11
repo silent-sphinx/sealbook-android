@@ -221,7 +221,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
-                if (vs.loaded && vs.error == null) ensureDefaultNotebook()
+                if (vs.synced && vs.error == null) ensureDefaultNotebook()
             }
         }
         vault.start()

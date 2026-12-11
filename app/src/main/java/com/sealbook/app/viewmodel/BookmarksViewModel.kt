@@ -176,7 +176,7 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
-                if (vs.loaded && vs.error == null) ensureDefaultCollection()
+                if (vs.synced && vs.error == null) ensureDefaultCollection()
             }
         }
         vault.start()

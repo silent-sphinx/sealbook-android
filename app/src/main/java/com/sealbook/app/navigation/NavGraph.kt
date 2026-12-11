@@ -559,7 +559,7 @@ fun SealbookNavGraph(
                 },
                 onSavePinned = { tabs -> PinnedTabsStore.save(tabs.map { it.feature }) },
                 onSyncNow = {
-                    VaultStore.of(session).refresh()
+                    authViewModel.syncNow()
                     if (settings.isEnabled(FeatureKey.CONTACTS)) SealbookContactSources.syncNow(context, session)
                 },
                 onLock = ::lock,

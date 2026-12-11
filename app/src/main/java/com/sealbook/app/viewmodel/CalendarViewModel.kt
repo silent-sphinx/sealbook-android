@@ -193,7 +193,7 @@ class CalendarViewModel(val session: Session) : ViewModel() {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
-                if (vs.loaded && vs.error == null) {
+                if (vs.synced && vs.error == null) {
                     ensureDefaultCalendar()
                     migrateHiddenCalendars(loaded.calendars)
                 }

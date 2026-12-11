@@ -12,6 +12,7 @@ fun syncSummary(state: VaultState): SyncSummary {
     return when {
         state.signInNeeded -> SyncSummary("Sign in again to sync", SyncTone.Problem)
         state.failed.isNotEmpty() -> SyncSummary("${state.failed.size} couldn't sync, tap to review", SyncTone.Problem)
+        state.connecting -> SyncSummary("Syncing", SyncTone.Busy)
         state.offline -> SyncSummary(listOfNotNull("Offline", waiting).joinToString(", "), SyncTone.Problem)
         state.isLoading -> SyncSummary("Syncing", SyncTone.Busy)
         state.error != null -> SyncSummary("Couldn't reach the server", SyncTone.Problem)

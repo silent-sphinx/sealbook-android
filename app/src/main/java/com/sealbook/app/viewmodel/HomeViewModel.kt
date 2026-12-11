@@ -42,7 +42,7 @@ import java.time.ZonedDateTime
 
 data class HomeUiState(
     val overview: Overview? = null,
-    /** True until the first read finishes, so an empty vault reads as empty rather than loading. */
+    /** True while there is nothing to show yet or a sync is running, for the top bar's progress rule. */
     val loading: Boolean = true,
 )
 
@@ -56,7 +56,7 @@ class HomeViewModel(session: Session) : ViewModel() {
         combine(vault.state, AccountSettingsStore.settings, clock) { vs, settings, now ->
             HomeUiState(
                 overview = OverviewRules.build(mapper.of(vs.objects), settings.enabled.toSet(), now),
-                loading = !vs.loaded,
+                loading = !vs.loaded || vs.isLoading || vs.connecting,
             )
         }
             .flowOn(Dispatchers.Default)

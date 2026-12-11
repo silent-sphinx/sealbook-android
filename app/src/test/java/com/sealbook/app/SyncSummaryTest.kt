@@ -30,6 +30,13 @@ class SyncSummaryTest {
     }
 
     @Test
+    fun aSignInBehindTheVaultCopyIsSyncingNotOffline() {
+        val summary = syncSummary(loaded.copy(offline = true, connecting = true))
+        assertEquals(SyncTone.Busy, summary.tone)
+        assertEquals("Syncing", summary.label)
+    }
+
+    @Test
     fun loadingIsBusyAndAFailedLoadIsAProblem() {
         assertEquals(SyncTone.Busy, syncSummary(VaultState()).tone)
         assertEquals(SyncTone.Problem, syncSummary(loaded.copy(error = RuntimeException())).tone)

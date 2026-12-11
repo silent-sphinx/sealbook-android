@@ -115,7 +115,7 @@ class DriveViewModel(val session: Session) : ViewModel() {
         viewModelScope.launch {
             vault.state.collect { vs ->
                 applyLoaded(mapper.of(vs.objects), vs)
-                if (vs.loaded && vs.error == null) ensureRoot()
+                if (vs.synced && vs.error == null) ensureRoot()
             }
         }
         vault.start()

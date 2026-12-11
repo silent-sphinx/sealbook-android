@@ -139,7 +139,7 @@ class TasksViewModel(
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
-                if (vs.loaded && vs.error == null) ensureDefaultList()
+                if (vs.synced && vs.error == null) ensureDefaultList()
             }
         }
         vault.start()
