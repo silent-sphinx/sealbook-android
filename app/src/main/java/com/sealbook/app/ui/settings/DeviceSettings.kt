@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Extension
@@ -145,6 +146,7 @@ private fun iconFor(kind: CoreDeviceKind): ImageVector = when (kind) {
     CoreDeviceKind.FIREFOX -> Icons.Default.Extension
     CoreDeviceKind.ANDROID -> Icons.Default.PhoneAndroid
     CoreDeviceKind.CLI -> Icons.Default.Terminal
+    CoreDeviceKind.DESKTOP -> Icons.Default.Computer
     CoreDeviceKind.UNKNOWN -> Icons.Default.Devices
 }
 
