@@ -689,6 +689,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_android_checksum_func_open_object(
     ): Int
+    external fun uniffi_sealbook_android_checksum_func_password_check_matches(
+    ): Int
+    external fun uniffi_sealbook_android_checksum_func_password_check_seal(
+    ): Int
     external fun uniffi_sealbook_android_checksum_func_roster_seal_device(
     ): Int
     external fun uniffi_sealbook_android_checksum_func_rotation_sign(
@@ -758,6 +762,10 @@ internal object UniffiLib {
     external fun uniffi_sealbook_android_fn_func_object_content_digest(`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_open_object(`ckB64`: RustBuffer.ByValue,`objectId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,`paddedSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_android_fn_func_password_check_matches(`record`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_sealbook_android_fn_func_password_check_seal(`password`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_android_fn_func_roster_seal_device(`collectionId`: RustBuffer.ByValue,`rosterSeq`: Long,`keyEpoch`: Long,`devicesJson`: RustBuffer.ByValue,`phraseMldsaPkB64`: RustBuffer.ByValue,`phraseEd25519PkB64`: RustBuffer.ByValue,`signerDeviceId`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -913,6 +921,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_open_object() and 0xFFFF) != 27352) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_password_check_matches() and 0xFFFF) != 8191) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_android_checksum_func_password_check_seal() and 0xFFFF) != 646) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_android_checksum_func_roster_seal_device() and 0xFFFF) != 53954) {
@@ -2956,6 +2970,45 @@ public object FfiConverterSequenceTypeSafetyFinding: FfiConverterRustBuffer<List
         FfiConverterString.lower(`nonceB64`),
         FfiConverterString.lower(`ciphertextB64`),
         FfiConverterULong.lower(`paddedSize`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether `password` is the one `record` was sealed under for `context`. An
+         * unreadable record or an unknown suite is no match, never an error, so the
+         * caller falls back to asking the server.
+         */ fun `passwordCheckMatches`(`record`: kotlin.String, `password`: kotlin.String, `context`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_password_check_matches(
+    
+        
+        FfiConverterString.lower(`record`),
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`context`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A record that tells whether a typed password is the one this device last
+         * signed in with, so the vault copy can be opened before the server answers.
+         *
+         * Stretched with the same Argon2id suite desktop seals its records under.
+         * `context` binds the record to one account and device: pass the same text to
+         * [`password_check_matches`]. Slow on purpose, so call it off the main thread.
+         */
+    @Throws(CryptoException::class) fun `passwordCheckSeal`(`password`: kotlin.String, `context`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CryptoException) { _status ->
+    UniffiLib.uniffi_sealbook_android_fn_func_password_check_seal(
+    
+        
+        FfiConverterString.lower(`password`),
+        FfiConverterString.lower(`context`),_status)
 }
     )
     }

@@ -68,7 +68,7 @@ fun CalendarListSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Line) },
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Faint) },
     ) {
         Column(
             modifier = Modifier
@@ -166,7 +166,7 @@ fun CalendarListSheet(
             }
 
             if (showTasks != null) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), thickness = 1.dp, color = Line)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), thickness = 1.dp, color = SealbookTheme.colors.divider)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -371,7 +371,6 @@ fun CalendarEditDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-        containerColor = Panel,
         title = {
             Text(
                 text = if (editing != null) "Edit calendar" else "New calendar",
@@ -419,7 +418,7 @@ fun CalendarEditDialog(
                             checkedTrackColor = Accent,
                             uncheckedThumbColor = TextMuted,
                             uncheckedTrackColor = Surface,
-                            uncheckedBorderColor = Line,
+                            uncheckedBorderColor = SealbookTheme.colors.dividerStrong,
                         ),
                     )
                 }
@@ -473,7 +472,7 @@ fun CalendarEditDialog(
                                 checkedTrackColor = Accent,
                                 uncheckedThumbColor = TextMuted,
                                 uncheckedTrackColor = Surface,
-                                uncheckedBorderColor = Line,
+                                uncheckedBorderColor = SealbookTheme.colors.dividerStrong,
                             ),
                         )
                     }
@@ -505,7 +504,6 @@ fun CalendarEditDialog(
     if (confirmDelete && onDelete != null && editing != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = Panel,
             title = { Text("Delete calendar", color = TextPrimary) },
             text = {
                 Text(
@@ -545,7 +543,6 @@ fun CalendarEditDialog(
 fun CalendarProgressDialog(title: String, description: String, current: Int, total: Int) {
     AlertDialog(
         onDismissRequest = {},
-        containerColor = Panel,
         title = { Text(title, color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column {

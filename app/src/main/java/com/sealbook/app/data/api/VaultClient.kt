@@ -7,7 +7,14 @@ import com.sealbook.app.data.offline.emptyVault
 import com.sealbook.app.data.model.VaultExport
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.model.Session
+import android.util.Log
+import com.squareup.moshi.JsonDataException
+import com.squareup.moshi.JsonReader
+import com.squareup.moshi.JsonWriter
 import kotlin.coroutines.cancellation.CancellationException
+import okio.buffer
+import okio.sink
+import okio.source
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -158,7 +165,7 @@ class VaultClient(
      * ciphertexts and does not grow across refreshes. Reads are serialized by the
      * repository, so a plain field needs no further guarding.
      */
-    private var openedCache: Map<String, RowOutcome> = emptyMap()
+    private var openedCache: Map<RowKey, RowOutcome> = emptyMap()
 
     /**
      * The full set of sealed rows as last verified, tombstones included, and the
@@ -181,9 +188,15 @@ class VaultClient(
      * re-hashes only the rows whose ciphertext changed. Rebuilt each read from the
      * rows served, like [openedCache].
      */
-    private var digestCache: Map<String, String> = emptyMap()
+    private var digestCache: Map<RowKey, String> = emptyMap()
 
-    private fun cacheKey(id: String, ciphertext: String) = "$id\u0000$ciphertext"
+    /**
+     * Holds the served strings by reference rather than concatenating them, so a
+     * cache does not keep a second copy of every ciphertext in the vault.
+     */
+    private data class RowKey(val id: String, val ciphertext: String)
+
+    private fun cacheKey(id: String, ciphertext: String) = RowKey(id, ciphertext)
 
     private data class ManifestState(
         val plan: ManifestPlan,
@@ -493,39 +506,111 @@ class VaultClient(
         if (hydrated) return
         hydrated = true
         if (sealedCache != null) return
-        val text = sealedStore?.loadSealed() ?: return
-        runCatching {
-            val snapshot = JSONObject(text)
-            if (snapshot.getString("collection_id") != collectionId) return
-            val rows = snapshot.getJSONArray("rows")
-            val loaded = (0 until rows.length()).map { sealedRowOf(rows.getJSONObject(it)) }
-            sealedEpoch = snapshot.getLong("key_epoch").toULong()
-            sealedCache = loaded
-        }
+        // A snapshot that does not parse only costs a full read.
+        val snapshot = try {
+            sealedStore?.readSealed { input -> JsonReader.of(input.source().buffer()).use(::readSnapshot) }
+        } catch (_: Exception) {
+            null
+        } ?: return
+        if (snapshot.collectionId != collectionId) return
+        sealedEpoch = snapshot.keyEpoch
+        sealedCache = snapshot.rows
     }
 
+    private class SealedSnapshot(val collectionId: String, val keyEpoch: ULong, val rows: List<SealedRow>)
+
+    private fun readSnapshot(json: JsonReader): SealedSnapshot {
+        var collection: String? = null
+        var keyEpoch: ULong? = null
+        var rows: List<SealedRow>? = null
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "collection_id" -> collection = json.nextString()
+                "key_epoch" -> keyEpoch = json.nextLong().toULong()
+                "rows" -> rows = buildList {
+                    json.beginArray()
+                    while (json.hasNext()) add(readSealedRow(json))
+                    json.endArray()
+                }
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return SealedSnapshot(
+            collectionId = collection ?: throw JsonDataException("snapshot has no collection_id"),
+            keyEpoch = keyEpoch ?: throw JsonDataException("snapshot has no key_epoch"),
+            rows = rows ?: throw JsonDataException("snapshot has no rows"),
+        )
+    }
+
+    private fun readSealedRow(json: JsonReader): SealedRow {
+        var id: String? = null
+        var revision = 0L
+        var tombstone = false
+        var nonce = ""
+        var ciphertext = ""
+        var paddedSize = 0L
+        var contentType = ""
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "id" -> id = json.nextString()
+                "revision" -> revision = json.nextLong()
+                "tombstone" -> tombstone = json.nextBoolean()
+                "nonce" -> nonce = json.nextString()
+                "ciphertext" -> ciphertext = json.nextString()
+                "padded_size" -> paddedSize = json.nextLong()
+                "content_type" -> contentType = json.nextString()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return SealedRow(
+            id = id ?: throw JsonDataException("snapshot row has no id"),
+            revision = revision.toULong(),
+            tombstone = tombstone,
+            nonce = nonce,
+            ciphertext = ciphertext,
+            paddedSize = paddedSize.toULong(),
+            contentType = contentType,
+        )
+    }
+
+    /**
+     * Best effort, as the snapshot only spares the next launch a full read. It is
+     * written as a stream: built as one string it is the size of every ciphertext
+     * in the vault, which on a large vault can be more than the heap has free.
+     */
     private fun persistSealed(rows: List<SealedRow>, keyEpoch: ULong) {
         val store = sealedStore ?: return
-        val array = JSONArray()
-        for (row in rows) {
-            array.put(
-                JSONObject()
-                    .put("id", row.id)
-                    .put("revision", row.revision.toLong())
-                    .put("tombstone", row.tombstone)
-                    .put("nonce", row.nonce)
-                    .put("ciphertext", row.ciphertext)
-                    .put("padded_size", row.paddedSize.toLong())
-                    .put("content_type", row.contentType)
-            )
+        try {
+            store.saveSealed { output ->
+                val sink = output.sink().buffer()
+                val json = JsonWriter.of(sink)
+                json.beginObject()
+                json.name("collection_id").value(collectionId)
+                json.name("key_epoch").value(keyEpoch.toLong())
+                json.name("rows").beginArray()
+                for (row in rows) {
+                    json.beginObject()
+                    json.name("id").value(row.id)
+                    json.name("revision").value(row.revision.toLong())
+                    json.name("tombstone").value(row.tombstone)
+                    json.name("nonce").value(row.nonce)
+                    json.name("ciphertext").value(row.ciphertext)
+                    json.name("padded_size").value(row.paddedSize.toLong())
+                    json.name("content_type").value(row.contentType)
+                    json.endObject()
+                }
+                json.endArray()
+                json.endObject()
+                // Flushed rather than closed: the store owns the stream and closes it.
+                json.flush()
+            }
+        } catch (t: Throwable) {
+            Log.w("SealbookVault", "the sealed snapshot was not stored; the next launch reads in full", t)
         }
-        store.saveSealed(
-            JSONObject()
-                .put("collection_id", collectionId)
-                .put("key_epoch", keyEpoch.toLong())
-                .put("rows", array)
-                .toString()
-        )
     }
 
     /**
@@ -590,7 +675,7 @@ class VaultClient(
         )
         val current = keep.map { rawRows[it.toInt()] }
 
-        val nextDigests = HashMap<String, String>(current.size)
+        val nextDigests = HashMap<RowKey, String>(current.size)
         fun digestOf(row: SealedRow): String {
             val key = cacheKey(row.id, row.ciphertext)
             val digest = digestCache[key] ?: objectContentDigest(row.nonce, row.ciphertext)
@@ -705,8 +790,8 @@ class VaultClient(
      * Opened payloads from the stored vault copy, for rows at the revision it
      * holds, so a relaunch does not decrypt every object again.
      */
-    private fun seedOpened(live: List<SealedRow>, known: Map<String, LocalObject>): Map<String, RowOutcome> {
-        val seeded = HashMap<String, RowOutcome>()
+    private fun seedOpened(live: List<SealedRow>, known: Map<String, LocalObject>): Map<RowKey, RowOutcome> {
+        val seeded = HashMap<RowKey, RowOutcome>()
         for (row in live) {
             val copy = known[row.id] ?: continue
             if (copy.revision != row.revision) continue
@@ -751,7 +836,7 @@ class VaultClient(
         }
         // Only the ciphertexts just served are kept, and an unreadable row is
         // left out so the next read retries it.
-        val nextCache = HashMap<String, RowOutcome>(live.size)
+        val nextCache = HashMap<RowKey, RowOutcome>(live.size)
         for (index in live.indices) {
             val result = opened[index] ?: continue
             if (result !is RowOutcome.Unreadable) nextCache[keys[index]] = result

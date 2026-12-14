@@ -33,6 +33,8 @@ import com.sealbook.app.ui.components.CollectionRow
 import com.sealbook.app.ui.components.CollectionSheet
 import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.theme.*
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.PickSlot
 
 /** The notebook list, on the shared [CollectionSheet], and the notebook picker. */
 @Composable
@@ -132,7 +134,6 @@ private fun MoveNotebookDialog(
     }
     AlertDialog(
         onDismissRequest = close,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move ${notebook.name}", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -169,7 +170,6 @@ private fun DeleteNotebookDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete notebook", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -243,7 +243,6 @@ fun DeleteNoteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete note", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -284,7 +283,6 @@ fun MoveNoteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move \"${note.title}\"", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -368,7 +366,6 @@ fun NotesImportExportDialog(
     noteCount: Int,
     onDismiss: () -> Unit,
     onExport: (NoteExport.Format, String?) -> NoteExport.ExportData,
-    onImport: (String, String, String) -> Unit,
 ) {
     val context = LocalContext.current
     var pending by remember { mutableStateOf<NoteExport.ExportData?>(null) }
@@ -389,21 +386,10 @@ fun NotesImportExportDialog(
         onDismiss()
     }
 
-    val openLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "import.md"
-            val content = context.contentResolver.openInputStream(uri)?.use { stream ->
-                stream.readBytes().toString(Charsets.UTF_8)
-            }
-            if (content != null) onImport(name, content, target)
-        }
-    }
+    val picks = LocalFilePicks.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Import and export notes", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -436,7 +422,7 @@ fun NotesImportExportDialog(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(thickness = 1.dp, color = Line)
+                HorizontalDivider(thickness = 1.dp, color = Divider)
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text("Import into", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
@@ -460,7 +446,9 @@ fun NotesImportExportDialog(
                 SbButton(
                     text = "Choose a file",
                     onClick = {
-                        openLauncher.launch(arrayOf("text/markdown", "text/plain", "application/json", "*/*"))
+                        picks.pick(PickSlot.NOTES_FILE, listOf(target)) {
+                            document.launch(arrayOf("text/markdown", "text/plain", "application/json", "*/*"))
+                        }
                     },
                 )
             }

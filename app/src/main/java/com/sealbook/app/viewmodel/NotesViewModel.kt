@@ -221,7 +221,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
             vault.state.collect { vs ->
                 val loaded = mapper.of(vs.objects)
                 applyLoaded(loaded, vs)
-                if (vs.loaded && vs.error == null) ensureDefaultNotebook()
+                if (vs.synced && vs.error == null) ensureDefaultNotebook()
             }
         }
         vault.start()
@@ -261,6 +261,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
     private fun applyLoaded(loaded: LoadedNotes, vs: VaultState) {
         _uiState.update { state ->
             val ids = loaded.notebooks.map { it.id }.toSet()
+            val openRemoved = state.openNoteId?.let { NoteTree.wasRemoved(it, state.notes, loaded.notes) } == true
             state.copy(
                 isLoading = vs.isLoading,
                 // A fresh read clears the previous load error; a failed one shows it.
@@ -286,12 +287,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 },
                 // Likewise a note deleted elsewhere closes the editor rather
                 // than leaving it on a note that no longer exists.
-                openNoteId = state.openNoteId?.takeIf { id -> loaded.notes.any { it.id == id } },
-                draft = if (state.openNoteId != null && loaded.notes.none { it.id == state.openNoteId }) {
-                    null
-                } else {
-                    state.draft
-                },
+                openNoteId = state.openNoteId.takeUnless { openRemoved },
+                draft = state.draft.takeUnless { openRemoved },
             )
         }
     }
@@ -347,12 +344,15 @@ class NotesViewModel(val session: Session) : ViewModel() {
      * repeated writes are updates to one object instead of a race to create
      * several.
      */
-    fun newNote(parentId: String? = null) {
-        val notebookId = _uiState.value.selectedNotebookId.takeIf { it != ALL_NOTEBOOKS }
-            ?: DEFAULT_NOTEBOOK_ID
+    fun newNote(
+        parentId: String? = null,
+        id: String = newUuid(),
+        notebookId: String = _uiState.value.selectedNotebookId.takeIf { it != ALL_NOTEBOOKS }
+            ?: DEFAULT_NOTEBOOK_ID,
+    ) {
         _uiState.update {
             it.copy(
-                openNoteId = newUuid(),
+                openNoteId = id,
                 draft = NoteSerialization.emptyNoteDraft(notebookId).copy(parentId = parentId),
                 errorMessage = null,
                 saveState = NoteSaveState.Clean,
@@ -437,6 +437,16 @@ class NotesViewModel(val session: Session) : ViewModel() {
         val shown = Markdown.attachmentIds(draft.body)
         val kept = draft.attachments.filter { it.id in shown }
         return if (kept.size == draft.attachments.size) draft else draft.copy(attachments = kept)
+    }
+
+    /** Writes anything unsaved now, ahead of leaving for another app. */
+    fun saveUnsavedDraft() {
+        val state = _uiState.value
+        val draft = state.draft ?: return
+        val id = state.openNoteId ?: return
+        if (state.saveState == NoteSaveState.Clean || !isWorthSaving(draft)) return
+        autosave?.cancel()
+        saveNow(id, draft, announce = false)
     }
 
     /** Flips the task on [line] of the open note's body. */

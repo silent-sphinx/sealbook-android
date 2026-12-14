@@ -126,7 +126,22 @@ class DeviceStorage(context: Context) {
     /** The server this device talks to, enrolled or not. */
     fun currentServer(): String? = load()?.server ?: loadServer()
 
+    /**
+     * The record that checks a typed password against the one this device last
+     * signed in with. Cleared with the device, and on a password change, which
+     * would otherwise let the old password open the vault copy.
+     */
+    fun loadPasswordCheck(): String? = prefs.getString("password_check", null)
+
+    fun savePasswordCheck(record: String) {
+        prefs.edit().putString("password_check", record).apply()
+    }
+
+    fun clearPasswordCheck() {
+        prefs.edit().remove("password_check").apply()
+    }
+
     fun clear() {
-        prefs.edit().remove("device").apply()
+        prefs.edit().remove("device").remove("password_check").apply()
     }
 }

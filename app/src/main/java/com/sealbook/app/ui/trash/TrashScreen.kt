@@ -7,6 +7,12 @@ import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.components.MessageBanners
 import com.sealbook.app.ui.components.SealbookTopBar
+import com.sealbook.app.ui.components.SegmentedControl
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import com.sealbook.app.ui.theme.FontSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,7 +45,10 @@ import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.restore
 import com.sealbook.app.ui.theme.Background
 import com.sealbook.app.ui.theme.Danger
-import com.sealbook.app.ui.theme.Line
+import com.sealbook.app.ui.theme.Accent
+import com.sealbook.app.ui.theme.Faint
+import com.sealbook.app.ui.theme.SealbookTheme
+import com.sealbook.app.ui.theme.Space
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
 import kotlinx.coroutines.Dispatchers
@@ -75,16 +84,29 @@ internal fun trashCaption(entry: TrashEntry): String {
     return "$kind$inside · $left"
 }
 
+private val TAB_LABEL = mapOf(
+    TrashTab.CONTACTS to "Contacts",
+    TrashTab.CALENDAR to "Calendar",
+    TrashTab.NOTES to "Notes",
+    TrashTab.BOOKMARKS to "Bookmarks",
+    TrashTab.TASKS to "Tasks",
+    TrashTab.DRIVE to "Drive",
+)
+
 private sealed interface Pending {
     data class One(val entry: TrashEntry) : Pending
     data object All : Pending
 }
 
-/** One tab's trash: what was deleted from it, with restore and delete forever. */
+/**
+ * The trash, one section at a time: what was deleted from it, with restore and
+ * delete forever. Opens on [initial]; [tabs] are the sections that can be switched to.
+ */
 @Composable
-fun TrashScreen(session: Session, tab: TrashTab, onBack: () -> Unit) {
+fun TrashScreen(session: Session, initial: TrashTab, tabs: List<TrashTab>, onBack: () -> Unit) {
     val repository = remember(session) { VaultStore.of(session) }
     val state by repository.state.collectAsState()
+    var tab by rememberSaveable { mutableStateOf(initial) }
     val entries = remember(state.trash, tab) { TrashRules.entries(state.trash, tab) }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -114,10 +136,20 @@ fun TrashScreen(session: Session, tab: TrashTab, onBack: () -> Unit) {
                 onBack = onBack,
                 actions = {
                     TextButton(onClick = { pending = Pending.All }, enabled = !busy && entries.isNotEmpty()) {
-                        Text("Empty trash", color = if (entries.isEmpty()) TextMuted else Danger)
+                        Text("Empty", color = if (entries.isEmpty()) Faint else Danger, fontSize = FontSize.Small)
                     }
                 },
-            )
+            ) {
+                if (tabs.size > 1) {
+                    SegmentedControl(
+                        options = tabs,
+                        selected = tab,
+                        label = { TAB_LABEL.getValue(it) },
+                        onSelect = { tab = it },
+                        modifier = Modifier.padding(start = Space.Lg, end = Space.Lg, top = Space.Xs, bottom = 10.dp),
+                    )
+                }
+            }
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
@@ -125,28 +157,46 @@ fun TrashScreen(session: Session, tab: TrashTab, onBack: () -> Unit) {
             if (entries.isEmpty()) {
                 EmptyState(
                     icon = Icons.Default.Delete,
-                    title = "The trash is empty",
+                    title = "Nothing from ${TAB_LABEL.getValue(tab)} in the trash",
                     body = "Deleted items wait here for 30 days, then are deleted for good.",
                 )
             } else {
-                LazyColumn {
+                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(entries, key = { it.root.id }) { entry ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 60.dp)
+                                .padding(start = Space.Lg + 4.dp, end = Space.Sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(entry.title, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1)
-                                Text(trashCaption(entry), color = TextMuted, fontSize = FontSize.Caption)
+                            Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text(
+                                    entry.title,
+                                    color = TextPrimary,
+                                    fontSize = FontSize.Body,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    trashCaption(entry),
+                                    color = TextMuted,
+                                    fontSize = FontSize.Caption,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
                             }
                             TextButton(onClick = { run { repository.restore(entry.root.id) } }, enabled = !busy) {
-                                Text("Restore", color = TextPrimary)
+                                Text("Restore", color = Accent, fontSize = FontSize.Small, fontWeight = FontWeight.Medium)
                             }
                             TextButton(onClick = { pending = Pending.One(entry) }, enabled = !busy) {
-                                Text("Delete", color = Danger)
+                                Text("Delete", color = Danger, fontSize = FontSize.Small)
                             }
                         }
-                        HorizontalDivider(thickness = 1.dp, color = Line)
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = SealbookTheme.colors.dividerSoft,
+                            modifier = Modifier.padding(horizontal = Space.Lg),
+                        )
                     }
                 }
             }
@@ -171,7 +221,7 @@ fun TrashScreen(session: Session, tab: TrashTab, onBack: () -> Unit) {
             onDismiss = { pending = null },
         )
         Pending.All -> ConfirmDialog(
-            heading = "Empty the trash?",
+            heading = "Empty the ${TAB_LABEL.getValue(tab)} trash?",
             body = "${entries.size} item${if (entries.size == 1) "" else "s"}, and everything inside them, " +
                 "will be deleted from every device. This cannot be undone.",
             confirmLabel = "Empty trash",

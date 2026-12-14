@@ -30,5 +30,5 @@ object Control {
     val TouchTarget = 48.dp
 
     /** The title row of every screen's header. */
-    val TopBar = 48.dp
+    val TopBar = 56.dp
 }

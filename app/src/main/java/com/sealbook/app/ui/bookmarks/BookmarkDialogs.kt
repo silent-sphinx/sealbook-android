@@ -109,7 +109,7 @@ fun BookmarkFormSheet(
                     .fillMaxWidth()
                     .clip(Radius.Md)
                     .background(Background)
-                    .border(1.dp, Line, Radius.Md)
+                    .border(1.dp, DividerStrong, Radius.Md)
                     .clickable { showCollections = true }
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -284,7 +284,6 @@ fun MoveBookmarkDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move bookmark", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -337,7 +336,6 @@ private fun MoveCollectionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move collection", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -403,7 +401,6 @@ private fun DeleteCollectionDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete collection", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -442,7 +439,6 @@ fun DeleteBookmarkDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete bookmark", color = TextPrimary, fontSize = FontSize.Title) },
         text = {

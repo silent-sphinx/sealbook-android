@@ -6,6 +6,7 @@ import java.lang.reflect.Constructor
 import java.lang.reflect.Modifier
 import java.lang.reflect.ParameterizedType
 import java.lang.reflect.Type
+import kotlin.reflect.full.primaryConstructor
 
 /**
  * Converts between the fixtures' snake_case JSON and core's generated records,
@@ -96,8 +97,13 @@ object CoreJson {
         val fields = fieldsOf(type)
         val constructor: Constructor<*> = type.declaredConstructors.first { it.parameterCount == fields.size }
             .also { it.isAccessible = true }
+        val required = type.kotlin.primaryConstructor?.parameters.orEmpty()
+            .filter { !it.type.isMarkedNullable }.mapNotNull { it.name }.toSet()
         val args = constructor.genericParameterTypes.mapIndexed { index, generic ->
-            convert(rawOf(generic), generic, json.opt(snake(fields[index].name)))
+            val name = fields[index].name
+            val value = convert(rawOf(generic), generic, json.opt(snake(name)))
+            // A missing string core reads with #[serde(default)] arrives as "".
+            if (value == null && rawOf(generic) == String::class.java && name in required) "" else value
         }
         return constructor.newInstance(*args.toTypedArray())
     }

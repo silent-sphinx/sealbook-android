@@ -95,6 +95,22 @@ class NoteTreeTest {
     }
 
     @Test
+    fun aNewNoteNotYetWrittenHasNotBeenRemoved() {
+        val others = listOf(note("a"))
+        assertFalse(NoteTree.wasRemoved("new", before = others, after = others))
+    }
+
+    @Test
+    fun aNoteIsRemovedOnlyOnceItHasBeenReadAndThenIsGone() {
+        val with = listOf(note("a"), note("b"))
+        val without = listOf(note("a"))
+
+        assertTrue(NoteTree.wasRemoved("b", before = with, after = without))
+        assertFalse(NoteTree.wasRemoved("b", before = with, after = with))
+        assertFalse(NoteTree.wasRemoved("b", before = without, after = with))
+    }
+
+    @Test
     fun ancestorsRunNearestFirst() {
         val notes = listOf(note("a"), note("b", parent = "a"), note("c", parent = "b"))
         assertEquals(listOf("b", "a"), NoteTree.ancestorsOf(notes, "c"))

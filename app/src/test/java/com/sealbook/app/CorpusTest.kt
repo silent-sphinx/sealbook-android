@@ -21,6 +21,8 @@ import uniffi.sealbook_core.CoreAccountSettingsDraft
 import uniffi.sealbook_core.CoreAddressBookDraft
 import uniffi.sealbook_core.CoreBookmarkCollection
 import uniffi.sealbook_core.CoreBookmarkCollectionDraft
+import uniffi.sealbook_core.CoreChatConversationDraft
+import uniffi.sealbook_core.CoreChatPartDraft
 import uniffi.sealbook_core.CoreDriveFileDraft
 import uniffi.sealbook_core.CoreDriveFolderDraft
 import uniffi.sealbook_core.CoreBookmarkDraft
@@ -45,6 +47,10 @@ import uniffi.sealbook_core.addressBookParse
 import uniffi.sealbook_core.addressBookWrite
 import uniffi.sealbook_core.payloadUpgrade
 import uniffi.sealbook_core.bookmarkCollectionParse
+import uniffi.sealbook_core.chatConversationParse
+import uniffi.sealbook_core.chatConversationWrite
+import uniffi.sealbook_core.chatPartParse
+import uniffi.sealbook_core.chatPartWrite
 import uniffi.sealbook_core.driveFileParse
 import uniffi.sealbook_core.driveFileWrite
 import uniffi.sealbook_core.driveFolderParse
@@ -167,6 +173,10 @@ class CorpusTest {
         "drive_file.parse" to { a -> driveFileParse(a[0] as String, a[1] as String) },
         "drive_folder.write" to { a -> driveFolderWrite(record<CoreDriveFolderDraft>(a[0]), a[1] as String) },
         "drive_folder.parse" to { a -> driveFolderParse(a[0] as String, a[1] as String) },
+        "chat_conversation.write" to { a -> chatConversationWrite(record<CoreChatConversationDraft>(a[0]), a[1] as String) },
+        "chat_conversation.parse" to { a -> chatConversationParse(a[0] as String, a[1] as String) },
+        "chat_part.write" to { a -> chatPartWrite(record<CoreChatPartDraft>(a[0]), a[1] as String) },
+        "chat_part.parse" to { a -> chatPartParse(a[0] as String, a[1] as String) },
         "payload.upgrade" to { a -> payloadUpgrade(a[0] as String, a[1] as String) },
         "address_book.parse" to { a -> addressBookParse(a[0] as String, a[1] as String) },
         "settings.write" to { a -> settingsWrite(record<CoreAccountSettingsDraft>(a[0])) },

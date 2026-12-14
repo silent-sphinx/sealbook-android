@@ -207,7 +207,7 @@ fun TaskFormSheet(
                     modifier = Modifier
                         .clip(Radius.Md)
                         .background(if (selected) AccentGlow else Surface)
-                        .border(1.dp, if (selected) AccentDim else Line, Radius.Md)
+                        .border(1.dp, if (selected) AccentDim else DividerStrong, Radius.Md)
                         .clickable(enabled = writable) {
                             onEdit { it.copy(priority = value.takeIf { p -> p > 0u }) }
                         }
@@ -224,7 +224,7 @@ fun TaskFormSheet(
                     .fillMaxWidth()
                     .clip(Radius.Md)
                     .background(Background)
-                    .border(1.dp, Line, Radius.Md)
+                    .border(1.dp, DividerStrong, Radius.Md)
                     .clickable(enabled = writable) { showLists = true }
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -315,7 +315,7 @@ private fun FieldButton(text: String, enabled: Boolean, modifier: Modifier = Mod
         modifier = modifier
             .clip(Radius.Md)
             .background(Background)
-            .border(1.dp, Line, Radius.Md)
+            .border(1.dp, DividerStrong, Radius.Md)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
     )
@@ -353,7 +353,6 @@ fun MoveTaskDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move \"${task.title}\"", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -400,7 +399,6 @@ internal fun MoveOption(label: String, depth: Int, tone: Color?, onClick: () -> 
 fun DeleteTaskDialog(task: Task, subtaskCount: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete task", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -489,7 +487,6 @@ private fun MoveListDialog(
     }
     AlertDialog(
         onDismissRequest = close,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Move ${list.name}", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -525,7 +522,6 @@ private fun DeleteListDialog(
     val childCount = lists.count { it.parentId == list.id }
     AlertDialog(
         onDismissRequest = close,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Delete list", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
@@ -556,5 +552,7 @@ private fun DeleteListDialog(
 }
 
 /** The due line's colour: red once a task is overdue. */
+@Composable
+@ReadOnlyComposable
 internal fun dueTone(task: Task, now: java.time.Instant, zone: ZoneId): Color =
     if (TaskTime.isOverdue(task, now, zone)) Danger else TextMuted

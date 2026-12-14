@@ -52,8 +52,19 @@ private const val REMINDER_DEBOUNCE_MS = 500L
 data class VaultState(
     val objects: List<VaultObject> = emptyList(),
     val isLoading: Boolean = true,
-    /** True once a read has completed, so an empty vault reads as empty rather than loading. */
+    /**
+     * True once there is something to show: this device's vault copy or a
+     * completed read. An empty vault then reads as empty rather than loading.
+     */
     val loaded: Boolean = false,
+    /**
+     * True once this session has read the server. A write decided from
+     * [objects], such as creating a missing default, waits for it, since the
+     * vault copy may predate what another device has written since.
+     */
+    val synced: Boolean = false,
+    /** True while the session that opened from the vault copy signs in behind it. */
+    val connecting: Boolean = false,
     /** The last load's failure, formatted per screen by the caller. */
     val error: Throwable? = null,
     /** Whether the session holds no connection, so writes only queue. */
@@ -129,7 +140,8 @@ class VaultRepository(val session: Session) {
     }
 
     /**
-     * Shows this device's copy at once, then reads the server.
+     * Shows this device's copy at once, as loaded when there is one, then reads
+     * the server.
      *
      * Idempotent: the first screen to come up starts the read, and the others
      * attach to the same flow rather than starting their own.
@@ -138,7 +150,7 @@ class VaultRepository(val session: Session) {
     fun start() {
         if (started) return
         started = true
-        scope.launch { showLocal(loaded = session.offline) }
+        scope.launch { showLocal(loaded = session.offline || store.hasVault) }
         refresh()
     }
 
@@ -173,7 +185,9 @@ class VaultRepository(val session: Session) {
             _state.update { it.copy(isLoading = true, error = null) }
             try {
                 var unreadable = 0
-                if (!session.offline) {
+                // Taken once: a reconnect can bring the session online mid-read.
+                val read = !session.offline
+                if (read) {
                     sendQueued()
                     // Under the flush's lock, so a read never overlaps a write's
                     // manifest and mistakes the older sequence for a rollback.
@@ -182,8 +196,8 @@ class VaultRepository(val session: Session) {
                     if (copy != queue.vault) queue.setVault(copy)
                 }
                 showLocal()
-                _state.update { it.copy(isLoading = false, error = null) }
-                if (!session.offline) {
+                _state.update { it.copy(isLoading = false, error = null, synced = it.synced || read) }
+                if (read) {
                     labelThisDevice()
                     // A row this device could not open may reference a photo.
                     if (unreadable == 0) {
@@ -306,10 +320,15 @@ class VaultRepository(val session: Session) {
         }
     }
 
+    /** Shows a sign-in running behind the vault copy as a sync in progress. */
+    fun connecting(running: Boolean) {
+        _state.update { it.copy(connecting = running) }
+    }
+
     /** Takes a reconnected session's credentials, then sends and re-reads. */
     fun reconnect(fresh: Session) {
         session.adopt(fresh)
-        _state.update { it.copy(offline = false, signInNeeded = false) }
+        _state.update { it.copy(offline = false, signInNeeded = false, connecting = false) }
         refresh()
     }
 

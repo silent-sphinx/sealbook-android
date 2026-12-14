@@ -3,6 +3,7 @@ package com.sealbook.app.data.drive
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.api.ChunkSource
@@ -28,7 +29,6 @@ import uniffi.sealbook_core.CoreNoteAttachment
 import uniffi.sealbook_core.attachmentLimits
 import uniffi.sealbook_core.fileAttachmentPlan
 import java.io.File
-import java.io.FileInputStream
 import java.nio.ByteBuffer
 
 enum class TransferState { RUNNING, DONE, FAILED }
@@ -207,7 +207,9 @@ object DriveTransfers {
 
     private fun uriSource(resolver: ContentResolver, uri: Uri): ChunkSource {
         val pfd = resolver.openFileDescriptor(uri, "r") ?: error("This file cannot be opened.")
-        val channel = FileInputStream(pfd.fileDescriptor).channel
+        // The stream must own the descriptor: an unreferenced one is closed by the
+        // garbage collector, partway through the upload.
+        val channel = ParcelFileDescriptor.AutoCloseInputStream(pfd).channel
         return ChunkSource { start, end ->
             val buffer = ByteBuffer.allocate((end - start).toInt())
             var at = start

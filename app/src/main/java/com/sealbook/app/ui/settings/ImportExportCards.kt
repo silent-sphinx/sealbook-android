@@ -11,7 +11,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -27,6 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.OnFilesPicked
+import com.sealbook.app.ui.components.PickSlot
 
 /** A file an export hands to the system's save dialog. */
 internal data class ExportFile(val filename: String, val mimeType: String, val text: String)
@@ -57,6 +59,8 @@ fun getFileSizeFromUri(context: Context, uri: Uri): Long? {
 /**
  * The import half of a section's settings: what to import into, then the file.
  * [onFile] returns a message when the file cannot be used, which the card shows.
+ * [selection] is what [targets] currently holds; [onRestoreSelection] puts it back
+ * when the screen was rebuilt while the file was being chosen, once [ready].
  * [review] follows the button, for sections that read the file and ask before writing.
  */
 @Composable
@@ -66,17 +70,21 @@ internal fun ImportCard(
     mimeTypes: Array<String>,
     enabled: Boolean,
     onFile: (Uri) -> String?,
+    ready: Boolean,
+    selection: List<String>,
+    onRestoreSelection: (List<String>) -> Unit,
     targets: @Composable ColumnScope.() -> Unit,
     review: @Composable ColumnScope.() -> Unit = {},
 ) {
     var error by remember { mutableStateOf<String?>(null) }
-    val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            error = try {
-                onFile(uri)
-            } catch (e: Exception) {
-                "Could not read the file: ${e.message}"
-            }
+    val picks = LocalFilePicks.current
+    val slot = PickSlot.import(noun)
+    OnFilesPicked(slot, ready) { uris, saved ->
+        onRestoreSelection(saved)
+        error = try {
+            onFile(uris.first())
+        } catch (e: Exception) {
+            "Could not read the file: ${e.message}"
         }
     }
     VaultSettingsCard(title = "Import $noun", subtitle = "From $sources.") {
@@ -85,7 +93,7 @@ internal fun ImportCard(
             text = "Choose a file",
             onClick = {
                 error = null
-                openLauncher.launch(mimeTypes)
+                picks.pick(slot, selection) { document.launch(mimeTypes) }
             },
             icon = Icons.Default.FileUpload,
             enabled = enabled,

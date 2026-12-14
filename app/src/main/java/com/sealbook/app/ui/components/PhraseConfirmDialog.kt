@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.PhraseCheck
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Danger
-import com.sealbook.app.ui.theme.Panel
 import com.sealbook.app.ui.theme.Radius
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
@@ -42,7 +41,6 @@ fun PhraseConfirmDialog(phrase: String, onConfirmed: () -> Unit, onAbandon: () -
 
     AlertDialog(
         onDismissRequest = onAbandon,
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Your new recovery words", color = TextPrimary) },
         text = {

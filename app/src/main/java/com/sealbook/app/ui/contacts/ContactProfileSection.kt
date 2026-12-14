@@ -132,7 +132,7 @@ fun ContactProfileEditor(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         ordered.forEachIndexed { index, section ->
-            if (index > 0) HorizontalDivider(color = Line.copy(alpha = 0.6f))
+            if (index > 0) HorizontalDivider(color = Divider.copy(alpha = 0.6f))
             ProfileSectionHeader(
                 title = section.label,
                 onAdd = if (section == ProfileSection.HOW_WE_MET ||
@@ -148,7 +148,7 @@ fun ContactProfileEditor(
         }
 
         profile.custom.forEach { cs ->
-            HorizontalDivider(color = Line.copy(alpha = 0.6f))
+            HorizontalDivider(color = Divider.copy(alpha = 0.6f))
             ProfileSectionHeader(
                 title = "Custom section",
                 onRemove = { onChange(profile.copy(custom = profile.custom.filter { it.id != cs.id })) },
@@ -159,7 +159,7 @@ fun ContactProfileEditor(
             Spacer(Modifier.height(12.dp))
         }
 
-        HorizontalDivider(color = Line, modifier = Modifier.padding(top = 8.dp))
+        HorizontalDivider(color = Divider, modifier = Modifier.padding(top = 8.dp))
         Box(modifier = Modifier.padding(top = 4.dp)) {
             TextButton(onClick = { picking = !picking }) {
                 Icon(Icons.Default.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(14.dp))
@@ -178,7 +178,7 @@ fun ContactProfileEditor(
                     )
                 }
                 if (available.isNotEmpty()) {
-                    HorizontalDivider(color = Line.copy(alpha = 0.4f))
+                    HorizontalDivider(color = Divider.copy(alpha = 0.4f))
                 }
                 DropdownMenuItem(
                     text = { Text("Custom section…", color = TextPrimary, fontSize = FontSize.Body) },
@@ -283,16 +283,15 @@ internal fun PillInput(
             .height(40.dp)
             .fillMaxWidth()
             .clip(Radius.Md)
-            .border(1.dp, if (focused) AccentDim else Line, Radius.Md)
+            .border(1.dp, if (focused) Accent else SealbookTheme.colors.dividerStrong, Radius.Md)
             .background(Background),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = label.uppercase(),
-            color = TextMuted.copy(alpha = 0.8f),
+            text = label,
+            color = TextMuted,
             fontSize = FontSize.Caption,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier
                 .padding(start = 6.dp)
                 .clip(RoundedCornerShape(5.dp))
@@ -313,7 +312,7 @@ internal fun PillInput(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty()) {
-                        Text(placeholder, color = TextMuted.copy(alpha = 0.7f), fontSize = FontSize.Body)
+                        Text(placeholder, color = Faint, fontSize = FontSize.Body)
                     }
                     inner()
                 }
@@ -439,7 +438,7 @@ private fun TagsInputEditor(
         modifier = Modifier
             .fillMaxWidth()
             .clip(Radius.Md)
-            .border(1.dp, Line, Radius.Md)
+            .border(1.dp, DividerStrong, Radius.Md)
             .background(Background)
             .clickable(
                 interactionSource = tapInteractionSource,
@@ -503,7 +502,7 @@ private fun TagChip(text: String, modifier: Modifier = Modifier, onRemove: () ->
     Row(
         modifier = modifier
             .clip(Radius.Sm)
-            .border(1.dp, Line, Radius.Sm)
+            .border(1.dp, DividerStrong, Radius.Sm)
             .background(Surface.copy(alpha = 0.5f))
             .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -588,17 +587,16 @@ private fun FoodPolarityGroup(
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = label.uppercase(),
-            color = TextMuted.copy(alpha = 0.8f),
+            text = label,
+            color = TextMuted,
             fontSize = FontSize.Caption,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
+            fontWeight = FontWeight.Medium,
         )
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(Radius.Md)
-                .border(1.dp, Line, Radius.Md)
+                .border(1.dp, DividerStrong, Radius.Md)
                 .background(Background)
                 .clickable(
                     interactionSource = tapInteractionSource,
@@ -733,7 +731,7 @@ private fun RelationshipRowsEditor(
             Row(
                 modifier = Modifier
                     .clip(Radius.Lg)
-                    .border(1.dp, Line.copy(alpha = 0.6f), Radius.Lg)
+                    .border(1.dp, DividerStrong.copy(alpha = 0.6f), Radius.Lg)
                     .background(Surface.copy(alpha = 0.4f))
                     .height(IntrinsicSize.Min),
             ) {
@@ -763,7 +761,7 @@ private fun RelationshipRowsEditor(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(Radius.Md)
-                            .border(1.dp, Line, Radius.Md)
+                            .border(1.dp, DividerStrong, Radius.Md)
                             .background(Background)
                             .toggleable(
                                 value = row.current == true,
@@ -935,8 +933,8 @@ private fun CustomSectionBodyEditor(
  * The profile, read only.
  *
  * Drawn whenever the contact has one, even in basic mode: hiding data the
- * account is holding reads as having lost it. Each section uses the same
- * header + divider treatment as the rest of the contact detail screen.
+ * account is holding reads as having lost it. Each section is a labelled card,
+ * as the rest of the contact detail screen is.
  */
 @Composable
 fun ContactProfileView(profile: ContactProfile) {
@@ -966,7 +964,7 @@ fun ContactProfileView(profile: ContactProfile) {
                     ProfileSection.RELATIONSHIPS -> profile.relationships
                         .filter { it.name.isNotBlank() }
                         .forEachIndexed { index, row ->
-                            if (index > 0) HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
+                            if (index > 0) CardDivider()
                             EntryRow(
                                 title = row.name,
                                 inlineMeta = row.kind.ifBlank { null },
@@ -1008,24 +1006,17 @@ private fun ProfileViewSection(
     padded: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
-    ) {
-        SectionLabel(title)
+    DetailSection(title) {
+        Column(
+            modifier = if (padded) {
+                Modifier.fillMaxWidth().padding(horizontal = CARD_PADDING, vertical = 10.dp)
+            } else {
+                Modifier.fillMaxWidth()
+            },
+            verticalArrangement = if (padded) Arrangement.spacedBy(6.dp) else Arrangement.Top,
+            content = content,
+        )
     }
-    HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
-    Column(
-        modifier = if (padded) {
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
-        } else {
-            Modifier.fillMaxWidth()
-        },
-        verticalArrangement = if (padded) Arrangement.spacedBy(6.dp) else Arrangement.Top,
-        content = content,
-    )
-    HorizontalDivider(thickness = 1.dp, color = Line.copy(alpha = 0.6f))
 }
 
 /**
@@ -1057,7 +1048,7 @@ internal fun EntryRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = CARD_PADDING, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
         if (leadingIcon != null) {
@@ -1081,7 +1072,6 @@ internal fun EntryRow(
                         text = title,
                         color = TextPrimary,
                         fontSize = FontSize.Body,
-                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.alignByBaseline(),
                     )
                     if (!inlineMeta.isNullOrBlank()) {
@@ -1097,10 +1087,9 @@ internal fun EntryRow(
                     Spacer(modifier = Modifier.width(12.dp))
                     // The no-break space keeps "- end" together if a long range has to wrap.
                     Text(
-                        text = trailingMeta.uppercase().replace(" - ", " -\u00A0"),
-                        color = TextMuted.copy(alpha = 0.8f),
-                        fontSize = FontSize.Label,
-                        letterSpacing = 1.sp,
+                        text = trailingMeta.replace(" - ", " -\u00A0"),
+                        color = TextMuted,
+                        fontSize = FontSize.Caption,
                         textAlign = TextAlign.End,
                         modifier = Modifier.widthIn(max = 180.dp).padding(top = 2.dp),
                     )
@@ -1142,11 +1131,11 @@ private val TimelineDotTop = 5.dp
 @Composable
 private fun LifeEventTimeline(rows: List<ContactLifeEvent>) {
     val ordered = remember(rows) { ContactProfileSerialization.chronological(rows) }
-    val railColor = Line.copy(alpha = 0.7f)
+    val railColor = Divider.copy(alpha = 0.7f)
     val dotFill = Accent.copy(alpha = 0.4f)
     val dotBorder = AccentDim
 
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = CARD_PADDING, vertical = 12.dp)) {
         ordered.forEachIndexed { index, row ->
             val first = index == 0
             val last = index == ordered.lastIndex
@@ -1195,10 +1184,9 @@ private fun LifeEventEntry(row: ContactLifeEvent, modifier: Modifier = Modifier)
             if (date.isNotEmpty()) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = date.uppercase(),
-                    color = TextMuted.copy(alpha = 0.8f),
-                    fontSize = FontSize.Label,
-                    letterSpacing = 1.sp,
+                    text = date,
+                    color = TextMuted,
+                    fontSize = FontSize.Caption,
                     textAlign = TextAlign.End,
                     modifier = Modifier.widthIn(max = 120.dp).padding(top = 2.dp),
                 )
@@ -1231,7 +1219,7 @@ private fun TagChipsLine(values: List<String>) {
                 fontSize = FontSize.Caption,
                 modifier = Modifier
                     .clip(Radius.Sm)
-                    .border(1.dp, Line, Radius.Sm)
+                    .border(1.dp, DividerStrong, Radius.Sm)
                     .background(Surface.copy(alpha = 0.5f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )

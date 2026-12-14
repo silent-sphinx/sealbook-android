@@ -351,7 +351,6 @@ fun SettingsScreen(
     if (showSignOutConfirm) {
         AlertDialog(
             onDismissRequest = { showSignOutConfirm = false },
-            containerColor = Panel,
             shape = Radius.Lg,
             title = { Text("Sign out of this device?", color = TextPrimary) },
             text = {
@@ -419,7 +418,7 @@ internal fun SettingsSection(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         color = Panel,
         shape = Radius.Lg,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+        border = androidx.compose.foundation.BorderStroke(1.dp, DividerStrong),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), content = content)

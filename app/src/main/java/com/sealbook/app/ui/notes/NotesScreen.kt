@@ -1,23 +1,19 @@
 package com.sealbook.app.ui.notes
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
@@ -26,11 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,18 +31,21 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
 import com.sealbook.app.ui.components.RotationOwedBanner
-import com.sealbook.app.ui.components.ScopeBar
+import com.sealbook.app.ui.components.CappedFontScale
+import com.sealbook.app.ui.components.PrimaryAction
+import com.sealbook.app.ui.components.SearchField
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookMenuItem
-import com.sealbook.app.ui.components.SealbookTab
-import com.sealbook.app.ui.components.SealbookTabBar
 import com.sealbook.app.ui.components.SealbookTopBar
-import com.sealbook.app.ui.components.SealbookTopBarAction
-import com.sealbook.app.ui.components.TonePill
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.NotesViewModel
 import com.sealbook.app.viewmodel.NotesViewModelFactory
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.OnFilesPicked
+import com.sealbook.app.ui.components.PickSlot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * The notes list, and the editor it opens into.
@@ -66,21 +62,40 @@ import com.sealbook.app.viewmodel.NotesViewModelFactory
 @Composable
 fun NotesScreen(
     session: Session,
-    onLock: () -> Unit,
-    onSettings: () -> Unit,
-    onTrash: (() -> Unit)? = null,
-    onNavigateTab: (SealbookTab) -> Unit,
     viewModel: NotesViewModel = viewModel(factory = NotesViewModelFactory(session)),
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    var showSearch by remember { mutableStateOf(false) }
     var showNotebookSheet by remember { mutableStateOf(false) }
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var moveTarget by remember { mutableStateOf<Note?>(null) }
 
     val draft = uiState.draft
     val openId = uiState.openNoteId
+
+    // After a lock, reopens the note that a picked photo is waiting for.
+    val picks = LocalFilePicks.current
+    val photoTarget = picks.waiting(PickSlot.NOTE_PHOTO)?.let(PhotoTarget::of)
+    LaunchedEffect(photoTarget, uiState.notes, uiState.notebooks, uiState.isLoading) {
+        if (photoTarget == null || uiState.openNoteId == photoTarget.noteId) return@LaunchedEffect
+        // The cached copy shows first, and editing from it could undo a newer change.
+        if (uiState.isLoading) return@LaunchedEffect
+        val note = uiState.notes.firstOrNull { it.id == photoTarget.noteId }
+        if (note != null) {
+            viewModel.openNote(note)
+        } else if (photoTarget.blank && uiState.notebooks.isNotEmpty()) {
+            // A note with nothing in it was never written, so it is started again.
+            viewModel.newNote(photoTarget.parentId, photoTarget.noteId, photoTarget.notebookId)
+        }
+    }
+
+    val context = LocalContext.current
+    OnFilesPicked(PickSlot.NOTES_FILE, ready = uiState.notebooks.isNotEmpty()) { uris, (notebookId) ->
+        val uri = uris.first()
+        val name = uri.lastPathSegment?.substringAfterLast('/') ?: "import.md"
+        val content = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        if (content != null) viewModel.importNotes(name, content, notebookId)
+    }
 
     if (draft != null && openId != null) {
         NoteEditorScreen(
@@ -103,6 +118,7 @@ fun NotesScreen(
             onAddPhoto = viewModel::addPhoto,
             loadPhoto = viewModel::loadPhoto,
             onPhotoTooLarge = viewModel::photoTooLarge,
+            onBeforePickPhoto = viewModel::saveUnsavedDraft,
         )
 
         noteToDelete?.let { note ->
@@ -119,80 +135,39 @@ fun NotesScreen(
         return
     }
 
+    val selectedNotebook = uiState.notebooks.firstOrNull { it.id == uiState.selectedNotebookId }
+
     Scaffold(
-        containerColor = Background,
+        containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
-                title = "Notes",
+                title = selectedNotebook?.name ?: "All notes",
                 busy = uiState.isLoading,
-                session = session,
+                onTitleClick = { showNotebookSheet = true },
+                titleCount = selectedNotebook?.let { nb ->
+                    uiState.notes.count { NoteSerialization.resolveNotebookId(it.notebookId) == nb.id }
+                } ?: uiState.overviewNotes.size,
                 actions = {
-                    SealbookTopBarAction(
-                        icon = Icons.Default.Search,
-                        contentDescription = "Search notes",
-                        onClick = {
-                            showSearch = !showSearch
-                            if (!showSearch) viewModel.setSearchQuery("")
-                        },
-                    )
-                    SealbookTopBarAction(
-                        icon = Icons.Default.Book,
-                        contentDescription = "Notebooks",
-                        onClick = { showNotebookSheet = true },
-                    )
-                    SealbookMoreAction(onSettings = onSettings, onTrash = onTrash, onRefresh = viewModel::loadVault, onLock = onLock) { dismiss ->
+                    SealbookMoreAction { dismiss ->
                         SealbookMenuItem("Import and export") {
                             dismiss()
                             viewModel.openImportExportDialog()
                         }
                     }
                 },
-                content = {
-                    AnimatedVisibility(visible = showSearch) {
-                        NoteSearchField(
-                            query = uiState.searchQuery,
-                            onQueryChange = viewModel::setSearchQuery,
-                            onClose = {
-                                showSearch = false
-                                viewModel.setSearchQuery("")
-                            },
-                        )
-                    }
-                    val selected = uiState.notebooks.firstOrNull { it.id == uiState.selectedNotebookId }
-                    ScopeBar(
-                        name = selected?.name ?: "All notes",
-                        tone = selected?.let { Color(NoteSerialization.notebookTone(uiState.notebooks, it)) },
-                        count = selected?.let { nb ->
-                            uiState.notes.count { NoteSerialization.resolveNotebookId(it.notebookId) == nb.id }
-                        } ?: uiState.overviewNotes.size,
-                        onClick = { showNotebookSheet = true },
+            ) {
+                CappedFontScale {
+                    SearchField(
+                        query = uiState.searchQuery,
+                        onQueryChange = viewModel::setSearchQuery,
+                        placeholder = "Search notes",
+                        modifier = Modifier.padding(start = Space.Lg, end = Space.Lg, top = Space.Xs, bottom = 10.dp),
                     )
-                },
-            )
-        },
-        bottomBar = {
-            SealbookTabBar(
-                current = SealbookTab.NOTES,
-                onSelect = { tab -> if (tab != SealbookTab.NOTES) onNavigateTab(tab) },
-            )
+                }
+            }
         },
         floatingActionButton = {
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 4.dp)
-                    .size(52.dp)
-                    .clip(Radius.Lg)
-                    .background(Accent)
-                    .clickable { viewModel.newNote() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = "New note",
-                    tint = Background,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
+            PrimaryAction(text = "New note", icon = Icons.Default.Add, onClick = { viewModel.newNote() })
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -253,7 +228,7 @@ fun NotesScreen(
                             onMove = { moveTarget = node.note },
                             onDelete = { noteToDelete = node.note },
                         )
-                        HorizontalDivider(thickness = 1.dp, color = Line)
+                        HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft, modifier = Modifier.padding(horizontal = Space.Lg))
                     }
                 }
             }
@@ -284,7 +259,6 @@ fun NotesScreen(
             noteCount = uiState.notes.size,
             onDismiss = viewModel::closeImportExportDialog,
             onExport = viewModel::exportNotes,
-            onImport = viewModel::importNotes,
         )
     }
 
@@ -313,39 +287,6 @@ fun NotesScreen(
 }
 
 @Composable
-private fun NoteSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
-) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .focusRequester(focusRequester),
-        placeholder = { Text("Search notes", color = TextMuted, fontSize = FontSize.Body) },
-        singleLine = true,
-        leadingIcon = {
-            Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))
-        },
-        trailingIcon = {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "Close search", tint = TextMuted, modifier = Modifier.size(18.dp))
-            }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = {}),
-        colors = noteFieldColors(),
-        shape = Radius.Md,
-    )
-}
-
-@Composable
 private fun NoteRow(
     node: NoteTree.Node,
     notebooks: List<Notebook>,
@@ -367,7 +308,8 @@ private fun NoteRow(
             .clickable(onClick = onOpen)
             // Indented by depth, which is how the tree reads without a second
             // pane to draw it in.
-            .padding(start = (12 + node.depth * 14).dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .heightIn(min = 56.dp)
+            .padding(start = (4 + node.depth * 16).dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (node.children.isNotEmpty()) {
@@ -391,7 +333,6 @@ private fun NoteRow(
                     text = note.title,
                     color = TextPrimary,
                     fontSize = FontSize.Body,
-                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -402,30 +343,42 @@ private fun NoteRow(
                     text = preview,
                     color = TextMuted,
                     fontSize = FontSize.Caption,
+                    modifier = Modifier.padding(top = 2.dp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             if (showNotebook) {
-                TonePill(
-                    text = NoteSerialization.notebookNameById(notebooks, note.notebookId),
-                    tone = Color(NoteSerialization.notebookTone(notebooks, note.notebookId)),
-                    modifier = Modifier.padding(top = 3.dp),
-                )
+                Row(modifier = Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(Color(NoteSerialization.notebookTone(notebooks, note.notebookId))),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = NoteSerialization.notebookNameById(notebooks, note.notebookId),
+                        color = TextMuted,
+                        fontSize = FontSize.Caption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
 
         rowDate(note.updatedAt ?: note.createdAt)?.let {
-            Text(text = it, color = TextMuted, fontSize = FontSize.Caption, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(text = it, color = Faint, fontSize = FontSize.Caption, modifier = Modifier.padding(horizontal = 4.dp))
         }
 
         Box {
             IconButton(onClick = { showActions = true }) {
                 Icon(
-                    Icons.Default.ChevronRight,
+                    Icons.Default.MoreVert,
                     contentDescription = "Note actions",
                     tint = TextMuted,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
             DropdownMenu(
@@ -464,7 +417,7 @@ private fun NotesEmptyState(searching: Boolean, loading: Boolean) {
     EmptyState(
         icon = Icons.AutoMirrored.Filled.StickyNote2,
         title = if (searching) "No notes match that search." else "No notes yet.",
-        body = if (!searching) "Tap the plus to write one." else null,
+        body = if (!searching) "Tap New note to write one." else null,
         loading = loading,
     )
 }
@@ -492,22 +445,5 @@ internal fun NoteBanner(
     }
 }
 
-@Composable
-internal fun noteFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AccentDim,
-    unfocusedBorderColor = Line,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary,
-    cursorColor = Accent,
-    focusedContainerColor = Surface,
-    unfocusedContainerColor = Surface,
-)
-
-private val ROW_DATE_FORMAT: java.time.format.DateTimeFormatter =
-    java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
-
-private fun rowDate(iso: String?): String? = iso?.let {
-    runCatching {
-        java.time.OffsetDateTime.parse(it).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(ROW_DATE_FORMAT)
-    }.getOrNull()
-}
+/** The row's date as the editor's header puts it, without the "Edited". */
+private fun rowDate(iso: String?): String? = editedLabel(iso)?.removePrefix("Edited ")

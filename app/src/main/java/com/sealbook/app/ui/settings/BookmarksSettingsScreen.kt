@@ -93,6 +93,12 @@ fun BookmarksSettingsScreen(
                         null
                     }
                 },
+                ready = uiState.collections.isNotEmpty(),
+                selection = listOf(importId, newName),
+                onRestoreSelection = { (id, name) ->
+                    importId = id
+                    newName = name
+                },
                 targets = {
                     CollectionPicker(
                         label = "Import into",

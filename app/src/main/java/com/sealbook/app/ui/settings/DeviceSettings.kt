@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Extension
@@ -145,6 +146,7 @@ private fun iconFor(kind: CoreDeviceKind): ImageVector = when (kind) {
     CoreDeviceKind.FIREFOX -> Icons.Default.Extension
     CoreDeviceKind.ANDROID -> Icons.Default.PhoneAndroid
     CoreDeviceKind.CLI -> Icons.Default.Terminal
+    CoreDeviceKind.DESKTOP -> Icons.Default.Computer
     CoreDeviceKind.UNKNOWN -> Icons.Default.Devices
 }
 
@@ -154,7 +156,7 @@ private fun DeviceRow(device: CoreDeviceEntry, enabled: Boolean, onRename: () ->
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .border(1.dp, Line, Radius.Md),
+                .border(1.dp, DividerStrong, Radius.Md),
             contentAlignment = Alignment.Center,
         ) {
             Icon(iconFor(device.kind), contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
@@ -209,7 +211,6 @@ private fun RenameDeviceDialog(
     var name by remember { mutableStateOf(if (device.label != null) device.name else "") }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text("Rename device", color = TextPrimary) },
         text = {
@@ -366,7 +367,6 @@ private fun RotationDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = Panel,
         shape = Radius.Lg,
         title = { Text(title, color = TextPrimary) },
         text = {

@@ -211,7 +211,7 @@ fun EventDialog(
         OutlinedTextField(
             value = draft.title,
             onValueChange = { draft = draft.copy(title = it) },
-            placeholder = { Text("Event title", color = TextMuted, fontSize = FontSize.Body) },
+            placeholder = { Text("Event title", color = Faint, fontSize = FontSize.Body) },
             singleLine = true,
             shape = Radius.Md,
             colors = sealbookFieldColors(),
@@ -271,7 +271,7 @@ fun EventDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(Radius.Md)
-                .border(1.dp, Line, Radius.Md)
+                .border(1.dp, SealbookTheme.colors.dividerStrong, Radius.Md)
                 .background(Background),
         ) {
             Row(
@@ -294,11 +294,11 @@ fun EventDialog(
                         checkedTrackColor = Accent,
                         uncheckedThumbColor = TextMuted,
                         uncheckedTrackColor = Surface,
-                        uncheckedBorderColor = Line,
+                        uncheckedBorderColor = SealbookTheme.colors.dividerStrong,
                     ),
                 )
             }
-            HorizontalDivider(thickness = 1.dp, color = Line)
+            HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
             WhenRow(
                 label = "Starts",
                 dateLabel = formatFullDate(draft.startDate),
@@ -306,7 +306,7 @@ fun EventDialog(
                 onPickDate = { picker = PickerTarget.START_DATE },
                 onPickTime = { picker = PickerTarget.START_TIME },
             )
-            HorizontalDivider(thickness = 1.dp, color = Line)
+            HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
             WhenRow(
                 label = "Ends",
                 dateLabel = formatFullDate(draft.endDate),
@@ -413,7 +413,6 @@ fun EventDialog(
     if (confirmDelete && onDelete != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = Panel,
             title = { Text("Delete event", color = TextPrimary) },
             text = {
                 Text(
@@ -559,7 +558,6 @@ internal fun CalendarTimePicker(initial: LocalTime, onDismiss: () -> Unit, onPic
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Panel,
         title = { Text("Pick a time", color = TextPrimary, fontSize = FontSize.Title) },
         text = {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -639,7 +637,7 @@ private fun ParticipantField(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(Radius.Md)
-                    .border(1.dp, Line, Radius.Md),
+                    .border(1.dp, SealbookTheme.colors.dividerStrong, Radius.Md),
             ) {
                 suggestions.forEach { contact ->
                     Row(

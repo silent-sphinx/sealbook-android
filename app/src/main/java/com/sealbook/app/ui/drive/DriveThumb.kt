@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.Session
-import com.sealbook.app.ui.theme.Surface
-import com.sealbook.app.ui.theme.TextMuted
+import com.sealbook.app.ui.theme.Faint
+import com.sealbook.app.ui.theme.SealbookTheme
 
 /**
  * A file's grid image: its preview blob when it has one, otherwise a type icon.
@@ -39,7 +39,7 @@ fun DriveThumb(session: Session, file: DriveFile, modifier: Modifier = Modifier,
             }.getOrNull()
         }
     }
-    Box(modifier = modifier.background(Surface), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.background(SealbookTheme.colors.hover), contentAlignment = Alignment.Center) {
         val shown = bitmap
         if (shown != null) {
             Image(
@@ -52,7 +52,7 @@ fun DriveThumb(session: Session, file: DriveFile, modifier: Modifier = Modifier,
             Icon(
                 imageVector = if (file.mimeType.startsWith("image/")) Icons.Default.Image else Icons.AutoMirrored.Filled.InsertDriveFile,
                 contentDescription = null,
-                tint = TextMuted,
+                tint = Faint,
                 modifier = Modifier.size(iconSize.dp),
             )
         }
