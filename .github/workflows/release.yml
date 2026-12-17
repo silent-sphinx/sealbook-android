@@ -1,0 +1,174 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build, sign and attach to. Leave empty for an unsigned test build.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Actions are pinned to a commit, because whoever controls one can move its tags
+# to code that would run in a release.
+
+env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+  NDK_VERSION: 30.0.16248370
+
+jobs:
+  # Runs Gradle and cargo, and so the dependencies' build scripts. It is given no
+  # secrets and no write access.
+  build:
+    name: Build the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+    defaults:
+      run:
+        working-directory: sealbook-app
+    steps:
+      - id: resolve
+        working-directory: .
+        # Tags are passed as variables, never pasted into the script.
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [[ -n "$TAG" ]]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::release tags look like v1.2.3, got $TAG"; exit 1; }
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "ref=refs/tags/$TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.resolve.outputs.ref }}
+          path: sealbook-app
+          persist-credentials: false
+
+      - name: The tag matches versionName
+        if: steps.resolve.outputs.tag != ''
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          [[ "v$version" == "$TAG" ]] || { echo "::error::tag $TAG but versionName is $version"; exit 1; }
+
+      - name: Read the sealbook pin
+        id: pin
+        run: |
+          sha=$(grep -v '^[[:space:]]*#' sealbook.pin | tr -d '[:space:]')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sealbook.pin must hold a full commit SHA"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: silent-sphinx/sealbook
+          path: sealbook
+          ref: ${{ steps.pin.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The sealbook pin is on main
+        working-directory: sealbook
+        run: git merge-base --is-ancestor HEAD origin/main || { echo "::error::the sealbook pin is not on main"; exit 1; }
+
+      # No caches: anything published is compiled from scratch, so a tampered
+      # cache cannot get into a release.
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android,x86_64-linux-android
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Install the NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      # Rebuilt from the pin rather than taken from the checked-in libraries, so
+      # the published binary comes from source.
+      - name: Build the native libraries
+        run: SKIP_PIN_UPDATE=1 bash scripts/build-native.sh
+
+      - name: Build
+        run: ./gradlew assembleRelease --no-build-cache --console=plain
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-unsigned
+          path: sealbook-app/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+  # The only job that sees the signing key. It runs nothing from the repository
+  # or its dependencies.
+  publish:
+    name: Sign and attach
+    needs: build
+    if: needs.build.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      # For the attestation.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-unsigned
+          path: unsigned
+
+      - name: Sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [[ -n "${!name}" ]] || { echo "::error::the ANDROID_$name secret is not set"; exit 1; }
+          done
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          keystore="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          base64 -d <<<"$KEYSTORE_BASE64" >"$keystore"
+          mkdir dist
+          "$apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "dist/Sealbook-${TAG#v}.apk" unsigned/app-release-unsigned.apk
+          rm -f dist/*.idsig
+          "$apksigner" verify --print-certs "dist/Sealbook-${TAG#v}.apk"
+
+      - name: Write checksums
+        working-directory: dist
+        run: sha256sum Sealbook-* > SHA256SUMS.txt
+
+      # A signed record that this workflow run produced these files.
+      - name: Attest the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Attach files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"

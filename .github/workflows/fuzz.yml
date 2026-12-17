@@ -5,13 +5,12 @@ name: Nightly fuzz
 # the expected values, and runs this host's corpus suite over it through the
 # uniffi bindings. The seed in the log reproduces the fixture, and the failing
 # rows go into the committed corpus.
-#
-# SEALBOOK_REPO_TOKEN is the same token ci.yml uses.
 
 on:
   # A change to this file runs it once, since a schedule and a manual run only
   # start from the default branch.
   push:
+    branches: [main]
     paths:
       - .github/workflows/fuzz.yml
   schedule:
@@ -22,37 +21,55 @@ on:
         description: "Fuzz seed; empty uses today's date"
         required: false
 
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to a commit, as in release.yml.
+
+env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+
 jobs:
   fuzz:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: sealbook-app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: sealbook-app
+          persist-credentials: false
 
       - name: Read the sealbook pin
         id: pin
         run: echo "sha=$(grep -v '^[[:space:]]*#' sealbook.pin | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: silent-sphinx/sealbook
           path: sealbook
           ref: ${{ steps.pin.outputs.sha }}
-          token: ${{ secrets.SEALBOOK_REPO_TOKEN }}
+          persist-credentials: false
 
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          toolchain: stable
-          cache-workspaces: sealbook
+          workspaces: sealbook
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
 
       - name: Pick the seed
         id: seed
@@ -77,7 +94,7 @@ jobs:
         if: failure()
         run: echo "::error::fuzz seed ${{ steps.seed.outputs.seed }}; reproduce with FUZZ_SEED=${{ steps.seed.outputs.seed }} cargo test -p sealbook-core --test corpus -- --ignored regenerate_the_fuzz_fixture"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: fuzz-${{ steps.seed.outputs.seed }}

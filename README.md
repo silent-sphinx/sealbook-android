@@ -94,6 +94,20 @@ certificate, not a development server.
 This writes an unsigned APK to `app/build/outputs/apk/release/`; sign it with
 your release key before distributing it.
 
+Publishing a GitHub release does the same from a clean build, signs the APK and
+attaches it with its checksum. The tag must be `v` followed by `versionName`,
+and the repository needs these Actions secrets:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The release keystore, base64 encoded |
+| `ANDROID_KEYSTORE_PASSWORD` | Its password |
+| `ANDROID_KEY_ALIAS` | The alias of the signing key in it |
+| `ANDROID_KEY_PASSWORD` | That key's password |
+
+Keep a copy of the keystore outside GitHub: Android only installs an update
+signed with the same key as the app it replaces.
+
 ## Development
 
 When using the Android Studio emulator with a Sealbook server running on the
