@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to build, sign and attach to. Leave empty for an unsigned test build.
+        description: Existing release tag to check. Leave empty to check the current commit.
         required: false
         type: string
 
@@ -22,14 +22,13 @@ env:
   NDK_VERSION: 30.0.16248370
 
 jobs:
-  # Runs Gradle and cargo, and so the dependencies' build scripts. It is given no
-  # secrets and no write access.
+  # Releases publish source only: no APK is built for download, and anyone who
+  # wants one builds and signs it themselves (see the README). This checks that
+  # the tagged source builds from scratch, with no caches, from the pinned core.
   build:
-    name: Build the APK
+    name: Check the release builds
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    outputs:
-      tag: ${{ steps.resolve.outputs.tag }}
     defaults:
       run:
         working-directory: sealbook-app
@@ -102,73 +101,9 @@ jobs:
         run: cargo install cargo-ndk --version 4.1.2 --locked
 
       # Rebuilt from the pin rather than taken from the checked-in libraries, so
-      # the published binary comes from source.
+      # this checks that the native code builds from source too.
       - name: Build the native libraries
         run: SKIP_PIN_UPDATE=1 bash scripts/build-native.sh
 
       - name: Build
         run: ./gradlew assembleRelease --no-build-cache --console=plain
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: apk-unsigned
-          path: sealbook-app/app/build/outputs/apk/release/app-release-unsigned.apk
-          if-no-files-found: error
-
-  # The only job that sees the signing key. It runs nothing from the repository
-  # or its dependencies.
-  publish:
-    name: Sign and attach
-    needs: build
-    if: needs.build.outputs.tag != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      # For the attestation.
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: apk-unsigned
-          path: unsigned
-
-      - name: Sign
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          TAG: ${{ needs.build.outputs.tag }}
-        run: |
-          set -euo pipefail
-          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            [[ -n "${!name}" ]] || { echo "::error::the ANDROID_$name secret is not set"; exit 1; }
-          done
-          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
-          keystore="$RUNNER_TEMP/release.keystore"
-          trap 'rm -f "$keystore"' EXIT
-          base64 -d <<<"$KEYSTORE_BASE64" >"$keystore"
-          mkdir dist
-          "$apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
-            --out "dist/Sealbook-${TAG#v}.apk" unsigned/app-release-unsigned.apk
-          rm -f dist/*.idsig
-          "$apksigner" verify --print-certs "dist/Sealbook-${TAG#v}.apk"
-
-      - name: Write checksums
-        working-directory: dist
-        run: sha256sum Sealbook-* > SHA256SUMS.txt
-
-      # A signed record that this workflow run produced these files.
-      - name: Attest the files
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist/*
-
-      - name: Attach files to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
-        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
