@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -73,7 +74,7 @@ internal fun PartialDateField(
     var dayOpen by remember { mutableStateOf(false) }
     var monthOpen by remember { mutableStateOf(false) }
     val active = yearFocused || dayOpen || monthOpen
-    val locale = Locale.getDefault(Locale.Category.FORMAT)
+    val locale = LocalConfiguration.current.locales[0]
 
     Row(
         modifier = modifier
