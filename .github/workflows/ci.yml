@@ -2,66 +2,83 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to a commit, as in release.yml.
 
 # The native library and the uniffi Kotlin are checked in and built from the
-# sealbook repository at the commit in sealbook.pin. This job rebuilds them from
-# that commit, after the unit tests, and fails if the Kotlin differs or the
+# sealbook repository at the commit in sealbook.pin. The build job rebuilds them
+# from that commit, after the unit tests, and fails if the Kotlin differs or the
 # libraries are not stamped with that commit.
 #
-# SEALBOOK_REPO_TOKEN must be a token with read access to the contents of the
-# sealbook repository: both repositories are private and the default
-# GITHUB_TOKEN is scoped to this one. scripts/build-native.sh resolves the crate
-# at ../sealbook, which is why both checkouts are given an explicit path.
+# scripts/build-native.sh resolves the crate at ../sealbook, which is why both
+# checkouts are given an explicit path.
 
 env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
   NDK_VERSION: 30.0.16248370
 
 jobs:
   build:
+    name: Build and test
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: sealbook-app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: sealbook-app
+          persist-credentials: false
 
       - name: Read the sealbook pin
         id: pin
-        run: echo "sha=$(grep -v '^[[:space:]]*#' sealbook.pin | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+        run: |
+          sha=$(grep -v '^[[:space:]]*#' sealbook.pin | tr -d '[:space:]')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sealbook.pin must hold a full commit SHA"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: silent-sphinx/sealbook
           path: sealbook
           ref: ${{ steps.pin.outputs.sha }}
           fetch-depth: 0
-          token: ${{ secrets.SEALBOOK_REPO_TOKEN }}
+          persist-credentials: false
 
-      - name: The sealbook pin is on a published branch
+      - name: The sealbook pin is on main
         working-directory: sealbook
-        run: |
-          for branch in main v2 release-1; do
-            git merge-base --is-ancestor HEAD "origin/$branch" && exit 0
-          done
-          echo "::error::the sealbook pin is on none of main, v2 or release-1"
-          exit 1
+        run: git merge-base --is-ancestor HEAD origin/main || { echo "::error::the sealbook pin is not on main"; exit 1; }
 
       - name: No host logic that belongs in core
         run: ../sealbook/scripts/check-host-boundaries.sh --strict app/src/main
 
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: stable
-          target: aarch64-linux-android,x86_64-linux-android
-          cache-workspaces: sealbook
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android,x86_64-linux-android
 
-      - uses: actions/setup-java@v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: sealbook
+          cache-on-failure: true
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
+
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Install the NDK
         run: |
@@ -69,11 +86,11 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
+        run: cargo install cargo-ndk --version 4.1.2 --locked
 
       - name: Build the host library the unit tests load
         working-directory: sealbook
-        run: cargo build -p sealbook-android --lib
+        run: cargo build -p sealbook-android --lib --locked
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --console=plain
@@ -81,17 +98,22 @@ jobs:
       - name: Native files match the pinned sealbook commit
         run: bash scripts/verify-native.sh
 
-      # A tag's APK is built with libraries rebuilt here from the pin rather
-      # than the checked-in ones, so the published binary comes from source.
-      - name: Build the release APK
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          SKIP_PIN_UPDATE=1 bash scripts/build-native.sh
-          ./gradlew assembleRelease --console=plain
-
-      - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/v')
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: app-release-unsigned
-          path: sealbook-app/app/build/outputs/apk/release/app-release-unsigned.apk
-          if-no-files-found: error
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Android Lint
+        run: ./gradlew lint --console=plain

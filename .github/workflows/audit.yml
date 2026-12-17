@@ -1,0 +1,82 @@
+name: Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Advisories are published without anything changing here.
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to a commit, as in release.yml.
+
+env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The native libraries in the APK are built from the sealbook commit in
+  # sealbook.pin, so that lockfile is what gets audited.
+  rust:
+    name: Audit Rust dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: sealbook-app
+          persist-credentials: false
+
+      - name: Read the sealbook pin
+        id: pin
+        working-directory: sealbook-app
+        run: echo "sha=$(grep -v '^[[:space:]]*#' sealbook.pin | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: silent-sphinx/sealbook
+          path: sealbook
+          ref: ${{ steps.pin.outputs.sha }}
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --version 0.23.0 --locked
+
+      # Accepted advisories, with the reasons, are in sealbook's .cargo/audit.toml.
+      - name: Audit
+        working-directory: sealbook
+        run: cargo audit
+
+  # Tells GitHub what Gradle resolves, so that Dependabot alerts cover the
+  # app's Java and Kotlin dependencies, transitive ones included.
+  gradle:
+    name: Submit Gradle dependencies
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
