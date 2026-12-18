@@ -41,6 +41,8 @@ import java.util.Locale
 /**
  * A date at year, month or day precision, entered as day, month and year to
  * match the web client. A blank day stores `YYYY-MM` and a blank month `YYYY`.
+ * With [allowNoYear], a day and month with the year left blank store as
+ * `--MM-DD`, for a birthday whose year is not known.
  *
  * The parts keep a draft while the year is incomplete, as nothing can be
  * stored without one. The stored value wins whenever it holds a date, so an
@@ -53,6 +55,7 @@ internal fun PartialDateField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    allowNoYear: Boolean = false,
 ) {
     val stored = ContactProfileSerialization.dateParts(value)
     if (value.isNotEmpty() && stored == null) {
@@ -66,7 +69,7 @@ internal fun PartialDateField(
     fun commit(next: DateParts) {
         val fixed = ContactProfileSerialization.normalize(next)
         draft = fixed
-        onValueChange(fixed.stored)
+        onValueChange(fixed.store(allowNoYear))
     }
 
     val yearSource = remember { MutableInteractionSource() }

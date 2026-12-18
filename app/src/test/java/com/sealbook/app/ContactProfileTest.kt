@@ -272,6 +272,27 @@ class ContactProfileTest {
     }
 
     @Test
+    fun aDayAndMonthAloneStoreOnlyWhereTheFieldAllowsIt() {
+        assertEquals("--11-25", DateParts("", "11", "25").store(allowNoYear = true))
+        assertEquals("--02-29", DateParts("", "02", "29").store(allowNoYear = true))
+        assertEquals("", DateParts("", "11", "25").store(allowNoYear = false))
+        assertEquals("", DateParts("", "11", "").store(allowNoYear = true))
+        assertEquals("", DateParts("19", "11", "25").store(allowNoYear = true))
+        assertEquals("1990-11-25", DateParts("1990", "11", "25").store(allowNoYear = true))
+    }
+
+    @Test
+    fun aDateWithNoYearReadsBackAndIsShownInWords() {
+        val p = ContactProfileSerialization
+        assertEquals(DateParts("", "11", "25"), p.dateParts("--11-25"))
+        assertEquals(DateParts("", "02", "29"), p.dateParts("--02-29"))
+        for (bad in listOf("--13-01", "--02-30", "--1125", "11-25")) assertNull(bad, p.dateParts(bad))
+        assertEquals("25 November", p.formatPartialDate("--11-25", java.util.Locale.UK))
+        assertEquals("November 25", p.formatPartialDate("--11-25", java.util.Locale.US))
+        assertEquals("--13-25", p.formatPartialDate("--13-25", java.util.Locale.UK))
+    }
+
+    @Test
     fun nothingIsStoredUntilTheYearIsComplete() {
         assertEquals("", DateParts("202", "09").stored)
         assertEquals("", DateParts("", "09", "01").stored)
