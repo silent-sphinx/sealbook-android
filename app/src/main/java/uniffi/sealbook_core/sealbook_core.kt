@@ -907,6 +907,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_chat_threads(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_dates_between(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_contacts_import(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_json_import(
@@ -1572,6 +1574,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_chat_thread_messages(`thread`: RustBuffer.ByValue,`source`: Int,`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_chat_threads(`conversations`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_dates_between(`contacts`: RustBuffer.ByValue,`first`: RustBuffer.ByValue,`last`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_contacts_import(`filename`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2412,6 +2416,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_chat_threads() and 0xFFFF) != 19151) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_dates_between() and 0xFFFF) != 14225) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_contacts_import() and 0xFFFF) != 12690) {
@@ -7749,6 +7756,88 @@ public object FfiConverterTypeCoreContactDate: FfiConverterRustBuffer<CoreContac
             FfiConverterOptionalString.write(value.`label`, buf)
             FfiConverterString.write(value.`date`, buf)
             FfiConverterOptionalString.write(value.`extra`, buf)
+    }
+}
+
+
+
+/**
+ * A date on a card, on a day it falls in the range asked for.
+ */
+data class CoreContactDateOccurrence (
+    var `contactId`: kotlin.String
+    , 
+    /**
+     * What a list shows for the card.
+     */
+    var `contactName`: kotlin.String
+    , 
+    var `kind`: CoreContactDateKind
+    , 
+    /**
+     * `Birthday`, `Anniversary`, the custom date's own label, or `Event`.
+     */
+    var `label`: kotlin.String
+    , 
+    /**
+     * The date as the card stores it, which with the card tells two of its
+     * dates apart.
+     */
+    var `stored`: kotlin.String
+    , 
+    /**
+     * The day it falls on, `YYYY-MM-DD`.
+     */
+    var `day`: kotlin.String
+    , 
+    /**
+     * Years since the stored year, when one is stored and it is in the past.
+     */
+    var `years`: kotlin.Int?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreContactDateOccurrence: FfiConverterRustBuffer<CoreContactDateOccurrence> {
+    override fun read(buf: ByteBuffer): CoreContactDateOccurrence {
+        return CoreContactDateOccurrence(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCoreContactDateKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreContactDateOccurrence) = (
+            FfiConverterString.allocationSize(value.`contactId`) +
+            FfiConverterString.allocationSize(value.`contactName`) +
+            FfiConverterTypeCoreContactDateKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`stored`) +
+            FfiConverterString.allocationSize(value.`day`) +
+            FfiConverterOptionalInt.allocationSize(value.`years`)
+    )
+
+    override fun write(value: CoreContactDateOccurrence, buf: ByteBuffer) {
+            FfiConverterString.write(value.`contactId`, buf)
+            FfiConverterString.write(value.`contactName`, buf)
+            FfiConverterTypeCoreContactDateKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`stored`, buf)
+            FfiConverterString.write(value.`day`, buf)
+            FfiConverterOptionalInt.write(value.`years`, buf)
     }
 }
 
@@ -17866,6 +17955,38 @@ public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalInt: FfiConverterRustBuffer<kotlin.Int?> {
+    override fun read(buf: ByteBuffer): kotlin.Int? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Int?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Int?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
     override fun read(buf: ByteBuffer): kotlin.ULong? {
         if (buf.get().toInt() == 0) {
@@ -19132,6 +19253,34 @@ public object FfiConverterSequenceTypeCoreContactDate: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreContactDate.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreContactDateOccurrence: FfiConverterRustBuffer<List<CoreContactDateOccurrence>> {
+    override fun read(buf: ByteBuffer): List<CoreContactDateOccurrence> {
+        val len = buf.getInt()
+        return List<CoreContactDateOccurrence>(len) {
+            FfiConverterTypeCoreContactDateOccurrence.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreContactDateOccurrence>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreContactDateOccurrence.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreContactDateOccurrence>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreContactDateOccurrence.write(it, buf)
         }
     }
 }
@@ -22439,6 +22588,19 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     
         
         FfiConverterSequenceTypeCoreChatConversation.lower(`conversations`),_status)
+}
+    )
+    }
+    
+ fun `contactDatesBetween`(`contacts`: List<CoreContact>, `first`: kotlin.String, `last`: kotlin.String): List<CoreContactDateOccurrence> {
+            return FfiConverterSequenceTypeCoreContactDateOccurrence.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_dates_between(
+    
+        
+        FfiConverterSequenceTypeCoreContact.lower(`contacts`),
+        FfiConverterString.lower(`first`),
+        FfiConverterString.lower(`last`),_status)
 }
     )
     }

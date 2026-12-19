@@ -5,6 +5,7 @@ import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.calendar.EventSpans
 import com.sealbook.app.data.calendar.Recurrence
+import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Bookmark
 import com.sealbook.app.data.model.BookmarkCollection
@@ -28,6 +29,9 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import uniffi.sealbook_core.CoreContactDateKind
+import uniffi.sealbook_core.contactDatesBetween
+import uniffi.sealbook_core.contactParse
 
 /** The records to summarise, with the trash already left out. */
 data class OverviewInput(
@@ -134,68 +138,29 @@ object OverviewRules {
     private val WEEKDAY = DateTimeFormatter.ofPattern("EEE", ENGLISH)
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 
-    /** `[year, month, day]` from `YYYY-MM-DD`, or the `--MM-DD` and `--MMDD` a vCard import leaves for a date without its year. */
-    internal fun storedDate(text: String): Triple<Int?, Int, Int>? {
-        val value = text.trim()
-        if (value.any { it.code > 127 }) return null
-        fun digits(part: String): Int? = part.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.toIntOrNull()
-        val year: Int?
-        val rest: String
-        if (value.startsWith("--")) {
-            year = null
-            rest = value.drop(2)
-        } else {
-            if (value.length < 4) return null
-            year = digits(value.take(4)) ?: return null
-            rest = value.drop(4).removePrefix("-")
-        }
-        val (month, day) = when {
-            rest.length == 4 -> rest.take(2) to rest.drop(2)
-            rest.length == 5 && rest[2] == '-' -> rest.take(2) to rest.drop(3)
-            else -> return null
-        }
-        val m = digits(month) ?: return null
-        val d = digits(day) ?: return null
-        // A leap year, so that 29 February counts as a real day.
-        runCatching { LocalDate.of(2000, m, d) }.getOrNull() ?: return null
-        return Triple(year, m, d)
-    }
-
-    private fun nextOn(month: Int, day: Int, today: LocalDate): LocalDate? {
-        // A 29 February outside a leap year is marked on the 28th.
-        fun on(year: Int): LocalDate? =
-            runCatching { LocalDate.of(year, month, day) }.getOrNull()
-                ?: runCatching { LocalDate.of(year, month, day - 1) }.getOrNull()
-        val thisYear = on(today.year) ?: return null
-        return if (thisYear.isBefore(today)) on(today.year + 1) else thisYear
-    }
-
-    private fun kindLabel(kind: ContactDateKind, label: String?): String = when (kind) {
-        ContactDateKind.BIRTHDAY -> "Birthday"
-        ContactDateKind.ANNIVERSARY -> "Anniversary"
-        ContactDateKind.CUSTOM -> label?.trim()?.ifEmpty { null } ?: "Event"
-    }
-
     /** Birthdays, anniversaries and other dates on contacts within the window, soonest first. */
     fun upcomingDates(contacts: List<Contact>, today: LocalDate): List<UpcomingDate> {
-        val found = mutableListOf<UpcomingDate>()
-        for (contact in contacts.filter { !it.archived }) {
-            for (date in contact.dates) {
-                val (year, month, day) = storedDate(date.date) ?: continue
-                val next = nextOn(month, day, today) ?: continue
-                val away = ChronoUnit.DAYS.between(today, next)
-                if (away > DATES_WINDOW) continue
-                found += UpcomingDate(
-                    contact = contact,
-                    kind = date.kind,
-                    label = kindLabel(date.kind, date.label),
-                    day = next,
-                    daysAway = away,
-                    years = year?.let { next.year - it }?.takeIf { it > 0 },
-                )
-            }
+        // Core reads the dates, so the Overview and the reminders never differ; only
+        // cards that have one are worth handing over.
+        val withDates = contacts.filter { it.dates.isNotEmpty() }
+        val byId = withDates.associateBy { it.id }
+        val cards = withDates.map { contactParse(it.id, it.raw.ifEmpty { ContactSerialization.serializeCard(it.toDraft()) }) }
+        return contactDatesBetween(cards, today.toString(), today.plusDays(DATES_WINDOW).toString()).mapNotNull { date ->
+            val contact = byId[date.contactId] ?: return@mapNotNull null
+            val day = runCatching { LocalDate.parse(date.day) }.getOrNull() ?: return@mapNotNull null
+            UpcomingDate(
+                contact = contact,
+                kind = when (date.kind) {
+                    CoreContactDateKind.BIRTHDAY -> ContactDateKind.BIRTHDAY
+                    CoreContactDateKind.ANNIVERSARY -> ContactDateKind.ANNIVERSARY
+                    CoreContactDateKind.CUSTOM -> ContactDateKind.CUSTOM
+                },
+                label = date.label,
+                day = day,
+                daysAway = ChronoUnit.DAYS.between(today, day),
+                years = date.years,
+            )
         }
-        return found.sortedWith(compareBy({ it.daysAway }, { it.contact.name.lowercase() }))
     }
 
     private fun instant(value: String?): Instant? = value?.let { CalendarTime.parseInstant(it) }

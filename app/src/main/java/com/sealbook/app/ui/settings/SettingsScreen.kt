@@ -343,6 +343,7 @@ fun SettingsScreen(
                         onImport = viewModel::importContacts,
                         onExport = viewModel::exportContacts,
                     )
+                    DateRemindersSection(session)
                 }
             }
         }
