@@ -26,7 +26,10 @@ import com.sealbook.app.data.api.pairPreviewStep
 import com.sealbook.app.data.api.pairRespond
 import uniffi.sealbook_core.CorePairPreview
 import uniffi.sealbook_core.CorePairResponse
+import com.sealbook.app.data.contact.ApartPair
+import com.sealbook.app.data.contact.ContactMerge
 import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.data.contact.DuplicateReview
 import com.sealbook.app.data.importer.ExportResult
 import com.sealbook.app.data.settings.AccountSettingsCollector
 import com.sealbook.app.data.storage.ViewSelectionStore
@@ -46,6 +49,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.*
+import uniffi.sealbook_core.contactDuplicates
+import uniffi.sealbook_core.contactParse
 
 /**
  * A pairing request as core checked it.
@@ -103,6 +108,8 @@ data class ContactsUiState(
     val importProgress: ImportProgress? = null,
     val uploadingAttachments: Boolean = false,
     val deletingAttachmentId: String? = null,
+    /** The duplicate review while its sheet is open, on the pair being looked at. */
+    val duplicates: DuplicateReview? = null,
 ) {
     /** The one book in view, for the controls that can only take one: import and export. */
     val selectedBookId: String
@@ -343,6 +350,8 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 // than the snapshot it was opened with, and backs out of a
                 // contact removed elsewhere.
                 selectedContact = it.selectedContact?.let { sel -> loaded.contacts.firstOrNull { c -> c.id == sel.id } },
+                // A pair whose card was merged away, or removed on another device, no longer stands.
+                duplicates = it.duplicates?.withoutStale(loaded.contacts),
             )
         }
     }
@@ -549,6 +558,77 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 contentType = JSCONTACT_CONTENT_TYPE,
                 plaintext = ContactSerialization.serializeCard(draft),
             )
+        }
+    }
+
+    /** The pairs the person has ruled out, until this screen is left: nothing on the account records them yet. */
+    private var apart: Set<ApartPair> = emptySet()
+
+    /** Opens the review on every pair of live cards that may be one person. */
+    fun findDuplicates() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            val review = withContext(Dispatchers.Default) {
+                // An archived book is left out of every list, so it is left out here.
+                val archivedBooks = state.addressBooks.filter { it.archived }.map { it.id }.toSet()
+                val cards = state.contacts.filter { it.readable && it.addressBookId !in archivedBooks }
+                val pairs = contactDuplicates(cards.map { contactParse(it.id, it.raw) })
+                DuplicateReview.of(pairs, apart, cards)
+            }
+            _uiState.update {
+                if (review == null) it.copy(successMessage = "No duplicates found") else it.copy(duplicates = review)
+            }
+        }
+    }
+
+    fun closeDuplicates() {
+        _uiState.update { it.copy(duplicates = null) }
+    }
+
+    fun keepDuplicate(first: Boolean) = changeDuplicates { review, _ -> review.withKeep(first) }
+
+    fun skipDuplicate() = changeDuplicates { review, contacts -> review.skipped(contacts) }
+
+    fun ruleOutDuplicate() {
+        val open = _uiState.value.duplicates?.pair ?: return
+        apart = apart + DuplicateReview.keyOf(open)
+        changeDuplicates { review, contacts -> review.discarded(contacts) }
+    }
+
+    private fun changeDuplicates(change: (DuplicateReview, List<Contact>) -> DuplicateReview?) {
+        _uiState.update { state ->
+            val review = state.duplicates ?: return@update state
+            val next = change(review, state.contacts)
+            state.copy(
+                duplicates = next,
+                successMessage = if (next == null) "No more duplicates" else state.successMessage,
+            )
+        }
+    }
+
+    /** Merges the open pair into the card the person kept, and moves on to the next. */
+    fun mergeDuplicates() {
+        val review = _uiState.value.duplicates ?: return
+        val (keepId, dropId) = review.keepAndDrop() ?: return
+        // The pairs that name the trashed card no longer stand. The rest stay on
+        // show while the write lands.
+        changeDuplicates { open, contacts -> open.merged(dropId, contacts) }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    vault.putAll(ContactMerge.writes(vault.state.value.objects, keepId, dropId))
+                }
+                _uiState.update {
+                    it.copy(
+                        selectedContact = it.selectedContact?.takeUnless { open -> open.id == dropId },
+                        successMessage = "Merged. The other contact is in the trash.",
+                    )
+                }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to merge contacts") }
+            }
         }
     }
 

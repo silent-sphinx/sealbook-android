@@ -897,11 +897,29 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_whatsapp_parse(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_chat_hide_repeats(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_chat_people_matches(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_chat_seq_source(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_chat_thread_messages(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_chat_threads(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_contacts_import(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_json_import(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_chat_contact_matches(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_duplicates(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_import_matches(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_contact_merge(
+    ): Int
+    external fun uniffi_sealbook_core_checksum_func_relink_payload(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_address_book_keys(
     ): Int
@@ -1545,11 +1563,29 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_whatsapp_parse(`text`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`dayFirst`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_chat_hide_repeats(`thread`: RustBuffer.ByValue,`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_chat_people_matches(`kept`: RustBuffer.ByValue,`other`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_chat_seq_source(`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_sealbook_core_fn_func_chat_thread_messages(`thread`: RustBuffer.ByValue,`source`: Int,`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_chat_threads(`conversations`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_contacts_import(`filename`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_json_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_chat_contact_matches(`participants`: RustBuffer.ByValue,`contacts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_duplicates(`contacts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_import_matches(`existing`: RustBuffer.ByValue,`incoming`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_contact_merge(`primary`: RustBuffer.ByValue,`other`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_relink_payload(`contentType`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`payload`: RustBuffer.ByValue,`from`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_address_book_keys(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2363,6 +2399,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_core_checksum_func_whatsapp_parse() and 0xFFFF) != 19810) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_hide_repeats() and 0xFFFF) != 19593) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_people_matches() and 0xFFFF) != 12385) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_seq_source() and 0xFFFF) != 53626) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_thread_messages() and 0xFFFF) != 15259) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_threads() and 0xFFFF) != 19151) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sealbook_core_checksum_func_contacts_import() and 0xFFFF) != 12690) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2370,6 +2421,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_chat_contact_matches() and 0xFFFF) != 21689) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_duplicates() and 0xFFFF) != 50230) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_import_matches() and 0xFFFF) != 17685) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_merge() and 0xFFFF) != 30563) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_relink_payload() and 0xFFFF) != 9335) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_address_book_keys() and 0xFFFF) != 3670) {
@@ -6341,6 +6404,8 @@ data class CoreChatConversation (
     , 
     var `collectionId`: kotlin.String
     , 
+    var `mergedInto`: kotlin.String? = null 
+    , 
     var `participants`: List<CoreChatParticipant>
     , 
     var `messageCount`: kotlin.UInt
@@ -6391,6 +6456,7 @@ public object FfiConverterTypeCoreChatConversation: FfiConverterRustBuffer<CoreC
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeCoreChatParticipant.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
@@ -6413,6 +6479,7 @@ public object FfiConverterTypeCoreChatConversation: FfiConverterRustBuffer<CoreC
             FfiConverterOptionalString.allocationSize(value.`timeZone`) +
             FfiConverterOptionalString.allocationSize(value.`platform`) +
             FfiConverterString.allocationSize(value.`collectionId`) +
+            FfiConverterOptionalString.allocationSize(value.`mergedInto`) +
             FfiConverterSequenceTypeCoreChatParticipant.allocationSize(value.`participants`) +
             FfiConverterUInt.allocationSize(value.`messageCount`) +
             FfiConverterUInt.allocationSize(value.`mediaCount`) +
@@ -6434,6 +6501,7 @@ public object FfiConverterTypeCoreChatConversation: FfiConverterRustBuffer<CoreC
             FfiConverterOptionalString.write(value.`timeZone`, buf)
             FfiConverterOptionalString.write(value.`platform`, buf)
             FfiConverterString.write(value.`collectionId`, buf)
+            FfiConverterOptionalString.write(value.`mergedInto`, buf)
             FfiConverterSequenceTypeCoreChatParticipant.write(value.`participants`, buf)
             FfiConverterUInt.write(value.`messageCount`, buf)
             FfiConverterUInt.write(value.`mediaCount`, buf)
@@ -6473,6 +6541,11 @@ data class CoreChatConversationDraft (
      */
     var `collectionId`: kotlin.String
     , 
+    /**
+     * The conversation this one is shown as part of: see `crate::chat_thread`.
+     */
+    var `mergedInto`: kotlin.String? = null 
+    , 
     var `participants`: List<CoreChatParticipant>
     , 
     var `messageCount`: kotlin.UInt
@@ -6508,6 +6581,7 @@ public object FfiConverterTypeCoreChatConversationDraft: FfiConverterRustBuffer<
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeCoreChatParticipant.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
@@ -6525,6 +6599,7 @@ public object FfiConverterTypeCoreChatConversationDraft: FfiConverterRustBuffer<
             FfiConverterOptionalString.allocationSize(value.`timeZone`) +
             FfiConverterOptionalString.allocationSize(value.`platform`) +
             FfiConverterString.allocationSize(value.`collectionId`) +
+            FfiConverterOptionalString.allocationSize(value.`mergedInto`) +
             FfiConverterSequenceTypeCoreChatParticipant.allocationSize(value.`participants`) +
             FfiConverterUInt.allocationSize(value.`messageCount`) +
             FfiConverterUInt.allocationSize(value.`mediaCount`) +
@@ -6541,6 +6616,7 @@ public object FfiConverterTypeCoreChatConversationDraft: FfiConverterRustBuffer<
             FfiConverterOptionalString.write(value.`timeZone`, buf)
             FfiConverterOptionalString.write(value.`platform`, buf)
             FfiConverterString.write(value.`collectionId`, buf)
+            FfiConverterOptionalString.write(value.`mergedInto`, buf)
             FfiConverterSequenceTypeCoreChatParticipant.write(value.`participants`, buf)
             FfiConverterUInt.write(value.`messageCount`, buf)
             FfiConverterUInt.write(value.`mediaCount`, buf)
@@ -7114,6 +7190,12 @@ data class CoreChatParticipant (
     , 
     var `isSelf`: kotlin.Boolean
     , 
+    /**
+     * Who this is in a conversation merged with this one, as
+     * `conversation/participant`.
+     */
+    var `sameAs`: kotlin.String? = null 
+    , 
     var `extra`: kotlin.String?
     
 ){
@@ -7138,6 +7220,7 @@ public object FfiConverterTypeCoreChatParticipant: FfiConverterRustBuffer<CoreCh
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -7148,6 +7231,7 @@ public object FfiConverterTypeCoreChatParticipant: FfiConverterRustBuffer<CoreCh
             FfiConverterSequenceString.allocationSize(value.`addresses`) +
             FfiConverterOptionalString.allocationSize(value.`contactId`) +
             FfiConverterBoolean.allocationSize(value.`isSelf`) +
+            FfiConverterOptionalString.allocationSize(value.`sameAs`) +
             FfiConverterOptionalString.allocationSize(value.`extra`)
     )
 
@@ -7158,6 +7242,7 @@ public object FfiConverterTypeCoreChatParticipant: FfiConverterRustBuffer<CoreCh
             FfiConverterSequenceString.write(value.`addresses`, buf)
             FfiConverterOptionalString.write(value.`contactId`, buf)
             FfiConverterBoolean.write(value.`isSelf`, buf)
+            FfiConverterOptionalString.write(value.`sameAs`, buf)
             FfiConverterOptionalString.write(value.`extra`, buf)
     }
 }
@@ -7247,6 +7332,59 @@ public object FfiConverterTypeCoreChatSource: FfiConverterRustBuffer<CoreChatSou
             FfiConverterString.write(value.`format`, buf)
             FfiConverterString.write(value.`key`, buf)
             FfiConverterSequenceString.write(value.`importedAt`, buf)
+    }
+}
+
+
+
+data class CoreChatThread (
+    /**
+     * What the thread shows as: the kept conversation, with everyone's people
+     * and counts.
+     */
+    var `conversation`: CoreChatConversation
+    , 
+    /**
+     * The conversations behind it, the kept one first and the rest by id.
+     */
+    var `sources`: List<CoreChatConversation>
+    , 
+    /**
+     * For each source, its participant ids as the thread knows them.
+     */
+    var `people`: List<Map<kotlin.String, kotlin.String>>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreChatThread: FfiConverterRustBuffer<CoreChatThread> {
+    override fun read(buf: ByteBuffer): CoreChatThread {
+        return CoreChatThread(
+            FfiConverterTypeCoreChatConversation.read(buf),
+            FfiConverterSequenceTypeCoreChatConversation.read(buf),
+            FfiConverterSequenceMapStringString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreChatThread) = (
+            FfiConverterTypeCoreChatConversation.allocationSize(value.`conversation`) +
+            FfiConverterSequenceTypeCoreChatConversation.allocationSize(value.`sources`) +
+            FfiConverterSequenceMapStringString.allocationSize(value.`people`)
+    )
+
+    override fun write(value: CoreChatThread, buf: ByteBuffer) {
+            FfiConverterTypeCoreChatConversation.write(value.`conversation`, buf)
+            FfiConverterSequenceTypeCoreChatConversation.write(value.`sources`, buf)
+            FfiConverterSequenceMapStringString.write(value.`people`, buf)
     }
 }
 
@@ -8848,6 +8986,67 @@ public object FfiConverterTypeCoreDriveFolderDraft: FfiConverterRustBuffer<CoreD
 
 
 /**
+ * Two cards that may be one person, and what they have in common.
+ */
+data class CoreDuplicatePair (
+    var `firstId`: kotlin.String
+    , 
+    var `secondId`: kotlin.String
+    , 
+    var `strength`: CoreDuplicateStrength
+    , 
+    var `sharedEmail`: kotlin.Boolean
+    , 
+    var `sharedPhone`: kotlin.Boolean
+    , 
+    var `sameName`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDuplicatePair: FfiConverterRustBuffer<CoreDuplicatePair> {
+    override fun read(buf: ByteBuffer): CoreDuplicatePair {
+        return CoreDuplicatePair(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCoreDuplicateStrength.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDuplicatePair) = (
+            FfiConverterString.allocationSize(value.`firstId`) +
+            FfiConverterString.allocationSize(value.`secondId`) +
+            FfiConverterTypeCoreDuplicateStrength.allocationSize(value.`strength`) +
+            FfiConverterBoolean.allocationSize(value.`sharedEmail`) +
+            FfiConverterBoolean.allocationSize(value.`sharedPhone`) +
+            FfiConverterBoolean.allocationSize(value.`sameName`)
+    )
+
+    override fun write(value: CoreDuplicatePair, buf: ByteBuffer) {
+            FfiConverterString.write(value.`firstId`, buf)
+            FfiConverterString.write(value.`secondId`, buf)
+            FfiConverterTypeCoreDuplicateStrength.write(value.`strength`, buf)
+            FfiConverterBoolean.write(value.`sharedEmail`, buf)
+            FfiConverterBoolean.write(value.`sharedPhone`, buf)
+            FfiConverterBoolean.write(value.`sameName`, buf)
+    }
+}
+
+
+
+/**
  * One reminder on an event.
  *
  * `minutes_before` counts back from a timed event's start instant, or from local
@@ -9518,7 +9717,7 @@ data class CoreInstagramThread (
     var `folder`: kotlin.String
     , 
     /**
-     * The text of each `message_N.json`, in any order.
+     * The text of each `message_N.json` or `message_N.html`, in any order.
      */
     var `files`: List<kotlin.String>
     
@@ -14406,6 +14605,12 @@ data class TrashNode (
      */
     var `containerId`: kotlin.String?
     , 
+    /**
+     * The conversation this one is merged into. Where that is there, it goes
+     * into the trash with it rather than with its own collection.
+     */
+    var `mergedInto`: kotlin.String? = null 
+    , 
     var `trashedAt`: kotlin.String?
     
 ){
@@ -14428,6 +14633,7 @@ public object FfiConverterTypeTrashNode: FfiConverterRustBuffer<TrashNode> {
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -14436,6 +14642,7 @@ public object FfiConverterTypeTrashNode: FfiConverterRustBuffer<TrashNode> {
             FfiConverterTypeCorePayloadKind.allocationSize(value.`kind`) +
             FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterOptionalString.allocationSize(value.`containerId`) +
+            FfiConverterOptionalString.allocationSize(value.`mergedInto`) +
             FfiConverterOptionalString.allocationSize(value.`trashedAt`)
     )
 
@@ -14444,6 +14651,7 @@ public object FfiConverterTypeTrashNode: FfiConverterRustBuffer<TrashNode> {
             FfiConverterTypeCorePayloadKind.write(value.`kind`, buf)
             FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterOptionalString.write(value.`containerId`, buf)
+            FfiConverterOptionalString.write(value.`mergedInto`, buf)
             FfiConverterOptionalString.write(value.`trashedAt`, buf)
     }
 }
@@ -15399,6 +15607,46 @@ public object FfiConverterTypeCoreDeviceKind: FfiConverterRustBuffer<CoreDeviceK
     override fun allocationSize(value: CoreDeviceKind) = 4UL
 
     override fun write(value: CoreDeviceKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class CoreDuplicateStrength {
+    
+    /**
+     * A shared email address, or the same name and a shared number.
+     */
+    LIKELY,
+    /**
+     * A shared number alone, or the same name alone.
+     */
+    POSSIBLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDuplicateStrength: FfiConverterRustBuffer<CoreDuplicateStrength> {
+    override fun read(buf: ByteBuffer) = try {
+        CoreDuplicateStrength.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CoreDuplicateStrength) = 4UL
+
+    override fun write(value: CoreDuplicateStrength, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -18558,6 +18806,34 @@ public object FfiConverterSequenceTypeCoreCalendar: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreChatConversation: FfiConverterRustBuffer<List<CoreChatConversation>> {
+    override fun read(buf: ByteBuffer): List<CoreChatConversation> {
+        val len = buf.getInt()
+        return List<CoreChatConversation>(len) {
+            FfiConverterTypeCoreChatConversation.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreChatConversation>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreChatConversation.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreChatConversation>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreChatConversation.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreChatMedia: FfiConverterRustBuffer<List<CoreChatMedia>> {
     override fun read(buf: ByteBuffer): List<CoreChatMedia> {
         val len = buf.getInt()
@@ -18716,6 +18992,62 @@ public object FfiConverterSequenceTypeCoreChatRow: FfiConverterRustBuffer<List<C
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreChatRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreChatThread: FfiConverterRustBuffer<List<CoreChatThread>> {
+    override fun read(buf: ByteBuffer): List<CoreChatThread> {
+        val len = buf.getInt()
+        return List<CoreChatThread>(len) {
+            FfiConverterTypeCoreChatThread.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreChatThread>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreChatThread.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreChatThread>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreChatThread.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreContact: FfiConverterRustBuffer<List<CoreContact>> {
+    override fun read(buf: ByteBuffer): List<CoreContact> {
+        val len = buf.getInt()
+        return List<CoreContact>(len) {
+            FfiConverterTypeCoreContact.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreContact>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreContact.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreContact>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreContact.write(it, buf)
         }
     }
 }
@@ -19052,6 +19384,34 @@ public object FfiConverterSequenceTypeCoreDeviceLabelObject: FfiConverterRustBuf
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreDeviceLabelObject.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreDuplicatePair: FfiConverterRustBuffer<List<CoreDuplicatePair>> {
+    override fun read(buf: ByteBuffer): List<CoreDuplicatePair> {
+        val len = buf.getInt()
+        return List<CoreDuplicatePair>(len) {
+            FfiConverterTypeCoreDuplicatePair.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreDuplicatePair>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreDuplicatePair.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreDuplicatePair>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreDuplicatePair.write(it, buf)
         }
     }
 }
@@ -20490,6 +20850,62 @@ public object FfiConverterSequenceTypeRowOutcome: FfiConverterRustBuffer<List<Ro
 /**
  * @suppress
  */
+public object FfiConverterSequenceOptionalString: FfiConverterRustBuffer<List<kotlin.String?>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String?> {
+        val len = buf.getInt()
+        return List<kotlin.String?>(len) {
+            FfiConverterOptionalString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String?>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterOptionalString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String?>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterOptionalString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceMapStringString: FfiConverterRustBuffer<List<Map<kotlin.String, kotlin.String>>> {
+    override fun read(buf: ByteBuffer): List<Map<kotlin.String, kotlin.String>> {
+        val len = buf.getInt()
+        return List<Map<kotlin.String, kotlin.String>>(len) {
+            FfiConverterMapStringString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Map<kotlin.String, kotlin.String>>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterMapStringString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Map<kotlin.String, kotlin.String>>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterMapStringString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeUuid: FfiConverterRustBuffer<List<Uuid>> {
     override fun read(buf: ByteBuffer): List<Uuid> {
         val len = buf.getInt()
@@ -20508,6 +20924,45 @@ public object FfiConverterSequenceTypeUuid: FfiConverterRustBuffer<List<Uuid>> {
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeUuid.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.String>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.String>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterString.write(v, buf)
         }
     }
 }
@@ -21929,6 +22384,65 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     )
     }
     
+ fun `chatHideRepeats`(`thread`: CoreChatThread, `messages`: List<CoreChatMessage>): List<CoreChatMessage> {
+            return FfiConverterSequenceTypeCoreChatMessage.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_chat_hide_repeats(
+    
+        
+        FfiConverterTypeCoreChatThread.lower(`thread`),
+        FfiConverterSequenceTypeCoreChatMessage.lower(`messages`),_status)
+}
+    )
+    }
+    
+ fun `chatPeopleMatches`(`kept`: List<CoreChatParticipant>, `other`: List<CoreChatParticipant>): List<kotlin.String?> {
+            return FfiConverterSequenceOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_chat_people_matches(
+    
+        
+        FfiConverterSequenceTypeCoreChatParticipant.lower(`kept`),
+        FfiConverterSequenceTypeCoreChatParticipant.lower(`other`),_status)
+}
+    )
+    }
+    
+ fun `chatSeqSource`(`seq`: kotlin.ULong): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_chat_seq_source(
+    
+        
+        FfiConverterULong.lower(`seq`),_status)
+}
+    )
+    }
+    
+ fun `chatThreadMessages`(`thread`: CoreChatThread, `source`: kotlin.UInt, `messages`: List<CoreChatMessage>): List<CoreChatMessage> {
+            return FfiConverterSequenceTypeCoreChatMessage.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_chat_thread_messages(
+    
+        
+        FfiConverterTypeCoreChatThread.lower(`thread`),
+        FfiConverterUInt.lower(`source`),
+        FfiConverterSequenceTypeCoreChatMessage.lower(`messages`),_status)
+}
+    )
+    }
+    
+ fun `chatThreads`(`conversations`: List<CoreChatConversation>): List<CoreChatThread> {
+            return FfiConverterSequenceTypeCoreChatThread.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_chat_threads(
+    
+        
+        FfiConverterSequenceTypeCoreChatConversation.lower(`conversations`),_status)
+}
+    )
+    }
+    
 
     @Throws(CoreException::class) fun `contactsImport`(`filename`: kotlin.String, `text`: kotlin.String, `addressBookId`: kotlin.String): CoreContactFile {
             return FfiConverterTypeCoreContactFile.lift(
@@ -21964,6 +22478,58 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
         
         FfiConverterSequenceTypeCoreChatParticipant.lower(`participants`),
         FfiConverterSequenceTypeCoreChatRow.lower(`contacts`),_status)
+}
+    )
+    }
+    
+ fun `contactDuplicates`(`contacts`: List<CoreContact>): List<CoreDuplicatePair> {
+            return FfiConverterSequenceTypeCoreDuplicatePair.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_duplicates(
+    
+        
+        FfiConverterSequenceTypeCoreContact.lower(`contacts`),_status)
+}
+    )
+    }
+    
+ fun `contactImportMatches`(`existing`: List<CoreContact>, `incoming`: List<CoreContactDraft>): List<kotlin.UInt> {
+            return FfiConverterSequenceUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_import_matches(
+    
+        
+        FfiConverterSequenceTypeCoreContact.lower(`existing`),
+        FfiConverterSequenceTypeCoreContactDraft.lower(`incoming`),_status)
+}
+    )
+    }
+    
+ fun `contactMerge`(`primary`: CoreContact, `other`: CoreContact): CoreContactDraft {
+            return FfiConverterTypeCoreContactDraft.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_contact_merge(
+    
+        
+        FfiConverterTypeCoreContact.lower(`primary`),
+        FfiConverterTypeCoreContact.lower(`other`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `relinkPayload`(`contentType`: kotlin.String, `id`: kotlin.String, `payload`: kotlin.String, `from`: kotlin.String, `to`: kotlin.String, `now`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_relink_payload(
+    
+        
+        FfiConverterString.lower(`contentType`),
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`payload`),
+        FfiConverterString.lower(`from`),
+        FfiConverterString.lower(`to`),
+        FfiConverterString.lower(`now`),_status)
 }
     )
     }
