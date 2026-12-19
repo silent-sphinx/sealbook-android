@@ -36,9 +36,6 @@ import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.components.FormSheet
 import com.sealbook.app.ui.theme.*
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
 
 /** Platforms offered as suggestions, mirroring the web client's datalist. */
 private val SOCIAL_PLATFORM_SUGGESTIONS = listOf(
@@ -716,11 +713,8 @@ private fun PeriodFields(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateRow(row: ContactDate, onChange: (ContactDate) -> Unit, onRemove: () -> Unit) {
-    var showPicker by remember { mutableStateOf(false) }
-
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
         SelectField(
             label = dateKindLabel(row.kind),
@@ -730,64 +724,18 @@ private fun DateRow(row: ContactDate, onChange: (ContactDate) -> Unit, onRemove:
         )
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val shape = Radius.Md
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .clip(shape)
-                    .background(Background)
-                    .border(1.dp, if (showPicker) Accent else SealbookTheme.colors.dividerStrong, shape)
-                    .clickable { showPicker = true }
-                    .padding(start = 12.dp, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (row.date.isBlank()) "Pick a date" else ContactProfileSerialization.formatFieldDate(row.date),
-                    color = if (row.date.isBlank()) TextMuted.copy(alpha = 0.7f) else TextPrimary,
-                    fontSize = FontSize.Body,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(Icons.Default.Event, contentDescription = "Pick a date", tint = TextMuted, modifier = Modifier.size(16.dp))
-            }
+            PartialDateField(
+                label = "Date",
+                value = row.date,
+                onValueChange = { onChange(row.copy(date = it)) },
+                allowNoYear = true,
+            )
             if (row.kind == ContactDateKind.CUSTOM) {
                 FormField(row.label ?: "", { onChange(row.copy(label = it)) }, placeholder = "Label (e.g. Graduation)")
             }
         }
         Spacer(Modifier.width(8.dp))
         RemoveButton("Remove date", onRemove)
-    }
-
-    if (showPicker) {
-        val initialMillis = runCatching {
-            LocalDate.parse(row.date).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        }.getOrNull()
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { showPicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { millis ->
-                        // The picker works in UTC, so read the date back in UTC or a
-                        // negative local offset shifts it a day earlier.
-                        val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                        onChange(row.copy(date = picked.toString()))
-                    }
-                    showPicker = false
-                }) {
-                    Text("Select", color = Accent)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
-            },
-            colors = DatePickerDefaults.colors(containerColor = Panel)
-        ) {
-            DatePicker(state = pickerState)
-        }
     }
 }
 

@@ -1,7 +1,10 @@
 package com.sealbook.app.ui.settings
 
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
+import com.sealbook.app.data.contact.ImportHeld
 import com.sealbook.app.data.importer.ExportResult
 import com.sealbook.app.data.importer.ImportExportManager
 import com.sealbook.app.data.importer.ImportResult
@@ -71,25 +74,32 @@ internal fun ContactImportExport(
         },
         review = {
             importResult?.let { result ->
-                val count = result.contacts.size
+                val split by produceState<ImportHeld.Split?>(null, result, importBookId, contacts) {
+                    value = withContext(Dispatchers.Default) {
+                        ImportHeld.split(result.contacts, contacts, importBookId)
+                    }
+                }
+                val count = split?.kept?.size ?: result.contacts.size
                 val noun = "contact${if (count == 1) "" else "s"}"
                 ImportReview(
-                    title = "$count $noun found",
+                    title = "${result.contacts.size} contact${if (result.contacts.size == 1) "" else "s"} found",
                     subtitle = listOfNotNull(
                         "Read from “${importFileName ?: "file"}” as ${result.format}.",
+                        split?.held?.takeIf { it > 0 }
+                            ?.let { "$it already in this address book will be left out." },
                         result.skipped.takeIf { it > 0 }
                             ?.let { "$it had no name, email or phone number and will be skipped." },
                     ).joinToString(" "),
                 ) {
                     ImportReviewActions(
                         confirmLabel = "Import $count $noun",
-                        confirmEnabled = !isLoading,
+                        confirmEnabled = !isLoading && split?.kept?.isNotEmpty() == true,
                         onCancel = {
                             importResult = null
                             importFileName = null
                         },
                         onConfirm = {
-                            onImport(result.contacts, importBookId)
+                            split?.let { onImport(it.kept, importBookId) }
                             importResult = null
                             importFileName = null
                         },

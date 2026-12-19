@@ -18,17 +18,23 @@ import com.sealbook.app.MainActivity
 import com.sealbook.app.R
 import com.sealbook.app.data.calendar.CalendarSerialization
 import com.sealbook.app.data.calendar.CalendarTime
+import com.sealbook.app.data.calendar.DateReminders
 import com.sealbook.app.data.calendar.ReminderEntry
 import com.sealbook.app.data.calendar.Reminders
 import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.model.VaultObject
+import com.sealbook.app.data.model.resolveAddressBookId
+import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.data.storage.DateReminderStore
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
+import uniffi.sealbook_core.CoreContact
 import uniffi.sealbook_core.CorePayloadKind
+import uniffi.sealbook_core.contactParse
 import com.sealbook.app.data.payload.kindOf
 
 /**
@@ -43,6 +49,7 @@ object ReminderScheduler {
 
     private const val TAG = "ReminderScheduler"
     private const val CHANNEL = "event_reminders"
+    private const val DATE_CHANNEL = "date_reminders"
 
     /** A reminder that comes due longer ago than this, say across a reboot, is dropped unshown. */
     private const val STALE_MS = 60 * 60 * 1000L
@@ -57,17 +64,32 @@ object ReminderScheduler {
     /** Rebuilds the schedule from the vault's objects. Called off the main thread. */
     fun refresh(objects: List<VaultObject>) {
         val context = appContext ?: return
+        val dateSettings = DateReminderStore(context).load()
         val events = mutableListOf<CalendarEvent>()
         val calendars = mutableListOf<Calendar>()
+        val cards = mutableListOf<CoreContact>()
+        val awayBooks = mutableSetOf<String>()
         for (obj in objects) {
             when (kindOf(obj.contentType, obj.payload)) {
                 CorePayloadKind.CALENDAR_EVENT -> events.add(CalendarSerialization.parseEvent(obj.id, obj.payload))
                 CorePayloadKind.CALENDAR -> calendars.add(CalendarSerialization.parseCalendar(obj.id, obj.payload))
+                CorePayloadKind.CONTACT -> if (dateSettings.enabled) cards.add(contactParse(obj.id, obj.payload))
+                CorePayloadKind.ADDRESS_BOOK -> if (dateSettings.enabled) {
+                    ContactSerialization.parseAddressBook(obj.id, obj.payload)
+                        .takeIf { it.archived || it.hideFromAll }
+                        ?.let { awayBooks.add(it.id) }
+                }
                 else -> Unit
             }
         }
         val now = Instant.now()
-        val planned = Reminders.plan(events, calendars, now, CalendarTime.deviceZone())
+        val zone = CalendarTime.deviceZone()
+        // A card in an archived or hidden address book stays quiet, as it is left
+        // out of the Overview's dates.
+        val live = cards.filter { resolveAddressBookId(it.addressBookId) !in awayBooks }
+        val planned = (Reminders.plan(events, calendars, now, zone) + DateReminders.plan(live, dateSettings, now, zone))
+            .sortedWith(compareBy({ it.fireAt }, { it.key }))
+            .take(Reminders.MAX_ENTRIES)
         synchronized(this) {
             try {
                 val store = ReminderStore(context)
@@ -136,24 +158,26 @@ object ReminderScheduler {
         ) {
             return
         }
-        ensureChannel(context)
+        val date = entry.contactId != null
+        ensureChannel(context, date)
         val open = PendingIntent.getActivity(
             context,
             entry.key.hashCode(),
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val channel = if (date) DATE_CHANNEL else CHANNEL
         // The lock screen shows that something is due, not what it is.
-        val public = NotificationCompat.Builder(context, CHANNEL)
+        val public = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification_reminder)
-            .setContentTitle("Event reminder")
+            .setContentTitle(if (date) "Date reminder" else "Event reminder")
             .setContentText("Unlock to see the details")
             .build()
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification_reminder)
             .setContentTitle(entry.title)
-            .setContentText(describe(context, entry))
-            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setContentText(entry.detail ?: describe(context, entry))
+            .setCategory(if (date) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_EVENT)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(public)
@@ -189,12 +213,18 @@ object ReminderScheduler {
         else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM"))
     }
 
-    private fun ensureChannel(context: Context) {
+    private fun ensureChannel(context: Context, date: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(CHANNEL) != null) return
+        val id = if (date) DATE_CHANNEL else CHANNEL
+        if (manager.getNotificationChannel(id) != null) return
+        val (name, about) = if (date) {
+            "Birthdays and dates" to "Reminders for dates on contacts"
+        } else {
+            "Event reminders" to "Reminders set on calendar events"
+        }
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Event reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Reminders set on calendar events"
+            NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = about
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
             },
         )

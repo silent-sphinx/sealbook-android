@@ -21,6 +21,10 @@ data class ReminderEntry(
     val startAt: Long,
     val endAt: Long?,
     val location: String?,
+    /** The card a contact date's reminder is for; `null` for an event's. */
+    val contactId: String? = null,
+    /** A contact date's second line: what it is, when, and how old they turn. */
+    val detail: String? = null,
 )
 
 object Reminders {

@@ -171,6 +171,17 @@ object ContactProfileSerialization {
 
     private val PARTIAL = Regex("^(\\d{4})(?:-(\\d{2}))?(?:-(\\d{2}))?$")
 
+    /** A day and month with no year, `--MM-DD`, as a birthday kept without its year is stored. */
+    private val YEARLESS = Regex("^--(\\d{2})-(\\d{2})$")
+
+    /** The month and day of a stored `--MM-DD`, or null when it is not a real day. 29 February counts. */
+    private fun yearlessParts(value: String): Pair<Int, Int>? {
+        val (month, day) = YEARLESS.find(value.trim())?.destructured ?: return null
+        val m = month.toInt()
+        val d = day.toInt()
+        return (m to d).takeIf { runCatching { LocalDate.of(2000, m, d) }.isSuccess }
+    }
+
     /**
      * The day, month and year of a partial date as edited. Blank month and day
      * are absent precision; a year short of four digits is still being typed.
@@ -178,11 +189,22 @@ object ContactProfileSerialization {
     data class DateParts(val year: String = "", val month: String = "", val day: String = "") {
         /** The ISO value these parts store, or blank until the year is complete. */
         val stored: String
-            get() = if (year.length != 4) "" else listOf(year, month, day).filter { it.isNotEmpty() }.joinToString("-")
+            get() = store(allowNoYear = false)
+
+        /**
+         * As [stored], and where [allowNoYear], a month and day with the year
+         * left blank store as `--MM-DD`. A year part way typed stores nothing.
+         */
+        fun store(allowNoYear: Boolean): String = when {
+            year.length == 4 -> listOf(year, month, day).filter { it.isNotEmpty() }.joinToString("-")
+            allowNoYear && year.isEmpty() && month.isNotEmpty() && day.isNotEmpty() -> "--$month-$day"
+            else -> ""
+        }
     }
 
     /** The parts of a stored `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, or null for anything else. */
     fun dateParts(value: String): DateParts? {
+        yearlessParts(value)?.let { (month, day) -> return DateParts("", "%02d".format(month), "%02d".format(day)) }
         val (year, month, day) = PARTIAL.find(value)?.destructured ?: return null
         return DateParts(year, month, day)
     }
@@ -212,6 +234,7 @@ object ContactProfileSerialization {
         short: Boolean = false,
     ): String {
         val text = value?.trim() ?: return ""
+        yearlessParts(text)?.let { (month, day) -> return formatMonthDay(month, day, locale, short) }
         val match = PARTIAL.find(text) ?: return text
         val (year, month, day) = match.destructured
         if (month.isEmpty()) return year
@@ -239,6 +262,17 @@ object ContactProfileSerialization {
             .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
     } catch (_: java.time.DateTimeException) {
         value
+    }
+
+    /** "25 November" or "November 25", in the order the locale writes a long date. */
+    private fun formatMonthDay(month: Int, day: Int, locale: Locale, short: Boolean): String {
+        val name = Month.of(month)
+            .getDisplayName(if (short) TextStyle.SHORT else TextStyle.FULL, locale)
+        val pattern = java.time.format.DateTimeFormatterBuilder.getLocalizedDateTimePattern(
+            FormatStyle.LONG, null, java.time.chrono.IsoChronology.INSTANCE, locale,
+        )
+        val dayFirst = pattern.indexOf('d') < pattern.indexOf('M')
+        return if (dayFirst) "$day $name" else "$name $day"
     }
 
     private val LOOSE_PARTIAL = Regex("^(\\d{4})(?:-(\\d{1,2}))?(?:-(\\d{1,2}))?$")

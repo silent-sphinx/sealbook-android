@@ -210,6 +210,11 @@ fun ContactsScreen(
                                 sortMode = mode
                             }
                         }
+                        HorizontalDivider(thickness = 1.dp, color = Divider)
+                        SealbookMenuItem("Find duplicates") {
+                            dismiss()
+                            viewModel.findDuplicates()
+                        }
                     }
                 },
             ) {
@@ -322,6 +327,21 @@ fun ContactsScreen(
             errorMessage = uiState.errorMessage,
             onDismiss = { viewModel.closeAddContact() },
             onSave = { draft -> viewModel.saveContact(draft, null) }
+        )
+    }
+
+    uiState.duplicates?.let { review ->
+        DuplicatesSheet(
+            review = review,
+            contacts = uiState.contacts,
+            books = uiState.addressBooks,
+            busy = uiState.isLoading,
+            errorMessage = uiState.errorMessage,
+            onKeep = viewModel::keepDuplicate,
+            onSkip = viewModel::skipDuplicate,
+            onRuleOut = viewModel::ruleOutDuplicate,
+            onMerge = viewModel::mergeDuplicates,
+            onDismiss = viewModel::closeDuplicates,
         )
     }
 

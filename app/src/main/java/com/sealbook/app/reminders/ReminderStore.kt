@@ -54,6 +54,8 @@ class ReminderStore(context: Context) {
         put("start_at", entry.startAt)
         entry.endAt?.let { put("end_at", it) }
         entry.location?.let { put("location", it) }
+        entry.contactId?.let { put("contact_id", it) }
+        entry.detail?.let { put("detail", it) }
     }
 
     private fun entryOf(json: JSONObject) = ReminderEntry(
@@ -65,6 +67,8 @@ class ReminderStore(context: Context) {
         startAt = json.getLong("start_at"),
         endAt = if (json.has("end_at")) json.getLong("end_at") else null,
         location = if (json.has("location")) json.getString("location") else null,
+        contactId = if (json.has("contact_id")) json.getString("contact_id") else null,
+        detail = if (json.has("detail")) json.getString("detail") else null,
     )
 
     private companion object {
