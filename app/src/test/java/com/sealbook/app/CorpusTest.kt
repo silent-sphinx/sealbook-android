@@ -51,6 +51,16 @@ import uniffi.sealbook_core.chatConversationParse
 import uniffi.sealbook_core.chatConversationWrite
 import uniffi.sealbook_core.chatPartParse
 import uniffi.sealbook_core.chatPartWrite
+import uniffi.sealbook_core.CoreDriveName
+import uniffi.sealbook_core.CoreDriveRename
+import uniffi.sealbook_core.driveGiveBack
+import uniffi.sealbook_core.driveKeepApart
+import uniffi.sealbook_core.fileKindLabel
+import uniffi.sealbook_core.fileOpensAsProgram
+import uniffi.sealbook_core.fileRunsPrograms
+import uniffi.sealbook_core.freeFileName
+import uniffi.sealbook_core.isNumberedFileName
+import uniffi.sealbook_core.safeFileName
 import uniffi.sealbook_core.driveFileParse
 import uniffi.sealbook_core.driveFileWrite
 import uniffi.sealbook_core.driveFolderParse
@@ -173,6 +183,14 @@ class CorpusTest {
         "drive_file.parse" to { a -> driveFileParse(a[0] as String, a[1] as String) },
         "drive_folder.write" to { a -> driveFolderWrite(record<CoreDriveFolderDraft>(a[0]), a[1] as String) },
         "drive_folder.parse" to { a -> driveFolderParse(a[0] as String, a[1] as String) },
+        "drive.keep_apart" to { a -> driveKeepApart(records<CoreDriveName>(a[0]), records<CoreDriveName>(a[1])) },
+        "drive.give_back" to { a -> driveGiveBack(records<CoreDriveName>(a[0]), records<CoreDriveRename>(a[1])) },
+        "file_name.free" to { a -> freeFileName(a[0] as String, records<String>(a[1])) },
+        "file_name.is_numbered" to { a -> isNumberedFileName(a[0] as String, a[1] as String) },
+        "file_name.safe" to { a -> safeFileName(a[0] as String) },
+        "file_name.kind" to { a -> fileKindLabel(a[0] as String) },
+        "file_name.runs_programs" to { a -> fileRunsPrograms(a[0] as String) },
+        "file_name.opens_as_program" to { a -> fileOpensAsProgram(a[0] as String) },
         "chat_conversation.write" to { a -> chatConversationWrite(record<CoreChatConversationDraft>(a[0]), a[1] as String) },
         "chat_conversation.parse" to { a -> chatConversationParse(a[0] as String, a[1] as String) },
         "chat_part.write" to { a -> chatPartWrite(record<CoreChatPartDraft>(a[0]), a[1] as String) },
@@ -225,7 +243,8 @@ class CorpusTest {
                         }
                     }
                     assertEquals(
-                        "$file $name: ${row.getString("case")}",
+                        // Rows of one-line rules carry no case name, so the row stands in for it.
+                        "$file $name: ${row.optString("case", row.toString())}",
                         CoreJson.canon(row.opt(table.getString("expect"))),
                         CoreJson.canon(CoreJson.tree(operation!!(given))),
                     )
