@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DriveFolderUpload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
@@ -112,6 +114,8 @@ fun DriveScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val transfers by DriveTransfers.all.collectAsState()
+    val exported by DriveTransfers.exported.collectAsState()
+    val leftOut by DriveTransfers.leftOut.collectAsState()
     val context = LocalContext.current
 
     var newFolder by remember { mutableStateOf<NewFolderIn?>(null) }
@@ -130,6 +134,13 @@ fun DriveScreen(
     val picks = LocalFilePicks.current
     OnFilesPicked(PickSlot.DRIVE_UPLOAD) { uris, (folderId) ->
         uris.forEach { DriveTransfers.upload(context, session, viewModel.repository, it, folderId) }
+    }
+    // Both read what the drive holds, which is not there yet when the app was killed behind the picker.
+    OnFilesPicked(PickSlot.DRIVE_UPLOAD_FOLDER, ready = state.loaded) { uris, (folderId) ->
+        uris.forEach { DriveTransfers.uploadFolder(context, session, viewModel.repository, it, folderId) }
+    }
+    OnFilesPicked(PickSlot.DRIVE_EXPORT, ready = state.loaded) { uris, ids ->
+        uris.forEach { DriveTransfers.export(context, session, state.tree, ids, it) }
     }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val file = saving
@@ -165,9 +176,19 @@ fun DriveScreen(
 
     val openFile = { file: DriveFile -> if (DriveFileNames.isRisky(file.name)) risky = file else open(file) }
 
+    fun save(ids: Set<String>) {
+        val file = ids.singleOrNull()?.let(state.tree::file)
+        if (file != null) {
+            saving = file
+            saver.launch(DriveFileNames.forDisk(file.name))
+        } else {
+            picks.pick(PickSlot.DRIVE_EXPORT, ids.toList()) { folder.launch(null) }
+        }
+    }
+
     fun fileActions(file: DriveFile) = ItemActions(
         onOpen = { openFile(file) },
-        onSave = { saving = file; saver.launch(DriveFileNames.forDisk(file.name)) },
+        onSave = { save(setOf(file.id)) },
         onProperties = { inspecting = setOf(file.id) },
         onRename = { renaming = file },
         onMove = { moving = setOf(file.id) },
@@ -179,6 +200,7 @@ fun DriveScreen(
         return ItemActions(
             onOpen = { viewModel.openFolder(folder.id) },
             onNewSubfolder = { newFolder = NewFolderIn(folder.id) },
+            onSave = { save(setOf(folder.id)) },
             onProperties = { inspecting = setOf(folder.id) },
             onRename = { renaming = folder },
             onMove = { moving = setOf(folder.id) },
@@ -209,6 +231,10 @@ fun DriveScreen(
                 onBack = back.takeIf { selecting || state.currentFolderId != null },
                 actions = {
                     if (selecting) {
+                        SealbookTopBarAction(Icons.Default.Download, "Save to device") {
+                            save(state.selected)
+                            viewModel.clearSelection()
+                        }
                         SealbookTopBarAction(Icons.Default.Info, "Properties") { inspecting = state.selected }
                         SealbookTopBarAction(Icons.AutoMirrored.Filled.DriveFileMove, "Move to") { moving = state.selected }
                         SealbookTopBarAction(Icons.Default.Delete, "Move to trash") { deleting = state.selected }
@@ -247,6 +273,11 @@ fun DriveScreen(
                         val folderId = state.currentFolderId ?: DEFAULT_DRIVE_FOLDER_ID
                         picks.pick(PickSlot.DRIVE_UPLOAD, listOf(folderId)) { documents.launch(arrayOf("*/*")) }
                     }
+                    SealbookMenuItem("Upload a folder", icon = Icons.Default.DriveFolderUpload) {
+                        addMenu = false
+                        val folderId = state.currentFolderId ?: DEFAULT_DRIVE_FOLDER_ID
+                        picks.pick(PickSlot.DRIVE_UPLOAD_FOLDER, listOf(folderId)) { folder.launch(null) }
+                    }
                     SealbookMenuItem("New folder", icon = Icons.Default.CreateNewFolder) {
                         addMenu = false
                         newFolder = NewFolderIn(state.currentFolderId)
@@ -264,6 +295,11 @@ fun DriveScreen(
                 } else {
                     BookmarkBanner(it, Success, Icons.Default.CheckCircle, viewModel::clearMessages)
                 }
+            }
+            leftOut.text()?.let { BookmarkBanner(it, Danger, Icons.Default.ErrorOutline, DriveTransfers::dismissLeftOut) }
+            exported?.let {
+                val (tone, icon) = if (it.incomplete) Danger to Icons.Default.ErrorOutline else Success to Icons.Default.CheckCircle
+                BookmarkBanner(it.text(), tone, icon, DriveTransfers::dismissExported)
             }
             TransferList(transfers)
 

@@ -91,3 +91,12 @@ suspend fun VaultRepository.undoTrash(ids: Collection<String>): List<CoreDriveRe
     check(writes.isNotEmpty()) { "What was deleted is no longer in the trash." }
     return putKeepingApart(writes)
 }
+
+/** Makes what [picked] needs inside [parent], and returns the drive folder for each of its folders. */
+suspend fun VaultRepository.makeFolders(picked: PickedTree, parent: String?): Map<FolderPath, String> = driveNaming.withLock {
+    val tree = driveTree()
+    check(parent == null || parent in tree) { "That folder is no longer there." }
+    val plan = FolderPlan.of(tree, parent, picked.name, picked.folders, ::newUuid)
+    putAll(plan.missing.map { Queued(it.id, DRIVE_FOLDER_CONTENT_TYPE, DriveSerialization.serializeFolder(it.name, it.parent)) })
+    plan.ids
+}

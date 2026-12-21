@@ -18,6 +18,8 @@ import java.io.Serializable
 /** Names the code that takes a pick, which may not be the instance that asked for it. */
 object PickSlot {
     const val DRIVE_UPLOAD = "drive-upload"
+    const val DRIVE_UPLOAD_FOLDER = "drive-upload-folder"
+    const val DRIVE_EXPORT = "drive-export"
     const val NOTE_PHOTO = "note-photo"
     const val NOTES_FILE = "notes-file"
     const val CONTACT_FILES = "contact-files"
@@ -43,10 +45,12 @@ class PickLaunchers internal constructor(
     val contents: ActivityResultLauncher<String>,
     val document: ActivityResultLauncher<Array<String>>,
     val documents: ActivityResultLauncher<Array<String>>,
+    val folder: ActivityResultLauncher<Uri?>,
 )
 
 /**
- * Every picker that brings a file into the vault goes through here.
+ * Every picker that brings a file into the vault goes through here, as does the
+ * choice of a folder to save several into.
  *
  * Android may kill the app while the picker is up, and the idle lock may fire, so
  * the pickers live above the navigation graph and what they return waits in saved
@@ -105,6 +109,7 @@ fun rememberFilePicks(
         contents = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { receive(it) },
         document = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { receive(listOfNotNull(it)) },
         documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { receive(it) },
+        folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { receive(listOfNotNull(it)) },
     )
 
     val returned = held.value?.takeIf { it.uris.isNotEmpty() }

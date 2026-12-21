@@ -67,6 +67,8 @@ data class DriveUiState(
     val listing: DriveListing = DriveListing(),
     /** The files and folders ticked. Selecting is on while there are any. */
     val selected: Set<String> = emptySet(),
+    /** Whether [tree] has been read yet, rather than being empty until it is. */
+    val loaded: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
@@ -158,6 +160,7 @@ class DriveViewModel(val session: Session) : ViewModel() {
     private fun applyLoaded(tree: DriveTree, vs: VaultState) {
         _uiState.update { state ->
             val next = state.copy(
+                loaded = vs.loaded,
                 isLoading = vs.isLoading,
                 errorMessage = when {
                     vs.error != null -> errorText(vs.error, "Failed to load the drive")

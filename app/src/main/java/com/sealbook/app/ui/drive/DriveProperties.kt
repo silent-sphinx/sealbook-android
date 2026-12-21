@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.drive.DriveFileNames
 import com.sealbook.app.data.drive.DriveTree
+import com.sealbook.app.data.drive.counted
 import com.sealbook.app.data.model.DRIVE_FOLDER_KIND
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.DriveFolder
@@ -53,8 +54,6 @@ internal fun itemCount(count: Int): String = when (count) {
     1 -> "1 item"
     else -> "$count items"
 }
-
-internal fun counted(count: Int, noun: String): String = "$count $noun${if (count == 1) "" else "s"}"
 
 /** An item's own name, or how many there are. */
 internal fun nameOf(tree: DriveTree, ids: Set<String>): String =
