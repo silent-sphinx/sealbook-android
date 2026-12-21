@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +29,9 @@ import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,18 +60,20 @@ import com.sealbook.app.ui.components.hexColor
 import com.sealbook.app.ui.contacts.ContactAvatar
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Danger
+import com.sealbook.app.ui.theme.DividerStrong
 import com.sealbook.app.ui.theme.Faint
 import com.sealbook.app.ui.theme.FontSize
 import com.sealbook.app.ui.theme.Radius
 import com.sealbook.app.ui.theme.SealbookTheme
 import com.sealbook.app.ui.theme.Space
+import com.sealbook.app.ui.theme.Surface
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
 import com.sealbook.app.ui.theme.toneOnSurface
 import com.sealbook.app.viewmodel.HomeViewModel
 import com.sealbook.app.viewmodel.HomeViewModelFactory
-import kotlinx.coroutines.delay
 import java.time.LocalTime
+import kotlinx.coroutines.delay
 
 /**
  * The landing screen, after desktop's Overview: what is coming up and what changed
@@ -94,10 +102,15 @@ fun HomeScreen(
                 title = overview.greeting.ifEmpty { greeting(LocalTime.now().hour) },
                 subtitle = overview.dateLine.ifEmpty { null },
                 large = true,
-                busy = state.loading,
+                // The opening page carries its own spinner.
+                busy = state.loading && state.overview != null,
             )
         },
     ) { padding ->
+        if (state.overview == null) {
+            VaultOpening(Modifier.padding(padding))
+            return@Scaffold
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = Space.Xxl),
@@ -137,6 +150,38 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+/** Shown until this device's copy is read, rather than an overview that would list every section as empty. */
+@Composable
+private fun VaultOpening(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(Space.Xxl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(Surface)
+                .border(1.dp, DividerStrong, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(28.dp))
+        }
+        Spacer(modifier = Modifier.height(Space.Lg))
+        Text("Decrypting your vault", color = TextPrimary, fontSize = FontSize.Title, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        Spacer(modifier = Modifier.height(Space.Xs))
+        Text(
+            "Your data is only ever decrypted on this device. A large vault can take a few seconds.",
+            color = TextMuted,
+            fontSize = FontSize.Caption,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(Space.Xl))
+        CircularProgressIndicator(color = Accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
     }
 }
 
