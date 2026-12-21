@@ -5,8 +5,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
+import com.sealbook.app.data.drive.DriveFileNames
+import com.sealbook.app.data.drive.DriveNames
 import com.sealbook.app.data.drive.DriveSerialization
 import com.sealbook.app.data.drive.DriveTree
+import com.sealbook.app.data.drive.putAsNamed
+import com.sealbook.app.data.drive.putKeepingApart
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_NAME
 import com.sealbook.app.data.model.DRIVE_FILE_CONTENT_TYPE
@@ -16,6 +20,7 @@ import com.sealbook.app.data.model.DriveFolder
 import com.sealbook.app.data.model.DriveSort
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.VaultObject
+import com.sealbook.app.data.offline.Queued
 import com.sealbook.app.data.payload.kindOf
 import com.sealbook.app.data.repository.VaultRepository
 import com.sealbook.app.data.repository.VaultState
@@ -186,12 +191,12 @@ class DriveViewModel(val session: Session) : ViewModel() {
         else -> error.message ?: fallback
     }
 
-    /** Runs one write and refreshes; a failure shows the message instead. */
-    private fun write(failure: String, success: String? = null, block: suspend () -> Unit) {
+    /** Runs one write, shows the message it returns, if any, and refreshes; a failure shows its own instead. */
+    private fun write(failure: String, block: suspend () -> String?) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
             try {
-                withContext(Dispatchers.IO) { block() }
+                val success = withContext(Dispatchers.IO) { block() }
                 if (success != null) _uiState.update { it.copy(successMessage = success) }
                 loadVault()
             } catch (t: Throwable) {
@@ -207,15 +212,18 @@ class DriveViewModel(val session: Session) : ViewModel() {
         if (trimmed.isEmpty()) return
         val parent = _uiState.value.currentFolderId
         write("Failed to create the folder") {
-            vault.put(newUuid(), DRIVE_FOLDER_CONTENT_TYPE, DriveSerialization.serializeFolder(trimmed, parent))
+            vault.putAsNamed(Queued(newUuid(), DRIVE_FOLDER_CONTENT_TYPE, DriveSerialization.serializeFolder(trimmed, parent)))
+            null
         }
     }
 
     fun renameFolder(folder: DriveFolder, name: String) {
         val trimmed = name.trim()
-        if (trimmed.isEmpty() || folder.id == DEFAULT_DRIVE_FOLDER_ID) return
+        if (trimmed.isEmpty() || trimmed == folder.name || folder.id == DEFAULT_DRIVE_FOLDER_ID) return
         write("Failed to rename the folder") {
-            vault.put(folder.id, DRIVE_FOLDER_CONTENT_TYPE, DriveSerialization.serializeFolder(trimmed, folder.parentId, folder))
+            val payload = DriveSerialization.serializeFolder(trimmed, folder.parentId, folder)
+            vault.putAsNamed(Queued(folder.id, DRIVE_FOLDER_CONTENT_TYPE, payload))
+            null
         }
     }
 
@@ -226,16 +234,25 @@ class DriveViewModel(val session: Session) : ViewModel() {
             return
         }
         write("Failed to move the folder") {
-            vault.put(folder.id, DRIVE_FOLDER_CONTENT_TYPE, DriveSerialization.serializeFolder(folder.name, parentId, folder))
+            val payload = DriveSerialization.serializeFolder(folder.name, parentId, folder)
+            moved(Queued(folder.id, DRIVE_FOLDER_CONTENT_TYPE, payload), parentId)
         }
+    }
+
+    /** Writes a move into [folderId], or the top of the drive when null, and says where the item went. */
+    private suspend fun moved(write: Queued, folderId: String?): String {
+        val renames = vault.putKeepingApart(listOf(write))
+        val place = _uiState.value.folders.firstOrNull { it.id == folderId }?.name ?: DEFAULT_DRIVE_FOLDER_NAME
+        return "Moved to “${DriveFileNames.forDisplay(place)}”." + DriveNames.renamedText(renames)
     }
 
     fun trashFolder(folder: DriveFolder) {
         if (folder.id == DEFAULT_DRIVE_FOLDER_ID) return
         val parent = DriveTree.parents(_uiState.value.folders)[folder.id]
-        write("Failed to delete the folder", "Folder moved to the trash") {
+        write("Failed to delete the folder") {
             // Everything inside goes with it, and comes back with it.
             vault.trashIds(listOf(folder.id))
+            "Folder moved to the trash"
         }
         _uiState.update { s -> if (s.currentFolderId == folder.id) s.copy(currentFolderId = parent) else s }
     }
@@ -244,24 +261,26 @@ class DriveViewModel(val session: Session) : ViewModel() {
 
     fun renameFile(file: DriveFile, name: String) {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty() || trimmed == file.name) return
         write("Failed to rename the file") {
-            vault.put(file.id, DRIVE_FILE_CONTENT_TYPE, DriveSerialization.serializeFile(trimmed, file.folderId, file))
+            val payload = DriveSerialization.serializeFile(trimmed, file.folderId, file)
+            vault.putAsNamed(Queued(file.id, DRIVE_FILE_CONTENT_TYPE, payload))
+            null
         }
     }
 
     fun moveFile(file: DriveFile, folderId: String?) {
         write("Failed to move the file") {
-            vault.put(
-                file.id,
-                DRIVE_FILE_CONTENT_TYPE,
-                DriveSerialization.serializeFile(file.name, folderId ?: DEFAULT_DRIVE_FOLDER_ID, file),
-            )
+            val payload = DriveSerialization.serializeFile(file.name, folderId ?: DEFAULT_DRIVE_FOLDER_ID, file)
+            moved(Queued(file.id, DRIVE_FILE_CONTENT_TYPE, payload), folderId)
         }
     }
 
     fun trashFile(file: DriveFile) {
-        write("Failed to delete the file", "File moved to the trash") { vault.trashIds(listOf(file.id)) }
+        write("Failed to delete the file") {
+            vault.trashIds(listOf(file.id))
+            "File moved to the trash"
+        }
     }
 }
 

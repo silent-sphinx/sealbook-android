@@ -78,7 +78,7 @@ object DriveSerialization {
 
     fun sortFiles(files: List<DriveFile>, sort: DriveSort): List<DriveFile> = when (sort) {
         DriveSort.NAME -> files.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-        DriveSort.MODIFIED -> files.sortedByDescending { it.updatedAt ?: it.createdAt.orEmpty() }
+        DriveSort.MODIFIED -> files.sortedByDescending { it.changedAt ?: Instant.EPOCH }
         DriveSort.SIZE -> files.sortedByDescending { it.size }
     }
 }

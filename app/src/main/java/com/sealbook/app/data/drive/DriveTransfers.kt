@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.newUuid
@@ -51,8 +50,48 @@ data class DriveTransfer(
     val error: String? = null,
     /** The name an upload was stored under, when its own was taken. */
     val storedAs: String? = null,
+    /** A download that is only to be opened, rather than saved. */
+    val opens: Boolean = false,
+    val canRetry: Boolean = true,
 ) {
     val fraction: Float get() = if (total == 0) 0f else done.toFloat() / total
+    val finished: Boolean get() = state == TransferState.DONE || state == TransferState.SKIPPED
+    val failed: Boolean get() = state == TransferState.FAILED
+}
+
+/** What the line above the transfers says and offers. */
+data class TransferSummary(
+    val text: String,
+    val canRetryAll: Boolean,
+    /** Whether anything is waiting or running, so that clearing the list stops it. */
+    val active: Boolean,
+    /** Whether clearing the list gives up an upload, which is asked about first. */
+    val dropsUploads: Boolean,
+) {
+    companion object {
+        fun of(transfers: List<DriveTransfer>): TransferSummary {
+            fun part(what: String, of: List<DriveTransfer>): String? {
+                if (of.isEmpty()) return null
+                val failed = of.count { it.failed }
+                return "${of.size} $what${if (of.size == 1) "" else "s"}" + if (failed > 0) ", $failed failed" else ""
+            }
+            val (finished, open) = transfers.partition { it.finished }
+            val (uploads, downloads) = open.partition { it.upload }
+            return TransferSummary(
+                text = listOfNotNull(
+                    part("upload", uploads),
+                    part("download", downloads),
+                    finished.size.takeIf { it > 0 }?.let { "$it finished" },
+                ).joinToString(" · "),
+                canRetryAll = transfers.any(::retriedWithAll),
+                active = open.any { !it.failed },
+                dropsUploads = uploads.isNotEmpty(),
+            )
+        }
+
+        /** Downloads to be opened are left out, or they would all open at once. */
+        fun retriedWithAll(transfer: DriveTransfer): Boolean = transfer.failed && transfer.canRetry && !transfer.opens
+    }
 }
 
 /**
@@ -77,9 +116,6 @@ object DriveTransfers {
     /** Queued uploads in the order they were picked, with what starts each. */
     private val waiting = LinkedHashMap<String, Pair<UploadSlot, () -> Job>>()
     private val runningUploads = HashMap<String, UploadSlot>()
-
-    /** Naming an upload and writing it are one step, so two that end together cannot take one name. */
-    private val naming = Mutex()
 
     private val _all = MutableStateFlow<List<DriveTransfer>>(emptyList())
     val all: StateFlow<List<DriveTransfer>> = _all.asStateFlow()
@@ -113,7 +149,7 @@ object DriveTransfers {
         val meta = describe(resolver, uri)
         val size = meta.size
         if (size == null) {
-            _all.update { it + DriveTransfer(id, meta.name, upload = true, state = TransferState.FAILED, error = "This file's size is not known.") }
+            _all.update { it + DriveTransfer(id, meta.name, upload = true, state = TransferState.FAILED, error = "This file's size is not known.", canRetry = false) }
             return id
         }
         // The plan carries the file key, so it lives in memory only and is what a retry reuses.
@@ -149,26 +185,31 @@ object DriveTransfers {
                         thumbnail = null,
                         extra = "{}",
                     )
-                    val stored = naming.withLock {
-                        val state = vault.state.value
-                        val drive = DriveNames.of(state.objects, state.trash.objects, vault.parsed)
-                        val name = DriveNames.forNewFile(drive, id, meta.name, folderId)
-                        vault.put(
-                            objectId = id,
-                            contentType = DRIVE_FILE_CONTENT_TYPE,
-                            plaintext = DriveSerialization.serializeFile(
-                                name = name,
-                                folderId = folderId,
-                                file = entry,
-                                preview = preview?.first,
-                                modifiedAt = meta.modifiedAt,
-                            ),
-                        )
+                    val stored = driveNaming.withLock {
+                        val name = DriveNames.forNewFile(vault.driveNames(), id, meta.name, folderId)
+                        // Once its object is queued the file is in the drive, so a cancel must not delete the content.
+                        withContext(NonCancellable) {
+                            reserved = false
+                            vault.put(
+                                objectId = id,
+                                contentType = DRIVE_FILE_CONTENT_TYPE,
+                                plaintext = DriveSerialization.serializeFile(
+                                    name = name,
+                                    folderId = folderId,
+                                    file = entry,
+                                    preview = preview?.first,
+                                    modifiedAt = meta.modifiedAt,
+                                ),
+                            )
+                        }
                         name
                     }
                     vault.refresh()
-                    update(id) {
-                        it.copy(state = TransferState.DONE, storedAs = stored.takeIf { name -> name != meta.name.trim() })
+                    // The file shows in its folder now, so its row only stays to say it was renamed.
+                    if (stored == meta.name.trim()) {
+                        forget(id)
+                    } else {
+                        update(id) { it.copy(state = TransferState.DONE, storedAs = stored) }
                     }
                 } catch (cancelled: CancellationException) {
                     // A cancel from the sheet gives the reservation back; a lock keeps it for a retry.
@@ -214,13 +255,20 @@ object DriveTransfers {
     /**
      * Fetches [file] into the private open folder and, once it is verified, hands
      * it to [deliver] on this background thread. The transfer is done only once
-     * [deliver] returns, and fails with its message if it throws.
+     * [deliver] returns, and fails with its message if it throws. One that [opens]
+     * the file leaves the list by itself.
      */
-    fun download(context: Context, session: Session, file: DriveFile, deliver: suspend (File) -> Unit): String {
+    fun download(
+        context: Context,
+        session: Session,
+        file: DriveFile,
+        opens: Boolean = false,
+        deliver: suspend (File) -> Unit,
+    ): String {
         val app = context.applicationContext
         val attachment = file.file ?: error("This file has no content.")
         val id = newUuid()
-        _all.update { it + DriveTransfer(id, file.name, upload = false) }
+        _all.update { it + DriveTransfer(id, file.name, upload = false, opens = opens) }
         val run = {
             update(id) { it.copy(state = TransferState.RUNNING, error = null) }
             val job = scope.launch {
@@ -233,7 +281,7 @@ object DriveTransfers {
                         }
                     }
                     deliver(target)
-                    update(id) { it.copy(state = TransferState.DONE) }
+                    if (opens) forget(id) else update(id) { it.copy(state = TransferState.DONE) }
                 } catch (cancelled: CancellationException) {
                     dir.deleteRecursively()
                     throw cancelled
@@ -250,6 +298,12 @@ object DriveTransfers {
         return id
     }
 
+    /** Drops a transfer that has ended, with what would start it again. */
+    private fun forget(id: String) {
+        synchronized(lock) { retries.remove(id) }
+        _all.update { list -> list.filterNot { it.id == id } }
+    }
+
     fun cancel(id: String) {
         synchronized(lock) {
             waiting.remove(id)
@@ -263,18 +317,22 @@ object DriveTransfers {
         synchronized(lock) { retries[id] }?.invoke()
     }
 
-    fun clearFinished() {
-        _all.update { list -> list.filterNot { it.state == TransferState.DONE || it.state == TransferState.SKIPPED } }
-    }
+    /** Tries every failed upload and save again. */
+    fun retryAll() = _all.value.filter(TransferSummary.Companion::retriedWithAll).forEach { retry(it.id) }
 
-    /** Stops everything and removes every decrypted copy, as a lock must. */
-    fun onLock(context: Context) {
+    /** Stops what is waiting or running and empties the list. */
+    fun cancelAll() {
         synchronized(lock) {
             waiting.clear()
             retries.clear()
             jobs.values.toList().also { jobs.clear() }
         }.forEach { it.cancel() }
         _all.value = emptyList()
+    }
+
+    /** Stops everything and removes every decrypted copy, as a lock must. */
+    fun onLock(context: Context) {
+        cancelAll()
         wipeOpened(context)
     }
 

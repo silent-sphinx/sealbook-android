@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.TrashEntry
 import com.sealbook.app.data.TrashRules
 import com.sealbook.app.data.TrashTab
+import com.sealbook.app.data.drive.DriveNames
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.purge
 import com.sealbook.app.data.repository.VaultStore
@@ -111,11 +112,13 @@ fun TrashScreen(session: Session, initial: TrashTab, tabs: List<TrashTab>, onBac
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<Pending?>(null) }
 
     fun run(action: suspend () -> Unit) {
         busy = true
         error = null
+        notice = null
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { action() }
@@ -153,7 +156,7 @@ fun TrashScreen(session: Session, initial: TrashTab, tabs: List<TrashTab>, onBac
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
-            MessageBanners(errorMessage = error, successMessage = null, onDismiss = { error = null })
+            MessageBanners(errorMessage = error, successMessage = notice, onDismiss = { error = null; notice = null })
             if (entries.isEmpty()) {
                 EmptyState(
                     icon = Icons.Default.Delete,
@@ -185,7 +188,15 @@ fun TrashScreen(session: Session, initial: TrashTab, tabs: List<TrashTab>, onBac
                                     modifier = Modifier.padding(top = 2.dp),
                                 )
                             }
-                            TextButton(onClick = { run { repository.restore(entry.root.id) } }, enabled = !busy) {
+                            TextButton(
+                                onClick = {
+                                    run {
+                                        val renames = repository.restore(entry.root.id)
+                                        if (renames.isNotEmpty()) notice = "Restored." + DriveNames.renamedText(renames)
+                                    }
+                                },
+                                enabled = !busy,
+                            ) {
                                 Text("Restore", color = Accent, fontSize = FontSize.Small, fontWeight = FontWeight.Medium)
                             }
                             TextButton(onClick = { pending = Pending.One(entry) }, enabled = !busy) {

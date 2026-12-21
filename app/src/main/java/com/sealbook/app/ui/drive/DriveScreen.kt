@@ -54,6 +54,7 @@ import com.sealbook.app.data.drive.DriveTransfers
 import com.sealbook.app.data.drive.PreviewKind
 import com.sealbook.app.data.drive.DriveTree
 import com.sealbook.app.data.drive.TransferState
+import com.sealbook.app.data.drive.TransferSummary
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.DriveFolder
@@ -62,6 +63,7 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.bookmarks.BookmarkBanner
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.components.CappedFontScale
+import com.sealbook.app.ui.components.ConfirmDialog
 import com.sealbook.app.ui.components.PrimaryAction
 import com.sealbook.app.ui.components.SearchField
 import com.sealbook.app.ui.components.FormSheet
@@ -69,6 +71,7 @@ import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.DriveUiState
@@ -78,7 +81,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
-import java.time.Instant
 import java.util.Date
 import com.sealbook.app.ui.components.LocalFilePicks
 import com.sealbook.app.ui.components.OnFilesPicked
@@ -132,7 +134,7 @@ fun DriveScreen(
     }
 
     val openElsewhere = { file: DriveFile ->
-        DriveTransfers.download(context, session, file) { opened ->
+        DriveTransfers.download(context, session, file, opens = true) { opened ->
             withContext(Dispatchers.Main) { view(context, opened, file) }
         }
         Unit
@@ -514,8 +516,7 @@ private fun TileName(name: String) {
 }
 
 private fun describe(file: DriveFile): String {
-    val changed = file.updatedAt?.let { runCatching { Date.from(Instant.parse(it)) }.getOrNull() }
-        ?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(it) }
+    val changed = file.changedAt?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date.from(it)) }
     return listOfNotNull(formatSize(file.size), changed).joinToString(" · ")
 }
 
@@ -529,39 +530,85 @@ internal fun formatSize(bytes: Long): String = when {
 @Composable
 private fun TransferList(transfers: List<DriveTransfer>) {
     if (transfers.isEmpty()) return
+    var asking by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(SealbookTheme.colors.panelTint).padding(start = Space.Lg, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
-        transfers.forEach { t ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        (if (t.upload) "Uploading " else "Downloading ") + DriveFileNames.forDisplay(t.name),
-                        color = TextPrimary, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    when (t.state) {
-                        TransferState.RUNNING -> LinearProgressIndicator(
-                            progress = { t.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            color = Accent, trackColor = SealbookTheme.colors.divider,
-                        )
-                        TransferState.QUEUED -> Text("Waiting", color = TextMuted, fontSize = FontSize.Caption)
-                        TransferState.FAILED -> Text(t.error ?: "Failed", color = Danger, fontSize = FontSize.Caption, maxLines = 2)
-                        TransferState.DONE -> Text(
-                            t.storedAs?.let { "Done, saved as \"${DriveFileNames.forDisplay(it)}\" as the name was taken" } ?: "Done",
-                            color = Success, fontSize = FontSize.Caption, maxLines = 2,
-                        )
-                        TransferState.SKIPPED -> Text("Skipped, already in this folder", color = TextMuted, fontSize = FontSize.Caption)
-                    }
+        if (transfers.size > 1) {
+            val summary = TransferSummary.of(transfers)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    summary.text, color = TextMuted, fontSize = FontSize.Caption,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                if (summary.canRetryAll) {
+                    TextButton(onClick = DriveTransfers::retryAll) { Text("Retry all", color = Accent, fontSize = FontSize.Caption) }
                 }
-                if (t.state == TransferState.FAILED) {
-                    IconButton(onClick = { DriveTransfers.retry(t.id) }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Try again", tint = TextMuted, modifier = Modifier.size(18.dp))
-                    }
-                }
-                IconButton(onClick = {
-                    if (t.state == TransferState.DONE || t.state == TransferState.SKIPPED) DriveTransfers.clearFinished() else DriveTransfers.cancel(t.id)
-                }) {
-                    Icon(Icons.Default.Close, contentDescription = "Cancel", tint = TextMuted, modifier = Modifier.size(18.dp))
+                TextButton(onClick = { if (summary.dropsUploads) asking = true else DriveTransfers.cancelAll() }) {
+                    Text(if (summary.active) "Cancel all" else "Clear all", color = TextMuted, fontSize = FontSize.Caption)
                 }
             }
+        }
+        // Many files picked at once must not push the folder off the screen.
+        LazyColumn(Modifier.heightIn(max = TRANSFERS_HEIGHT)) {
+            items(transfers, key = { it.id }) { TransferRow(it) }
+        }
+    }
+    if (asking) {
+        ConfirmDialog(
+            heading = "Cancel all uploads?",
+            body = "Everything waiting, running or failed is removed from the list. " +
+                "Files on this device and files already uploaded are kept.",
+            confirmLabel = "Cancel all",
+            tone = Tone.Danger,
+            dismissLabel = "Keep",
+            onConfirm = {
+                asking = false
+                DriveTransfers.cancelAll()
+            },
+            onDismiss = { asking = false },
+        )
+    }
+}
+
+private val TRANSFERS_HEIGHT = 200.dp
+
+@Composable
+private fun TransferRow(t: DriveTransfer) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        Column(Modifier.weight(1f)) {
+            val verb = when {
+                t.state == TransferState.DONE -> if (t.upload) "Uploaded " else "Saved "
+                t.state == TransferState.SKIPPED -> "Skipped "
+                t.state == TransferState.QUEUED -> ""
+                else -> if (t.upload) "Uploading " else "Downloading "
+            }
+            Text(
+                verb + DriveFileNames.forDisplay(t.name),
+                color = TextPrimary, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            when (t.state) {
+                TransferState.RUNNING -> LinearProgressIndicator(
+                    progress = { t.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    color = Accent, trackColor = SealbookTheme.colors.divider,
+                )
+                TransferState.QUEUED -> Text("Waiting", color = TextMuted, fontSize = FontSize.Caption)
+                TransferState.FAILED -> Text(t.error ?: "Failed", color = Danger, fontSize = FontSize.Caption, maxLines = 2)
+                TransferState.DONE -> t.storedAs?.let {
+                    Text(
+                        "The name was taken, so it is now “${DriveFileNames.forDisplay(it)}”",
+                        color = TextMuted, fontSize = FontSize.Caption, maxLines = 2,
+                    )
+                }
+                TransferState.SKIPPED -> Text("Already in this folder", color = TextMuted, fontSize = FontSize.Caption)
+            }
+        }
+        if (t.failed && t.canRetry) {
+            IconButton(onClick = { DriveTransfers.retry(t.id) }) {
+                Icon(Icons.Default.Refresh, contentDescription = "Try again", tint = TextMuted, modifier = Modifier.size(18.dp))
+            }
+        }
+        IconButton(onClick = { DriveTransfers.cancel(t.id) }) {
+            val label = if (t.finished || t.failed) "Dismiss" else "Cancel"
+            Icon(Icons.Default.Close, contentDescription = label, tint = TextMuted, modifier = Modifier.size(18.dp))
         }
     }
 }

@@ -1,11 +1,13 @@
 package com.sealbook.app.data
 
+import com.sealbook.app.data.drive.putKeepingApart
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.offline.Queued
 import com.sealbook.app.data.payload.KINDS_BY_CONTENT_TYPE
 import com.sealbook.app.data.payload.kindOf
 import com.sealbook.app.data.repository.ParseMemo
 import com.sealbook.app.data.repository.VaultRepository
+import uniffi.sealbook_core.CoreDriveRename
 import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.TrashNode
 import uniffi.sealbook_core.TrashRoot
@@ -166,7 +168,9 @@ suspend fun VaultRepository.trashIds(ids: Collection<String>) {
     trash(state.value.objects.filter { it.id in wanted })
 }
 
-suspend fun VaultRepository.restore(id: String) = putAll(listOf(TrashRules.restoreWrite(state.value.trash, id)))
+/** Takes [id] out of the trash. A drive item whose name was taken meanwhile gets another, which is returned. */
+suspend fun VaultRepository.restore(id: String): List<CoreDriveRename> =
+    putKeepingApart(listOf(TrashRules.restoreWrite(state.value.trash, id)))
 
 suspend fun VaultRepository.purge(ids: List<String>) = putAll(TrashRules.purgeWrites(state.value.trash, ids))
 

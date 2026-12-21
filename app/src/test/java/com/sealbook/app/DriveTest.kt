@@ -1,19 +1,27 @@
 package com.sealbook.app
 
+import com.sealbook.app.data.TrashRules
 import com.sealbook.app.data.api.AttachmentSweep
 import com.sealbook.app.data.drive.DriveDuplicates
 import com.sealbook.app.data.drive.DriveFileNames
 import com.sealbook.app.data.drive.DriveNames
 import com.sealbook.app.data.drive.DriveSerialization
 import com.sealbook.app.data.drive.DriveThumbnail
+import com.sealbook.app.data.drive.DriveTransfer
 import com.sealbook.app.data.drive.DriveTransfers
 import com.sealbook.app.data.drive.DriveTree
+import com.sealbook.app.data.drive.TransferState
+import com.sealbook.app.data.drive.TransferSummary
 import com.sealbook.app.data.drive.UploadQueue
 import com.sealbook.app.data.drive.UploadSlot
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DRIVE_FILE_CONTENT_TYPE
+import com.sealbook.app.data.model.DRIVE_FOLDER_CONTENT_TYPE
 import com.sealbook.app.data.model.DriveFolder
 import com.sealbook.app.data.model.DriveSort
+import com.sealbook.app.data.model.VaultObject
+import com.sealbook.app.data.offline.Queued
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -227,6 +235,105 @@ class DriveTest {
         assertEquals(listOf("a.txt", "b.txt", "C.txt"), DriveSerialization.sortFiles(files, DriveSort.NAME).map { it.name })
         assertEquals(listOf("a.txt", "C.txt", "b.txt"), DriveSerialization.sortFiles(files, DriveSort.MODIFIED).map { it.name })
         assertEquals(listOf("a.txt", "C.txt", "b.txt"), DriveSerialization.sortFiles(files, DriveSort.SIZE).map { it.name })
+    }
+
+    @Test
+    fun recencyGoesByWhenTheContentChangedAndComparesInstants() {
+        fun file(name: String, modified: String?, updated: String) = DriveSerialization.parseFile(
+            name,
+            DriveSerialization.serializeFile(name, "x", file = attachment(blob, name), modifiedAt = modified, now = updated),
+        )
+        val files = listOf(
+            // Uploaded last, but its content is the oldest.
+            file("old", "2020-01-01T00:00:00Z", "2026-05-01T00:00:00Z"),
+            file("undated", null, "2026-03-01T00:00:00Z"),
+            // Later than "zulu", though it sorts before it as a string.
+            file("offset", "2026-04-01T10:00:00-05:00", "2026-04-02T00:00:00Z"),
+            file("zulu", "2026-04-01T12:00:00Z", "2026-04-02T00:00:00Z"),
+        )
+        assertEquals(listOf("offset", "zulu", "undated", "old"), DriveSerialization.sortFiles(files, DriveSort.MODIFIED).map { it.name })
+        assertEquals("2026-03-01T00:00:00Z", files[1].changedAt.toString())
+        assertNull(files[0].copy(modifiedAt = "not a date").changedAt)
+    }
+
+    private fun fileWrite(id: String, name: String, folder: String = DEFAULT_DRIVE_FOLDER_ID) = Queued(
+        id, DRIVE_FILE_CONTENT_TYPE,
+        DriveSerialization.serializeFile(name, folder, file = attachment(blob, name), modifiedAt = "2026-01-02T03:04:05Z"),
+    )
+
+    private fun folderWrite(id: String, name: String, parent: String? = null) =
+        Queued(id, DRIVE_FOLDER_CONTENT_TYPE, DriveSerialization.serializeFolder(name, parent, color = "#112233"))
+
+    private fun drive(vararg writes: Queued) = DriveNames.of(writes.map { VaultObject(it.id, it.contentType, it.payload) }, emptyList())
+
+    @Test
+    fun aMovedItemIsNumberedWhereItsNameIsTakenAndKeepsTheRest() {
+        val drive = drive(folderWrite("f", "Docs"), fileWrite("1", "a.txt", "f"), fileWrite("2", "a.txt"), folderWrite("g", "Docs", "f"))
+        val (writes, renames) = DriveNames.keepApart(drive, listOf(fileWrite("2", "a.txt", "f"), folderWrite("g", "Docs")))
+
+        val file = DriveSerialization.parseFile("2", writes[0].payload)
+        assertEquals("a (2).txt", file.name)
+        assertEquals("f", file.folderId)
+        assertEquals("2026-01-02T03:04:05Z", file.modifiedAt)
+        assertEquals(blob, file.file?.id)
+        val folder = DriveSerialization.parseFolder("g", writes[1].payload)
+        assertEquals("Docs (2)", folder.name)
+        assertEquals("#112233", folder.color)
+        assertEquals(" 2 were given new names, as theirs were taken.", DriveNames.renamedText(renames))
+        assertEquals(" “a.txt” was taken, so it is now “a (2).txt”.", DriveNames.renamedText(renames.take(1)))
+    }
+
+    @Test
+    fun aMoveToAFolderWithoutTheNameIsWrittenAsItIs() {
+        val write = fileWrite("2", "a.txt", "f")
+        val (writes, renames) = DriveNames.keepApart(drive(folderWrite("f", "Docs"), fileWrite("2", "a.txt")), listOf(write))
+        assertEquals(listOf(write), writes)
+        assertEquals("", DriveNames.renamedText(renames))
+    }
+
+    @Test
+    fun aFileRestoredWhereItsNameWasTakenIsNumbered() {
+        val stamped = JSONObject(fileWrite("old", "a.txt").payload).put("trashedAt", "2026-11-01T00:00:00Z").toString()
+        val new = fileWrite("new", "a.txt")
+        val (live, trash) = TrashRules.split(
+            listOf(VaultObject("old", DRIVE_FILE_CONTENT_TYPE, stamped), VaultObject(new.id, new.contentType, new.payload)),
+        )
+        val (writes, _) = DriveNames.keepApart(DriveNames.of(live, trash.objects), listOf(TrashRules.restoreWrite(trash, "old")))
+        assertEquals("a (2).txt", DriveSerialization.parseFile("old", writes.single().payload).name)
+        assertFalse(JSONObject(writes.single().payload).has("trashedAt"))
+    }
+
+    @Test
+    fun aTypedNameIsTakenOnlyByAnotherItemOfItsKindInItsFolder() {
+        val drive = drive(folderWrite("f", "Docs"), fileWrite("1", "a.txt"), fileWrite("2", "b.txt"))
+        fun taken(write: Queued) = DriveNames.isTaken(drive, DriveNames.placed(write)!!)
+        assertTrue(taken(fileWrite("2", "a.txt")))
+        assertFalse(taken(fileWrite("1", "a.txt")))
+        assertFalse(taken(fileWrite("2", "a.txt", "f")))
+        assertTrue(taken(folderWrite("new", "Docs")))
+        assertFalse(taken(folderWrite("new", "a.txt")))
+    }
+
+    @Test
+    fun theSummaryCountsTransfersAndLeavesOpenedFilesOutOfRetryAll() {
+        fun transfer(state: TransferState, upload: Boolean = true, opens: Boolean = false) =
+            DriveTransfer("$state$upload$opens", "a", upload, state = state, opens = opens)
+        val mixed = TransferSummary.of(
+            listOf(
+                transfer(TransferState.QUEUED), transfer(TransferState.FAILED),
+                transfer(TransferState.RUNNING, upload = false), transfer(TransferState.SKIPPED),
+            ),
+        )
+        assertEquals("2 uploads, 1 failed · 1 download · 1 finished", mixed.text)
+        assertTrue(mixed.canRetryAll && mixed.active && mixed.dropsUploads)
+
+        val opened = TransferSummary.of(listOf(transfer(TransferState.FAILED, upload = false, opens = true)))
+        assertEquals("1 download, 1 failed", opened.text)
+        assertFalse(opened.canRetryAll || opened.active || opened.dropsUploads)
+        assertTrue(TransferSummary.of(listOf(transfer(TransferState.FAILED, upload = false))).canRetryAll)
+
+        val unknownSize = transfer(TransferState.FAILED).copy(canRetry = false)
+        assertFalse(TransferSummary.of(listOf(unknownSize)).canRetryAll)
     }
 
     @Test

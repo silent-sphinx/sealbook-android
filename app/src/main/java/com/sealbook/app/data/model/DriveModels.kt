@@ -1,5 +1,8 @@
 package com.sealbook.app.data.model
 
+import java.time.Instant
+import java.time.OffsetDateTime
+
 const val DRIVE_FOLDER_CONTENT_TYPE = "application/sealbook.drive-folder+json"
 const val DRIVE_FILE_CONTENT_TYPE = "application/sealbook.drive-file+json"
 
@@ -37,6 +40,15 @@ data class DriveFile(
 ) {
     val size: Long get() = file?.byteSize?.toLong() ?: 0L
     val mimeType: String get() = file?.mimeType.orEmpty()
+
+    /**
+     * When the content last changed. A file stored without that date has the day it
+     * was last renamed or moved, or else added.
+     */
+    val changedAt: Instant? by lazy {
+        (modifiedAt ?: updatedAt ?: createdAt)
+            ?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+    }
 }
 
 enum class DriveSort(val key: String, val label: String) {

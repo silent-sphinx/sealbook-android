@@ -3,9 +3,11 @@ package com.sealbook.app.data.drive
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.VaultObject
+import com.sealbook.app.data.offline.Queued
 import com.sealbook.app.data.payload.kindOf
 import com.sealbook.app.data.repository.ParseMemo
 import uniffi.sealbook_core.CoreDriveName
+import uniffi.sealbook_core.CoreDriveRename
 import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.driveKeepApart
 import uniffi.sealbook_core.isNumberedFileName
@@ -92,5 +94,42 @@ object DriveNames {
     fun forNewFile(drive: List<CoreDriveName>, id: String, name: String, folderId: String): String {
         val arriving = CoreDriveName(id, name.trim(), folderId, isFolder = false, hidden = false)
         return driveKeepApart(drive, listOf(arriving)).firstOrNull()?.to ?: arriving.name
+    }
+
+    /** What [write] puts in the drive, or null when it is not of a drive item. */
+    fun placed(write: Queued): CoreDriveName? = named(write.toObject(), hidden = write.tombstone, memo = null)
+
+    /** Whether something else has the name [item] is to take, where it is to be. */
+    fun isTaken(drive: List<CoreDriveName>, item: CoreDriveName): Boolean =
+        driveKeepApart(drive, listOf(item)).isNotEmpty()
+
+    /** [writes] with a new name for each drive item whose own is taken where it is going. */
+    fun keepApart(drive: List<CoreDriveName>, writes: List<Queued>): Pair<List<Queued>, List<CoreDriveRename>> {
+        val renames = driveKeepApart(drive, writes.mapNotNull(::placed))
+        val names = renames.associate { it.id to it.to }
+        return writes.map { write -> names[write.id]?.let { renamed(write, it) } ?: write } to renames
+    }
+
+    private fun renamed(write: Queued, name: String): Queued {
+        val obj = write.toObject()
+        val payload = if (kindOf(obj.contentType, obj.payload) == CorePayloadKind.DRIVE_FOLDER) {
+            val folder = DriveSerialization.parseFolder(obj.id, obj.payload)
+            DriveSerialization.serializeFolder(name, folder.parentId, folder)
+        } else {
+            val file = DriveSerialization.parseFile(obj.id, obj.payload)
+            DriveSerialization.serializeFile(name, file.folderId, file)
+        }
+        return write.copy(payload = payload)
+    }
+
+    private fun Queued.toObject() = VaultObject(id, contentType, payload)
+
+    /** Follows the message that says what was done, so it starts with a space. */
+    fun renamedText(renames: List<CoreDriveRename>): String = when (renames.size) {
+        0 -> ""
+        1 -> renames.single().let {
+            " “${DriveFileNames.forDisplay(it.from)}” was taken, so it is now “${DriveFileNames.forDisplay(it.to)}”."
+        }
+        else -> " ${renames.size} were given new names, as theirs were taken."
     }
 }
