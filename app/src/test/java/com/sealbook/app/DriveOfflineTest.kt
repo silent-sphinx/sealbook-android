@@ -1,8 +1,10 @@
 package com.sealbook.app
 
+import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.api.NotOnDeviceException
 import com.sealbook.app.data.drive.DrivePreview
+import com.sealbook.app.data.drive.DriveTransfers
 import com.sealbook.app.data.drive.ThumbFetches
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DeviceState
@@ -39,6 +41,7 @@ import uniffi.sealbook_core.fileAttachmentPlan
 import uniffi.sealbook_core.sealAttachmentChunk
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.util.Base64
 
 /** Drive files kept on the device, and what they save fetching. */
@@ -181,6 +184,40 @@ class DriveOfflineTest {
         assertArrayEquals(bytes, client.read(server.entry))
         assertEquals(3, server.asked)
         assertTrue(cache.held.value.whole(server.entry))
+    }
+
+    /** Every request fails before an answer comes, with [message]. */
+    private class Unanswered(private val message: String) : HttpClient(NoHandle) {
+        override fun requestBytes(
+            method: String, url: String, body: ByteArray?, headers: List<HttpHeader>, readHeader: String?, bearer: String?,
+        ): HttpBytesResponse = throw IOException(message)
+    }
+
+    private fun failureOf(message: String, request: suspend AttachmentClient.() -> Unit): Throwable =
+        assertThrows(Exception::class.java) {
+            runBlocking { AttachmentClient(session(ChunkCache(dir)), Unanswered(message)).request() }
+        }
+
+    @Test
+    fun anUploadThatGetsNoAnswerSaysTheServerCouldNotBeReached() {
+        val failure = failureOf("tcp connect error") { uploadFile(fileAttachmentPlan(1u), { _, _ -> ByteArray(1) }) }
+        assertEquals("The server could not be reached. Try again once you are online.", DriveTransfers.uploadError(failure))
+    }
+
+    @Test
+    fun anUploadThatFailsOtherwiseKeepsItsOwnReason() {
+        assertEquals("Storage is full", DriveTransfers.uploadError(ApiError("Storage is full", 507)))
+        assertEquals("This file cannot be opened.", DriveTransfers.uploadError(IOException("This file cannot be opened.")))
+        assertEquals("The upload failed", DriveTransfers.uploadError(IOException()))
+    }
+
+    @Test
+    fun aRejectedCertificateIsNotTakenForBeingOffline() {
+        val rejected = "invalid peer certificate: UnknownIssuer"
+        val upload = failureOf(rejected) { uploadFile(fileAttachmentPlan(1u), { _, _ -> ByteArray(1) }) }
+        assertTrue(DriveTransfers.uploadError(upload).startsWith("Can't verify the server's certificate"))
+        val download = failureOf(rejected) { read(content(ids[0])) }
+        assertTrue(download.message.orEmpty().startsWith("Can't verify the server's certificate"))
     }
 
     @Test
