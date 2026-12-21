@@ -1,5 +1,9 @@
 package com.sealbook.app.ui.drive
 
+import androidx.core.content.ContextCompat
+import android.os.Build
+import android.content.pm.PackageManager
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -136,12 +140,24 @@ fun DriveScreen(
     var colouring by remember { mutableStateOf<DriveFolder?>(null) }
 
     val picks = LocalFilePicks.current
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    /** An upload runs either way, but a notification is what shows it while the app is closed. Android asks twice at most. */
+    fun offerNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
+            askNotifications.launch(permission)
+        }
+    }
     OnFilesPicked(PickSlot.DRIVE_UPLOAD) { uris, (folderId) ->
         DriveTransfers.uploadFiles(session, viewModel.repository, uris, folderId)
+        offerNotifications()
     }
     // Both read what the drive holds, which is not there yet when the app was killed behind the picker.
     OnFilesPicked(PickSlot.DRIVE_UPLOAD_FOLDER, ready = state.loaded) { uris, (folderId) ->
         uris.forEach { DriveTransfers.uploadFolder(session, viewModel.repository, it, folderId) }
+        offerNotifications()
     }
     OnFilesPicked(PickSlot.DRIVE_EXPORT, ready = state.loaded) { uris, ids ->
         uris.forEach { DriveTransfers.export(context, session, state.tree, ids, it) }
@@ -780,7 +796,7 @@ private fun TransferRow(t: DriveTransfer) {
             val verb = when {
                 t.state == TransferState.DONE -> if (t.upload) "Uploaded " else "Saved "
                 t.state == TransferState.SKIPPED -> "Skipped "
-                t.state == TransferState.QUEUED -> ""
+                t.state == TransferState.QUEUED || t.paused -> ""
                 else -> if (t.upload) "Uploading " else "Downloading "
             }
             Text(
@@ -788,11 +804,14 @@ private fun TransferRow(t: DriveTransfer) {
                 color = TextPrimary, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             when (t.state) {
-                TransferState.RUNNING -> LinearProgressIndicator(
+                TransferState.RUNNING -> if (t.stalled) Text(
+                    "Waiting for the server", color = TextMuted, fontSize = FontSize.Caption,
+                ) else LinearProgressIndicator(
                     progress = { t.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     color = Accent, trackColor = SealbookTheme.colors.divider,
                 )
                 TransferState.QUEUED -> Text("Waiting", color = TextMuted, fontSize = FontSize.Caption)
+                TransferState.PAUSED -> Text("Paused", color = TextMuted, fontSize = FontSize.Caption)
                 TransferState.FAILED -> Text(t.error ?: "Failed", color = Danger, fontSize = FontSize.Caption, maxLines = 2)
                 TransferState.DONE -> t.storedAs?.let {
                     Text(
@@ -803,9 +822,9 @@ private fun TransferRow(t: DriveTransfer) {
                 TransferState.SKIPPED -> Text("Already in this folder", color = TextMuted, fontSize = FontSize.Caption)
             }
         }
-        if (t.failed && t.canRetry) {
+        if ((t.failed || t.paused) && t.canRetry) {
             IconButton(onClick = { DriveTransfers.retry(t.id) }) {
-                Icon(Icons.Default.Refresh, contentDescription = "Try again", tint = TextMuted, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Refresh, contentDescription = if (t.paused) "Continue" else "Try again", tint = TextMuted, modifier = Modifier.size(18.dp))
             }
         }
         IconButton(onClick = { DriveTransfers.cancel(t.id) }) {

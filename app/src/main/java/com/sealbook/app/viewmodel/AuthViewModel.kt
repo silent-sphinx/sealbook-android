@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.PasswordPolicy
 import com.sealbook.app.data.PhraseGate
+import com.sealbook.app.data.Sessions
 import com.sealbook.app.data.UnlockRules
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.CertificateChange
@@ -49,7 +50,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.sealbook_android.*
 import uniffi.sealbook_core.CoreDeviceSecrets
 import uniffi.sealbook_core.newDevice
@@ -122,9 +122,6 @@ data class ServerCheckState(
     val isReachable: Boolean? = null,
     val message: String? = null,
 )
-
-/** How long a sign-out waits for cancelled uploads before it ends the session. */
-private const val REVOKE_WAIT_MS = 10_000L
 
 private fun Throwable.certificateChange(): CertificateChange? = (this as? CertificateChangedException)?.change
 
@@ -368,6 +365,15 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        // The app was closed. Nothing here is left to lock the vault, or to sign an offline session in.
+        val state = _uiState.value
+        val session = state.currentSession ?: return
+        val minutes = state.autoLockMinutes
+        if (session.offline) {
+            Sessions.close(session)
+        } else {
+            Sessions.closed.keep(session, lockAt = if (minutes == 0) null else lastInteraction + minutes * 60_000L)
+        }
     }
     private val biometrics = BiometricUnlockStore(application)
     private val autoLock = AutoLockStore(application)
@@ -612,6 +618,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Shows [session], and signs in behind it when it opened from the vault copy. */
     private fun showSession(session: Session, password: String) {
+        // Before this one touches the vault or the uploads, which the two would share.
+        Sessions.closed.end()
         _uiState.update { it.copy(isLoading = false, currentSession = session, offlineNotice = null) }
         if (session.offline) connectBehind(session, password)
     }
@@ -814,24 +822,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         retryJob?.cancel()
         retryJob = null
         _uiState.update { it.copy(currentSession = null, queuedChanges = queuedChanges()) }
-        // The shared vault cache belongs to this session; the next one reads fresh.
-        active?.let { VaultStore.release(it) }
-        AccountSettingsStore.reset()
-        // Stops transfers, keeping the uploads for the next unlock, and wipes the decrypted copies of opened files.
-        com.sealbook.app.data.drive.DriveTransfers.onLock(getApplication())
-        // An offline session holds no token, so there is nothing to revoke.
-        if (active != null && !active.offline) {
-            viewModelScope.launch {
-                try {
-                    withTimeoutOrNull(REVOKE_WAIT_MS) { revokeAfter?.join() }
-                    withContext(Dispatchers.IO) {
-                        api.revokeSession(active.state.server, active.token)
-                    }
-                } catch (_: Throwable) {
-                    // The local lock already protects the vault.
-                }
-            }
-        }
+        Sessions.close(active, revokeAfter)
     }
 
     /**
@@ -847,7 +838,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun persistPasswordChange(state: DeviceState) {
-        _uiState.value.currentSession?.let { VaultStore.release(it) }
+        Sessions.close(_uiState.value.currentSession)
         storage.save(state)
         // The old password must stop opening the vault copy. The next unlock
         // signs in with the server and seals a check of the new one.
@@ -875,6 +866,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetDevice() {
+        Sessions.closed.end()
         storage.clear()
         ReminderScheduler.clear(getApplication())
         ViewSelectionStore.clear()

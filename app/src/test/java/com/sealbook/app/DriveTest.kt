@@ -332,6 +332,11 @@ class DriveTest {
         assertFalse(opened.canRetryAll || opened.active || opened.dropsUploads)
         assertTrue(TransferSummary.of(listOf(transfer(TransferState.FAILED, upload = false))).canRetryAll)
 
+        val paused = TransferSummary.of(listOf(transfer(TransferState.PAUSED), transfer(TransferState.PAUSED), transfer(TransferState.FAILED)))
+        assertEquals("3 uploads, 2 paused, 1 failed", paused.text)
+        assertTrue(paused.canRetryAll && paused.dropsUploads)
+        assertFalse(paused.active)
+
         val unknownSize = transfer(TransferState.FAILED).copy(canRetry = false)
         assertFalse(TransferSummary.of(listOf(unknownSize)).canRetryAll)
     }

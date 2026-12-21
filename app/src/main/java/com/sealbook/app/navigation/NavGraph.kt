@@ -71,6 +71,7 @@ import com.sealbook.app.ui.trash.TrashScreen
 import com.sealbook.app.viewmodel.AuthViewModel
 import com.sealbook.app.ui.components.LocalFilePicks
 import com.sealbook.app.ui.components.rememberFilePicks
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 
 object Routes {
@@ -145,9 +146,11 @@ private fun NavHostController.currentRoute(): String? {
 @Composable
 fun SealbookNavGraph(
     navController: NavHostController,
-    authViewModel: AuthViewModel
+    authViewModel: AuthViewModel,
+    driveWanted: MutableStateFlow<Boolean>,
 ) {
     val uiState by authViewModel.uiState.collectAsState()
+    val openDrive by driveWanted.collectAsState()
 
     // Reactive navigation effects based on state
     LaunchedEffect(uiState.currentSession) {
@@ -159,6 +162,12 @@ fun SealbookNavGraph(
             // The idle lock drops the session without a screen asking for it.
             navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
         }
+    }
+
+    LaunchedEffect(uiState.currentSession, openDrive) {
+        if (!openDrive || uiState.currentSession == null) return@LaunchedEffect
+        driveWanted.value = false
+        navController.openSection(Routes.DRIVE)
     }
 
     val filePicks = rememberFilePicks(

@@ -3,12 +3,15 @@ package com.sealbook.app.data.drive
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
+import com.sealbook.app.data.UnlockRules
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.api.ChunkSource
@@ -32,12 +35,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.CoreNoteAttachment
 import uniffi.sealbook_core.CorePayloadKind
@@ -48,8 +53,9 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.time.Instant
+import kotlin.coroutines.coroutineContext
 
-enum class TransferState { QUEUED, RUNNING, DONE, SKIPPED, FAILED }
+enum class TransferState { QUEUED, RUNNING, PAUSED, DONE, SKIPPED, FAILED }
 
 /** One upload or download, as the transfers sheet shows it. */
 data class DriveTransfer(
@@ -65,10 +71,14 @@ data class DriveTransfer(
     /** A download that is only to be opened, rather than saved. */
     val opens: Boolean = false,
     val canRetry: Boolean = true,
+    /** Running, but waiting for the server to be reached. */
+    val stalled: Boolean = false,
 ) {
     val fraction: Float get() = if (total == 0) 0f else done.toFloat() / total
     val finished: Boolean get() = state == TransferState.DONE || state == TransferState.SKIPPED
     val failed: Boolean get() = state == TransferState.FAILED
+    val paused: Boolean get() = state == TransferState.PAUSED
+    val active: Boolean get() = state == TransferState.QUEUED || state == TransferState.RUNNING
 }
 
 /** What the line above the transfers says and offers. */
@@ -85,7 +95,9 @@ data class TransferSummary(
             fun part(what: String, of: List<DriveTransfer>): String? {
                 if (of.isEmpty()) return null
                 val failed = of.count { it.failed }
-                return "${of.size} $what${if (of.size == 1) "" else "s"}" + if (failed > 0) ", $failed failed" else ""
+                val paused = of.count { it.paused }
+                return "${of.size} $what${if (of.size == 1) "" else "s"}" +
+                    (if (paused > 0) ", $paused paused" else "") + if (failed > 0) ", $failed failed" else ""
             }
             val (finished, open) = transfers.partition { it.finished }
             val (uploads, downloads) = open.partition { it.upload }
@@ -96,13 +108,14 @@ data class TransferSummary(
                     finished.size.takeIf { it > 0 }?.let { "$it finished" },
                 ).joinToString(" · "),
                 canRetryAll = transfers.any(::retriedWithAll),
-                active = open.any { !it.failed },
+                active = open.any { it.active },
                 dropsUploads = uploads.isNotEmpty(),
             )
         }
 
         /** Downloads to be opened are left out, or they would all open at once. */
-        fun retriedWithAll(transfer: DriveTransfer): Boolean = transfer.failed && transfer.canRetry && !transfer.opens
+        fun retriedWithAll(transfer: DriveTransfer): Boolean =
+            (transfer.failed || transfer.paused) && transfer.canRetry && !transfer.opens
     }
 }
 
@@ -151,9 +164,20 @@ object DriveTransfers {
     private lateinit var resolver: ContentResolver
     private lateinit var store: UploadStore
 
+    /** Counts the reasons to think the server can be reached again. */
+    private val chances = MutableStateFlow(0)
+
+    /** Paused by Android rather than by the person, so they go on when the app is next opened. */
+    private var pausedUntilOpened = false
+
     fun init(context: Context) {
         val app = context.applicationContext
         resolver = app.contentResolver
+        app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = tryServerAgain()
+            },
+        )
         store = UploadStore(File(app.noBackupFilesDir, UploadStore.DIR), KeystoreSealing(app))
     }
 
@@ -320,13 +344,20 @@ object DriveTransfers {
         val id = record.id
         records[id] = record
         val slot = UploadSlot(id, record.folderId, record.name, record.plan.chunkCount.toInt())
-        val start = { scope.launch { send(session, vault, id) } }
+        val start = {
+            scope.launch {
+                awaitStopped()
+                send(session, vault, id)
+            }
+        }
         val queue = {
             synchronized(lock) { waiting[id] = slot to start }
             update(id) { it.copy(state = TransferState.QUEUED, error = null) }
             pump()
         }
-        _all.update { it + DriveTransfer(id, record.name, upload = true, state = TransferState.QUEUED) }
+        _all.update {
+            it + DriveTransfer(id, record.name, upload = true, total = slot.chunks, state = TransferState.QUEUED)
+        }
         retries[id] = queue
         queue()
     }
@@ -337,24 +368,28 @@ object DriveTransfers {
      */
     suspend fun resume(session: Session, vault: VaultRepository) {
         claim(session)
-        val ending = synchronized(lock) {
-            if (resumed === session) return
-            stopping.toList()
-        }
-        // One still finishing a request would otherwise run beside its own resumption.
-        ending.joinAll()
+        tryServerAgain()
+        if (synchronized(lock) { resumed === session }) return
+        awaitStopped()
         val (saved, foreign) = withContext(disk) { store.load() }.partition { it.accountId == session.state.accountId }
         foreign.forEach(::deleteSaved)
         val held = resolver.persistedUriPermissions.map { it.uri.toString() }
         synchronized(lock) {
             if (owner !== session || resumed === session) return
             resumed = session
-            stopping.removeAll { it.isCompleted }
             saved.filter { it.id !in records }.forEach { enqueue(session, vault, it) }
         }
         // Left by a folder whose reading was cut short.
         held.forEach(::releaseGrant)
     }
+
+    /** Waits for uploads told to stop. One still finishing a request would otherwise run beside its own resumption. */
+    private suspend fun awaitStopped() = synchronized(lock) {
+        stopping.removeAll { it.isCompleted }
+        stopping.toList()
+    }.joinAll()
+
+    private fun tryServerAgain() = chances.update { it + 1 }
 
     /** Makes [session] the one uploads run under, stopping any of a session that was never locked. */
     private fun claim(session: Session) = synchronized(lock) {
@@ -459,70 +494,89 @@ object DriveTransfers {
         }
     }
 
-    /** Runs one upload from wherever it had got to. */
+    /** Runs one upload, for as long as it takes to reach the server. */
     private suspend fun send(session: Session, vault: VaultRepository, id: String) {
-        val client = AttachmentClient(session)
-        try {
-            // Written just before the app closed, or queued by a write that then failed.
-            if (vault.state.value.let { state -> (state.objects + state.trash.objects).any { it.id == id } }) {
-                settle(id)
-                forget(id)
-                return
-            }
-            var record = change(id) { it }
-            if (record.stored == null || !record.attachmentIds.all { client.isStored(it) }) {
-                record = store(client, vault, id) ?: return
-            }
-            val stored = checkNotNull(record.stored)
-            val entry = CoreNoteAttachment(
-                id = record.plan.attachmentId,
-                filename = record.name,
-                mimeType = record.mime,
-                byteSize = record.plan.byteSize,
-                width = stored.preview?.width,
-                height = stored.preview?.height,
-                adk = record.plan.key,
-                contentHash = stored.contentHash,
-                chunkSize = record.plan.chunkSize,
-                chunkCount = record.plan.chunkCount,
-                displayWidth = null,
-                thumbnail = null,
-                extra = "{}",
-            )
-            val storedAs = driveNaming.withLock {
-                val name = DriveNames.forNewFile(vault.driveNames(), id, record.name, record.folderId)
-                withContext(NonCancellable) {
-                    // Once its object is queued the file is in the drive, so a cancel must not delete the content.
-                    synchronized(lock) {
-                        change(id) { it }
-                        written += id
-                    }
-                    vault.put(
-                        objectId = id,
-                        contentType = DRIVE_FILE_CONTENT_TYPE,
-                        plaintext = DriveSerialization.serializeFile(
-                            name = name,
-                            folderId = record.folderId,
-                            file = entry,
-                            preview = stored.preview,
-                            modifiedAt = record.modifiedAt,
-                        ),
-                    )
-                    settle(id)
+        var misses = 0
+        while (true) {
+            val seen = chances.value
+            val sent = change(id) { it }.digests.size
+            try {
+                // It has no token until it signs in, and only then is it known what the drive holds.
+                if (!session.offline) return sendOnce(AttachmentClient(session), vault, id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                // One stopped meanwhile may have been started again, and the row is no longer its own.
+                coroutineContext.ensureActive()
+                if (error !is ApiError || !error.isUnreachable) {
+                    update(id) { it.copy(state = TransferState.FAILED, error = uploadError(error)) }
+                    return
                 }
-                name
             }
-            vault.refresh()
-            // The file shows in its folder now, so its row only stays to say it was renamed.
-            if (storedAs == record.name.trim()) {
-                forget(id)
-            } else {
-                update(id) { it.copy(state = TransferState.DONE, storedAs = storedAs) }
+            if (change(id) { it }.digests.size > sent) misses = 0
+            update(id) { it.copy(stalled = true) }
+            withTimeoutOrNull(UnlockRules.reconnectDelayMs(misses++)) { chances.first { it != seen } }
+            update(id) { it.copy(stalled = false) }
+        }
+    }
+
+    /** Carries an upload on from wherever it had got to. */
+    private suspend fun sendOnce(client: AttachmentClient, vault: VaultRepository, id: String) {
+        // Written just before the app closed, or queued by a write that then failed.
+        if (vault.state.value.let { state -> (state.objects + state.trash.objects).any { it.id == id } }) {
+            settle(id)
+            forget(id)
+            return
+        }
+        var record = change(id) { it }
+        if (record.stored == null || !record.attachmentIds.all { client.isStored(it) }) {
+            record = store(client, vault, id) ?: return
+        }
+        val stored = checkNotNull(record.stored)
+        val entry = CoreNoteAttachment(
+            id = record.plan.attachmentId,
+            filename = record.name,
+            mimeType = record.mime,
+            byteSize = record.plan.byteSize,
+            width = stored.preview?.width,
+            height = stored.preview?.height,
+            adk = record.plan.key,
+            contentHash = stored.contentHash,
+            chunkSize = record.plan.chunkSize,
+            chunkCount = record.plan.chunkCount,
+            displayWidth = null,
+            thumbnail = null,
+            extra = "{}",
+        )
+        val storedAs = driveNaming.withLock {
+            val name = DriveNames.forNewFile(vault.driveNames(), id, record.name, record.folderId)
+            withContext(NonCancellable) {
+                // Once its object is queued the file is in the drive, so a cancel must not delete the content.
+                synchronized(lock) {
+                    change(id) { it }
+                    written += id
+                }
+                vault.put(
+                    objectId = id,
+                    contentType = DRIVE_FILE_CONTENT_TYPE,
+                    plaintext = DriveSerialization.serializeFile(
+                        name = name,
+                        folderId = record.folderId,
+                        file = entry,
+                        preview = stored.preview,
+                        modifiedAt = record.modifiedAt,
+                    ),
+                )
+                settle(id)
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (t: Throwable) {
-            update(id) { it.copy(state = TransferState.FAILED, error = uploadError(t)) }
+            name
+        }
+        vault.refresh()
+        // The file shows in its folder now, so its row only stays to say it was renamed.
+        if (storedAs == record.name.trim()) {
+            forget(id)
+        } else {
+            update(id) { it.copy(state = TransferState.DONE, storedAs = storedAs) }
         }
     }
 
@@ -721,6 +775,7 @@ object DriveTransfers {
                 } catch (t: Throwable) {
                     // A file that did not verify is never left where something could open it.
                     dir.deleteRecursively()
+                    coroutineContext.ensureActive()
                     update(id) { it.copy(state = TransferState.FAILED, error = t.message ?: "The download failed") }
                     false
                 }
@@ -743,7 +798,7 @@ object DriveTransfers {
         val (job, grant) = synchronized(lock) {
             waiting.remove(id)
             retries.remove(id)
-            abandon(listOfNotNull(records[id]), listOfNotNull(jobs[id]))
+            abandon(listOfNotNull(records[id]), listOfNotNull(jobs[id]) + stopping)
             jobs.remove(id) to listings.remove(id)
         }
         job?.cancel()
@@ -770,12 +825,37 @@ object DriveTransfers {
         synchronized(lock) { retries[id] }?.invoke()
     }
 
+    /**
+     * Stops everything under way and keeps it in the list to be started again: an
+     * upload from where it had got to, a download from the beginning.
+     */
+    fun pause(untilOpened: Boolean = false): Unit = synchronized(lock) {
+        val ids = _all.value.filter { it.active }.mapTo(HashSet()) { it.id }
+        waiting.clear()
+        runningUploads.clear()
+        (ids + exports.keys).mapNotNull { jobs.remove(it) }.forEach {
+            it.cancel()
+            stopping += it
+        }
+        exports.values.lastOrNull()?.let { _exported.value = it.copy(stopped = true) }
+        exports.clear()
+        pausedUntilOpened = untilOpened
+        _all.update { list -> list.map { if (it.id in ids) it.copy(state = TransferState.PAUSED, stalled = false) else it } }
+    }
+
+    /** Starts what Android paused, and tries the server at once for anything waiting for it. */
+    fun onAppShown() {
+        tryServerAgain()
+        val paused = synchronized(lock) { pausedUntilOpened.also { pausedUntilOpened = false } }
+        if (paused) _all.value.filter { it.paused }.forEach { retry(it.id) }
+    }
+
     /** Tries every failed upload and save again. */
     fun retryAll() = _all.value.filter(TransferSummary.Companion::retriedWithAll).forEach { retry(it.id) }
 
     /** Stops what is waiting or running and empties the list. The job ends once the server has been told. */
     fun cancelAll(): Job = synchronized(lock) {
-        val running = jobs.values.toList()
+        val running = jobs.values + stopping
         abandon(records.values.toList(), running).also {
             waiting.clear()
             listings.clear()

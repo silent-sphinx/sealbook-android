@@ -1,5 +1,7 @@
 package com.sealbook.app
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -15,13 +17,18 @@ import androidx.navigation.compose.rememberNavController
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.storage.ThemeModeStore
 import com.sealbook.app.navigation.SealbookNavGraph
+import com.sealbook.app.transfers.TransferService
 import com.sealbook.app.ui.theme.SealbookTheme
 import com.sealbook.app.viewmodel.AuthViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 
 // FragmentActivity rather than ComponentActivity: BiometricPrompt hosts itself in a
 // fragment, so fingerprint unlock needs a fragment manager here.
 class MainActivity : FragmentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
+
+    /** Asked for by a notification, and kept until the vault is open. */
+    private val driveWanted = MutableStateFlow(false)
 
     override fun onUserInteraction() {
         super.onUserInteraction()
@@ -31,11 +38,18 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         authViewModel.lockIfIdle()
+        TransferService.onAppShown(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ACTION_DRIVE) driveWanted.value = true
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null && intent.action == ACTION_DRIVE) driveWanted.value = true
 
         setContent {
             // The accent is an account setting, so it arrives with the vault
@@ -57,9 +71,19 @@ class MainActivity : FragmentActivity() {
                 val navController = rememberNavController()
                 SealbookNavGraph(
                     navController = navController,
-                    authViewModel = authViewModel
+                    authViewModel = authViewModel,
+                    driveWanted = driveWanted,
                 )
             }
         }
+    }
+
+    companion object {
+        private const val ACTION_DRIVE = "com.sealbook.app.OPEN_DRIVE"
+
+        /** Shows Drive, in the activity that is already there if there is one. */
+        fun openingDrive(context: Context): Intent = Intent(context, MainActivity::class.java)
+            .setAction(ACTION_DRIVE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
