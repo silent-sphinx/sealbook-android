@@ -2,6 +2,7 @@ package com.sealbook.app.data.api
 
 import android.util.LruCache
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.offline.ChunkCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -14,6 +15,7 @@ import uniffi.sealbook_android.HttpHeader
 import uniffi.sealbook_core.AttachmentPlan
 import uniffi.sealbook_core.AttachmentRow
 import uniffi.sealbook_core.ChunkRange
+import uniffi.sealbook_core.CoreException
 import uniffi.sealbook_core.CoreNoteAttachment
 import uniffi.sealbook_core.HttpRequest
 import uniffi.sealbook_core.attachmentChallengeRequest
@@ -41,6 +43,7 @@ import uniffi.sealbook_core.attachmentUploadSecret
 import uniffi.sealbook_core.attachmentVerify
 import uniffi.sealbook_core.openAttachmentChunk
 import uniffi.sealbook_core.sealAttachmentChunk
+import java.io.IOException
 import java.util.Base64
 
 /**
@@ -102,21 +105,20 @@ class AttachmentClient(
         }
     }
 
-    /** The whole photo, checked against the hash the note carries. */
-    suspend fun download(attachment: CoreNoteAttachment): ByteArray = withContext(Dispatchers.IO) {
+    /**
+     * The whole photo, checked against the hash the note carries. A drive
+     * [thumbnail] is also kept on this device, as the drive's files are.
+     */
+    suspend fun download(attachment: CoreNoteAttachment, thumbnail: Boolean = false): ByteArray = withContext(Dispatchers.IO) {
         cache.get(attachment.id)?.let { return@withContext it }
-        val collectionId = session.state.collectionId
-        val header = attachmentLimits().nonceHeader
         val out = java.io.ByteArrayOutputStream(attachment.byteSize.toInt())
         val digests = mutableListOf<String>()
         for (index in 0u until attachment.chunkCount) {
-            val response = check(
-                send("GET", attachmentChunkPath(collectionId, attachment.id, index), null, emptyList(), header),
-            )
-            val plaintext = openAttachmentChunk(
-                attachment.adk, attachment.id, collectionId, index, attachment.chunkCount,
-                attachmentChunkNonce(response.header), response.body,
-            )
+            val plaintext = if (thumbnail) {
+                driveChunk(attachment, index, retries = false)
+            } else {
+                open(attachment, index, fetch(attachment, index))
+            }
             digests += attachmentChunkDigest(plaintext)
             out.write(plaintext)
         }
@@ -212,20 +214,12 @@ class AttachmentClient(
         sink: java.io.OutputStream,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ) = withContext(Dispatchers.IO) {
-        val collectionId = session.state.collectionId
-        val header = attachmentLimits().nonceHeader
         val digests = mutableListOf<String>()
         var decrypted = 0UL
         var written = 0UL
         for (index in 0u until attachment.chunkCount) {
             coroutineContext.ensureActive()
-            val response = retrying {
-                check(send("GET", attachmentChunkPath(collectionId, attachment.id, index), null, emptyList(), header))
-            }
-            val plaintext = openAttachmentChunk(
-                attachment.adk, attachment.id, collectionId, index, attachment.chunkCount,
-                attachmentChunkNonce(response.header), response.body,
-            )
+            val plaintext = driveChunk(attachment, index)
             digests += attachmentChunkDigest(plaintext)
             decrypted += plaintext.size.toULong()
             // The hash covers the padded chunks, so the padding is left off here
@@ -245,21 +239,11 @@ class AttachmentClient(
      * [Prefix.truncated] says whether more follows.
      */
     suspend fun readPrefix(attachment: CoreNoteAttachment, limit: Int): Prefix = withContext(Dispatchers.IO) {
-        val collectionId = session.state.collectionId
-        val header = attachmentLimits().nonceHeader
         val out = java.io.ByteArrayOutputStream()
         var index = 0u
         while (index < attachment.chunkCount && out.size().toULong() < minOf(limit.toULong(), attachment.byteSize)) {
             coroutineContext.ensureActive()
-            val response = retrying {
-                check(send("GET", attachmentChunkPath(collectionId, attachment.id, index), null, emptyList(), header))
-            }
-            out.write(
-                openAttachmentChunk(
-                    attachment.adk, attachment.id, collectionId, index, attachment.chunkCount,
-                    attachmentChunkNonce(response.header), response.body,
-                ),
-            )
+            out.write(driveChunk(attachment, index))
             index++
         }
         val bytes = out.toByteArray()
@@ -268,6 +252,40 @@ class AttachmentClient(
     }
 
     class Prefix(val bytes: ByteArray, val truncated: Boolean)
+
+    private fun fetch(attachment: CoreNoteAttachment, index: UInt): ChunkCache.Sealed {
+        val path = attachmentChunkPath(session.state.collectionId, attachment.id, index)
+        val response = check(send("GET", path, null, emptyList(), attachmentLimits().nonceHeader))
+        return ChunkCache.Sealed(attachmentChunkNonce(response.header), response.body)
+    }
+
+    private fun open(attachment: CoreNoteAttachment, index: UInt, sealed: ChunkCache.Sealed): ByteArray =
+        openAttachmentChunk(
+            attachment.adk, attachment.id, session.state.collectionId, index, attachment.chunkCount,
+            sealed.nonce, sealed.ciphertext,
+        )
+
+    /** One chunk of a drive file, from this device or the server. A kept one that does not open is fetched again. */
+    private suspend fun driveChunk(attachment: CoreNoteAttachment, index: UInt, retries: Boolean = true): ByteArray {
+        val kept = session.driveChunks
+        kept?.get(attachment.id, index.toInt())?.let { sealed ->
+            try {
+                return open(attachment, index, sealed)
+            } catch (_: CoreException) {
+                kept.remove(attachment.id, index.toInt())
+            }
+        }
+        if (session.offline) throw NotOnDeviceException()
+        val sealed = try {
+            if (retries) retrying { fetch(attachment, index) } else fetch(attachment, index)
+        } catch (error: ApiError) {
+            if (error.status == 0 && !error.isCertificateProblem) throw NotOnDeviceException(error)
+            throw error
+        }
+        val plaintext = open(attachment, index, sealed)
+        kept?.put(attachment.id, index.toInt(), sealed)
+        return plaintext
+    }
 
     /** Retries a request the network or the server's rate limit turned away, a few times. */
     private suspend fun <T> retrying(block: () -> T): T {
@@ -363,6 +381,10 @@ class AttachmentClient(
         }
     }
 }
+
+/** A drive file is needed from the server, which cannot be reached. */
+class NotOnDeviceException(cause: Throwable? = null) :
+    IOException("This file is not on this device. Try again once you are online.", cause)
 
 /** A file read in byte ranges, so an upload never holds more than one chunk. */
 fun interface ChunkSource {

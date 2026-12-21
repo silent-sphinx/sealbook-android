@@ -2,8 +2,11 @@ package com.sealbook.app.ui.drive
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -26,10 +31,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,11 +65,13 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.note.PhotoPreview
 import com.sealbook.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 private sealed interface Viewed {
-    data object Loading : Viewed
+    /** [arrived] is how much of the file is here, or null when it comes in one piece. */
+    class Loading(val arrived: Float? = null) : Viewed
     class Picture(val image: ImageBitmap) : Viewed
     class Words(val text: String, val truncated: Boolean) : Viewed
     class Failed(val message: String) : Viewed
@@ -71,41 +80,44 @@ private sealed interface Viewed {
 /** A decompression bomb is refused by its declared size, before any pixel is decoded. */
 private const val MAX_PIXELS = 100_000_000L
 
+/** How long a file swiped to rests before it is fetched, so that one swiped past is not. */
+private const val STEP_REST_MS = 150L
+
 /**
- * An image or a text file shown inside the app. Nothing is written to disk: a
- * picture is fetched whole and checked against its hash, a text file is read
- * only as far as its first [DrivePreview.TEXT_LIMIT] bytes, and both are held in
- * memory until the viewer closes.
+ * Images and text files shown inside the app, with a swipe between them. Nothing
+ * decrypted is written to disk: a picture is fetched whole and checked against
+ * its hash, a text file is read only as far as its first [DrivePreview.TEXT_LIMIT]
+ * bytes, and both are held in memory only while they are on screen.
  */
 @Composable
 fun DriveViewer(
     session: Session,
-    file: DriveFile,
-    kind: PreviewKind,
-    onSave: () -> Unit,
-    onOpenElsewhere: () -> Unit,
+    files: List<DriveFile>,
+    first: DriveFile,
+    onSave: (DriveFile) -> Unit,
+    onOpenElsewhere: (DriveFile) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val viewed by produceState<Viewed>(Viewed.Loading, file.id) {
-        value = withContext(Dispatchers.IO) { load(session, file, kind) }
-    }
+    val start = files.indexOfFirst { it.id == first.id }.coerceAtLeast(0)
+    val pager = rememberPagerState(initialPage = start) { files.size }
+    val shown = remember { mutableStateMapOf<String, Viewed>() }
+    var zoomed by remember { mutableStateOf(false) }
+    val file = files[pager.currentPage]
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // A picture sits on black, as photo viewers do; a text file reads as a page of the app.
-        val page = viewed is Viewed.Words
+        val page = shown[file.id] is Viewed.Words
         val ink = if (page) TextPrimary else Color.White
-        Box(modifier = Modifier.fillMaxSize().background(if (page) Background else Color.Black)) {
-            when (val shown = viewed) {
-                Viewed.Loading -> CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.8f), strokeWidth = 2.dp,
-                    modifier = Modifier.align(Alignment.Center).size(28.dp),
-                )
-                is Viewed.Picture -> ZoomableImage(shown.image, DriveFileNames.forDisplay(file.name))
-                is Viewed.Words -> TextPage(shown)
-                is Viewed.Failed -> Text(
-                    shown.message,
-                    color = Color.White.copy(alpha = 0.6f), fontSize = FontSize.Body, textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            HorizontalPager(state = pager, userScrollEnabled = !zoomed, key = { files[it].id }) { index ->
+                ViewerPage(
+                    session = session,
+                    file = files[index],
+                    settled = pager.settledPage == index,
+                    viewed = shown[files[index].id] ?: Viewed.Loading(),
+                    rest = if (index == start) 0 else STEP_REST_MS,
+                    onViewed = { viewed -> if (viewed == null) shown.remove(files[index].id) else shown[files[index].id] = viewed },
+                    onZoomed = { zoomed = it },
                 )
             }
 
@@ -128,12 +140,13 @@ fun DriveViewer(
                             color = ink, fontSize = FontSize.Small, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        Text(formatSize(file.size), color = ink.copy(alpha = 0.6f), fontSize = FontSize.Label, maxLines = 1)
+                        val place = if (files.size > 1) " · ${pager.currentPage + 1} of ${files.size}" else ""
+                        Text(formatSize(file.size) + place, color = ink.copy(alpha = 0.6f), fontSize = FontSize.Label, maxLines = 1)
                     }
-                    IconButton(onClick = onOpenElsewhere) {
+                    IconButton(onClick = { onOpenElsewhere(file) }) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(IconSize.Md))
                     }
-                    IconButton(onClick = onSave) {
+                    IconButton(onClick = { onSave(file) }) {
                         Icon(Icons.Default.Download, contentDescription = "Save a copy", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(IconSize.Md))
                     }
                 }
@@ -143,10 +156,60 @@ fun DriveViewer(
     }
 }
 
+/** One file of the viewer. It is fetched once the swipe has [settled] on it, and let go once it is off screen. */
 @Composable
-private fun ZoomableImage(image: ImageBitmap, description: String) {
+private fun ViewerPage(
+    session: Session,
+    file: DriveFile,
+    settled: Boolean,
+    viewed: Viewed,
+    rest: Long,
+    onViewed: (Viewed?) -> Unit,
+    onZoomed: (Boolean) -> Unit,
+) {
+    LaunchedEffect(settled) {
+        if (!settled || viewed !is Viewed.Loading) return@LaunchedEffect
+        delay(rest)
+        onViewed(withContext(Dispatchers.IO) { load(session, file) { onViewed(Viewed.Loading(it)) } })
+    }
+    DisposableEffect(Unit) { onDispose { onViewed(null) } }
+
+    Box(Modifier.fillMaxSize().background(if (viewed is Viewed.Words) Background else Color.Black)) {
+        when (viewed) {
+            is Viewed.Loading -> Arriving(viewed.arrived, Modifier.align(Alignment.Center))
+            is Viewed.Picture -> ZoomableImage(viewed.image, DriveFileNames.forDisplay(file.name), onZoomed)
+            is Viewed.Words -> TextPage(viewed)
+            is Viewed.Failed -> Text(
+                viewed.message,
+                color = Color.White.copy(alpha = 0.6f), fontSize = FontSize.Body, textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Arriving(arrived: Float?, modifier: Modifier) {
+    val ink = Color.White.copy(alpha = 0.8f)
+    if (arrived == null) {
+        CircularProgressIndicator(color = ink, strokeWidth = 2.dp, modifier = modifier.size(28.dp))
+        return
+    }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(
+            progress = { arrived }, color = ink, trackColor = Color.White.copy(alpha = 0.2f), strokeWidth = 2.dp,
+            modifier = Modifier.size(28.dp),
+        )
+        Text("${(arrived * 100).toInt()}%", color = ink, fontSize = FontSize.Caption, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun ZoomableImage(image: ImageBitmap, description: String, onZoomed: (Boolean) -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    val zoomed = scale > 1f
+    LaunchedEffect(zoomed) { onZoomed(zoomed) }
     Image(
         bitmap = image,
         contentDescription = description,
@@ -154,9 +217,21 @@ private fun ZoomableImage(image: ImageBitmap, description: String) {
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(1f, 6f)
-                    offset = if (scale == 1f) Offset.Zero else offset + pan
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var moved = Offset.Zero
+                    do {
+                        val event = awaitPointerEvent()
+                        val pan = event.calculatePan()
+                        moved += pan
+                        val pinching = event.changes.count { it.pressed } > 1
+                        // One finger on a picture that is not zoomed in belongs to the swipe, and a still one to a double tap.
+                        if (pinching || (scale > 1f && moved.getDistance() > viewConfiguration.touchSlop)) {
+                            scale = (scale * event.calculateZoom()).coerceIn(1f, 6f)
+                            offset = if (scale == 1f) Offset.Zero else offset + pan
+                            event.changes.forEach { it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
                 }
             }
             .pointerInput(Unit) {
@@ -185,13 +260,15 @@ private fun TextPage(words: Viewed.Words) {
     }
 }
 
-private suspend fun load(session: Session, file: DriveFile, kind: PreviewKind): Viewed {
+private suspend fun load(session: Session, file: DriveFile, onArrived: (Float) -> Unit): Viewed {
     val attachment = file.file ?: return Viewed.Failed("This file has no content.")
     return try {
         val client = AttachmentClient(session)
-        when (kind) {
+        when (DrivePreview.kindOf(file.name, file.size)) {
             PreviewKind.IMAGE -> {
-                val bytes = ByteArrayOutputStream(attachment.byteSize.toInt()).also { client.downloadFile(attachment, it) }.toByteArray()
+                val held = ByteArrayOutputStream(attachment.byteSize.toInt())
+                client.downloadFile(attachment, held) { done, total -> if (total > 1) onArrived(done.toFloat() / total) }
+                val bytes = held.toByteArray()
                 val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 if (bounds.outWidth.toLong() * bounds.outHeight > MAX_PIXELS) {

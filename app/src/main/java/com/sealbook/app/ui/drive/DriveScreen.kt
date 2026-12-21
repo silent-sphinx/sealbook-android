@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.DriveFolderUpload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
@@ -62,6 +63,8 @@ import com.sealbook.app.data.drive.DrivePreview
 import com.sealbook.app.data.drive.DriveTransfers
 import com.sealbook.app.data.drive.PreviewKind
 import com.sealbook.app.data.drive.DriveTree
+import com.sealbook.app.data.drive.ExportPlan
+import com.sealbook.app.data.drive.ThumbFetches
 import com.sealbook.app.data.drive.TransferState
 import com.sealbook.app.data.drive.TransferSummary
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
@@ -116,6 +119,7 @@ fun DriveScreen(
     val transfers by DriveTransfers.all.collectAsState()
     val exported by DriveTransfers.exported.collectAsState()
     val leftOut by DriveTransfers.leftOut.collectAsState()
+    val held by viewModel.held.collectAsState()
     val context = LocalContext.current
 
     var newFolder by remember { mutableStateOf<NewFolderIn?>(null) }
@@ -158,8 +162,19 @@ fun DriveScreen(
         }
     }
 
+    /** Whether any of [files] can be had now, saying why when they cannot. */
+    fun canFetch(files: List<DriveFile>): Boolean {
+        val away = state.offline && files.isNotEmpty() && files.none { held.whole(it.file) }
+        if (away) {
+            viewModel.report(
+                "${if (files.size == 1) "This file is" else "None of these files are"} not on this device. Try again once you are online.",
+            )
+        }
+        return !away
+    }
+
     val openElsewhere = { file: DriveFile ->
-        DriveTransfers.download(context, session, file, opens = true) { opened ->
+        if (canFetch(listOf(file))) DriveTransfers.download(context, session, file, opens = true) { opened ->
             withContext(Dispatchers.Main) { view(context, opened, file) }
         }
         Unit
@@ -168,7 +183,7 @@ fun DriveScreen(
     val open = { file: DriveFile ->
         if (DriveFileNames.isRisky(file.name) || DrivePreview.kindOf(file.name, file.size) == PreviewKind.EXTERNAL) {
             openElsewhere(file)
-        } else {
+        } else if (canFetch(listOf(file))) {
             viewing = file
         }
         Unit
@@ -178,6 +193,8 @@ fun DriveScreen(
 
     fun save(ids: Set<String>) {
         val file = ids.singleOrNull()?.let(state.tree::file)
+        val files = ExportPlan.of(state.tree, ids).files.mapNotNull { (_, id) -> state.tree.file(id) }
+        if (!canFetch(files)) return
         if (file != null) {
             saving = file
             saver.launch(DriveFileNames.forDisk(file.name))
@@ -232,8 +249,9 @@ fun DriveScreen(
                 actions = {
                     if (selecting) {
                         SealbookTopBarAction(Icons.Default.Download, "Save to device") {
-                            save(state.selected)
+                            val picked = state.selected
                             viewModel.clearSelection()
+                            save(picked)
                         }
                         SealbookTopBarAction(Icons.Default.Info, "Properties") { inspecting = state.selected }
                         SealbookTopBarAction(Icons.AutoMirrored.Filled.DriveFileMove, "Move to") { moving = state.selected }
@@ -332,7 +350,7 @@ fun DriveScreen(
                     }
                     items(files, key = { it.id }) { file ->
                         FileTile(
-                            session, file, placeOf(file),
+                            session, viewModel.thumbs, file, held.whole(file.file), placeOf(file),
                             tick = tickOf(file.id), actions = fileActions(file),
                         )
                     }
@@ -348,7 +366,7 @@ fun DriveScreen(
                     }
                     items(files, key = { it.id }) { file ->
                         FileRow(
-                            session, file, placeOf(file),
+                            session, viewModel.thumbs, file, held.whole(file.file), placeOf(file),
                             tick = tickOf(file.id), actions = fileActions(file),
                         )
                         HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft, modifier = Modifier.padding(horizontal = Space.Lg))
@@ -412,7 +430,7 @@ fun DriveScreen(
     if (filtering) {
         DriveFilterSheet(state.filters, viewModel::toggleFilter, viewModel::clearFilters) { filtering = false }
     }
-    inspecting?.let { ids -> DrivePropertiesSheet(state.tree, ids) { inspecting = null } }
+    inspecting?.let { ids -> DrivePropertiesSheet(state.tree, ids, held) { inspecting = null } }
     colouring?.let { folder ->
         ColourPaletteDialog(
             title = "Folder colour",
@@ -427,13 +445,11 @@ fun DriveScreen(
     viewing?.let { file ->
         DriveViewer(
             session = session,
-            file = file,
-            kind = DrivePreview.kindOf(file.name, file.size),
-            onSave = {
-                saving = file
-                saver.launch(DriveFileNames.forDisk(file.name))
-            },
-            onOpenElsewhere = { openElsewhere(file) },
+            // Taken as it opens, so a sync cannot move the files under a swipe.
+            files = remember(file) { DrivePreview.stepsThrough(state.listing.files, file) { !state.offline || held.whole(it.file) } },
+            first = file,
+            onSave = { save(setOf(it.id)) },
+            onOpenElsewhere = { openElsewhere(it) },
             onDismiss = { viewing = null },
         )
     }
@@ -594,9 +610,9 @@ private fun FolderRow(folder: DriveFolder, tree: DriveTree, place: String?, tick
 }
 
 @Composable
-private fun FileRow(session: Session, file: DriveFile, place: String?, tick: ItemTick, actions: ItemActions) {
-    ItemRow(file.name, describe(file), place, tick, actions) {
-        DriveThumb(session, file, Modifier.size(40.dp).clip(Radius.Sm), iconSize = 22)
+private fun FileRow(session: Session, thumbs: ThumbFetches, file: DriveFile, held: Boolean, place: String?, tick: ItemTick, actions: ItemActions) {
+    ItemRow(file.name, describe(file), place, tick, actions, held) {
+        DriveThumb(session, thumbs, file, Modifier.size(40.dp).clip(Radius.Sm), iconSize = 22)
     }
 }
 
@@ -608,6 +624,7 @@ private fun ItemRow(
     place: String?,
     tick: ItemTick,
     actions: ItemActions,
+    held: Boolean = false,
     picture: @Composable () -> Unit,
 ) {
     Row(
@@ -625,13 +642,21 @@ private fun ItemRow(
                 DriveFileNames.forDisplay(name), color = TextPrimary, fontSize = FontSize.Body,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(detail, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(detail, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1)
+                if (held) HeldMark(Modifier.padding(start = 6.dp))
+            }
             if (place != null) {
                 Text(place, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.StartEllipsis)
             }
         }
         ItemControl(name, tick, actions)
     }
+}
+
+@Composable
+private fun HeldMark(modifier: Modifier = Modifier) {
+    Icon(Icons.Default.DownloadForOffline, contentDescription = "Available offline", tint = Success, modifier = modifier.size(16.dp))
 }
 
 @Composable
@@ -647,9 +672,12 @@ private fun FolderTile(folder: DriveFolder, tree: DriveTree, place: String?, tic
 }
 
 @Composable
-private fun FileTile(session: Session, file: DriveFile, place: String?, tick: ItemTick, actions: ItemActions) {
+private fun FileTile(session: Session, thumbs: ThumbFetches, file: DriveFile, held: Boolean, place: String?, tick: ItemTick, actions: ItemActions) {
     ItemTile(file.name, null, place, tick, actions) {
-        DriveThumb(session, file, Modifier.fillMaxWidth().height(TILE_IMAGE_HEIGHT).clip(Radius.Md), iconSize = 36)
+        Box {
+            DriveThumb(session, thumbs, file, Modifier.fillMaxWidth().height(TILE_IMAGE_HEIGHT).clip(Radius.Md), iconSize = 36)
+            if (held) HeldMark(Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(Radius.Full).background(Panel))
+        }
     }
 }
 

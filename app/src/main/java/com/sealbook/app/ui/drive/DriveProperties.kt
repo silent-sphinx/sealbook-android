@@ -24,6 +24,7 @@ import com.sealbook.app.data.drive.DriveTree
 import com.sealbook.app.data.drive.counted
 import com.sealbook.app.data.model.DRIVE_FOLDER_KIND
 import com.sealbook.app.data.model.DriveFile
+import com.sealbook.app.data.offline.HeldFiles
 import com.sealbook.app.data.model.DriveFolder
 import com.sealbook.app.data.model.momentOf
 import com.sealbook.app.ui.components.COLLECTION_PALETTE
@@ -65,7 +66,7 @@ private val MOMENT = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, F
 /** What Properties says about an item: each fact's name and value. */
 internal object DriveFacts {
 
-    fun of(tree: DriveTree, file: DriveFile, zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, String>> = buildList {
+    fun of(tree: DriveTree, file: DriveFile, zone: ZoneId = ZoneId.systemDefault(), held: HeldFiles = HeldFiles()): List<Pair<String, String>> = buildList {
         add("Kind" to file.kind)
         file.file?.let { stored ->
             add("Size" to exactSize(file.size))
@@ -76,6 +77,7 @@ internal object DriveFacts {
         add("Where" to tree.placeText(tree.folderOf(file)))
         dated("Added", momentOf(file.createdAt), zone)
         dated("Modified", file.changedAt, zone)
+        if (held.whole(file.file)) add("Offline" to "Available")
     }
 
     fun of(tree: DriveTree, folder: DriveFolder, zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, String>> = buildList {
@@ -90,15 +92,15 @@ internal object DriveFacts {
     }
 
     /** One item's facts, or the totals of several. */
-    fun of(tree: DriveTree, ids: Set<String>, zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, String>> {
+    fun of(tree: DriveTree, ids: Set<String>, zone: ZoneId = ZoneId.systemDefault(), held: HeldFiles = HeldFiles()): List<Pair<String, String>> {
         ids.singleOrNull()?.let { id ->
-            return tree.file(id)?.let { of(tree, it, zone) } ?: tree.folder(id)?.let { of(tree, it, zone) }.orEmpty()
+            return tree.file(id)?.let { of(tree, it, zone, held) } ?: tree.folder(id)?.let { of(tree, it, zone) }.orEmpty()
         }
         val folders = ids.count { tree.folder(it) != null }
         val files = ids.count { tree.file(it) != null }
         // A ticked file inside a ticked folder is counted once.
-        val held = tree.outermost(ids).flatMap { id -> tree.file(id)?.let(::listOf) ?: tree.subtree(id).flatMap(tree::filesIn) }
-        return listOf("Selected" to "${counted(folders, "folder")}, ${counted(files, "file")}", "Total" to totalOf(held))
+        val inside = tree.outermost(ids).flatMap { id -> tree.file(id)?.let(::listOf) ?: tree.subtree(id).flatMap(tree::filesIn) }
+        return listOf("Selected" to "${counted(folders, "folder")}, ${counted(files, "file")}", "Total" to totalOf(inside))
     }
 
     private fun totalOf(files: List<DriveFile>) = "${counted(files.size, "file")}, ${formatSize(files.sumOf { it.size })}"
@@ -116,8 +118,8 @@ internal object DriveFacts {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DrivePropertiesSheet(tree: DriveTree, ids: Set<String>, onDismiss: () -> Unit) {
-    val facts = remember(tree, ids) { DriveFacts.of(tree, ids) }
+internal fun DrivePropertiesSheet(tree: DriveTree, ids: Set<String>, held: HeldFiles, onDismiss: () -> Unit) {
+    val facts = remember(tree, ids, held) { DriveFacts.of(tree, ids, held = held) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

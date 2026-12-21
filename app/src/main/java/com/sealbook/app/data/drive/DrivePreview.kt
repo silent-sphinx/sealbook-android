@@ -1,5 +1,6 @@
 package com.sealbook.app.data.drive
 
+import com.sealbook.app.data.model.DriveFile
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -32,6 +33,17 @@ object DrivePreview {
             extension in TEXTS || extension == "svg" -> PreviewKind.TEXT
             else -> PreviewKind.EXTERNAL
         }
+    }
+
+    /** The files of a list the viewer goes through from [opened]: those it can show, and that are [atHand]. */
+    fun stepsThrough(listed: List<DriveFile>, opened: DriveFile, atHand: (DriveFile) -> Boolean): List<DriveFile> {
+        val files = listed.filter { file ->
+            file.id == opened.id || (
+                file.file != null && !DriveFileNames.isRisky(file.name) &&
+                    kindOf(file.name, file.size) != PreviewKind.EXTERNAL && atHand(file)
+                )
+        }
+        return if (files.any { it.id == opened.id }) files else listOf(opened)
     }
 
     /**

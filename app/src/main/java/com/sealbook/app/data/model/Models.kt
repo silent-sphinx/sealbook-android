@@ -90,6 +90,9 @@ data class Session(
      */
     var offlineStore: com.sealbook.app.data.offline.OfflinePersistence? = null
 
+    /** The drive files kept on this device, wired like [offlineStore]. Unset, each is fetched every time. */
+    var driveChunks: com.sealbook.app.data.offline.ChunkCache? = null
+
     /**
      * Where a moved pin is written so that closing the app cannot rewind it.
      *

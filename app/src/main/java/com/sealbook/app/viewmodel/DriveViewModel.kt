@@ -14,6 +14,7 @@ import com.sealbook.app.data.drive.DriveNames
 import com.sealbook.app.data.drive.DriveQuery
 import com.sealbook.app.data.drive.DriveSerialization
 import com.sealbook.app.data.drive.DriveTree
+import com.sealbook.app.data.drive.ThumbFetches
 import com.sealbook.app.data.drive.list
 import com.sealbook.app.data.drive.moveInDrive
 import com.sealbook.app.data.drive.moveToNewFolder
@@ -29,6 +30,7 @@ import com.sealbook.app.data.model.DriveFolder
 import com.sealbook.app.data.model.DriveSort
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.VaultObject
+import com.sealbook.app.data.offline.HeldFiles
 import com.sealbook.app.data.offline.Queued
 import com.sealbook.app.data.payload.kindOf
 import com.sealbook.app.data.repository.VaultRepository
@@ -69,6 +71,8 @@ data class DriveUiState(
     val selected: Set<String> = emptySet(),
     /** Whether [tree] has been read yet, rather than being empty until it is. */
     val loaded: Boolean = false,
+    /** Whether only the files on this device can be had. */
+    val offline: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
@@ -101,11 +105,16 @@ class DriveViewModel(val session: Session) : ViewModel() {
 
     private var ensuredRoot = false
 
+    val thumbs = ThumbFetches()
+
     init {
         observeVault()
     }
 
     val repository: VaultRepository get() = vault
+
+    /** Which files are on this device, and so open without the server. */
+    val held: StateFlow<HeldFiles> = session.driveChunks?.held ?: MutableStateFlow(HeldFiles())
 
     fun clearMessages() = _uiState.update { it.copy(errorMessage = null, successMessage = null, undo = null) }
 
@@ -143,11 +152,13 @@ class DriveViewModel(val session: Session) : ViewModel() {
         val mapper = vault.mapper("drive", ::mapDrive)
         viewModelScope.launch {
             vault.state.collect { vs ->
+                if (_uiState.value.offline && !vs.offline) thumbs.backOnline()
                 applyLoaded(mapper.of(vs.objects), vs)
                 if (vs.synced && vs.error == null) ensureRoot()
             }
         }
         vault.start()
+        viewModelScope.launch(Dispatchers.IO) { session.driveChunks?.load() }
     }
 
     private fun mapDrive(objects: List<VaultObject>): DriveTree {
@@ -161,6 +172,7 @@ class DriveViewModel(val session: Session) : ViewModel() {
         _uiState.update { state ->
             val next = state.copy(
                 loaded = vs.loaded,
+                offline = vs.offline,
                 isLoading = vs.isLoading,
                 errorMessage = when {
                     vs.error != null -> errorText(vs.error, "Failed to load the drive")

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.api.AttachmentClient
+import com.sealbook.app.data.drive.ThumbFetches
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.theme.Faint
@@ -26,17 +28,18 @@ import com.sealbook.app.ui.theme.SealbookTheme
 
 /**
  * A file's grid image: its preview blob when it has one, otherwise a type icon.
- * The preview is a few KB, fetched on first sight and kept in memory only.
+ * The preview is a few KB, fetched on first sight and kept in memory, with an encrypted copy on this device.
  */
 @Composable
-fun DriveThumb(session: Session, file: DriveFile, modifier: Modifier = Modifier, iconSize: Int = 28) {
+fun DriveThumb(session: Session, thumbs: ThumbFetches, file: DriveFile, modifier: Modifier = Modifier, iconSize: Int = 28) {
     val preview = file.preview
-    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, preview?.id) {
-        value = preview?.let { entry ->
-            runCatching {
-                val bytes = AttachmentClient(session).download(entry)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            }.getOrNull()
+    val round by thumbs.round.collectAsState()
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, preview?.id, round) {
+        // A retry leaves one that is already showing alone.
+        if (preview == null || value != null) return@produceState
+        value = thumbs.get(preview.id) {
+            val bytes = AttachmentClient(session).download(preview, thumbnail = true)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }
     }
     Box(modifier = modifier.background(SealbookTheme.colors.hover), contentAlignment = Alignment.Center) {

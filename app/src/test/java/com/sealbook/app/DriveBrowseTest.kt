@@ -12,6 +12,7 @@ import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.DriveFolder
 import com.sealbook.app.data.model.DriveSort
+import com.sealbook.app.data.offline.HeldFiles
 import com.sealbook.app.ui.drive.DriveFacts
 import com.sealbook.app.ui.drive.formatSize
 import com.sealbook.app.viewmodel.DriveUiState
@@ -195,7 +196,9 @@ class DriveBrowseTest {
         assertEquals("2.4 MB (2,400,000 bytes)", facts["Size"])
         assertEquals("40 × 40", facts["Dimensions"])
         assertEquals("Drive / A / B", facts["Where"])
-        assertTrue("Modified" in facts && "Added" !in facts)
+        assertTrue("Modified" in facts && "Added" !in facts && "Offline" !in facts)
+        val here = DriveFacts.of(DriveTree(emptyList(), listOf(report)), setOf(report.id), held = HeldFiles(mapOf("blob" to 1))).toMap()
+        assertEquals("Available", here["Offline"])
     }
 
     @Test
