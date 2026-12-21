@@ -4,12 +4,15 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.api.ChunkSource
+import com.sealbook.app.data.api.contentHashOf
 import com.sealbook.app.data.model.DRIVE_FILE_CONTENT_TYPE
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.payload.kindOf
 import com.sealbook.app.data.repository.VaultRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -22,16 +25,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.AttachmentPlan
 import uniffi.sealbook_core.CoreNoteAttachment
+import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.attachmentLimits
 import uniffi.sealbook_core.fileAttachmentPlan
 import java.io.File
 import java.nio.ByteBuffer
+import java.time.Instant
 
-enum class TransferState { RUNNING, DONE, FAILED }
+enum class TransferState { QUEUED, RUNNING, DONE, SKIPPED, FAILED }
 
 /** One upload or download, as the transfers sheet shows it. */
 data class DriveTransfer(
@@ -42,6 +49,8 @@ data class DriveTransfer(
     val total: Int = 0,
     val state: TransferState = TransferState.RUNNING,
     val error: String? = null,
+    /** The name an upload was stored under, when its own was taken. */
+    val storedAs: String? = null,
 ) {
     val fraction: Float get() = if (total == 0) 0f else done.toFloat() / total
 }
@@ -51,12 +60,26 @@ data class DriveTransfer(
  * outlives the process: a transfer interrupted by the app closing leaves its
  * reservation on the server, which the orphan sweep clears, and is started again
  * from the picker.
+ *
+ * Uploads wait their turn by [UploadQueue]'s rule. One whose folder already holds
+ * the same name and content is skipped, and one whose name is taken there is
+ * numbered as it is written.
  */
 object DriveTransfers {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Guards [jobs], [retries] and [waiting], which the main thread and finished jobs both change. */
+    private val lock = Any()
     private val jobs = HashMap<String, Job>()
     private val retries = HashMap<String, () -> Unit>()
+
+    /** Queued uploads in the order they were picked, with what starts each. */
+    private val waiting = LinkedHashMap<String, Pair<UploadSlot, () -> Job>>()
+    private val runningUploads = HashMap<String, UploadSlot>()
+
+    /** Naming an upload and writing it are one step, so two that end together cannot take one name. */
+    private val naming = Mutex()
 
     private val _all = MutableStateFlow<List<DriveTransfer>>(emptyList())
     val all: StateFlow<List<DriveTransfer>> = _all.asStateFlow()
@@ -64,74 +87,143 @@ object DriveTransfers {
     private fun update(id: String, change: (DriveTransfer) -> DriveTransfer) =
         _all.update { list -> list.map { if (it.id == id) change(it) else it } }
 
+    /** Starts every waiting upload that can run beside those running now. */
+    private fun pump(): Unit = synchronized(lock) {
+        while (true) {
+            val slot = UploadQueue.next(waiting.values.map { it.first }, runningUploads.values.toList()) ?: break
+            val start = waiting.remove(slot.id)!!.second
+            runningUploads[slot.id] = slot
+            update(slot.id) { it.copy(state = TransferState.RUNNING, error = null) }
+            val job = start()
+            jobs[slot.id] = job
+            job.invokeOnCompletion {
+                synchronized(lock) {
+                    runningUploads.remove(slot.id)
+                    if (jobs[slot.id] === job) jobs.remove(slot.id)
+                }
+                pump()
+            }
+        }
+    }
+
     /** Uploads [uri] into [folderId], then writes the file's object once every chunk is in. */
     fun upload(context: Context, session: Session, vault: VaultRepository, uri: Uri, folderId: String): String {
         val resolver = context.applicationContext.contentResolver
         val id = newUuid()
         val meta = describe(resolver, uri)
-        _all.update { it + DriveTransfer(id, meta.name, upload = true) }
+        val size = meta.size
+        if (size == null) {
+            _all.update { it + DriveTransfer(id, meta.name, upload = true, state = TransferState.FAILED, error = "This file's size is not known.") }
+            return id
+        }
         // The plan carries the file key, so it lives in memory only and is what a retry reuses.
-        var plan: AttachmentPlan? = null
-        val run = {
-            update(id) { it.copy(state = TransferState.RUNNING, error = null) }
-            jobs[id] = scope.launch {
+        val plan = fileAttachmentPlan(size.toULong())
+        val slot = UploadSlot(id, folderId, meta.name, plan.chunkCount.toInt())
+        _all.update { it + DriveTransfer(id, meta.name, upload = true, state = TransferState.QUEUED) }
+        val start = {
+            scope.launch {
                 val client = AttachmentClient(session)
+                var reserved = false
                 try {
-                    val size = meta.size ?: error("This file's size is not known.")
-                    val chosen = plan ?: fileAttachmentPlan(size.toULong()).also { plan = it }
-                    val file = client.uploadFile(chosen, uriSource(resolver, uri)) { done, total ->
+                    if (alreadyStored(vault, resolver, uri, meta, folderId, plan)) {
+                        update(id) { it.copy(state = TransferState.SKIPPED) }
+                        return@launch
+                    }
+                    reserved = true
+                    val file = client.uploadFile(plan, uriSource(resolver, uri)) { done, total ->
                         update(id) { it.copy(done = done, total = total) }
                     }
                     val preview = previewOf(resolver, uri, meta, client)
-                    vault.put(
-                        objectId = id,
-                        contentType = DRIVE_FILE_CONTENT_TYPE,
-                        plaintext = DriveSerialization.serializeFile(
-                            name = meta.name,
-                            folderId = folderId,
-                            file = CoreNoteAttachment(
-                                id = chosen.attachmentId,
-                                filename = meta.name,
-                                mimeType = meta.mime,
-                                byteSize = size.toULong(),
-                                width = preview?.second?.width?.toUInt(),
-                                height = preview?.second?.height?.toUInt(),
-                                adk = chosen.key,
-                                contentHash = file.contentHash,
-                                chunkSize = chosen.chunkSize,
-                                chunkCount = chosen.chunkCount,
-                                displayWidth = null,
-                                thumbnail = null,
-                                extra = "{}",
-                            ),
-                            preview = preview?.first,
-                        ),
+                    val entry = CoreNoteAttachment(
+                        id = plan.attachmentId,
+                        filename = meta.name,
+                        mimeType = meta.mime,
+                        byteSize = size.toULong(),
+                        width = preview?.second?.width?.toUInt(),
+                        height = preview?.second?.height?.toUInt(),
+                        adk = plan.key,
+                        contentHash = file.contentHash,
+                        chunkSize = plan.chunkSize,
+                        chunkCount = plan.chunkCount,
+                        displayWidth = null,
+                        thumbnail = null,
+                        extra = "{}",
                     )
+                    val stored = naming.withLock {
+                        val state = vault.state.value
+                        val drive = DriveNames.of(state.objects, state.trash.objects, vault.parsed)
+                        val name = DriveNames.forNewFile(drive, id, meta.name, folderId)
+                        vault.put(
+                            objectId = id,
+                            contentType = DRIVE_FILE_CONTENT_TYPE,
+                            plaintext = DriveSerialization.serializeFile(
+                                name = name,
+                                folderId = folderId,
+                                file = entry,
+                                preview = preview?.first,
+                                modifiedAt = meta.modifiedAt,
+                            ),
+                        )
+                        name
+                    }
                     vault.refresh()
-                    update(id) { it.copy(state = TransferState.DONE) }
+                    update(id) {
+                        it.copy(state = TransferState.DONE, storedAs = stored.takeIf { name -> name != meta.name.trim() })
+                    }
                 } catch (cancelled: CancellationException) {
                     // A cancel from the sheet gives the reservation back; a lock keeps it for a retry.
-                    plan?.let { held -> withContext(NonCancellable) { runCatching { client.delete(held.attachmentId) } } }
+                    if (reserved) withContext(NonCancellable) { runCatching { client.delete(plan.attachmentId) } }
                     throw cancelled
                 } catch (t: Throwable) {
                     update(id) { it.copy(state = TransferState.FAILED, error = t.message ?: "The upload failed") }
                 }
             }
         }
-        retries[id] = run
-        run()
+        val queue = {
+            synchronized(lock) { waiting[id] = slot to start }
+            update(id) { it.copy(state = TransferState.QUEUED, error = null) }
+            pump()
+        }
+        synchronized(lock) { retries[id] = queue }
+        queue()
         return id
     }
 
-    /** Fetches [file] into the private open folder and hands the result to [then] once it is verified. */
-    fun download(context: Context, session: Session, file: DriveFile, then: (File) -> Unit): String {
+    /** Whether [folderId] holds this file already, under its name or a numbered one. */
+    private suspend fun alreadyStored(
+        vault: VaultRepository,
+        resolver: ContentResolver,
+        uri: Uri,
+        meta: Described,
+        folderId: String,
+        plan: AttachmentPlan,
+    ): Boolean {
+        val state = vault.state.value
+        val folders = HashSet<String>()
+        val files = state.objects.mapNotNull { obj ->
+            when (kindOf(obj.contentType, obj.payload)) {
+                CorePayloadKind.DRIVE_FOLDER -> { folders += obj.id; null }
+                CorePayloadKind.DRIVE_FILE -> vault.parsed.of("driveFile", obj) { DriveSerialization.parseFile(it.id, it.payload) }
+                else -> null
+            }
+        }
+        val hashes = DriveDuplicates.candidates(files, folders, folderId, meta.name, meta.size ?: return false, plan.chunkSize)
+        return hashes.isNotEmpty() && contentHashOf(plan, uriSource(resolver, uri)) in hashes
+    }
+
+    /**
+     * Fetches [file] into the private open folder and, once it is verified, hands
+     * it to [deliver] on this background thread. The transfer is done only once
+     * [deliver] returns, and fails with its message if it throws.
+     */
+    fun download(context: Context, session: Session, file: DriveFile, deliver: suspend (File) -> Unit): String {
         val app = context.applicationContext
         val attachment = file.file ?: error("This file has no content.")
         val id = newUuid()
         _all.update { it + DriveTransfer(id, file.name, upload = false) }
         val run = {
             update(id) { it.copy(state = TransferState.RUNNING, error = null) }
-            jobs[id] = scope.launch {
+            val job = scope.launch {
                 val dir = File(openDir(app), id).apply { mkdirs() }
                 val target = File(dir, DriveFileNames.forDisk(file.name))
                 try {
@@ -140,8 +232,8 @@ object DriveTransfers {
                             update(id) { it.copy(done = done, total = total) }
                         }
                     }
+                    deliver(target)
                     update(id) { it.copy(state = TransferState.DONE) }
-                    withContext(Dispatchers.Main) { then(target) }
                 } catch (cancelled: CancellationException) {
                     dir.deleteRecursively()
                     throw cancelled
@@ -151,31 +243,37 @@ object DriveTransfers {
                     update(id) { it.copy(state = TransferState.FAILED, error = t.message ?: "The download failed") }
                 }
             }
+            synchronized(lock) { jobs[id] = job }
         }
-        retries[id] = run
+        synchronized(lock) { retries[id] = run }
         run()
         return id
     }
 
     fun cancel(id: String) {
-        jobs.remove(id)?.cancel()
-        retries.remove(id)
+        synchronized(lock) {
+            waiting.remove(id)
+            retries.remove(id)
+            jobs.remove(id)
+        }?.cancel()
         _all.update { list -> list.filterNot { it.id == id } }
     }
 
     fun retry(id: String) {
-        retries[id]?.invoke()
+        synchronized(lock) { retries[id] }?.invoke()
     }
 
     fun clearFinished() {
-        _all.update { list -> list.filter { it.state == TransferState.RUNNING || it.state == TransferState.FAILED } }
+        _all.update { list -> list.filterNot { it.state == TransferState.DONE || it.state == TransferState.SKIPPED } }
     }
 
     /** Stops everything and removes every decrypted copy, as a lock must. */
     fun onLock(context: Context) {
-        jobs.values.forEach { it.cancel() }
-        jobs.clear()
-        retries.clear()
+        synchronized(lock) {
+            waiting.clear()
+            retries.clear()
+            jobs.values.toList().also { jobs.clear() }
+        }.forEach { it.cancel() }
         _all.value = emptyList()
         wipeOpened(context)
     }
@@ -190,20 +288,28 @@ object DriveTransfers {
 
     private const val OPEN_DIR = "drive-open"
 
-    private class Described(val name: String, val size: Long?, val mime: String)
+    private class Described(val name: String, val size: Long?, val mime: String, val modifiedAt: String?)
 
     private fun describe(resolver: ContentResolver, uri: Uri): Described {
         var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
         var size: Long? = null
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+        var modified: Long? = null
+        // Every column is asked for, since a provider may refuse to be asked for one it lacks.
+        resolver.query(uri, null, null, null, null)?.use { c ->
             if (c.moveToFirst()) {
-                c.getString(0)?.let { name = it }
-                if (!c.isNull(1)) size = c.getLong(1)
+                fun column(name: String) = c.getColumnIndex(name).takeIf { it >= 0 && !c.isNull(it) }
+                column(OpenableColumns.DISPLAY_NAME)?.let { c.getString(it) }?.let { name = it }
+                column(OpenableColumns.SIZE)?.let { size = c.getLong(it) }
+                column(DocumentsContract.Document.COLUMN_LAST_MODIFIED)?.let { modified = c.getLong(it) }
             }
         }
         if (size == null) size = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length.takeIf { n -> n >= 0 } }
-        return Described(name, size, resolver.getType(uri) ?: "application/octet-stream")
+        return Described(name, size, resolver.getType(uri) ?: "application/octet-stream", modifiedStamp(modified))
     }
+
+    /** A provider's last-modified time as a stamp, where 0 means it does not know. */
+    internal fun modifiedStamp(millis: Long?): String? =
+        millis?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it / 1000).toString() }
 
     private fun uriSource(resolver: ContentResolver, uri: Uri): ChunkSource {
         val pfd = resolver.openFileDescriptor(uri, "r") ?: error("This file cannot be opened.")

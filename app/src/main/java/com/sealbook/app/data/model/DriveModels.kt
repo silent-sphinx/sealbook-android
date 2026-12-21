@@ -28,6 +28,8 @@ data class DriveFile(
     val file: uniffi.sealbook_core.CoreNoteAttachment?,
     /** The small image shown in the grid, a blob of its own. */
     val preview: uniffi.sealbook_core.CoreNoteAttachment?,
+    /** When the content last changed on the device it came from, which a rename leaves alone. */
+    val modifiedAt: String? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val readable: Boolean = true,

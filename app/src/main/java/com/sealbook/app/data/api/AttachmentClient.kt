@@ -381,3 +381,15 @@ internal fun unpadded(attachmentId: String, byteSize: ULong, decrypted: ByteArra
     val length = attachmentReadLen(attachmentId, byteSize, decrypted.size.toULong()).toInt()
     return if (length == decrypted.size) decrypted else decrypted.copyOf(length)
 }
+
+/**
+ * The content hash an upload of [source] under [plan] would store, worked out
+ * without sending anything, to tell whether the file is stored already.
+ */
+internal suspend fun contentHashOf(plan: AttachmentPlan, source: ChunkSource): String = withContext(Dispatchers.IO) {
+    val digests = attachmentRanges(plan).map { range ->
+        coroutineContext.ensureActive()
+        attachmentChunkDigest(source.read(range.start.toLong(), range.end.toLong()).copyOf(range.len.toInt()))
+    }
+    attachmentContentHash(digests)
+}

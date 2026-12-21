@@ -1,10 +1,15 @@
 package com.sealbook.app
 
 import com.sealbook.app.data.api.AttachmentSweep
+import com.sealbook.app.data.drive.DriveDuplicates
 import com.sealbook.app.data.drive.DriveFileNames
+import com.sealbook.app.data.drive.DriveNames
 import com.sealbook.app.data.drive.DriveSerialization
 import com.sealbook.app.data.drive.DriveThumbnail
+import com.sealbook.app.data.drive.DriveTransfers
 import com.sealbook.app.data.drive.DriveTree
+import com.sealbook.app.data.drive.UploadQueue
+import com.sealbook.app.data.drive.UploadSlot
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DRIVE_FILE_CONTENT_TYPE
 import com.sealbook.app.data.model.DriveFolder
@@ -12,8 +17,10 @@ import com.sealbook.app.data.model.DriveSort
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.sealbook_core.CoreDriveName
 import uniffi.sealbook_core.CoreNoteAttachment
 import uniffi.sealbook_core.LocalObject
 
@@ -109,12 +116,11 @@ class DriveTest {
     }
 
     @Test
-    fun namesAreMadeSafeForDisk() {
-        assertEquals("passwd", DriveFileNames.forDisk("../../etc/passwd").substringAfterLast("_"))
-        assertFalse(DriveFileNames.forDisk("../../etc/passwd").contains('/'))
+    fun namesAreMadeSafeForDiskByCoresRule() {
+        assertEquals("_.._etc_passwd", DriveFileNames.forDisk("../../etc/passwd"))
         assertFalse(DriveFileNames.forDisk("a\u0000b").contains('\u0000'))
-        assertEquals("file_CON.txt", DriveFileNames.forDisk("CON.txt"))
-        assertEquals("file_", DriveFileNames.forDisk("..."))
+        assertEquals("_CON.txt", DriveFileNames.forDisk("CON.txt"))
+        assertEquals("file", DriveFileNames.forDisk("..."))
         assertTrue(DriveFileNames.forDisk("x".repeat(500) + ".pdf").length <= 120)
         assertTrue(DriveFileNames.forDisk("x".repeat(500) + ".pdf").endsWith(".pdf"))
     }
@@ -132,6 +138,80 @@ class DriveTest {
         assertTrue(DriveFileNames.isRisky("setup.APK"))
         assertTrue(DriveFileNames.isRisky("run.sh"))
         assertFalse(DriveFileNames.isRisky("holiday.jpg"))
+    }
+
+    /** The copy on disk loses trailing spaces and dots, so the warning goes by that name. */
+    @Test
+    fun aProgramWithATrailingSpaceOrDotStillWarns() {
+        for (name in listOf("evil.apk ", "evil.apk.", "evil.apk . ")) {
+            assertTrue(name, DriveFileNames.isRisky(name))
+        }
+    }
+
+    private fun slot(id: String, chunks: Int = 1, name: String = id, folder: String = "f") =
+        UploadSlot(id, folder, name, chunks)
+
+    @Test
+    fun threeUploadsRunTogetherAndOnlyOneLargeOne() {
+        val waiting = listOf(slot("big2", chunks = 5), slot("small"))
+        assertEquals("small", UploadQueue.next(waiting, listOf(slot("big1", chunks = 5)))?.id)
+        assertEquals("big2", UploadQueue.next(waiting, listOf(slot("a"), slot("b")))?.id)
+        assertNull(UploadQueue.next(waiting, listOf(slot("a"), slot("b"), slot("c"))))
+    }
+
+    @Test
+    fun twoUploadsOfOneNameAndFolderDoNotRunTogether() {
+        val running = listOf(slot("1", name = "a.txt"))
+        assertNull(UploadQueue.next(listOf(slot("2", name = "a.txt ")), running))
+        assertEquals("3", UploadQueue.next(listOf(slot("3", name = "a.txt", folder = "other")), running)?.id)
+    }
+
+    private fun stored(id: String, name: String, folder: String = DEFAULT_DRIVE_FOLDER_ID, size: ULong = 1234u, hash: String = "h") =
+        DriveSerialization.parseFile(
+            id,
+            DriveSerialization.serializeFile(name, folder, file = attachment(blob, name, size).copy(contentHash = hash)),
+        )
+
+    @Test
+    fun aFileIsOnlyReadForADuplicateWhenItsNameAndSizeAreStored() {
+        val files = listOf(stored("1", "a.txt", hash = "one"), stored("2", "a (2).txt", hash = "two"), stored("3", "b.txt", size = 9u))
+        val none = emptySet<String>()
+        assertEquals(setOf("one", "two"), DriveDuplicates.candidates(files, none, DEFAULT_DRIVE_FOLDER_ID, "a.txt", 1234, 4194304u))
+        // Only a numbered copy is there: the name itself is free, so nothing is skipped.
+        assertEquals(none, DriveDuplicates.candidates(files.drop(1), none, DEFAULT_DRIVE_FOLDER_ID, "a.txt", 1234, 4194304u))
+        assertEquals(none, DriveDuplicates.candidates(files, none, DEFAULT_DRIVE_FOLDER_ID, "b.txt", 1234, 4194304u))
+        assertEquals(none, DriveDuplicates.candidates(files, setOf("f"), "f", "a.txt", 1234, 4194304u))
+        // A folder that is gone reads as the top.
+        assertEquals(setOf("one", "two"), DriveDuplicates.candidates(files, none, "gone", "a.txt", 1234, 4194304u))
+    }
+
+    @Test
+    fun aNewFileWhoseNameIsTakenIsNumberedAndTheTrashTakesNoName() {
+        val drive = listOf(
+            CoreDriveName("1", "a.txt", DEFAULT_DRIVE_FOLDER_ID, isFolder = false, hidden = false),
+            CoreDriveName("2", "b.txt", DEFAULT_DRIVE_FOLDER_ID, isFolder = false, hidden = true),
+        )
+        assertEquals("a (2).txt", DriveNames.forNewFile(drive, "new", "a.txt ", DEFAULT_DRIVE_FOLDER_ID))
+        assertEquals("b.txt", DriveNames.forNewFile(drive, "new", "b.txt", DEFAULT_DRIVE_FOLDER_ID))
+    }
+
+    @Test
+    fun aProvidersModifiedTimeIsAStampAndZeroIsUnknown() {
+        assertEquals("2026-12-20T10:00:00Z", DriveTransfers.modifiedStamp(1_797_760_800_123))
+        assertNull(DriveTransfers.modifiedStamp(0))
+        assertNull(DriveTransfers.modifiedStamp(null))
+    }
+
+    @Test
+    fun aRenameKeepsWhenTheContentChanged() {
+        val raw = DriveSerialization.serializeFile(
+            "a.txt", DEFAULT_DRIVE_FOLDER_ID, file = attachment(blob, "a.txt"), modifiedAt = "2026-01-02T03:04:05Z",
+        )
+        val file = DriveSerialization.parseFile("x", raw)
+        assertEquals("2026-01-02T03:04:05Z", file.modifiedAt)
+        val renamed = DriveSerialization.parseFile("x", DriveSerialization.serializeFile("b.txt", file.folderId, previous = file))
+        assertEquals("b.txt", renamed.name)
+        assertEquals("2026-01-02T03:04:05Z", renamed.modifiedAt)
     }
 
     @Test

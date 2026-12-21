@@ -41,7 +41,7 @@ object DriveSerialization {
 
     /**
      * A new file needs [file]; a rename or a move passes [previous] and leaves
-     * [file] null, which keeps the stored blob and preview.
+     * [file] null, which keeps the stored blob, preview and [modifiedAt].
      */
     fun serializeFile(
         name: String,
@@ -49,6 +49,7 @@ object DriveSerialization {
         previous: DriveFile? = null,
         file: CoreNoteAttachment? = null,
         preview: CoreNoteAttachment? = null,
+        modifiedAt: String? = null,
         now: String = Instant.now().toString(),
     ): String = driveFileWrite(
         CoreDriveFileDraft(
@@ -56,6 +57,7 @@ object DriveSerialization {
             folderId = folderId,
             file = file,
             preview = preview,
+            modifiedAt = modifiedAt,
             raw = previous?.raw,
         ),
         now,
@@ -67,7 +69,7 @@ object DriveSerialization {
     )
 
     private fun CoreDriveFile.toFile() = DriveFile(
-        id = id, name = name, folderId = folderId, file = file, preview = preview,
+        id = id, name = name, folderId = folderId, file = file, preview = preview, modifiedAt = modifiedAt,
         createdAt = createdAt, updatedAt = updatedAt, readable = readable, raw = raw,
     )
 

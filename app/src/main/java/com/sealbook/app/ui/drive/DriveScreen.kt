@@ -75,6 +75,8 @@ import com.sealbook.app.viewmodel.DriveUiState
 import com.sealbook.app.viewmodel.DriveViewModel
 import com.sealbook.app.viewmodel.DriveViewModelFactory
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.time.Instant
 import java.util.Date
@@ -118,15 +120,21 @@ fun DriveScreen(
         saving = null
         if (uri != null && file != null) {
             DriveTransfers.download(context, session, file) { copy ->
-                context.contentResolver.openOutputStream(uri)?.use { out -> copy.inputStream().use { it.copyTo(out) } }
-                copy.parentFile?.deleteRecursively()
-                viewModel.clearMessages()
+                try {
+                    val out = context.contentResolver.openOutputStream(uri)
+                        ?: error("The place you chose cannot be written to.")
+                    out.use { sink -> copy.inputStream().use { it.copyTo(sink) } }
+                } finally {
+                    copy.parentFile?.deleteRecursively()
+                }
             }
         }
     }
 
     val openElsewhere = { file: DriveFile ->
-        DriveTransfers.download(context, session, file) { opened -> view(context, opened, file) }
+        DriveTransfers.download(context, session, file) { opened ->
+            withContext(Dispatchers.Main) { view(context, opened, file) }
+        }
         Unit
     }
     // Pictures and text open in the app; anything else, and anything that can run, goes to another app.
@@ -534,8 +542,13 @@ private fun TransferList(transfers: List<DriveTransfer>) {
                             progress = { t.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             color = Accent, trackColor = SealbookTheme.colors.divider,
                         )
+                        TransferState.QUEUED -> Text("Waiting", color = TextMuted, fontSize = FontSize.Caption)
                         TransferState.FAILED -> Text(t.error ?: "Failed", color = Danger, fontSize = FontSize.Caption, maxLines = 2)
-                        TransferState.DONE -> Text("Done", color = Success, fontSize = FontSize.Caption)
+                        TransferState.DONE -> Text(
+                            t.storedAs?.let { "Done, saved as \"${DriveFileNames.forDisplay(it)}\" as the name was taken" } ?: "Done",
+                            color = Success, fontSize = FontSize.Caption, maxLines = 2,
+                        )
+                        TransferState.SKIPPED -> Text("Skipped, already in this folder", color = TextMuted, fontSize = FontSize.Caption)
                     }
                 }
                 if (t.state == TransferState.FAILED) {
@@ -544,7 +557,7 @@ private fun TransferList(transfers: List<DriveTransfer>) {
                     }
                 }
                 IconButton(onClick = {
-                    if (t.state == TransferState.DONE) DriveTransfers.clearFinished() else DriveTransfers.cancel(t.id)
+                    if (t.state == TransferState.DONE || t.state == TransferState.SKIPPED) DriveTransfers.clearFinished() else DriveTransfers.cancel(t.id)
                 }) {
                     Icon(Icons.Default.Close, contentDescription = "Cancel", tint = TextMuted, modifier = Modifier.size(18.dp))
                 }
