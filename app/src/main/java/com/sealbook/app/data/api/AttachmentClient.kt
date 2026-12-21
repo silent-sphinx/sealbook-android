@@ -154,7 +154,7 @@ class AttachmentClient(
         val committed = when (reply.optString("state")) {
             "pending" -> false
             "committed" -> true
-            else -> throw ApiError("The server did not accept the upload.", 0)
+            else -> error("The server did not accept the upload.")
         }
         val capability = listOfNotNull(
             attachmentUploadSecret(created)?.let { HttpHeader(attachmentUploadHeader(), it) },
@@ -279,7 +279,7 @@ class AttachmentClient(
         val sealed = try {
             if (retries) retrying { fetch(attachment, index) } else fetch(attachment, index)
         } catch (error: ApiError) {
-            if (error.status == 0 && !error.isCertificateProblem) throw NotOnDeviceException(error)
+            if (error.isUnreachable) throw NotOnDeviceException(error)
             throw error
         }
         val plaintext = open(attachment, index, sealed)
@@ -294,7 +294,7 @@ class AttachmentClient(
             try {
                 return block()
             } catch (e: ApiError) {
-                if (e.status != 0 && e.status != 429 && e.status < 500) throw e
+                if (!e.isUnreachable && e.status != 429 && e.status < 500) throw e
             }
             delay(wait)
             wait *= 2
@@ -358,7 +358,7 @@ class AttachmentClient(
     ): HttpBytesResponse = try {
         client.requestBytes(method, "${session.state.server}$path", body, headers, readHeader, session.token)
     } catch (t: Throwable) {
-        throw ApiError(t.message ?: "Request failed", 0)
+        throw transportError(t)
     }
 
     private fun check(response: HttpBytesResponse): HttpBytesResponse {

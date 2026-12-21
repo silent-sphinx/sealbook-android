@@ -15,6 +15,9 @@ class ApiError(message: String, val status: Int = 0) : Exception(message) {
      */
     val isCertificateProblem: Boolean get() = status == 0 && message.orEmpty().startsWith(CERTIFICATE_PREFIX)
 
+    /** True when no answer came from the server, so the request may work later as it is. */
+    val isUnreachable: Boolean get() = status == 0 && !isCertificateProblem
+
     /** True when another device wrote first and the request should be rebuilt. */
     val isConflict: Boolean get() = status == 409
 }

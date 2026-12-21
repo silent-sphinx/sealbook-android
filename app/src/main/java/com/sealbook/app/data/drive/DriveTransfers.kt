@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.api.ChunkSource
 import com.sealbook.app.data.api.contentHashOf
@@ -298,7 +299,7 @@ object DriveTransfers {
                     if (reserved) withContext(NonCancellable) { runCatching { client.delete(plan.attachmentId) } }
                     throw cancelled
                 } catch (t: Throwable) {
-                    update(id) { it.copy(state = TransferState.FAILED, error = t.message ?: "The upload failed") }
+                    update(id) { it.copy(state = TransferState.FAILED, error = uploadError(t)) }
                 }
             }
         }
@@ -313,6 +314,12 @@ object DriveTransfers {
             retries[id] = queue
             queue()
         }
+    }
+
+    /** What a failed upload says. A file that could not be read keeps its own reason. */
+    internal fun uploadError(error: Throwable): String = when {
+        error is ApiError && error.isUnreachable -> "The server could not be reached. Try again once you are online."
+        else -> error.message ?: "The upload failed"
     }
 
     /** Whether [folderId] holds this file already, under its name or a numbered one. */
