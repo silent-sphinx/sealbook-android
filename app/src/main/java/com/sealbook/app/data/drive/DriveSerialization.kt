@@ -3,7 +3,6 @@ package com.sealbook.app.data.drive
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.DriveFolder
-import com.sealbook.app.data.model.DriveSort
 import uniffi.sealbook_core.CoreDriveFile
 import uniffi.sealbook_core.CoreDriveFileDraft
 import uniffi.sealbook_core.CoreDriveFolder
@@ -72,13 +71,4 @@ object DriveSerialization {
         id = id, name = name, folderId = folderId, file = file, preview = preview, modifiedAt = modifiedAt,
         createdAt = createdAt, updatedAt = updatedAt, readable = readable, raw = raw,
     )
-
-    fun sortFolders(folders: List<DriveFolder>): List<DriveFolder> =
-        folders.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-
-    fun sortFiles(files: List<DriveFile>, sort: DriveSort): List<DriveFile> = when (sort) {
-        DriveSort.NAME -> files.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-        DriveSort.MODIFIED -> files.sortedByDescending { it.changedAt ?: Instant.EPOCH }
-        DriveSort.SIZE -> files.sortedByDescending { it.size }
-    }
 }

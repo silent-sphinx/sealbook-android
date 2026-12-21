@@ -6,9 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.drive.DriveFileNames
+import com.sealbook.app.data.drive.DriveFilter
+import com.sealbook.app.data.drive.DriveFilters
+import com.sealbook.app.data.drive.DriveListing
 import com.sealbook.app.data.drive.DriveNames
+import com.sealbook.app.data.drive.DriveQuery
 import com.sealbook.app.data.drive.DriveSerialization
 import com.sealbook.app.data.drive.DriveTree
+import com.sealbook.app.data.drive.list
 import com.sealbook.app.data.drive.putAsNamed
 import com.sealbook.app.data.drive.putKeepingApart
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
@@ -39,40 +44,27 @@ import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.CorePayloadKind
 
 data class DriveUiState(
-    val folders: List<DriveFolder> = emptyList(),
-    val files: List<DriveFile> = emptyList(),
+    val tree: DriveTree = DriveTree(emptyList()),
     /** The folder in view, or null for the top of the drive. */
     val currentFolderId: String? = null,
     val sort: DriveSort = DriveSort.NAME,
     val grid: Boolean = false,
     val searchQuery: String = "",
+    /** Keeps a search to the folder in view and those inside it. */
+    val onlyHere: Boolean = false,
+    val filters: DriveFilters = DriveFilters(),
+    /** Worked out from the fields above by [listed], rather than on every read. */
+    val path: List<DriveFolder> = emptyList(),
+    val listing: DriveListing = DriveListing(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
 ) {
-    val path: List<DriveFolder> get() = DriveTree.path(folders, currentFolderId)
+    private val query get() = DriveQuery(currentFolderId, searchQuery, onlyHere, filters, sort)
 
-    val subfolders: List<DriveFolder>
-        get() = if (searchQuery.isBlank()) {
-            DriveTree.foldersIn(folders, currentFolderId)
-        } else {
-            DriveSerialization.sortFolders(folders.filter { it.id != DEFAULT_DRIVE_FOLDER_ID && matches(it.name) })
-        }
+    val searching: Boolean get() = query.searching
 
-    /** What is in the folder, or every file whose name matches while searching. */
-    val visibleFiles: List<DriveFile>
-        get() {
-            val here = if (searchQuery.isBlank()) {
-                DriveTree.filesIn(files, folders, currentFolderId)
-            } else {
-                files.filter { matches(it.name) }
-            }
-            return DriveSerialization.sortFiles(here, sort)
-        }
-
-    private fun matches(name: String) = name.contains(searchQuery.trim(), ignoreCase = true)
-
-    val totalBytes: Long get() = files.sumOf { it.size }
+    fun listed(): DriveUiState = copy(path = tree.path(currentFolderId), listing = tree.list(query))
 }
 
 class DriveViewModel(val session: Session) : ViewModel() {
@@ -97,12 +89,19 @@ class DriveViewModel(val session: Session) : ViewModel() {
 
     fun clearMessages() = _uiState.update { it.copy(errorMessage = null, successMessage = null) }
 
-    fun setSearchQuery(query: String) = _uiState.update { it.copy(searchQuery = query) }
+    fun setSearchQuery(query: String) = _uiState.update { it.copy(searchQuery = query).listed() }
 
-    fun openFolder(id: String?) = _uiState.update { it.copy(currentFolderId = id, searchQuery = "") }
+    fun setOnlyHere(onlyHere: Boolean) = _uiState.update { it.copy(onlyHere = onlyHere).listed() }
+
+    fun toggleFilter(filter: DriveFilter) = _uiState.update { it.copy(filters = it.filters.toggle(filter)).listed() }
+
+    fun clearFilters() = _uiState.update { it.copy(filters = DriveFilters()).listed() }
+
+    fun openFolder(id: String?) =
+        _uiState.update { it.copy(currentFolderId = id, searchQuery = "", filters = DriveFilters()).listed() }
 
     fun setSort(sort: DriveSort) {
-        _uiState.update { it.copy(sort = sort) }
+        _uiState.update { it.copy(sort = sort).listed() }
         ViewSelectionStore.saveChoice(session, ViewSelectionStore.DRIVE_SORT, sort.key)
     }
 
@@ -126,9 +125,7 @@ class DriveViewModel(val session: Session) : ViewModel() {
         vault.start()
     }
 
-    private data class Loaded(val folders: List<DriveFolder>, val files: List<DriveFile>)
-
-    private fun mapDrive(objects: List<VaultObject>): Loaded {
+    private fun mapDrive(objects: List<VaultObject>): DriveTree {
         val folders = mutableListOf<DriveFolder>()
         val files = mutableListOf<DriveFile>()
         val settings = AccountSettingsCollector()
@@ -144,24 +141,23 @@ class DriveViewModel(val session: Session) : ViewModel() {
             }
         }
         settings.publish()
-        return Loaded(DriveSerialization.sortFolders(folders), files)
+        return DriveTree(folders, files)
     }
 
-    private fun applyLoaded(loaded: Loaded, vs: VaultState) {
+    private fun applyLoaded(tree: DriveTree, vs: VaultState) {
         _uiState.update { state ->
-            val ids = loaded.folders.mapTo(HashSet()) { it.id }
-            state.copy(
+            val next = state.copy(
                 isLoading = vs.isLoading,
                 errorMessage = when {
                     vs.error != null -> errorText(vs.error, "Failed to load the drive")
                     vs.isLoading -> null
                     else -> state.errorMessage
                 },
-                folders = loaded.folders,
-                files = loaded.files,
+                tree = tree,
                 // A folder deleted on another device must not leave the view on an id that is gone.
-                currentFolderId = state.currentFolderId?.takeIf { it in ids },
+                currentFolderId = state.currentFolderId?.takeIf { it in tree },
             )
+            if (tree === state.tree) next else next.listed()
         }
     }
 
@@ -169,7 +165,7 @@ class DriveViewModel(val session: Session) : ViewModel() {
     private suspend fun ensureRoot() {
         if (ensuredRoot || session.offline || session.rotationPending) return
         ensuredRoot = true
-        if (_uiState.value.folders.any { it.id == DEFAULT_DRIVE_FOLDER_ID }) return
+        if (_uiState.value.tree.folders.any { it.id == DEFAULT_DRIVE_FOLDER_ID }) return
         try {
             withContext(Dispatchers.IO) {
                 vault.put(
@@ -227,9 +223,15 @@ class DriveViewModel(val session: Session) : ViewModel() {
         }
     }
 
+    /** Gives a top-level folder a colour, which everything inside it shows, or takes it away. */
+    fun setFolderColor(folder: DriveFolder, color: String?) = write("Failed to change the colour") {
+        val payload = DriveSerialization.serializeFolder(folder.name, folder.parentId, folder, color)
+        vault.put(folder.id, DRIVE_FOLDER_CONTENT_TYPE, payload)
+        null
+    }
+
     fun moveFolder(folder: DriveFolder, parentId: String?) {
-        val state = _uiState.value
-        if (folder.id == DEFAULT_DRIVE_FOLDER_ID || !DriveTree.canMove(state.folders, folder.id, parentId)) {
+        if (folder.id == DEFAULT_DRIVE_FOLDER_ID || !_uiState.value.tree.canMove(folder.id, parentId)) {
             _uiState.update { it.copy(errorMessage = "A folder cannot go inside itself.") }
             return
         }
@@ -242,19 +244,19 @@ class DriveViewModel(val session: Session) : ViewModel() {
     /** Writes a move into [folderId], or the top of the drive when null, and says where the item went. */
     private suspend fun moved(write: Queued, folderId: String?): String {
         val renames = vault.putKeepingApart(listOf(write))
-        val place = _uiState.value.folders.firstOrNull { it.id == folderId }?.name ?: DEFAULT_DRIVE_FOLDER_NAME
+        val place = _uiState.value.tree.folders.firstOrNull { it.id == folderId }?.name ?: DEFAULT_DRIVE_FOLDER_NAME
         return "Moved to “${DriveFileNames.forDisplay(place)}”." + DriveNames.renamedText(renames)
     }
 
     fun trashFolder(folder: DriveFolder) {
         if (folder.id == DEFAULT_DRIVE_FOLDER_ID) return
-        val parent = DriveTree.parents(_uiState.value.folders)[folder.id]
+        val parent = _uiState.value.tree.parentOf(folder.id)
         write("Failed to delete the folder") {
             // Everything inside goes with it, and comes back with it.
             vault.trashIds(listOf(folder.id))
             "Folder moved to the trash"
         }
-        _uiState.update { s -> if (s.currentFolderId == folder.id) s.copy(currentFolderId = parent) else s }
+        _uiState.update { s -> if (s.currentFolderId == folder.id) s.copy(currentFolderId = parent).listed() else s }
     }
 
     // --- Files ---------------------------------------------------------------

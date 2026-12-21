@@ -5,6 +5,7 @@ import com.sealbook.app.data.api.AttachmentSweep
 import com.sealbook.app.data.drive.DriveDuplicates
 import com.sealbook.app.data.drive.DriveFileNames
 import com.sealbook.app.data.drive.DriveNames
+import com.sealbook.app.data.drive.DriveOrder
 import com.sealbook.app.data.drive.DriveSerialization
 import com.sealbook.app.data.drive.DriveThumbnail
 import com.sealbook.app.data.drive.DriveTransfer
@@ -24,7 +25,6 @@ import com.sealbook.app.data.offline.Queued
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,16 +94,16 @@ class DriveTest {
             folder("a", DEFAULT_DRIVE_FOLDER_ID),
             folder("b", "a"),
         )
-        assertEquals(listOf("a"), DriveTree.foldersIn(folders, null).map { it.id })
-        assertEquals(listOf("b"), DriveTree.foldersIn(folders, "a").map { it.id })
-        assertEquals(listOf("a", "b"), DriveTree.path(folders, "b").map { it.id })
+        assertEquals(listOf("a"), DriveTree(folders).foldersIn(null).map { it.id })
+        assertEquals(listOf("b"), DriveTree(folders).foldersIn("a").map { it.id })
+        assertEquals(listOf("a", "b"), DriveTree(folders).path("b").map { it.id })
     }
 
     @Test
     fun foldersThatAreEachOthersParentsStillShow() {
         val folders = listOf(folder("a", "b"), folder("b", "a"))
         // A cycle from two offline moves must not hide both folders.
-        assertTrue(DriveTree.foldersIn(folders, null).isNotEmpty())
+        assertTrue(DriveTree(folders).foldersIn(null).isNotEmpty())
     }
 
     @Test
@@ -111,16 +111,16 @@ class DriveTest {
         val file = DriveSerialization.parseFile(
             "f", DriveSerialization.serializeFile("a.txt", "gone", file = attachment(blob, "a.txt")),
         )
-        assertEquals(listOf(file.id), DriveTree.filesIn(listOf(file), emptyList(), null).map { it.id })
+        assertEquals(listOf(file.id), DriveTree(emptyList(), listOf(file)).filesIn(null).map { it.id })
     }
 
     @Test
     fun aFolderCannotMoveIntoItsOwnSubtree() {
         val folders = listOf(folder("a"), folder("b", "a"), folder("c", "b"))
-        assertFalse(DriveTree.canMove(folders, "a", "c"))
-        assertFalse(DriveTree.canMove(folders, "a", "a"))
-        assertTrue(DriveTree.canMove(folders, "c", null))
-        assertTrue(DriveTree.canMove(folders, "c", "a"))
+        assertFalse(DriveTree(folders).canMove("a", "c"))
+        assertFalse(DriveTree(folders).canMove("a", "a"))
+        assertTrue(DriveTree(folders).canMove("c", null))
+        assertTrue(DriveTree(folders).canMove("c", "a"))
     }
 
     @Test
@@ -232,9 +232,9 @@ class DriveTest {
             file("a.txt", 30u, "2026-03-01T00:00:00Z"),
             file("C.txt", 20u, "2026-02-01T00:00:00Z"),
         )
-        assertEquals(listOf("a.txt", "b.txt", "C.txt"), DriveSerialization.sortFiles(files, DriveSort.NAME).map { it.name })
-        assertEquals(listOf("a.txt", "C.txt", "b.txt"), DriveSerialization.sortFiles(files, DriveSort.MODIFIED).map { it.name })
-        assertEquals(listOf("a.txt", "C.txt", "b.txt"), DriveSerialization.sortFiles(files, DriveSort.SIZE).map { it.name })
+        assertEquals(listOf("a.txt", "b.txt", "C.txt"), DriveOrder.files(files, DriveSort.NAME).map { it.name })
+        assertEquals(listOf("a.txt", "C.txt", "b.txt"), DriveOrder.files(files, DriveSort.NEWEST).map { it.name })
+        assertEquals(listOf("a.txt", "C.txt", "b.txt"), DriveOrder.files(files, DriveSort.LARGEST).map { it.name })
     }
 
     @Test
@@ -251,7 +251,7 @@ class DriveTest {
             file("offset", "2026-04-01T10:00:00-05:00", "2026-04-02T00:00:00Z"),
             file("zulu", "2026-04-01T12:00:00Z", "2026-04-02T00:00:00Z"),
         )
-        assertEquals(listOf("offset", "zulu", "undated", "old"), DriveSerialization.sortFiles(files, DriveSort.MODIFIED).map { it.name })
+        assertEquals(listOf("offset", "zulu", "undated", "old"), DriveOrder.files(files, DriveSort.NEWEST).map { it.name })
         assertEquals("2026-03-01T00:00:00Z", files[1].changedAt.toString())
         assertNull(files[0].copy(modifiedAt = "not a date").changedAt)
     }
@@ -340,6 +340,5 @@ class DriveTest {
     fun aLargeImageIsSampledDownBeforeItIsDecoded() {
         assertEquals(1, DriveThumbnail.sampleFor(300, 200))
         assertTrue(DriveThumbnail.sampleFor(8000, 6000) >= 16)
-        assertNotNull(DriveSort.fromKey("size"))
     }
 }
