@@ -33,7 +33,9 @@ import com.sealbook.app.data.storage.BiometricUnlockStore
 import com.sealbook.app.data.storage.DeviceStorage
 import com.sealbook.app.data.storage.ViewSelectionStore
 import com.sealbook.app.data.repository.VaultStore
+import com.sealbook.app.data.offline.ChunkCache
 import com.sealbook.app.data.offline.OfflineStore
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -154,6 +156,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         forgetServerCert = storage::forgetCert
         hasChosenCa = { storage.loadCa(it) != null }
         offlineStore = localCopy
+        driveChunks = driveChunks()
         storage.save(state)
     }
 
@@ -173,6 +176,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             forgetServerCert = storage::forgetCert
             hasChosenCa = { storage.loadCa(it) != null }
             offlineStore = localCopy
+            driveChunks = driveChunks()
         }
     }
 
@@ -339,6 +343,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         override fun onAvailable(network: Network) = reconnect()
     }
     private val localCopy = OfflineStore(application)
+
+    /** Shared by every session of the account, and replaced once a sign-out has closed it. */
+    private var openChunks: ChunkCache? = null
+
+    @Synchronized
+    private fun driveChunks(): ChunkCache =
+        openChunks ?: ChunkCache(File(getApplication<Application>().noBackupFilesDir, ChunkCache.DIR)).also { openChunks = it }
+
+    @Synchronized
+    private fun forgetDriveChunks() {
+        driveChunks().close()
+        openChunks = null
+    }
     private var reconnectPassword: String? = null
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
 
@@ -853,6 +870,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         ReminderScheduler.clear(getApplication())
         ViewSelectionStore.clear()
         localCopy.clear()
+        forgetDriveChunks()
         reconnectPassword = null
         _uiState.update { it.copy(queuedChanges = 0) }
         AccountSettingsStore.reset()

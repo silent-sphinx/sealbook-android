@@ -15,6 +15,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,26 @@ fun MessageBanners(errorMessage: String?, successMessage: String?, onDismiss: ()
     }
     if (successMessage != null) {
         Banner(text = successMessage, tone = Tone.Neutral, icon = Icons.Default.CheckCircle, onDismiss = onDismiss)
+    }
+}
+
+/** A strip that says what was just done and offers to take it back. */
+@Composable
+fun UndoBanner(message: String, icon: ImageVector, onUndo: () -> Unit, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Accent.copy(alpha = 0.12f))
+            .padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = message, color = TextPrimary, fontSize = FontSize.Caption, modifier = Modifier.weight(1f))
+        TextButton(onClick = onUndo) { Text("Undo", color = Accent, fontSize = FontSize.Caption) }
+        IconButton(onClick = onDismiss) {
+            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(15.dp))
+        }
     }
 }
 

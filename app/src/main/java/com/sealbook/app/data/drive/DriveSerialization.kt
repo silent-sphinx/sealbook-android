@@ -3,7 +3,6 @@ package com.sealbook.app.data.drive
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.DriveFolder
-import com.sealbook.app.data.model.DriveSort
 import uniffi.sealbook_core.CoreDriveFile
 import uniffi.sealbook_core.CoreDriveFileDraft
 import uniffi.sealbook_core.CoreDriveFolder
@@ -41,7 +40,7 @@ object DriveSerialization {
 
     /**
      * A new file needs [file]; a rename or a move passes [previous] and leaves
-     * [file] null, which keeps the stored blob and preview.
+     * [file] null, which keeps the stored blob, preview and [modifiedAt].
      */
     fun serializeFile(
         name: String,
@@ -49,6 +48,7 @@ object DriveSerialization {
         previous: DriveFile? = null,
         file: CoreNoteAttachment? = null,
         preview: CoreNoteAttachment? = null,
+        modifiedAt: String? = null,
         now: String = Instant.now().toString(),
     ): String = driveFileWrite(
         CoreDriveFileDraft(
@@ -56,6 +56,7 @@ object DriveSerialization {
             folderId = folderId,
             file = file,
             preview = preview,
+            modifiedAt = modifiedAt,
             raw = previous?.raw,
         ),
         now,
@@ -67,16 +68,7 @@ object DriveSerialization {
     )
 
     private fun CoreDriveFile.toFile() = DriveFile(
-        id = id, name = name, folderId = folderId, file = file, preview = preview,
+        id = id, name = name, folderId = folderId, file = file, preview = preview, modifiedAt = modifiedAt,
         createdAt = createdAt, updatedAt = updatedAt, readable = readable, raw = raw,
     )
-
-    fun sortFolders(folders: List<DriveFolder>): List<DriveFolder> =
-        folders.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-
-    fun sortFiles(files: List<DriveFile>, sort: DriveSort): List<DriveFile> = when (sort) {
-        DriveSort.NAME -> files.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-        DriveSort.MODIFIED -> files.sortedByDescending { it.updatedAt ?: it.createdAt.orEmpty() }
-        DriveSort.SIZE -> files.sortedByDescending { it.size }
-    }
 }

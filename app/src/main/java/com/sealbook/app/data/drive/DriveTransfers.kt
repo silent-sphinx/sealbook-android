@@ -4,34 +4,46 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.api.ChunkSource
+import com.sealbook.app.data.api.contentHashOf
+import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DRIVE_FILE_CONTENT_TYPE
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.payload.kindOf
 import com.sealbook.app.data.repository.VaultRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.AttachmentPlan
 import uniffi.sealbook_core.CoreNoteAttachment
+import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.attachmentLimits
 import uniffi.sealbook_core.fileAttachmentPlan
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
+import java.time.Instant
 
-enum class TransferState { RUNNING, DONE, FAILED }
+enum class TransferState { QUEUED, RUNNING, DONE, SKIPPED, FAILED }
 
 /** One upload or download, as the transfers sheet shows it. */
 data class DriveTransfer(
@@ -42,8 +54,50 @@ data class DriveTransfer(
     val total: Int = 0,
     val state: TransferState = TransferState.RUNNING,
     val error: String? = null,
+    /** The name an upload was stored under, when its own was taken. */
+    val storedAs: String? = null,
+    /** A download that is only to be opened, rather than saved. */
+    val opens: Boolean = false,
+    val canRetry: Boolean = true,
 ) {
     val fraction: Float get() = if (total == 0) 0f else done.toFloat() / total
+    val finished: Boolean get() = state == TransferState.DONE || state == TransferState.SKIPPED
+    val failed: Boolean get() = state == TransferState.FAILED
+}
+
+/** What the line above the transfers says and offers. */
+data class TransferSummary(
+    val text: String,
+    val canRetryAll: Boolean,
+    /** Whether anything is waiting or running, so that clearing the list stops it. */
+    val active: Boolean,
+    /** Whether clearing the list gives up an upload, which is asked about first. */
+    val dropsUploads: Boolean,
+) {
+    companion object {
+        fun of(transfers: List<DriveTransfer>): TransferSummary {
+            fun part(what: String, of: List<DriveTransfer>): String? {
+                if (of.isEmpty()) return null
+                val failed = of.count { it.failed }
+                return "${of.size} $what${if (of.size == 1) "" else "s"}" + if (failed > 0) ", $failed failed" else ""
+            }
+            val (finished, open) = transfers.partition { it.finished }
+            val (uploads, downloads) = open.partition { it.upload }
+            return TransferSummary(
+                text = listOfNotNull(
+                    part("upload", uploads),
+                    part("download", downloads),
+                    finished.size.takeIf { it > 0 }?.let { "$it finished" },
+                ).joinToString(" · "),
+                canRetryAll = transfers.any(::retriedWithAll),
+                active = open.any { !it.failed },
+                dropsUploads = uploads.isNotEmpty(),
+            )
+        }
+
+        /** Downloads to be opened are left out, or they would all open at once. */
+        fun retriedWithAll(transfer: DriveTransfer): Boolean = transfer.failed && transfer.canRetry && !transfer.opens
+    }
 }
 
 /**
@@ -51,97 +105,345 @@ data class DriveTransfer(
  * outlives the process: a transfer interrupted by the app closing leaves its
  * reservation on the server, which the orphan sweep clears, and is started again
  * from the picker.
+ *
+ * Uploads wait their turn by [UploadQueue]'s rule. One whose folder already holds
+ * the same name and content is skipped, and one whose name is taken there is
+ * numbered as it is written.
  */
 object DriveTransfers {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Guards [jobs], [retries] and [waiting], which the main thread and finished jobs both change. */
+    private val lock = Any()
     private val jobs = HashMap<String, Job>()
     private val retries = HashMap<String, () -> Unit>()
+
+    /** Queued uploads in the order they were picked, with what starts each. */
+    private val waiting = LinkedHashMap<String, Pair<UploadSlot, () -> Job>>()
+    private val runningUploads = HashMap<String, UploadSlot>()
 
     private val _all = MutableStateFlow<List<DriveTransfer>>(emptyList())
     val all: StateFlow<List<DriveTransfer>> = _all.asStateFlow()
 
+    /** Downloads of several files that are under way, with how each has gone so far. */
+    private val exports = HashMap<String, ExportResult>()
+
+    private val _exported = MutableStateFlow<ExportResult?>(null)
+    /** How the last download of several files went, until it is dismissed. */
+    val exported: StateFlow<ExportResult?> = _exported.asStateFlow()
+
+    private val _leftOut = MutableStateFlow(LeftOut())
+    val leftOut: StateFlow<LeftOut> = _leftOut.asStateFlow()
+
+    fun dismissExported() { _exported.value = null }
+
+    fun dismissLeftOut() { _leftOut.value = LeftOut() }
+
     private fun update(id: String, change: (DriveTransfer) -> DriveTransfer) =
         _all.update { list -> list.map { if (it.id == id) change(it) else it } }
 
-    /** Uploads [uri] into [folderId], then writes the file's object once every chunk is in. */
-    fun upload(context: Context, session: Session, vault: VaultRepository, uri: Uri, folderId: String): String {
+    /** Starts every waiting upload that can run beside those running now. */
+    private fun pump(): Unit = synchronized(lock) {
+        while (true) {
+            val slot = UploadQueue.next(waiting.values.map { it.first }, runningUploads.values.toList()) ?: break
+            val start = waiting.remove(slot.id)!!.second
+            runningUploads[slot.id] = slot
+            update(slot.id) { it.copy(state = TransferState.RUNNING, error = null) }
+            val job = start()
+            jobs[slot.id] = job
+            job.invokeOnCompletion {
+                synchronized(lock) {
+                    runningUploads.remove(slot.id)
+                    if (jobs[slot.id] === job) jobs.remove(slot.id)
+                }
+                pump()
+            }
+        }
+    }
+
+    /**
+     * Uploads every file under the picked folder [tree] into [folderId], in folders
+     * of the same names. Its own row lasts while the folder is being read.
+     */
+    fun uploadFolder(context: Context, session: Session, vault: VaultRepository, tree: Uri, folderId: String) {
+        val app = context.applicationContext
+        val id = newUuid()
+        val run = {
+            update(id) { it.copy(state = TransferState.RUNNING, error = null) }
+            synchronized(lock) {
+                jobs[id] = scope.launch {
+                    try {
+                        val picked = DocumentFolders.list(app.contentResolver, tree)
+                        update(id) { it.copy(name = picked.name) }
+                        if (picked.folders.isEmpty() && picked.files.isEmpty()) {
+                            picked.unreadable.firstOrNull()?.let { error("This folder could not be read: ${it.reason}") }
+                        }
+                        val ids = vault.makeFolders(picked, folderId.takeIf { it != DEFAULT_DRIVE_FOLDER_ID })
+                        val leftOut = picked.unreadable.toMutableList()
+                        val folderJob = coroutineContext.job
+                        for (file in picked.files) {
+                            folderJob.ensureActive()
+                            try {
+                                upload(app, session, vault, file.uri, ids.getValue(file.path.dropLast(1))) { folderJob.isActive }
+                            } catch (error: RuntimeException) {
+                                if (error is CancellationException) throw error
+                                leftOut += LeftOutItem(file.path, DocumentFolders.reasonOf(error))
+                            } catch (error: IOException) {
+                                leftOut += LeftOutItem(file.path, DocumentFolders.reasonOf(error))
+                            }
+                        }
+                        synchronized(lock) {
+                            folderJob.ensureActive()
+                            _leftOut.update { it.plus(picked.name, leftOut) }
+                            forget(id)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (t: Throwable) {
+                        update(id) { it.copy(state = TransferState.FAILED, error = t.message ?: "The folder could not be uploaded") }
+                    }
+                }
+            }
+        }
+        synchronized(lock) { retries[id] = run }
+        _all.update { it + DriveTransfer(id, DocumentFolders.roughName(tree), upload = true) }
+        run()
+    }
+
+    /**
+     * Uploads [uri] into [folderId], then writes the file's object once every chunk
+     * is in. [wanted] is asked as it joins the queue, so that a folder's files stop
+     * joining once the folder is cancelled.
+     */
+    fun upload(
+        context: Context,
+        session: Session,
+        vault: VaultRepository,
+        uri: Uri,
+        folderId: String,
+        wanted: () -> Boolean = { true },
+    ) {
         val resolver = context.applicationContext.contentResolver
         val id = newUuid()
         val meta = describe(resolver, uri)
-        _all.update { it + DriveTransfer(id, meta.name, upload = true) }
+        val size = meta.size
+        if (size == null) {
+            synchronized(lock) {
+                if (!wanted()) return
+                _all.update { it + DriveTransfer(id, meta.name, upload = true, state = TransferState.FAILED, error = "This file's size is not known.", canRetry = false) }
+            }
+            return
+        }
         // The plan carries the file key, so it lives in memory only and is what a retry reuses.
-        var plan: AttachmentPlan? = null
-        val run = {
-            update(id) { it.copy(state = TransferState.RUNNING, error = null) }
-            jobs[id] = scope.launch {
+        val plan = fileAttachmentPlan(size.toULong())
+        val slot = UploadSlot(id, folderId, meta.name, plan.chunkCount.toInt())
+        val start = {
+            scope.launch {
                 val client = AttachmentClient(session)
+                var reserved = false
                 try {
-                    val size = meta.size ?: error("This file's size is not known.")
-                    val chosen = plan ?: fileAttachmentPlan(size.toULong()).also { plan = it }
-                    val file = client.uploadFile(chosen, uriSource(resolver, uri)) { done, total ->
+                    if (alreadyStored(vault, resolver, uri, meta, folderId, plan)) {
+                        update(id) { it.copy(state = TransferState.SKIPPED) }
+                        return@launch
+                    }
+                    reserved = true
+                    val file = client.uploadFile(plan, uriSource(resolver, uri)) { done, total ->
                         update(id) { it.copy(done = done, total = total) }
                     }
                     val preview = previewOf(resolver, uri, meta, client)
-                    vault.put(
-                        objectId = id,
-                        contentType = DRIVE_FILE_CONTENT_TYPE,
-                        plaintext = DriveSerialization.serializeFile(
-                            name = meta.name,
-                            folderId = folderId,
-                            file = CoreNoteAttachment(
-                                id = chosen.attachmentId,
-                                filename = meta.name,
-                                mimeType = meta.mime,
-                                byteSize = size.toULong(),
-                                width = preview?.second?.width?.toUInt(),
-                                height = preview?.second?.height?.toUInt(),
-                                adk = chosen.key,
-                                contentHash = file.contentHash,
-                                chunkSize = chosen.chunkSize,
-                                chunkCount = chosen.chunkCount,
-                                displayWidth = null,
-                                thumbnail = null,
-                                extra = "{}",
-                            ),
-                            preview = preview?.first,
-                        ),
+                    val entry = CoreNoteAttachment(
+                        id = plan.attachmentId,
+                        filename = meta.name,
+                        mimeType = meta.mime,
+                        byteSize = size.toULong(),
+                        width = preview?.second?.width?.toUInt(),
+                        height = preview?.second?.height?.toUInt(),
+                        adk = plan.key,
+                        contentHash = file.contentHash,
+                        chunkSize = plan.chunkSize,
+                        chunkCount = plan.chunkCount,
+                        displayWidth = null,
+                        thumbnail = null,
+                        extra = "{}",
                     )
+                    val stored = driveNaming.withLock {
+                        val name = DriveNames.forNewFile(vault.driveNames(), id, meta.name, folderId)
+                        // Once its object is queued the file is in the drive, so a cancel must not delete the content.
+                        withContext(NonCancellable) {
+                            reserved = false
+                            vault.put(
+                                objectId = id,
+                                contentType = DRIVE_FILE_CONTENT_TYPE,
+                                plaintext = DriveSerialization.serializeFile(
+                                    name = name,
+                                    folderId = folderId,
+                                    file = entry,
+                                    preview = preview?.first,
+                                    modifiedAt = meta.modifiedAt,
+                                ),
+                            )
+                        }
+                        name
+                    }
                     vault.refresh()
-                    update(id) { it.copy(state = TransferState.DONE) }
+                    // The file shows in its folder now, so its row only stays to say it was renamed.
+                    if (stored == meta.name.trim()) {
+                        forget(id)
+                    } else {
+                        update(id) { it.copy(state = TransferState.DONE, storedAs = stored) }
+                    }
                 } catch (cancelled: CancellationException) {
                     // A cancel from the sheet gives the reservation back; a lock keeps it for a retry.
-                    plan?.let { held -> withContext(NonCancellable) { runCatching { client.delete(held.attachmentId) } } }
+                    if (reserved) withContext(NonCancellable) { runCatching { client.delete(plan.attachmentId) } }
                     throw cancelled
                 } catch (t: Throwable) {
                     update(id) { it.copy(state = TransferState.FAILED, error = t.message ?: "The upload failed") }
                 }
             }
         }
-        retries[id] = run
-        run()
-        return id
+        val queue = {
+            synchronized(lock) { waiting[id] = slot to start }
+            update(id) { it.copy(state = TransferState.QUEUED, error = null) }
+            pump()
+        }
+        synchronized(lock) {
+            if (!wanted()) return
+            _all.update { it + DriveTransfer(id, meta.name, upload = true, state = TransferState.QUEUED) }
+            retries[id] = queue
+            queue()
+        }
     }
 
-    /** Fetches [file] into the private open folder and hands the result to [then] once it is verified. */
-    fun download(context: Context, session: Session, file: DriveFile, then: (File) -> Unit): String {
-        val app = context.applicationContext
-        val attachment = file.file ?: error("This file has no content.")
+    /** Whether [folderId] holds this file already, under its name or a numbered one. */
+    private suspend fun alreadyStored(
+        vault: VaultRepository,
+        resolver: ContentResolver,
+        uri: Uri,
+        meta: Described,
+        folderId: String,
+        plan: AttachmentPlan,
+    ): Boolean {
+        val state = vault.state.value
+        val folders = HashSet<String>()
+        val files = state.objects.mapNotNull { obj ->
+            when (kindOf(obj.contentType, obj.payload)) {
+                CorePayloadKind.DRIVE_FOLDER -> { folders += obj.id; null }
+                CorePayloadKind.DRIVE_FILE -> vault.parsed.of("driveFile", obj) { DriveSerialization.parseFile(it.id, it.payload) }
+                else -> null
+            }
+        }
+        val hashes = DriveDuplicates.candidates(files, folders, folderId, meta.name, meta.size ?: return false, plan.chunkSize)
+        return hashes.isNotEmpty() && contentHashOf(plan, uriSource(resolver, uri)) in hashes
+    }
+
+    /**
+     * Fetches [file] into the private open folder and, once it is verified, hands
+     * it to [deliver] on this background thread. The transfer is done only once
+     * [deliver] returns, and fails with its message if it throws. One that [opens]
+     * the file leaves the list by itself.
+     */
+    fun download(
+        context: Context,
+        session: Session,
+        file: DriveFile,
+        opens: Boolean = false,
+        deliver: suspend (File) -> Unit,
+    ) {
         val id = newUuid()
-        _all.update { it + DriveTransfer(id, file.name, upload = false) }
-        val run = {
-            update(id) { it.copy(state = TransferState.RUNNING, error = null) }
-            jobs[id] = scope.launch {
+        _all.update { it + DriveTransfer(id, file.name, upload = false, opens = opens) }
+        val run: () -> Unit = { fetch(context, session, id, file, leaves = opens, deliver) }
+        synchronized(lock) { retries[id] = run }
+        run()
+    }
+
+    /**
+     * Saves files and folders of [tree] into the picked folder [destination], one
+     * file at a time. A file that fails stays in the list to be retried, and the
+     * rest go on.
+     */
+    fun export(context: Context, session: Session, tree: DriveTree, ids: Collection<String>, destination: Uri) {
+        val plan = ExportPlan.of(tree, ids)
+        if (plan.files.isEmpty() && plan.folders.isEmpty()) return
+        val into = DocumentFolders.Destination(context.applicationContext.contentResolver, destination)
+        val export = newUuid()
+        val files = plan.files.map { (path, file) ->
+            val id = newUuid()
+            Triple(id, path, tree.file(file)!!)
+        }
+        dismissExported()
+        synchronized(lock) {
+            exports[export] = ExportResult(total = files.size)
+            _all.update { list -> list + files.map { (id, _, file) -> DriveTransfer(id, file.name, upload = false, state = TransferState.QUEUED) } }
+            val starts = files.associate { (id, path, file) ->
+                id to { fetch(context, session, id, file, leaves = true) { copy -> saveInto(into, path, copy) } }
+            }
+            starts.forEach { (id, start) -> retries[id] = { start() } }
+            jobs[export] = scope.launch {
+                for (folder in plan.folders) {
+                    ensureActive()
+                    val made = runCatching { into.folder(folder) }.isSuccess
+                    count(export) { if (made) it.copy(foldersMade = it.foldersMade + 1) else it.copy(foldersFailed = it.foldersFailed + 1) }
+                }
+                for ((id, start) in starts) {
+                    val fetching = synchronized(lock) {
+                        ensureActive()
+                        // Taken off the list while it waited.
+                        if (id in retries) start() else null
+                    }
+                    fetching?.join()
+                    val saved = fetching?.takeUnless { it.isCancelled }?.await()
+                    count(export) {
+                        when (saved) {
+                            true -> it.copy(saved = it.saved + 1)
+                            false -> it.copy(failed = it.failed + 1)
+                            null -> it.copy(total = it.total - 1)
+                        }
+                    }
+                }
+                synchronized(lock) {
+                    jobs.remove(export)
+                    exports.remove(export)?.let { _exported.value = it.takeUnless { files.isNotEmpty() && it.total == 0 } }
+                }
+            }
+        }
+    }
+
+    private fun count(export: String, change: (ExportResult) -> ExportResult) = synchronized(lock) {
+        exports[export]?.let { exports[export] = change(it) }
+    }
+
+    private fun saveInto(into: DocumentFolders.Destination, path: FolderPath, copy: File) = try {
+        into.save(path, copy)
+    } finally {
+        copy.parentFile?.deleteRecursively()
+    }
+
+    /** Runs one download, and gives whether it was delivered. One that [leaves] goes from the list once it is. */
+    private fun fetch(
+        context: Context,
+        session: Session,
+        id: String,
+        file: DriveFile,
+        leaves: Boolean,
+        deliver: suspend (File) -> Unit,
+    ): Deferred<Boolean> {
+        val app = context.applicationContext
+        update(id) { it.copy(state = TransferState.RUNNING, error = null) }
+        return synchronized(lock) {
+            scope.async {
                 val dir = File(openDir(app), id).apply { mkdirs() }
                 val target = File(dir, DriveFileNames.forDisk(file.name))
                 try {
+                    val attachment = checkNotNull(file.file) { "This file has no content." }
                     target.outputStream().buffered().use { sink ->
                         AttachmentClient(session).downloadFile(attachment, sink) { done, total ->
                             update(id) { it.copy(done = done, total = total) }
                         }
                     }
-                    update(id) { it.copy(state = TransferState.DONE) }
-                    withContext(Dispatchers.Main) { then(target) }
+                    deliver(target)
+                    if (leaves) forget(id) else update(id) { it.copy(state = TransferState.DONE) }
+                    true
                 } catch (cancelled: CancellationException) {
                     dir.deleteRecursively()
                     throw cancelled
@@ -149,34 +451,55 @@ object DriveTransfers {
                     // A file that did not verify is never left where something could open it.
                     dir.deleteRecursively()
                     update(id) { it.copy(state = TransferState.FAILED, error = t.message ?: "The download failed") }
+                    false
                 }
-            }
+            }.also { jobs[id] = it }
         }
-        retries[id] = run
-        run()
-        return id
+    }
+
+    /** Drops a transfer that has ended, with what would start it again. */
+    private fun forget(id: String) {
+        synchronized(lock) {
+            retries.remove(id)
+            jobs.remove(id)
+        }
+        _all.update { list -> list.filterNot { it.id == id } }
     }
 
     fun cancel(id: String) {
-        jobs.remove(id)?.cancel()
-        retries.remove(id)
+        synchronized(lock) {
+            waiting.remove(id)
+            retries.remove(id)
+            jobs.remove(id)
+        }?.cancel()
         _all.update { list -> list.filterNot { it.id == id } }
     }
 
     fun retry(id: String) {
-        retries[id]?.invoke()
+        synchronized(lock) { retries[id] }?.invoke()
     }
 
-    fun clearFinished() {
-        _all.update { list -> list.filter { it.state == TransferState.RUNNING || it.state == TransferState.FAILED } }
+    /** Tries every failed upload and save again. */
+    fun retryAll() = _all.value.filter(TransferSummary.Companion::retriedWithAll).forEach { retry(it.id) }
+
+    /** Stops what is waiting or running and empties the list. */
+    fun cancelAll() {
+        synchronized(lock) {
+            waiting.clear()
+            retries.clear()
+            // Under the lock, so that a folder being read cannot add another file afterwards.
+            jobs.values.toList().also { jobs.clear() }.forEach { it.cancel() }
+            exports.values.lastOrNull()?.let { _exported.value = it.copy(stopped = true) }
+            exports.clear()
+            _all.value = emptyList()
+        }
     }
 
     /** Stops everything and removes every decrypted copy, as a lock must. */
     fun onLock(context: Context) {
-        jobs.values.forEach { it.cancel() }
-        jobs.clear()
-        retries.clear()
-        _all.value = emptyList()
+        cancelAll()
+        dismissExported()
+        dismissLeftOut()
         wipeOpened(context)
     }
 
@@ -190,20 +513,28 @@ object DriveTransfers {
 
     private const val OPEN_DIR = "drive-open"
 
-    private class Described(val name: String, val size: Long?, val mime: String)
+    private class Described(val name: String, val size: Long?, val mime: String, val modifiedAt: String?)
 
     private fun describe(resolver: ContentResolver, uri: Uri): Described {
         var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
         var size: Long? = null
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+        var modified: Long? = null
+        // Every column is asked for, since a provider may refuse to be asked for one it lacks.
+        resolver.query(uri, null, null, null, null)?.use { c ->
             if (c.moveToFirst()) {
-                c.getString(0)?.let { name = it }
-                if (!c.isNull(1)) size = c.getLong(1)
+                fun column(name: String) = c.getColumnIndex(name).takeIf { it >= 0 && !c.isNull(it) }
+                column(OpenableColumns.DISPLAY_NAME)?.let { c.getString(it) }?.let { name = it }
+                column(OpenableColumns.SIZE)?.let { size = c.getLong(it) }
+                column(DocumentsContract.Document.COLUMN_LAST_MODIFIED)?.let { modified = c.getLong(it) }
             }
         }
         if (size == null) size = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length.takeIf { n -> n >= 0 } }
-        return Described(name, size, resolver.getType(uri) ?: "application/octet-stream")
+        return Described(name, size, resolver.getType(uri) ?: "application/octet-stream", modifiedStamp(modified))
     }
+
+    /** A provider's last-modified time as a stamp, where 0 means it does not know. */
+    internal fun modifiedStamp(millis: Long?): String? =
+        millis?.takeIf { it > 0 }?.let { Instant.ofEpochSecond(it / 1000).toString() }
 
     private fun uriSource(resolver: ContentResolver, uri: Uri): ChunkSource {
         val pfd = resolver.openFileDescriptor(uri, "r") ?: error("This file cannot be opened.")
