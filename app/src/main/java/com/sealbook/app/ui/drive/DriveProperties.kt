@@ -54,6 +54,13 @@ internal fun itemCount(count: Int): String = when (count) {
     else -> "$count items"
 }
 
+internal fun counted(count: Int, noun: String): String = "$count $noun${if (count == 1) "" else "s"}"
+
+/** An item's own name, or how many there are. */
+internal fun nameOf(tree: DriveTree, ids: Set<String>): String =
+    ids.singleOrNull()?.let { id -> tree.file(id)?.name ?: tree.folder(id)?.name }?.let(DriveFileNames::forDisplay)
+        ?: counted(ids.size, "item")
+
 private val MOMENT = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
 
 /** What Properties says about an item: each fact's name and value. */
@@ -76,12 +83,26 @@ internal object DriveFacts {
         val held = tree.subtree(folder.id).flatMap(tree::filesIn)
         add("Kind" to DRIVE_FOLDER_KIND)
         add("Contains" to itemCount(tree.countIn(folder.id)))
-        add("Total" to "${held.size} file${if (held.size == 1) "" else "s"}, ${formatSize(held.sumOf { it.size })}")
+        add("Total" to totalOf(held))
         add("Where" to tree.placeText(tree.parentOf(folder.id)))
         add("Colour" to colourOf(tree, folder))
         dated("Created", momentOf(folder.createdAt), zone)
         dated("Modified", folder.changedAt, zone)
     }
+
+    /** One item's facts, or the totals of several. */
+    fun of(tree: DriveTree, ids: Set<String>, zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, String>> {
+        ids.singleOrNull()?.let { id ->
+            return tree.file(id)?.let { of(tree, it, zone) } ?: tree.folder(id)?.let { of(tree, it, zone) }.orEmpty()
+        }
+        val folders = ids.count { tree.folder(it) != null }
+        val files = ids.count { tree.file(it) != null }
+        // A ticked file inside a ticked folder is counted once.
+        val held = tree.outermost(ids).flatMap { id -> tree.file(id)?.let(::listOf) ?: tree.subtree(id).flatMap(tree::filesIn) }
+        return listOf("Selected" to "${counted(folders, "folder")}, ${counted(files, "file")}", "Total" to totalOf(held))
+    }
+
+    private fun totalOf(files: List<DriveFile>) = "${counted(files.size, "file")}, ${formatSize(files.sumOf { it.size })}"
 
     private fun colourOf(tree: DriveTree, folder: DriveFolder): String {
         val tone = tree.toneOf(folder.id) ?: return "None"
@@ -96,11 +117,8 @@ internal object DriveFacts {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DrivePropertiesSheet(tree: DriveTree, item: Any, onDismiss: () -> Unit) {
-    val name = (item as? DriveFolder)?.name ?: (item as DriveFile).name
-    val facts = remember(tree, item) {
-        if (item is DriveFolder) DriveFacts.of(tree, item) else DriveFacts.of(tree, item as DriveFile)
-    }
+internal fun DrivePropertiesSheet(tree: DriveTree, ids: Set<String>, onDismiss: () -> Unit) {
+    val facts = remember(tree, ids) { DriveFacts.of(tree, ids) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -113,7 +131,7 @@ internal fun DrivePropertiesSheet(tree: DriveTree, item: Any, onDismiss: () -> U
                     .padding(start = Space.Gutter, end = Space.Gutter, bottom = Space.Lg),
             ) {
                 Text(
-                    DriveFileNames.forDisplay(name), color = TextPrimary, fontSize = FontSize.Title,
+                    nameOf(tree, ids), color = TextPrimary, fontSize = FontSize.Title,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = Space.Sm),
                 )
                 facts.forEach { (label, value) ->

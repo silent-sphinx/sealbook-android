@@ -5,6 +5,10 @@ import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_NAME
 import com.sealbook.app.data.model.DriveFile
 import com.sealbook.app.data.model.DriveFolder
 import com.sealbook.app.data.model.DriveSort
+import com.sealbook.app.data.model.VaultObject
+import com.sealbook.app.data.payload.kindOf
+import com.sealbook.app.data.repository.ParseMemo
+import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.CoreTreeItem
 import uniffi.sealbook_core.mayReparent
 import uniffi.sealbook_core.resolvedParents
@@ -24,12 +28,20 @@ class DriveTree(val folders: List<DriveFolder>, val files: List<DriveFile> = emp
     private val byId = folders.filter { it.id != DEFAULT_DRIVE_FOLDER_ID }.associateBy { it.id }
     private val parents: Map<String, String?> = resolvedParents(items).mapValues { (_, parent) -> parent?.takeIf { it in byId } }
     private val foldersByParent = DriveOrder.folders(byId.values.toList(), DriveSort.NAME).groupBy { parents[it.id] }
+    private val filesById = files.associateBy { it.id }
     private val filesByFolder = files.groupBy(::folderOf)
 
     /** Every folder but the root's own object. */
     val shownFolders: Collection<DriveFolder> get() = byId.values
 
     operator fun contains(id: String): Boolean = id in byId
+
+    fun folder(id: String): DriveFolder? = byId[id]
+
+    fun file(id: String): DriveFile? = filesById[id]
+
+    /** The folder a file or folder shows in. */
+    fun placeOf(id: String): String? = file(id)?.let(::folderOf) ?: parentOf(id)
 
     fun parentOf(id: String?): String? = id?.let { parents[it] }
 
@@ -39,6 +51,20 @@ class DriveTree(val folders: List<DriveFolder>, val files: List<DriveFile> = emp
     fun foldersIn(parentId: String?): List<DriveFolder> = foldersByParent[parentId].orEmpty()
 
     fun filesIn(folderId: String?): List<DriveFile> = filesByFolder[folderId].orEmpty()
+
+    /** What is directly in a folder. */
+    fun idsIn(id: String?): Set<String> = (foldersIn(id).map { it.id } + filesIn(id).map { it.id }).toSet()
+
+    /**
+     * [ids] without anything that sits inside a folder also in [ids], so acting on
+     * the folder does not act on its contents a second time, nor what is not here.
+     */
+    fun outermost(ids: Collection<String>): List<String> {
+        val picked = ids.toSet()
+        return picked.filter { id ->
+            (id in byId || id in filesById) && generateSequence(placeOf(id), ::parentOf).none { it in picked }
+        }
+    }
 
     /** How many files and folders are directly in a folder. */
     fun countIn(id: String?): Int = foldersIn(id).size + filesIn(id).size
@@ -58,4 +84,21 @@ class DriveTree(val folders: List<DriveFolder>, val files: List<DriveFile> = emp
 
     /** The folder and every folder inside it. */
     fun subtree(id: String): Set<String> = subtreeIds(items, id).toSet()
+
+    companion object {
+        fun of(objects: List<VaultObject>, memo: ParseMemo): DriveTree {
+            val folders = mutableListOf<DriveFolder>()
+            val files = mutableListOf<DriveFile>()
+            for (obj in objects) {
+                when (kindOf(obj.contentType, obj.payload)) {
+                    CorePayloadKind.DRIVE_FOLDER ->
+                        folders += memo.of("driveFolder", obj) { DriveSerialization.parseFolder(it.id, it.payload) }
+                    CorePayloadKind.DRIVE_FILE ->
+                        files += memo.of("driveFile", obj) { DriveSerialization.parseFile(it.id, it.payload) }
+                    else -> Unit
+                }
+            }
+            return DriveTree(folders, files)
+        }
+    }
 }

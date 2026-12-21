@@ -9,6 +9,7 @@ import com.sealbook.app.data.repository.ParseMemo
 import uniffi.sealbook_core.CoreDriveName
 import uniffi.sealbook_core.CoreDriveRename
 import uniffi.sealbook_core.CorePayloadKind
+import uniffi.sealbook_core.driveGiveBack
 import uniffi.sealbook_core.driveKeepApart
 import uniffi.sealbook_core.isNumberedFileName
 
@@ -106,8 +107,16 @@ object DriveNames {
     /** [writes] with a new name for each drive item whose own is taken where it is going. */
     fun keepApart(drive: List<CoreDriveName>, writes: List<Queued>): Pair<List<Queued>, List<CoreDriveRename>> {
         val renames = driveKeepApart(drive, writes.mapNotNull(::placed))
+        return renamed(writes, renames) to renames
+    }
+
+    /** [writes] with the names [keepApart] took away given back, except to what has been renamed since. */
+    fun giveBack(writes: List<Queued>, takenAway: List<CoreDriveRename>): List<Queued> =
+        renamed(writes, driveGiveBack(writes.mapNotNull(::placed), takenAway))
+
+    private fun renamed(writes: List<Queued>, renames: List<CoreDriveRename>): List<Queued> {
         val names = renames.associate { it.id to it.to }
-        return writes.map { write -> names[write.id]?.let { renamed(write, it) } ?: write } to renames
+        return writes.map { write -> names[write.id]?.let { renamed(write, it) } ?: write }
     }
 
     private fun renamed(write: Queued, name: String): Queued {

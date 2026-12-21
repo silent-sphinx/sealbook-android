@@ -9,13 +9,17 @@ import com.sealbook.app.data.drive.DriveFileNames
 import com.sealbook.app.data.drive.DriveFilter
 import com.sealbook.app.data.drive.DriveFilters
 import com.sealbook.app.data.drive.DriveListing
+import com.sealbook.app.data.drive.DriveMove
 import com.sealbook.app.data.drive.DriveNames
 import com.sealbook.app.data.drive.DriveQuery
 import com.sealbook.app.data.drive.DriveSerialization
 import com.sealbook.app.data.drive.DriveTree
 import com.sealbook.app.data.drive.list
+import com.sealbook.app.data.drive.moveInDrive
+import com.sealbook.app.data.drive.moveToNewFolder
 import com.sealbook.app.data.drive.putAsNamed
-import com.sealbook.app.data.drive.putKeepingApart
+import com.sealbook.app.data.drive.undoMove
+import com.sealbook.app.data.drive.undoTrash
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_NAME
 import com.sealbook.app.data.model.DRIVE_FILE_CONTENT_TYPE
@@ -41,7 +45,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.newUuid
-import uniffi.sealbook_core.CorePayloadKind
+
+/** What the last move or trip to the trash takes to undo. */
+sealed interface DriveUndo {
+    data class Move(val move: DriveMove) : DriveUndo
+    data class Trash(val ids: List<String>) : DriveUndo
+}
 
 data class DriveUiState(
     val tree: DriveTree = DriveTree(emptyList()),
@@ -56,15 +65,24 @@ data class DriveUiState(
     /** Worked out from the fields above by [listed], rather than on every read. */
     val path: List<DriveFolder> = emptyList(),
     val listing: DriveListing = DriveListing(),
+    /** The files and folders ticked. Selecting is on while there are any. */
+    val selected: Set<String> = emptySet(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
+    /** Offered beside [successMessage]. */
+    val undo: DriveUndo? = null,
 ) {
     private val query get() = DriveQuery(currentFolderId, searchQuery, onlyHere, filters, sort)
 
     val searching: Boolean get() = query.searching
 
-    fun listed(): DriveUiState = copy(path = tree.path(currentFolderId), listing = tree.list(query))
+    /** What is ticked is always on screen, so nothing out of sight is moved or deleted. */
+    fun listed(): DriveUiState {
+        val listing = tree.list(query)
+        val shown = if (selected.isEmpty()) selected else listing.ids
+        return copy(path = tree.path(currentFolderId), listing = listing, selected = selected intersect shown)
+    }
 }
 
 class DriveViewModel(val session: Session) : ViewModel() {
@@ -87,7 +105,7 @@ class DriveViewModel(val session: Session) : ViewModel() {
 
     val repository: VaultRepository get() = vault
 
-    fun clearMessages() = _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+    fun clearMessages() = _uiState.update { it.copy(errorMessage = null, successMessage = null, undo = null) }
 
     fun setSearchQuery(query: String) = _uiState.update { it.copy(searchQuery = query).listed() }
 
@@ -98,7 +116,12 @@ class DriveViewModel(val session: Session) : ViewModel() {
     fun clearFilters() = _uiState.update { it.copy(filters = DriveFilters()).listed() }
 
     fun openFolder(id: String?) =
-        _uiState.update { it.copy(currentFolderId = id, searchQuery = "", filters = DriveFilters()).listed() }
+        _uiState.update { it.copy(currentFolderId = id, searchQuery = "", filters = DriveFilters(), selected = emptySet()).listed() }
+
+    fun toggleSelected(id: String) =
+        _uiState.update { it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id) }
+
+    fun clearSelection() = _uiState.update { it.copy(selected = emptySet()) }
 
     fun setSort(sort: DriveSort) {
         _uiState.update { it.copy(sort = sort).listed() }
@@ -126,22 +149,10 @@ class DriveViewModel(val session: Session) : ViewModel() {
     }
 
     private fun mapDrive(objects: List<VaultObject>): DriveTree {
-        val folders = mutableListOf<DriveFolder>()
-        val files = mutableListOf<DriveFile>()
         val settings = AccountSettingsCollector()
-        for (obj in objects) {
-            val kind = kindOf(obj.contentType, obj.payload)
-            when {
-                settings.offer(obj.id, kind, obj.payload) -> Unit
-                kind == CorePayloadKind.DRIVE_FOLDER ->
-                    folders += vault.parsed.of("driveFolder", obj) { DriveSerialization.parseFolder(it.id, it.payload) }
-                kind == CorePayloadKind.DRIVE_FILE ->
-                    files += vault.parsed.of("driveFile", obj) { DriveSerialization.parseFile(it.id, it.payload) }
-                else -> Unit
-            }
-        }
+        objects.forEach { settings.offer(it.id, kindOf(it.contentType, it.payload), it.payload) }
         settings.publish()
-        return DriveTree(folders, files)
+        return DriveTree.of(objects, vault.parsed)
     }
 
     private fun applyLoaded(tree: DriveTree, vs: VaultState) {
@@ -190,7 +201,7 @@ class DriveViewModel(val session: Session) : ViewModel() {
     /** Runs one write, shows the message it returns, if any, and refreshes; a failure shows its own instead. */
     private fun write(failure: String, block: suspend () -> String?) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null, undo = null) }
             try {
                 val success = withContext(Dispatchers.IO) { block() }
                 if (success != null) _uiState.update { it.copy(successMessage = success) }
@@ -203,13 +214,13 @@ class DriveViewModel(val session: Session) : ViewModel() {
 
     // --- Folders -------------------------------------------------------------
 
-    fun createFolder(name: String) {
+    /** Makes a folder in [parent], and says so when that is not the folder in view. */
+    fun createFolder(name: String, parent: String?) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        val parent = _uiState.value.currentFolderId
         write("Failed to create the folder") {
             vault.putAsNamed(Queued(newUuid(), DRIVE_FOLDER_CONTENT_TYPE, DriveSerialization.serializeFolder(trimmed, parent)))
-            null
+            "Made “${DriveFileNames.forDisplay(trimmed)}” in “${nameOf(parent)}”.".takeIf { parent != _uiState.value.currentFolderId }
         }
     }
 
@@ -230,35 +241,6 @@ class DriveViewModel(val session: Session) : ViewModel() {
         null
     }
 
-    fun moveFolder(folder: DriveFolder, parentId: String?) {
-        if (folder.id == DEFAULT_DRIVE_FOLDER_ID || !_uiState.value.tree.canMove(folder.id, parentId)) {
-            _uiState.update { it.copy(errorMessage = "A folder cannot go inside itself.") }
-            return
-        }
-        write("Failed to move the folder") {
-            val payload = DriveSerialization.serializeFolder(folder.name, parentId, folder)
-            moved(Queued(folder.id, DRIVE_FOLDER_CONTENT_TYPE, payload), parentId)
-        }
-    }
-
-    /** Writes a move into [folderId], or the top of the drive when null, and says where the item went. */
-    private suspend fun moved(write: Queued, folderId: String?): String {
-        val renames = vault.putKeepingApart(listOf(write))
-        val place = _uiState.value.tree.folders.firstOrNull { it.id == folderId }?.name ?: DEFAULT_DRIVE_FOLDER_NAME
-        return "Moved to “${DriveFileNames.forDisplay(place)}”." + DriveNames.renamedText(renames)
-    }
-
-    fun trashFolder(folder: DriveFolder) {
-        if (folder.id == DEFAULT_DRIVE_FOLDER_ID) return
-        val parent = _uiState.value.tree.parentOf(folder.id)
-        write("Failed to delete the folder") {
-            // Everything inside goes with it, and comes back with it.
-            vault.trashIds(listOf(folder.id))
-            "Folder moved to the trash"
-        }
-        _uiState.update { s -> if (s.currentFolderId == folder.id) s.copy(currentFolderId = parent).listed() else s }
-    }
-
     // --- Files ---------------------------------------------------------------
 
     fun renameFile(file: DriveFile, name: String) {
@@ -271,17 +253,63 @@ class DriveViewModel(val session: Session) : ViewModel() {
         }
     }
 
-    fun moveFile(file: DriveFile, folderId: String?) {
-        write("Failed to move the file") {
-            val payload = DriveSerialization.serializeFile(file.name, folderId ?: DEFAULT_DRIVE_FOLDER_ID, file)
-            moved(Queued(file.id, DRIVE_FILE_CONTENT_TYPE, payload), folderId)
+    // --- Several at once -------------------------------------------------------
+
+    private fun nameOf(folderId: String?): String =
+        DriveFileNames.forDisplay(folderId?.let { _uiState.value.tree.folder(it)?.name } ?: DEFAULT_DRIVE_FOLDER_NAME)
+
+    /** Moves files and folders into [target], or the top of the drive when null. */
+    fun move(ids: Set<String>, target: String?) {
+        clearSelection()
+        write("Failed to move") { vault.moveInDrive(ids, target)?.let { offerUndo(it, nameOf(target)) } }
+    }
+
+    /** Moves files and folders into a folder made for them in the one in view. */
+    fun moveToNew(ids: Set<String>, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val parent = _uiState.value.currentFolderId
+        write("Failed to move") {
+            val move = vault.moveToNewFolder(ids, trimmed, parent)
+            clearSelection()
+            offerUndo(move, DriveFileNames.forDisplay(trimmed))
         }
     }
 
-    fun trashFile(file: DriveFile) {
-        write("Failed to delete the file") {
-            vault.trashIds(listOf(file.id))
-            "File moved to the trash"
+    private fun offerUndo(move: DriveMove, place: String): String {
+        _uiState.update { it.copy(undo = DriveUndo.Move(move)) }
+        val what = if (move.places.size == 1) "Moved" else "Moved ${move.places.size} items"
+        return "$what to “$place”." + DriveNames.renamedText(move.renames)
+    }
+
+    /** Everything inside a folder goes to the trash with it, and comes back with it. */
+    fun trash(ids: Set<String>) {
+        val tree = _uiState.value.tree
+        val outer = tree.outermost(ids)
+        if (outer.isEmpty()) return
+        write("Failed to delete") {
+            vault.trashIds(outer)
+            _uiState.update { it.copy(undo = DriveUndo.Trash(outer)) }
+            when {
+                outer.size > 1 -> "${outer.size} items moved to the trash."
+                tree.file(outer.single()) != null -> "File moved to the trash."
+                else -> "Folder moved to the trash."
+            }
+        }
+        // A search can delete the folder in view, or one it is in.
+        _uiState.update { state ->
+            val left = state.path.takeWhile { it.id !in outer }.lastOrNull()?.id
+            state.copy(currentFolderId = left, selected = emptySet()).listed()
+        }
+    }
+
+    fun undo() {
+        val undo = _uiState.value.undo ?: return
+        write("Failed to undo") {
+            when (undo) {
+                is DriveUndo.Move -> "Moved back." + DriveNames.renamedText(vault.undoMove(undo.move))
+                is DriveUndo.Trash -> "Restored." + DriveNames.renamedText(vault.undoTrash(undo.ids))
+            }
         }
     }
 }

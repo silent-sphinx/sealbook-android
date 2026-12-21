@@ -85,7 +85,9 @@ data class DriveQuery(
     val searching: Boolean get() = text.isNotBlank() || filters.picked.isNotEmpty()
 }
 
-data class DriveListing(val folders: List<DriveFolder> = emptyList(), val files: List<DriveFile> = emptyList())
+data class DriveListing(val folders: List<DriveFolder> = emptyList(), val files: List<DriveFile> = emptyList()) {
+    val ids: Set<String> get() = (folders.map { it.id } + files.map { it.id }).toSet()
+}
 
 /** What is in the folder, or everything that matches while searching. */
 fun DriveTree.list(query: DriveQuery, now: ZonedDateTime = ZonedDateTime.now()): DriveListing {

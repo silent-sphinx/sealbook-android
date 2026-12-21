@@ -22,15 +22,19 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -43,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,10 +76,12 @@ import com.sealbook.app.ui.components.PrimaryAction
 import com.sealbook.app.ui.components.SearchField
 import com.sealbook.app.ui.components.FormSheet
 import com.sealbook.app.ui.components.RotationOwedBanner
+import com.sealbook.app.ui.components.RoundCheck
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.Tone
+import com.sealbook.app.ui.components.UndoBanner
 import com.sealbook.app.ui.components.hexColor
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
@@ -106,16 +114,17 @@ fun DriveScreen(
     val transfers by DriveTransfers.all.collectAsState()
     val context = LocalContext.current
 
-    var newFolder by remember { mutableStateOf(false) }
+    var newFolder by remember { mutableStateOf<NewFolderIn?>(null) }
     var addMenu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Any?>(null) }
-    var moving by remember { mutableStateOf<Any?>(null) }
-    var deleting by remember { mutableStateOf<Any?>(null) }
+    var moving by remember { mutableStateOf<Set<String>?>(null) }
+    var movingToNew by remember { mutableStateOf<Set<String>?>(null) }
+    var deleting by remember { mutableStateOf<Set<String>?>(null) }
     var risky by remember { mutableStateOf<DriveFile?>(null) }
     var saving by remember { mutableStateOf<DriveFile?>(null) }
     var viewing by remember { mutableStateOf<DriveFile?>(null) }
     var filtering by remember { mutableStateOf(false) }
-    var inspecting by remember { mutableStateOf<Any?>(null) }
+    var inspecting by remember { mutableStateOf<Set<String>?>(null) }
     var colouring by remember { mutableStateOf<DriveFolder?>(null) }
 
     val picks = LocalFilePicks.current
@@ -154,43 +163,57 @@ fun DriveScreen(
         Unit
     }
 
+    val openFile = { file: DriveFile -> if (DriveFileNames.isRisky(file.name)) risky = file else open(file) }
+
     fun fileActions(file: DriveFile) = ItemActions(
+        onOpen = { openFile(file) },
         onSave = { saving = file; saver.launch(DriveFileNames.forDisk(file.name)) },
-        onProperties = { inspecting = file },
+        onProperties = { inspecting = setOf(file.id) },
         onRename = { renaming = file },
-        onMove = { moving = file },
-        onDelete = { deleting = file },
+        onMove = { moving = setOf(file.id) },
+        onDelete = { deleting = setOf(file.id) },
     )
 
     fun folderActions(folder: DriveFolder): ItemActions {
         val topLevel = state.tree.parentOf(folder.id) == null
         return ItemActions(
-            onProperties = { inspecting = folder },
+            onOpen = { viewModel.openFolder(folder.id) },
+            onNewSubfolder = { newFolder = NewFolderIn(folder.id) },
+            onProperties = { inspecting = setOf(folder.id) },
             onRename = { renaming = folder },
-            onMove = { moving = folder },
+            onMove = { moving = setOf(folder.id) },
             onColour = { colouring = folder }.takeIf { topLevel },
             onClearColour = { viewModel.setFolderColor(folder, null) }.takeIf { topLevel && folder.color != null },
-            onDelete = { deleting = folder },
+            onDelete = { deleting = setOf(folder.id) },
         )
     }
 
-    // Back climbs the folders before it leaves the screen.
-    BackHandler(enabled = state.currentFolderId != null) {
-        viewModel.openFolder(state.tree.parentOf(state.currentFolderId))
+    val selecting = state.selected.isNotEmpty()
+    fun tickOf(id: String) = ItemTick(on = selecting, ticked = id in state.selected) { viewModel.toggleSelected(id) }
+
+    // Back leaves the selection, then climbs the folders, before it leaves the screen.
+    val back = {
+        if (selecting) viewModel.clearSelection() else viewModel.openFolder(state.tree.parentOf(state.currentFolderId))
     }
+    BackHandler(enabled = selecting || state.currentFolderId != null, onBack = back)
 
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
             SealbookTopBar(
-                title = state.path.lastOrNull()?.let { DriveFileNames.forDisplay(it.name) } ?: "Drive",
-                busy = state.isLoading,
-                onBack = if (state.currentFolderId != null) {
-                    { viewModel.openFolder(state.tree.parentOf(state.currentFolderId)) }
-                } else {
-                    null
+                title = when {
+                    selecting -> "${state.selected.size} selected"
+                    else -> state.path.lastOrNull()?.let { DriveFileNames.forDisplay(it.name) } ?: "Drive"
                 },
+                busy = state.isLoading,
+                onBack = back.takeIf { selecting || state.currentFolderId != null },
                 actions = {
+                    if (selecting) {
+                        SealbookTopBarAction(Icons.Default.Info, "Properties") { inspecting = state.selected }
+                        SealbookTopBarAction(Icons.AutoMirrored.Filled.DriveFileMove, "Move to") { moving = state.selected }
+                        SealbookTopBarAction(Icons.Default.Delete, "Move to trash") { deleting = state.selected }
+                        return@SealbookTopBar
+                    }
                     SealbookTopBarAction(
                         icon = if (state.grid) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
                         contentDescription = if (state.grid) "Show as a list" else "Show as a grid",
@@ -216,7 +239,7 @@ fun DriveScreen(
             }
         },
         floatingActionButton = {
-            Box {
+            if (!selecting) Box {
                 PrimaryAction(text = "Add", icon = Icons.Default.Add, onClick = { addMenu = true })
                 DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }, containerColor = Elevated) {
                     SealbookMenuItem("Upload files", icon = Icons.Default.UploadFile) {
@@ -226,7 +249,7 @@ fun DriveScreen(
                     }
                     SealbookMenuItem("New folder", icon = Icons.Default.CreateNewFolder) {
                         addMenu = false
-                        newFolder = true
+                        newFolder = NewFolderIn(state.currentFolderId)
                     }
                 }
             }
@@ -235,7 +258,13 @@ fun DriveScreen(
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             RotationOwedBanner(session)
             state.errorMessage?.let { BookmarkBanner(it, Danger, Icons.Default.ErrorOutline, viewModel::clearMessages) }
-            state.successMessage?.let { BookmarkBanner(it, Success, Icons.Default.CheckCircle, viewModel::clearMessages) }
+            state.successMessage?.let {
+                if (state.undo != null) {
+                    UndoBanner(it, Icons.Default.CheckCircle, onUndo = viewModel::undo, onDismiss = viewModel::clearMessages)
+                } else {
+                    BookmarkBanner(it, Success, Icons.Default.CheckCircle, viewModel::clearMessages)
+                }
+            }
             TransferList(transfers)
 
             val (folders, files) = state.listing
@@ -262,14 +291,13 @@ fun DriveScreen(
                     items(folders, key = { it.id }, span = { GridItemSpan(1) }) { folder ->
                         FolderTile(
                             folder, state.tree, placeOf(folder),
-                            onOpen = { viewModel.openFolder(folder.id) }, actions = folderActions(folder),
+                            tick = tickOf(folder.id), actions = folderActions(folder),
                         )
                     }
                     items(files, key = { it.id }) { file ->
                         FileTile(
                             session, file, placeOf(file),
-                            onOpen = { if (DriveFileNames.isRisky(file.name)) risky = file else open(file) },
-                            actions = fileActions(file),
+                            tick = tickOf(file.id), actions = fileActions(file),
                         )
                     }
                 }
@@ -278,15 +306,14 @@ fun DriveScreen(
                     items(folders, key = { it.id }) { folder ->
                         FolderRow(
                             folder, state.tree, placeOf(folder),
-                            onOpen = { viewModel.openFolder(folder.id) }, actions = folderActions(folder),
+                            tick = tickOf(folder.id), actions = folderActions(folder),
                         )
                         HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft, modifier = Modifier.padding(horizontal = Space.Lg))
                     }
                     items(files, key = { it.id }) { file ->
                         FileRow(
                             session, file, placeOf(file),
-                            onOpen = { if (DriveFileNames.isRisky(file.name)) risky = file else open(file) },
-                            actions = fileActions(file),
+                            tick = tickOf(file.id), actions = fileActions(file),
                         )
                         HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft, modifier = Modifier.padding(horizontal = Space.Lg))
                     }
@@ -295,10 +322,10 @@ fun DriveScreen(
         }
     }
 
-    if (newFolder) {
-        NameSheet("New folder", "Create", "", onDismiss = { newFolder = false }) {
-            viewModel.createFolder(it)
-            newFolder = false
+    newFolder?.let { place ->
+        NameSheet("New folder", "Create", "", onDismiss = { newFolder = null }) {
+            viewModel.createFolder(it, place.parent)
+            newFolder = null
         }
     }
     renaming?.let { target ->
@@ -308,33 +335,38 @@ fun DriveScreen(
             renaming = null
         }
     }
-    moving?.let { target ->
+    moving?.let { ids ->
         MoveDialog(
             tree = state.tree,
-            excluded = (target as? DriveFolder)?.let { state.tree.subtree(it.id) } ?: emptySet(),
+            excluded = remember(ids, state.tree) { ids.filter { it in state.tree }.flatMapTo(HashSet(), state.tree::subtree) },
             onPick = { destination ->
-                if (target is DriveFolder) viewModel.moveFolder(target, destination) else viewModel.moveFile(target as DriveFile, destination)
+                viewModel.move(ids, destination)
+                moving = null
+            },
+            onNewFolder = {
+                movingToNew = ids
                 moving = null
             },
             onDismiss = { moving = null },
         )
     }
-    deleting?.let { target ->
-        val name = (target as? DriveFolder)?.name ?: (target as DriveFile).name
+    movingToNew?.let { ids ->
+        NameSheet("Move to a new folder", "Move", "", onDismiss = { movingToNew = null }) {
+            viewModel.moveToNew(ids, it)
+            movingToNew = null
+        }
+    }
+    deleting?.let { ids ->
+        val withContents = if (ids.any { it in state.tree }) " and everything in ${if (ids.size == 1) "it" else "them"}" else ""
+        val name = nameOf(state.tree, ids).let { if (ids.size == 1) "\"$it\"" else it }
         AlertDialog(
             onDismissRequest = { deleting = null },
             containerColor = Elevated,
             title = { Text("Move to the trash?", color = TextPrimary, fontSize = FontSize.Title) },
-            text = {
-                Text(
-                    "\"${DriveFileNames.forDisplay(name)}\"" + (if (target is DriveFolder) " and everything in it" else "") +
-                        " can be restored from the trash.",
-                    color = TextMuted, fontSize = FontSize.Body,
-                )
-            },
+            text = { Text("$name$withContents can be restored from the trash.", color = TextMuted, fontSize = FontSize.Body) },
             confirmButton = {
                 TextButton(onClick = {
-                    if (target is DriveFolder) viewModel.trashFolder(target) else viewModel.trashFile(target as DriveFile)
+                    viewModel.trash(ids)
                     deleting = null
                 }) { Text("Move to trash", color = Danger) }
             },
@@ -344,7 +376,7 @@ fun DriveScreen(
     if (filtering) {
         DriveFilterSheet(state.filters, viewModel::toggleFilter, viewModel::clearFilters) { filtering = false }
     }
-    inspecting?.let { item -> DrivePropertiesSheet(state.tree, item) { inspecting = null } }
+    inspecting?.let { ids -> DrivePropertiesSheet(state.tree, ids) { inspecting = null } }
     colouring?.let { folder ->
         ColourPaletteDialog(
             title = "Folder colour",
@@ -444,16 +476,52 @@ private fun DriveSortAction(current: DriveSort, onSelect: (DriveSort) -> Unit) {
     }
 }
 
+/** Where a folder is about to be made, the top of the drive when [parent] is null. */
+private class NewFolderIn(val parent: String?)
+
+/** Whether selecting is [on], and so a tap ticks an item rather than opening it. */
+private class ItemTick(val on: Boolean, val ticked: Boolean, val toggle: () -> Unit)
+
 /** What the menu of one file or folder does. An entry with nothing to do is left out. */
 private class ItemActions(
+    val onOpen: () -> Unit,
     val onProperties: () -> Unit,
     val onRename: () -> Unit,
     val onMove: () -> Unit,
     val onDelete: () -> Unit,
+    val onNewSubfolder: (() -> Unit)? = null,
     val onSave: (() -> Unit)? = null,
     val onColour: (() -> Unit)? = null,
     val onClearColour: (() -> Unit)? = null,
 )
+
+/** The menu button of an item, or its tick while selecting. */
+@Composable
+private fun ItemControl(name: String, tick: ItemTick, actions: ItemActions, modifier: Modifier = Modifier) {
+    if (tick.on) {
+        RoundCheck(tick.ticked, "Select ${DriveFileNames.forDisplay(name)}", tick.toggle, modifier)
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(44.dp)) {
+            Icon(
+                Icons.Default.MoreVert, contentDescription = "Actions for ${DriveFileNames.forDisplay(name)}",
+                tint = TextMuted, modifier = Modifier.size(IconSize.Sm),
+            )
+        }
+        ItemMenu(open, { open = false }, actions)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.itemClicks(tick: ItemTick, actions: ItemActions): Modifier =
+    semantics { if (tick.on) selected = tick.ticked }
+        .combinedClickable(
+            onClick = { if (tick.on) tick.toggle() else actions.onOpen() },
+            onLongClick = tick.toggle,
+            onLongClickLabel = if (tick.ticked) "Deselect" else "Select",
+        )
 
 @Composable
 private fun ItemMenu(open: Boolean, onDismiss: () -> Unit, actions: ItemActions) {
@@ -462,6 +530,8 @@ private fun ItemMenu(open: Boolean, onDismiss: () -> Unit, actions: ItemActions)
         fun entry(label: String, action: (() -> Unit)?) {
             if (action != null) SealbookMenuItem(label) { onDismiss(); action() }
         }
+        entry("Open", actions.onOpen)
+        entry("New subfolder", actions.onNewSubfolder)
         entry("Save to device", actions.onSave)
         entry("Properties", actions.onProperties)
         entry("Rename", actions.onRename)
@@ -479,8 +549,8 @@ private fun ItemMenu(open: Boolean, onDismiss: () -> Unit, actions: ItemActions)
 private fun toneOf(tree: DriveTree, folder: DriveFolder): Color = hexColor(tree.toneOf(folder.id)) ?: Accent
 
 @Composable
-private fun FolderRow(folder: DriveFolder, tree: DriveTree, place: String?, onOpen: () -> Unit, actions: ItemActions) {
-    ItemRow(folder.name, itemCount(tree.countIn(folder.id)), place, "Folder actions", onOpen, actions) {
+private fun FolderRow(folder: DriveFolder, tree: DriveTree, place: String?, tick: ItemTick, actions: ItemActions) {
+    ItemRow(folder.name, itemCount(tree.countIn(folder.id)), place, tick, actions) {
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.Folder, contentDescription = null, tint = toneOf(tree, folder), modifier = Modifier.size(26.dp))
         }
@@ -488,8 +558,8 @@ private fun FolderRow(folder: DriveFolder, tree: DriveTree, place: String?, onOp
 }
 
 @Composable
-private fun FileRow(session: Session, file: DriveFile, place: String?, onOpen: () -> Unit, actions: ItemActions) {
-    ItemRow(file.name, describe(file), place, "File actions", onOpen, actions) {
+private fun FileRow(session: Session, file: DriveFile, place: String?, tick: ItemTick, actions: ItemActions) {
+    ItemRow(file.name, describe(file), place, tick, actions) {
         DriveThumb(session, file, Modifier.size(40.dp).clip(Radius.Sm), iconSize = 22)
     }
 }
@@ -500,40 +570,37 @@ private fun ItemRow(
     name: String,
     detail: String,
     place: String?,
-    menuLabel: String,
-    onOpen: () -> Unit,
+    tick: ItemTick,
     actions: ItemActions,
     picture: @Composable () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = menuLabel)
-                .heightIn(min = 56.dp)
-                .padding(horizontal = Space.Lg + 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            picture()
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    DriveFileNames.forDisplay(name), color = TextPrimary, fontSize = FontSize.Body,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(detail, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-                if (place != null) {
-                    Text(place, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.StartEllipsis)
-                }
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .then(if (tick.ticked) Modifier.background(SealbookTheme.colors.accentSoft) else Modifier)
+            .itemClicks(tick, actions)
+            .heightIn(min = 56.dp)
+            .padding(start = Space.Lg + 4.dp, end = Space.Sm, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        picture()
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                DriveFileNames.forDisplay(name), color = TextPrimary, fontSize = FontSize.Body,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(detail, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+            if (place != null) {
+                Text(place, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.StartEllipsis)
             }
         }
-        ItemMenu(menu, { menu = false }, actions)
+        ItemControl(name, tick, actions)
     }
 }
 
 @Composable
-private fun FolderTile(folder: DriveFolder, tree: DriveTree, place: String?, onOpen: () -> Unit, actions: ItemActions) {
-    ItemTile(folder.name, itemCount(tree.countIn(folder.id)), place, "Folder actions", onOpen, actions) {
+private fun FolderTile(folder: DriveFolder, tree: DriveTree, place: String?, tick: ItemTick, actions: ItemActions) {
+    ItemTile(folder.name, itemCount(tree.countIn(folder.id)), place, tick, actions) {
         Box(
             Modifier.fillMaxWidth().height(TILE_IMAGE_HEIGHT).clip(Radius.Md).background(SealbookTheme.colors.hover),
             contentAlignment = Alignment.Center,
@@ -544,8 +611,8 @@ private fun FolderTile(folder: DriveFolder, tree: DriveTree, place: String?, onO
 }
 
 @Composable
-private fun FileTile(session: Session, file: DriveFile, place: String?, onOpen: () -> Unit, actions: ItemActions) {
-    ItemTile(file.name, null, place, "File actions", onOpen, actions) {
+private fun FileTile(session: Session, file: DriveFile, place: String?, tick: ItemTick, actions: ItemActions) {
+    ItemTile(file.name, null, place, tick, actions) {
         DriveThumb(session, file, Modifier.fillMaxWidth().height(TILE_IMAGE_HEIGHT).clip(Radius.Md), iconSize = 36)
     }
 }
@@ -556,16 +623,15 @@ private fun ItemTile(
     name: String,
     detail: String?,
     place: String?,
-    menuLabel: String,
-    onOpen: () -> Unit,
+    tick: ItemTick,
     actions: ItemActions,
     picture: @Composable () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
     Box {
         Column(
             modifier = Modifier.fillMaxWidth().clip(Radius.Md)
-                .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = menuLabel)
+                .then(if (tick.ticked) Modifier.background(SealbookTheme.colors.accentSoft) else Modifier)
+                .itemClicks(tick, actions)
                 .padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -573,7 +639,14 @@ private fun ItemTile(
             TileText(DriveFileNames.forDisplay(name), TextPrimary, Modifier.padding(top = 6.dp))
             listOfNotNull(detail, place).forEach { TileText(it, TextMuted) }
         }
-        ItemMenu(menu, { menu = false }, actions)
+        // On its own disc, so it can be seen over any picture.
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(28.dp).clip(Radius.Full).background(Panel.copy(alpha = 0.8f)))
+            ItemControl(name, tick, actions)
+        }
     }
 }
 
@@ -706,6 +779,7 @@ private fun MoveDialog(
     tree: DriveTree,
     excluded: Set<String>,
     onPick: (String?) -> Unit,
+    onNewFolder: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val rows = remember(tree) { flatten(tree) }
@@ -721,7 +795,7 @@ private fun MoveDialog(
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = { TextButton(onClick = onNewFolder) { Text("New folder", color = Accent) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) } },
     )
 }

@@ -61,6 +61,7 @@ import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.EmptyState
+import com.sealbook.app.ui.components.UndoBanner
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PendingTaskOpen
 import com.sealbook.app.viewmodel.TasksViewModel
@@ -210,7 +211,7 @@ fun TasksScreen(
                 }
             }
             uiState.rollNotice?.let { notice ->
-                RollBanner(message = notice.message, onUndo = viewModel::undoRoll, onDismiss = viewModel::dismissRoll)
+                UndoBanner(notice.message, Icons.Default.Repeat, onUndo = viewModel::undoRoll, onDismiss = viewModel::dismissRoll)
             }
 
             if (showAgenda && !uiState.isLoading && AgendaGroup.entries.none { it.open && it.ids(agenda).isNotEmpty() }) {
@@ -468,25 +469,6 @@ private fun TaskRow(
 @Composable
 private fun RowAction(label: String, tone: Color = TextPrimary, onClick: () -> Unit) {
     DropdownMenuItem(text = { Text(label, color = tone, fontSize = FontSize.Body) }, onClick = onClick)
-}
-
-@Composable
-private fun RollBanner(message: String, onUndo: () -> Unit, onDismiss: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Accent.copy(alpha = 0.12f))
-            .padding(start = 12.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Default.Repeat, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(text = message, color = TextPrimary, fontSize = FontSize.Caption, modifier = Modifier.weight(1f))
-        TextButton(onClick = onUndo) { Text("Undo", color = Accent, fontSize = FontSize.Caption) }
-        IconButton(onClick = onDismiss) {
-            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = TextMuted, modifier = Modifier.size(15.dp))
-        }
-    }
 }
 
 @Composable
