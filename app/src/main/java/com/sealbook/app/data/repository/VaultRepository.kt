@@ -114,9 +114,8 @@ class VaultRepository(val session: Session) {
     val notices: Flow<String> = flow { emitAll(queue.notices) }.flowOn(Dispatchers.IO)
 
     private var started = false
-    private var loadJob: Job? = null
-    /** A refresh asked for while one was in flight, so a write's reload is never lost. */
-    private var refreshPending = false
+    /** One read at a time; one asked for meanwhile, by a write or a reconnect, runs after it. */
+    private val reads = CoalescedRunner(scope, ::load)
     private var retryJob: Job? = null
     /** Whether this session has checked its device label against the server's copy. */
     private var labelled = false
@@ -176,47 +175,40 @@ class VaultRepository(val session: Session) {
      * callers into one read. Offline, or with the server unreachable, it lists
      * this device's copy instead.
      */
-    @Synchronized
-    fun refresh() {
-        if (loadJob?.isActive == true) {
-            refreshPending = true
-            return
-        }
-        loadJob = scope.launch {
-            _state.update { it.copy(isLoading = true, error = null) }
-            try {
-                var unreadable = 0
-                // Taken once: a reconnect can bring the session online mid-read.
-                val read = !session.offline
-                if (read) {
-                    sendQueued()
-                    // Under the flush's lock, so a read never overlaps a write's
-                    // manifest and mistakes the older sequence for a rollback.
-                    val (copy, skipped) = queue.flushLock.withLock { vault.readVault(queue.vault) }
-                    unreadable = skipped
-                    if (copy != queue.vault) queue.setVault(copy)
-                }
-                showLocal()
-                _state.update { it.copy(isLoading = false, error = null, synced = it.synced || read) }
-                if (read) {
-                    labelThisDevice()
-                    // A row this device could not open may reference a photo.
-                    if (unreadable == 0) {
-                        sweepAttachments()
-                        sweepTrash()
-                    }
-                }
-            } catch (t: Throwable) {
-                // The objects already shown are the better copy, so an errored
-                // read keeps them; an unreachable server is not an error here, but
-                // a rejected certificate is, or the user is left with a sync that
-                // never works and never says why.
-                showLocal()
-                val unreachable = t is ApiError && t.status == 0 && !t.isCertificateProblem
-                _state.update { it.copy(isLoading = false, loaded = true, error = if (unreachable) null else t) }
-            } finally {
-                maybeRunPendingRefresh()
+    fun refresh() = reads.request()
+
+    private suspend fun load() {
+        _state.update { it.copy(isLoading = true, error = null) }
+        try {
+            var unreadable = 0
+            // Taken once: a reconnect can bring the session online mid-read.
+            val read = !session.offline
+            if (read) {
+                sendQueued()
+                // Under the flush's lock, so a read never overlaps a write's
+                // manifest and mistakes the older sequence for a rollback.
+                val (copy, skipped) = queue.flushLock.withLock { vault.readVault(queue.vault) }
+                unreadable = skipped
+                if (copy != queue.vault) queue.setVault(copy)
             }
+            showLocal()
+            _state.update { it.copy(isLoading = false, error = null, synced = it.synced || read) }
+            if (read) {
+                labelThisDevice()
+                // A row this device could not open may reference a photo.
+                if (unreadable == 0) {
+                    sweepAttachments()
+                    sweepTrash()
+                }
+            }
+        } catch (t: Throwable) {
+            // The objects already shown are the better copy, so an errored
+            // read keeps them; an unreachable server is not an error here, but
+            // a rejected certificate is, or the user is left with a sync that
+            // never works and never says why.
+            showLocal()
+            val unreachable = t is ApiError && t.status == 0 && !t.isCertificateProblem
+            _state.update { it.copy(isLoading = false, loaded = true, error = if (unreachable) null else t) }
         }
     }
 
@@ -256,13 +248,6 @@ class VaultRepository(val session: Session) {
                 Log.w("SealbookVault", "the trash sweep failed", t)
             }
         }
-    }
-
-    @Synchronized
-    private fun maybeRunPendingRefresh() {
-        if (!refreshPending) return
-        refreshPending = false
-        refresh()
     }
 
     private suspend fun sendQueued(): Map<String, String> {
