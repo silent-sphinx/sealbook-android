@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.sealbook.app.data.model.FeatureKey
+import com.sealbook.app.data.drive.DriveTransfers
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.storage.PinnedTabs
@@ -70,6 +71,8 @@ import com.sealbook.app.ui.trash.TrashScreen
 import com.sealbook.app.viewmodel.AuthViewModel
 import com.sealbook.app.ui.components.LocalFilePicks
 import com.sealbook.app.ui.components.rememberFilePicks
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 
 object Routes {
     const val AUTH = "auth"
@@ -143,9 +146,11 @@ private fun NavHostController.currentRoute(): String? {
 @Composable
 fun SealbookNavGraph(
     navController: NavHostController,
-    authViewModel: AuthViewModel
+    authViewModel: AuthViewModel,
+    driveWanted: MutableStateFlow<Boolean>,
 ) {
     val uiState by authViewModel.uiState.collectAsState()
+    val openDrive by driveWanted.collectAsState()
 
     // Reactive navigation effects based on state
     LaunchedEffect(uiState.currentSession) {
@@ -157,6 +162,12 @@ fun SealbookNavGraph(
             // The idle lock drops the session without a screen asking for it.
             navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
         }
+    }
+
+    LaunchedEffect(uiState.currentSession, openDrive) {
+        if (!openDrive || uiState.currentSession == null) return@LaunchedEffect
+        driveWanted.value = false
+        navController.openSection(Routes.DRIVE)
     }
 
     val filePicks = rememberFilePicks(
@@ -211,6 +222,13 @@ fun SealbookNavGraph(
         // Notices from a flush, such as a write the server refused, wherever the person is.
         LaunchedEffect(session) {
             VaultStore.of(session).notices.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        }
+        // Uploads an earlier run left. They wait for the server's copy, which says what the drive already holds.
+        LaunchedEffect(session) {
+            DriveTransfers.onUnlock()
+            val vault = VaultStore.of(session)
+            vault.state.first { it.synced }
+            DriveTransfers.resume(session, vault)
         }
     }
 

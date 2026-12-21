@@ -137,10 +137,16 @@ class AttachmentClient(
      * either way, since the content hash covers every chunk. A failure or a
      * cancel leaves the reservation in place for that resume; only [delete]
      * cancels it.
+     *
+     * [sent] holds the digests [onSending] gave in earlier runs. A chunk the
+     * server holds that no longer matches its own means the source has changed,
+     * and [SourceChangedException] is thrown rather than two versions joined.
      */
     suspend fun uploadFile(
         plan: AttachmentPlan,
         source: ChunkSource,
+        sent: List<String> = emptyList(),
+        onSending: suspend (index: Int, digest: String) -> Unit = { _, _ -> },
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Uploaded = withContext(Dispatchers.IO) {
         val collectionId = session.state.collectionId
@@ -170,8 +176,12 @@ class AttachmentClient(
         for (range in attachmentRanges(plan)) {
             coroutineContext.ensureActive()
             val plaintext = source.read(range.start.toLong(), range.end.toLong()).copyOf(range.len.toInt())
-            digests += attachmentChunkDigest(plaintext)
-            if (range.index !in held) {
+            val digest = attachmentChunkDigest(plaintext)
+            digests += digest
+            if (range.index in held) {
+                if (sent.getOrNull(range.index.toInt()) != digest) throw SourceChangedException()
+            } else {
+                onSending(range.index.toInt(), digest)
                 val sealed = sealAttachmentChunk(
                     plan.key, plan.attachmentId, collectionId, range.index, plan.chunkCount, plaintext,
                 )
@@ -199,6 +209,17 @@ class AttachmentClient(
             )
         }
         Uploaded(plan, attachmentContentHash(digests))
+    }
+
+    /** Whether the server holds the whole of [attachmentId], as it may have swept one that nothing named. */
+    suspend fun isStored(attachmentId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val meta = sendCore(attachmentMetaRequest(session.state.collectionId, attachmentId))
+            JSONObject(meta).optString("state") == "committed"
+        } catch (error: ApiError) {
+            if (error.status != 404) throw error
+            false
+        }
     }
 
     /**
@@ -385,6 +406,9 @@ class AttachmentClient(
 /** A drive file is needed from the server, which cannot be reached. */
 class NotOnDeviceException(cause: Throwable? = null) :
     IOException("This file is not on this device. Try again once you are online.", cause)
+
+/** A file is not the one whose first chunks the server holds. */
+class SourceChangedException : IOException("The file changed while it was being uploaded.")
 
 /** A file read in byte ranges, so an upload never holds more than one chunk. */
 fun interface ChunkSource {

@@ -10,6 +10,7 @@ import com.sealbook.app.data.api.FlushStop
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.devices.DeviceLabels
+import com.sealbook.app.data.drive.DriveTransfers
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.offline.MemoryOfflineStore
@@ -236,7 +237,11 @@ class VaultRepository(val session: Session) {
     private fun sweepAttachments() {
         scope.launch {
             try {
-                AttachmentSweep.sweepIfDue(session, queue.vault.objects + queue.view())
+                AttachmentSweep.sweepIfDue(
+                    session,
+                    queue.vault.objects + queue.view(),
+                    uploading = DriveTransfers::attachmentIds,
+                )
             } catch (t: Throwable) {
                 Log.w("SealbookVault", "the attachment sweep failed", t)
             }
