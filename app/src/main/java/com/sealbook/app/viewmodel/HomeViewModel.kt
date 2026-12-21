@@ -23,6 +23,7 @@ import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.payload.kindOf
 import com.sealbook.app.data.repository.VaultRepository
+import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.settings.AccountSettingsCollector
 import com.sealbook.app.data.settings.AccountSettingsStore
@@ -46,6 +47,17 @@ data class HomeUiState(
     val loading: Boolean = true,
 )
 
+/**
+ * Leaves the overview out until there is something to show. Built before the
+ * vault copy is read, it would list every section as empty, and publish the
+ * default settings with every feature on.
+ */
+internal suspend fun homeUiState(vs: VaultState, overview: suspend () -> Overview): HomeUiState =
+    HomeUiState(
+        overview = if (vs.loaded) overview() else null,
+        loading = !vs.loaded || vs.isLoading || vs.connecting,
+    )
+
 class HomeViewModel(session: Session) : ViewModel() {
 
     private val vault: VaultRepository = VaultStore.of(session)
@@ -54,10 +66,7 @@ class HomeViewModel(session: Session) : ViewModel() {
 
     val uiState: StateFlow<HomeUiState> =
         combine(vault.state, AccountSettingsStore.settings, clock) { vs, settings, now ->
-            HomeUiState(
-                overview = OverviewRules.build(mapper.of(vs.objects), settings.enabled.toSet(), now),
-                loading = !vs.loaded || vs.isLoading || vs.connecting,
-            )
+            homeUiState(vs) { OverviewRules.build(mapper.of(vs.objects), settings.enabled.toSet(), now) }
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
