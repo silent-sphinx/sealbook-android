@@ -150,7 +150,9 @@ class VaultRepository(val session: Session) {
     fun start() {
         if (started) return
         started = true
-        scope.launch { showLocal(loaded = session.offline || store.hasVault) }
+        // An offline session's read is this same listing, so a second one alongside
+        // it would only double the work and the memory at the busiest moment.
+        if (!session.offline) scope.launch { showLocal(loaded = store.hasVault) }
         refresh()
     }
 
