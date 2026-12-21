@@ -170,6 +170,11 @@ object DriveTransfers {
     /** Paused by Android rather than by the person, so they go on when the app is next opened. */
     private var pausedUntilOpened = false
 
+    private var locked = false
+    private val _awaitingUnlock = MutableStateFlow<Int?>(null)
+    /** How many uploads the last lock stopped that an unlock will carry on. Null until this run of the app knows. */
+    val awaitingUnlock: StateFlow<Int?> = _awaitingUnlock.asStateFlow()
+
     fun init(context: Context) {
         val app = context.applicationContext
         resolver = app.contentResolver
@@ -427,6 +432,7 @@ object DriveTransfers {
         synchronized(lock) { stopUploads() }
         scope.launch(disk) {
             store.clear()
+            _awaitingUnlock.value = 0
             resolver.persistedUriPermissions.forEach { releaseGrant(it.uri.toString()) }
         }
     }
@@ -873,15 +879,32 @@ object DriveTransfers {
         _all.value = emptyList()
     }
 
-    /** Stops everything, keeping the uploads for the next unlock, and removes every decrypted copy. */
-    fun onLock(context: Context) {
-        synchronized(lock) {
-            stopUploads()
-            stopRest()
+    /**
+     * Stops everything, keeping the uploads for the next unlock, and removes every
+     * decrypted copy. The job ends once nothing is using the session any more.
+     */
+    fun onLock(context: Context): Job {
+        val (running, failed) = synchronized(lock) {
+            locked = true
+            (jobs.values + stopping) to _all.value.filter { it.failed }.mapTo(HashSet()) { it.id }.also {
+                stopUploads()
+                stopRest()
+            }
         }
         dismissExported()
         dismissLeftOut()
         wipeOpened(context)
+        // Counted from disk, as an unlock without the server never picked the saved ones up.
+        scope.launch(disk) {
+            val left = (store.ids() - failed).size
+            synchronized(lock) { if (locked) _awaitingUnlock.value = left }
+        }
+        return scope.launch { running.joinAll() }
+    }
+
+    fun onUnlock() = synchronized(lock) {
+        locked = false
+        _awaitingUnlock.value = 0
     }
 
     /** Decrypted copies live under the cache, which a backup skips, and nowhere else. */

@@ -15,6 +15,10 @@ data class TransferNotice(
     val moving: Boolean,
 ) {
     companion object {
+        /** What is said once a lock has stopped [uploads]. */
+        fun locked(uploads: Int): String =
+            if (uploads == 1) "An upload is paused" else "$uploads uploads are paused"
+
         /** Null when nothing is waiting or running. */
         fun of(transfers: List<DriveTransfer>): TransferNotice? {
             val active = transfers.filter { it.active }

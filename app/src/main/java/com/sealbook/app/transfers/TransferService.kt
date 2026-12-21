@@ -24,6 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -75,14 +76,15 @@ class TransferService : Service() {
 
     /** Android has given this app all the background time it gets today, and ends it if this is not obeyed at once. */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        DriveTransfers.pause(untilOpened = true)
+        // Before the pause, which locks an app that was closed, and the notice of that replaces this one.
         show(
             this, LIMIT_ID,
-            base().setContentTitle("Transfers are paused")
+            base(this).setContentTitle("Transfers are paused")
                 .setContentText("Android limits how long they can run in the background. Open Sealbook to continue.")
                 .setAutoCancel(true)
                 .build(),
         )
+        DriveTransfers.pause(untilOpened = true)
         stopSelf()
     }
 
@@ -92,7 +94,7 @@ class TransferService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(notice: TransferNotice?) = base()
+    private fun notification(notice: TransferNotice?) = base(this)
         .setContentTitle(notice?.title ?: "Finishing transfers")
         .setContentText(if (notice?.moving == false) "Waiting for the server" else notice?.percent?.let { "$it%" })
         .setProgress(100, notice?.percent ?: 0, notice?.percent == null)
@@ -106,28 +108,29 @@ class TransferService : Service() {
         )
         .build()
 
-    private fun base(): NotificationCompat.Builder {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "File transfers", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Uploads and downloads that are under way"
-            },
-        )
-        return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification_transfer)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(
-                PendingIntent.getActivity(this, 0, MainActivity.openingDrive(this), PendingIntent.FLAG_IMMUTABLE),
-            )
-    }
-
     companion object {
         private const val CHANNEL = "transfers"
         private const val NOTICE_ID = 1
         private const val LIMIT_ID = 2
+        private const val LOCKED_ID = 3
         private const val ACTION_PAUSE = "com.sealbook.app.PAUSE_TRANSFERS"
         private const val UPDATE_MS = 1_000L
         private const val WAKE_MS = 10 * 60_000L
+
+        private fun base(context: Context): NotificationCompat.Builder {
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "File transfers", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Uploads and downloads that are under way"
+                },
+            )
+            return NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification_transfer)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setContentIntent(
+                    PendingIntent.getActivity(context, 0, MainActivity.openingDrive(context), PendingIntent.FLAG_IMMUTABLE),
+                )
+        }
 
         private fun show(context: Context, id: Int, notification: android.app.Notification) {
             try {
@@ -138,11 +141,29 @@ class TransferService : Service() {
             }
         }
 
-        /** Runs the service whenever something is transferring. */
+        /** Runs the service whenever something is transferring, and says so when a lock has stopped uploads. */
         fun follow(context: Context, scope: CoroutineScope) {
             scope.launch {
                 DriveTransfers.all.map { TransferNotice.of(it) != null }.distinctUntilChanged().collect { if (it) start(context) }
             }
+            scope.launch {
+                // Null leaves a notice from an earlier run of the app, whose uploads still wait.
+                DriveTransfers.awaitingUnlock.filterNotNull().collect { showLocked(context, it) }
+            }
+        }
+
+        private fun showLocked(context: Context, uploads: Int) {
+            NotificationManagerCompat.from(context).cancel(LIMIT_ID)
+            if (uploads == 0) {
+                NotificationManagerCompat.from(context).cancel(LOCKED_ID)
+                return
+            }
+            show(
+                context, LOCKED_ID,
+                base(context).setContentTitle(TransferNotice.locked(uploads))
+                    .setContentText("Unlock Sealbook to continue.")
+                    .build(),
+            )
         }
 
         /** Android only allows this while the app is on screen, or just after. */

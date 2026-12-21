@@ -225,6 +225,7 @@ fun SealbookNavGraph(
         }
         // Uploads an earlier run left. They wait for the server's copy, which says what the drive already holds.
         LaunchedEffect(session) {
+            DriveTransfers.onUnlock()
             val vault = VaultStore.of(session)
             vault.state.first { it.synced }
             DriveTransfers.resume(session, vault)

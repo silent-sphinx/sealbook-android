@@ -33,19 +33,22 @@ object Sessions {
     fun init(application: Application) { app = application }
 
     /**
-     * Drops what [session] holds in memory, then ends it on the server once
-     * [revokeAfter] is done with it.
+     * Drops what [session] holds in memory, then ends it on the server once its
+     * transfers have stopped and [revokeAfter] is done with it.
      */
     fun close(session: Session?, revokeAfter: Job? = null) {
         // The shared vault cache belongs to this session; the next one reads fresh.
         session?.let { VaultStore.release(it) }
         AccountSettingsStore.reset()
         // Stops transfers, keeping the uploads for the next unlock, and wipes the decrypted copies of opened files.
-        DriveTransfers.onLock(app)
+        val stopped = DriveTransfers.onLock(app)
         // An offline session holds no token, so there is nothing to revoke.
         if (session == null || session.offline) return
         scope.launch {
-            withTimeoutOrNull(REVOKE_WAIT_MS) { revokeAfter?.join() }
+            withTimeoutOrNull(REVOKE_WAIT_MS) {
+                stopped.join()
+                revokeAfter?.join()
+            }
             try {
                 SealbookApi().revokeSession(session.state.server, session.token)
             } catch (error: Exception) {
@@ -55,6 +58,6 @@ object Sessions {
         }
     }
 
-    /** How long a sign-out waits for cancelled uploads before it ends the session. */
+    /** How long a lock waits for stopped transfers before it ends the session regardless. */
     private const val REVOKE_WAIT_MS = 10_000L
 }

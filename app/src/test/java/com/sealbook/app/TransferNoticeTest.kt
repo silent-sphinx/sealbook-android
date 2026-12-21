@@ -37,6 +37,12 @@ class TransferNoticeTest {
     }
 
     @Test
+    fun aLockCountsTheUploadsItStopped() {
+        assertEquals("An upload is paused", TransferNotice.locked(1))
+        assertEquals("2 uploads are paused", TransferNotice.locked(2))
+    }
+
+    @Test
     fun aFileOfOneChunkHasNoFigureToGive() {
         assertNull(TransferNotice.of(listOf(transfer(TransferState.RUNNING, done = 0, total = 1)))!!.percent)
     }

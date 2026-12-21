@@ -185,6 +185,9 @@ class UploadStore(private val dir: File, private val sealing: RecordSealing) {
 
     fun delete(id: String) { File(dir, id).delete() }
 
+    /** The id of every saved upload, without reading any. */
+    fun ids(): Set<String> = dir.listFiles { file -> file.isFile }.orEmpty().mapTo(HashSet()) { it.name }
+
     /** Every saved upload, by name. One that cannot be read is dropped. */
     fun load(): List<UploadRecord> = dir.listFiles { file -> file.isFile }.orEmpty().mapNotNull { file ->
         val record = try {

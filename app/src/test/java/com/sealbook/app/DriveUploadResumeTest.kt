@@ -71,11 +71,13 @@ class DriveUploadResumeTest {
         store.save(full)
         store.save(bare)
         assertEquals(listOf(bare, full), store.load())
+        assertEquals(setOf("1", "2"), store.ids())
         assertEquals(listOf(full.plan.attachmentId, preview.id), full.attachmentIds)
         store.delete("1")
         assertEquals(listOf(bare), store.load())
         store.clear()
         assertFalse(dir.exists())
+        assertEquals(emptySet<String>(), store.ids())
         assertEquals(emptyList<UploadRecord>(), store.load())
     }
 
