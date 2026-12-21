@@ -141,4 +141,15 @@ dependencies {
     // so it needs no Play services either.
     implementation(libs.zxing.core)
 
+    // Android Lint and the Moshi code generator run in their own classpaths,
+    // which the constraints in the root build file do not reach.
+    constraints {
+        androidLintTool(libs.bouncycastle.bcpkix)
+        androidLintTool(libs.bouncycastle.bcprov)
+        androidLintTool(libs.bouncycastle.bcutil)
+        androidLintTool(libs.commons.lang3)
+        androidLintTool(libs.guava)
+        androidLintTool(libs.httpclient)
+        ksp(libs.guava)
+    }
 }
