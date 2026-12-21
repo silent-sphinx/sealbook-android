@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.sealbook_android.*
 import uniffi.sealbook_core.CoreDeviceSecrets
 import uniffi.sealbook_core.newDevice
@@ -121,6 +122,9 @@ data class ServerCheckState(
     val isReachable: Boolean? = null,
     val message: String? = null,
 )
+
+/** How long a sign-out waits for cancelled uploads before it ends the session. */
+private const val REVOKE_WAIT_MS = 10_000L
 
 private fun Throwable.certificateChange(): CertificateChange? = (this as? CertificateChangedException)?.change
 
@@ -800,7 +804,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(isNewAccount = false) }
     }
 
-    fun lock() {
+    fun lock() = lock(revokeAfter = null)
+
+    /** The session is ended on the server once [revokeAfter] is done with it. */
+    private fun lock(revokeAfter: Job?) {
         val active = _uiState.value.currentSession
         reconnectPassword = null
         connectJob = null
@@ -810,12 +817,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         // The shared vault cache belongs to this session; the next one reads fresh.
         active?.let { VaultStore.release(it) }
         AccountSettingsStore.reset()
-        // Stops transfers and wipes the decrypted copies of opened files.
+        // Stops transfers, keeping the uploads for the next unlock, and wipes the decrypted copies of opened files.
         com.sealbook.app.data.drive.DriveTransfers.onLock(getApplication())
         // An offline session holds no token, so there is nothing to revoke.
         if (active != null && !active.offline) {
             viewModelScope.launch {
                 try {
+                    withTimeoutOrNull(REVOKE_WAIT_MS) { revokeAfter?.join() }
                     withContext(Dispatchers.IO) {
                         api.revokeSession(active.state.server, active.token)
                     }
@@ -833,7 +841,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
      * another signed-in device or using the recovery phrase.
      */
     fun signOut() {
-        lock()
+        // What unfinished uploads hold at the server is given back while the session can still ask.
+        lock(revokeAfter = com.sealbook.app.data.drive.DriveTransfers.cancelAll())
         resetDevice()
     }
 
@@ -871,6 +880,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         ViewSelectionStore.clear()
         localCopy.clear()
         forgetDriveChunks()
+        com.sealbook.app.data.drive.DriveTransfers.forgetSaved()
         reconnectPassword = null
         _uiState.update { it.copy(queuedChanges = 0) }
         AccountSettingsStore.reset()

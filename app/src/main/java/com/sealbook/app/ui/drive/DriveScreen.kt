@@ -137,11 +137,11 @@ fun DriveScreen(
 
     val picks = LocalFilePicks.current
     OnFilesPicked(PickSlot.DRIVE_UPLOAD) { uris, (folderId) ->
-        uris.forEach { DriveTransfers.upload(context, session, viewModel.repository, it, folderId) }
+        DriveTransfers.uploadFiles(session, viewModel.repository, uris, folderId)
     }
     // Both read what the drive holds, which is not there yet when the app was killed behind the picker.
     OnFilesPicked(PickSlot.DRIVE_UPLOAD_FOLDER, ready = state.loaded) { uris, (folderId) ->
-        uris.forEach { DriveTransfers.uploadFolder(context, session, viewModel.repository, it, folderId) }
+        uris.forEach { DriveTransfers.uploadFolder(session, viewModel.repository, it, folderId) }
     }
     OnFilesPicked(PickSlot.DRIVE_EXPORT, ready = state.loaded) { uris, ids ->
         uris.forEach { DriveTransfers.export(context, session, state.tree, ids, it) }

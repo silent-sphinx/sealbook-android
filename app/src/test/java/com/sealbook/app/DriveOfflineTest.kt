@@ -41,6 +41,7 @@ import uniffi.sealbook_core.fileAttachmentPlan
 import uniffi.sealbook_core.sealAttachmentChunk
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Base64
 
@@ -209,6 +210,9 @@ class DriveOfflineTest {
         assertEquals("Storage is full", DriveTransfers.uploadError(ApiError("Storage is full", 507)))
         assertEquals("This file cannot be opened.", DriveTransfers.uploadError(IOException("This file cannot be opened.")))
         assertEquals("The upload failed", DriveTransfers.uploadError(IOException()))
+        val gone = "This file can no longer be read. It may have been moved or deleted."
+        assertEquals(gone, DriveTransfers.uploadError(FileNotFoundException("open failed: ENOENT")))
+        assertEquals(gone, DriveTransfers.uploadError(SecurityException("Permission Denial")))
     }
 
     @Test

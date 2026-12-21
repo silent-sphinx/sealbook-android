@@ -26,6 +26,7 @@ class SealbookApplication : Application() {
         ThemeModeStore.init(this)
         PinnedTabsStore.init(this)
         AttachmentSweep.init(this)
+        com.sealbook.app.data.drive.DriveTransfers.init(this)
         // A copy opened last run may outlive it if the process was killed.
         com.sealbook.app.data.drive.DriveTransfers.wipeOpened(this)
         TrashSweep.init(this)

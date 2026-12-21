@@ -2,13 +2,17 @@ package com.sealbook.app.data.drive
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.util.Log
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AttachmentClient
 import com.sealbook.app.data.api.ChunkSource
+import com.sealbook.app.data.api.SourceChangedException
 import com.sealbook.app.data.api.contentHashOf
 import com.sealbook.app.data.model.DEFAULT_DRIVE_FOLDER_ID
 import com.sealbook.app.data.model.DRIVE_FILE_CONTENT_TYPE
@@ -30,16 +34,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.newUuid
-import uniffi.sealbook_core.AttachmentPlan
 import uniffi.sealbook_core.CoreNoteAttachment
 import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.attachmentLimits
 import uniffi.sealbook_core.fileAttachmentPlan
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.time.Instant
@@ -102,10 +107,11 @@ data class TransferSummary(
 }
 
 /**
- * Moves drive files in the background of whichever screen is up. Nothing here
- * outlives the process: a transfer interrupted by the app closing leaves its
- * reservation on the server, which the orphan sweep clears, and is started again
- * from the picker.
+ * Moves drive files in the background of whichever screen is up.
+ *
+ * An upload is saved as it joins the queue, so one that a lock or the end of the
+ * process interrupts carries on after the next unlock, from the chunks the server
+ * already holds. Downloads are not saved.
  *
  * Uploads wait their turn by [UploadQueue]'s rule. One whose folder already holds
  * the same name and content is skipped, and one whose name is taken there is
@@ -123,6 +129,33 @@ object DriveTransfers {
     /** Queued uploads in the order they were picked, with what starts each. */
     private val waiting = LinkedHashMap<String, Pair<UploadSlot, () -> Job>>()
     private val runningUploads = HashMap<String, UploadSlot>()
+
+    /** Every upload still to finish, waiting, running or failed. One that is not here has been stopped. */
+    private val records = HashMap<String, UploadRecord>()
+
+    /** Uploads whose drive file has been handed to the vault, so what they stored is no longer theirs to delete. */
+    private val written = HashSet<String>()
+
+    /** The lasting permission of each folder being read, and of a file about to be queued. */
+    private val listings = HashMap<String, String>()
+
+    /** Uploads told to stop, which may not have noticed yet. */
+    private val stopping = ArrayList<Job>()
+
+    /** The session the uploads run under, and the one whose saved uploads have been picked up. */
+    private var owner: Session? = null
+    private var resumed: Session? = null
+
+    /** One at a time and in order, so that a save never lands after the delete that follows it. */
+    private val disk = Dispatchers.IO.limitedParallelism(1)
+    private lateinit var resolver: ContentResolver
+    private lateinit var store: UploadStore
+
+    fun init(context: Context) {
+        val app = context.applicationContext
+        resolver = app.contentResolver
+        store = UploadStore(File(app.noBackupFilesDir, UploadStore.DIR), KeystoreSealing(app))
+    }
 
     private val _all = MutableStateFlow<List<DriveTransfer>>(emptyList())
     val all: StateFlow<List<DriveTransfer>> = _all.asStateFlow()
@@ -155,7 +188,8 @@ object DriveTransfers {
             jobs[slot.id] = job
             job.invokeOnCompletion {
                 synchronized(lock) {
-                    runningUploads.remove(slot.id)
+                    // One stopped by a lock may end after it was started again.
+                    if (runningUploads[slot.id] === slot) runningUploads.remove(slot.id)
                     if (jobs[slot.id] === job) jobs.remove(slot.id)
                 }
                 pump()
@@ -167,15 +201,16 @@ object DriveTransfers {
      * Uploads every file under the picked folder [tree] into [folderId], in folders
      * of the same names. Its own row lasts while the folder is being read.
      */
-    fun uploadFolder(context: Context, session: Session, vault: VaultRepository, tree: Uri, folderId: String) {
-        val app = context.applicationContext
+    fun uploadFolder(session: Session, vault: VaultRepository, tree: Uri, folderId: String) {
+        claim(session)
         val id = newUuid()
+        val grant = takeGrant(tree)
         val run = {
             update(id) { it.copy(state = TransferState.RUNNING, error = null) }
             synchronized(lock) {
                 jobs[id] = scope.launch {
                     try {
-                        val picked = DocumentFolders.list(app.contentResolver, tree)
+                        val picked = DocumentFolders.list(resolver, tree)
                         update(id) { it.copy(name = picked.name) }
                         if (picked.folders.isEmpty() && picked.files.isEmpty()) {
                             picked.unreadable.firstOrNull()?.let { error("This folder could not be read: ${it.reason}") }
@@ -186,7 +221,7 @@ object DriveTransfers {
                         for (file in picked.files) {
                             folderJob.ensureActive()
                             try {
-                                upload(app, session, vault, file.uri, ids.getValue(file.path.dropLast(1))) { folderJob.isActive }
+                                upload(session, vault, file.uri, ids.getValue(file.path.dropLast(1)), grant) { folderJob.isActive }
                             } catch (error: RuntimeException) {
                                 if (error is CancellationException) throw error
                                 leftOut += LeftOutItem(file.path, DocumentFolders.reasonOf(error))
@@ -207,130 +242,358 @@ object DriveTransfers {
                 }
             }
         }
-        synchronized(lock) { retries[id] = run }
+        synchronized(lock) {
+            retries[id] = run
+            grant?.let { listings[id] = it }
+        }
         _all.update { it + DriveTransfer(id, DocumentFolders.roughName(tree), upload = true) }
         run()
     }
 
+    /** Uploads each of [uris] into [folderId]. */
+    fun uploadFiles(session: Session, vault: VaultRepository, uris: List<Uri>, folderId: String) {
+        claim(session)
+        val picking = newUuid()
+        scope.launch {
+            for (uri in uris) {
+                val grant = takeGrant(uri)
+                // Until the upload is queued, nothing else says that the permission is in use.
+                synchronized(lock) { grant?.let { listings[picking] = it } }
+                try {
+                    upload(session, vault, uri, folderId, grant)
+                } catch (error: RuntimeException) {
+                    refuse(uri.lastPathSegment ?: "File", uploadError(error))
+                } catch (error: IOException) {
+                    refuse(uri.lastPathSegment ?: "File", uploadError(error))
+                }
+                synchronized(lock) { listings.remove(picking) }
+                releaseGrant(grant)
+            }
+        }
+    }
+
+    /** Shows an upload that cannot be started. */
+    private fun refuse(name: String, why: String) = _all.update {
+        it + DriveTransfer(newUuid(), name, upload = true, state = TransferState.FAILED, error = why, canRetry = false)
+    }
+
     /**
-     * Uploads [uri] into [folderId], then writes the file's object once every chunk
-     * is in. [wanted] is asked as it joins the queue, so that a folder's files stop
-     * joining once the folder is cancelled.
+     * Queues [uri] to go into [folderId]. [wanted] is asked as it joins the queue,
+     * so that a folder's files stop joining once the folder is cancelled.
      */
-    fun upload(
-        context: Context,
+    private fun upload(
         session: Session,
         vault: VaultRepository,
         uri: Uri,
         folderId: String,
+        grant: String?,
         wanted: () -> Boolean = { true },
     ) {
-        val resolver = context.applicationContext.contentResolver
-        val id = newUuid()
         val meta = describe(resolver, uri)
         val size = meta.size
-        if (size == null) {
-            synchronized(lock) {
-                if (!wanted()) return
-                _all.update { it + DriveTransfer(id, meta.name, upload = true, state = TransferState.FAILED, error = "This file's size is not known.", canRetry = false) }
-            }
+        if (size == null || size > maxFileSize) {
+            val why = if (size == null) "This file's size is not known." else "This file is larger than 4 GiB, the most that can be uploaded."
+            synchronized(lock) { if (wanted() && owner === session) refuse(meta.name, why) }
             return
         }
-        // The plan carries the file key, so it lives in memory only and is what a retry reuses.
-        val plan = fileAttachmentPlan(size.toULong())
-        val slot = UploadSlot(id, folderId, meta.name, plan.chunkCount.toInt())
-        val start = {
-            scope.launch {
-                val client = AttachmentClient(session)
-                var reserved = false
-                try {
-                    if (alreadyStored(vault, resolver, uri, meta, folderId, plan)) {
-                        update(id) { it.copy(state = TransferState.SKIPPED) }
-                        return@launch
-                    }
-                    reserved = true
-                    val file = client.uploadFile(plan, uriSource(resolver, uri)) { done, total ->
-                        update(id) { it.copy(done = done, total = total) }
-                    }
-                    val preview = previewOf(resolver, uri, meta, client)
-                    val entry = CoreNoteAttachment(
-                        id = plan.attachmentId,
-                        filename = meta.name,
-                        mimeType = meta.mime,
-                        byteSize = size.toULong(),
-                        width = preview?.second?.width?.toUInt(),
-                        height = preview?.second?.height?.toUInt(),
-                        adk = plan.key,
-                        contentHash = file.contentHash,
-                        chunkSize = plan.chunkSize,
-                        chunkCount = plan.chunkCount,
-                        displayWidth = null,
-                        thumbnail = null,
-                        extra = "{}",
-                    )
-                    val stored = driveNaming.withLock {
-                        val name = DriveNames.forNewFile(vault.driveNames(), id, meta.name, folderId)
-                        // Once its object is queued the file is in the drive, so a cancel must not delete the content.
-                        withContext(NonCancellable) {
-                            reserved = false
-                            vault.put(
-                                objectId = id,
-                                contentType = DRIVE_FILE_CONTENT_TYPE,
-                                plaintext = DriveSerialization.serializeFile(
-                                    name = name,
-                                    folderId = folderId,
-                                    file = entry,
-                                    preview = preview?.first,
-                                    modifiedAt = meta.modifiedAt,
-                                ),
-                            )
-                        }
-                        name
-                    }
-                    vault.refresh()
-                    // The file shows in its folder now, so its row only stays to say it was renamed.
-                    if (stored == meta.name.trim()) {
-                        forget(id)
-                    } else {
-                        update(id) { it.copy(state = TransferState.DONE, storedAs = stored) }
-                    }
-                } catch (cancelled: CancellationException) {
-                    // A cancel from the sheet gives the reservation back; a lock keeps it for a retry.
-                    if (reserved) withContext(NonCancellable) { runCatching { client.delete(plan.attachmentId) } }
-                    throw cancelled
-                } catch (t: Throwable) {
-                    update(id) { it.copy(state = TransferState.FAILED, error = uploadError(t)) }
-                }
-            }
+        val record = UploadRecord(
+            id = newUuid(),
+            accountId = session.state.accountId,
+            uri = uri.toString(),
+            grant = grant,
+            folderId = folderId,
+            name = meta.name,
+            mime = meta.mime,
+            modifiedAt = meta.modifiedAt,
+            plan = fileAttachmentPlan(size.toULong()),
+        )
+        synchronized(lock) {
+            // Locked since it was picked.
+            if (!wanted() || owner !== session) return
+            enqueue(session, vault, record)
         }
+        scope.launch(disk) { save(record.id) }
+    }
+
+    /** Called with [lock] held. */
+    private fun enqueue(session: Session, vault: VaultRepository, record: UploadRecord) {
+        val id = record.id
+        records[id] = record
+        val slot = UploadSlot(id, record.folderId, record.name, record.plan.chunkCount.toInt())
+        val start = { scope.launch { send(session, vault, id) } }
         val queue = {
             synchronized(lock) { waiting[id] = slot to start }
             update(id) { it.copy(state = TransferState.QUEUED, error = null) }
             pump()
         }
+        _all.update { it + DriveTransfer(id, record.name, upload = true, state = TransferState.QUEUED) }
+        retries[id] = queue
+        queue()
+    }
+
+    /**
+     * Carries on with the uploads an earlier session or run of the app left. [vault]
+     * must have read the server, as what the drive holds decides what is still to do.
+     */
+    suspend fun resume(session: Session, vault: VaultRepository) {
+        claim(session)
+        val ending = synchronized(lock) {
+            if (resumed === session) return
+            stopping.toList()
+        }
+        // One still finishing a request would otherwise run beside its own resumption.
+        ending.joinAll()
+        val (saved, foreign) = withContext(disk) { store.load() }.partition { it.accountId == session.state.accountId }
+        foreign.forEach(::deleteSaved)
+        val held = resolver.persistedUriPermissions.map { it.uri.toString() }
         synchronized(lock) {
-            if (!wanted()) return
-            _all.update { it + DriveTransfer(id, meta.name, upload = true, state = TransferState.QUEUED) }
-            retries[id] = queue
-            queue()
+            if (owner !== session || resumed === session) return
+            resumed = session
+            stopping.removeAll { it.isCompleted }
+            saved.filter { it.id !in records }.forEach { enqueue(session, vault, it) }
+        }
+        // Left by a folder whose reading was cut short.
+        held.forEach(::releaseGrant)
+    }
+
+    /** Makes [session] the one uploads run under, stopping any of a session that was never locked. */
+    private fun claim(session: Session) = synchronized(lock) {
+        if (owner === session) return@synchronized
+        stopUploads()
+        owner = session
+    }
+
+    /** Stops every upload and takes it off the list, but keeps it saved. Called with [lock] held. */
+    private fun stopUploads() {
+        val ids = _all.value.filter { it.upload }.mapTo(HashSet()) { it.id }
+        waiting.clear()
+        runningUploads.clear()
+        retries.keys.removeAll(ids)
+        ids.mapNotNull { jobs.remove(it) }.forEach {
+            it.cancel()
+            stopping += it
+        }
+        records.clear()
+        written.clear()
+        listings.clear()
+        owner = null
+        resumed = null
+        _all.update { list -> list.filterNot { it.upload } }
+    }
+
+    /** Every attachment an unfinished upload may have at the server, which nothing in the vault names yet. */
+    suspend fun attachmentIds(): Set<String> {
+        val saved = withContext(disk) { store.load() }
+        return (saved + synchronized(lock) { records.values.toList() }).flatMapTo(HashSet()) { it.attachmentIds }
+    }
+
+    /** Forgets every saved upload, for a device that is signing out. */
+    fun forgetSaved() {
+        synchronized(lock) { stopUploads() }
+        scope.launch(disk) {
+            store.clear()
+            resolver.persistedUriPermissions.forEach { releaseGrant(it.uri.toString()) }
+        }
+    }
+
+    /** Changes an upload's record, or ends the coroutine that asked if the upload has been stopped. */
+    private fun change(id: String, edit: (UploadRecord) -> UploadRecord): UploadRecord = synchronized(lock) {
+        val record = records[id] ?: throw CancellationException("The upload was stopped.")
+        edit(record).also { records[id] = it }
+    }
+
+    /**
+     * Stores the record as it now is. Runs on [disk]. A failure only means that the
+     * upload does not outlive the app, so it goes on.
+     */
+    private fun save(id: String) {
+        val record = synchronized(lock) { records[id] }?.takeIf { it.grant != null } ?: return
+        try {
+            store.save(record)
+        } catch (error: IOException) {
+            Log.w("SealbookDrive", "an upload could not be saved", error)
+        }
+    }
+
+    private fun deleteSaved(record: UploadRecord) {
+        scope.launch(disk) { store.delete(record.id) }
+        releaseGrant(record.grant)
+    }
+
+    /** Drops the record of an upload with nothing more to do. */
+    private fun settle(id: String): UploadRecord? {
+        val record = synchronized(lock) {
+            written.remove(id)
+            records.remove(id)
+        }
+        record?.let(::deleteSaved)
+        return record
+    }
+
+    /**
+     * Keeps access to [uri] past this run of the app, and gives it back as a string.
+     * Null when its provider does not allow that, or when Android would drop an older
+     * one to make room.
+     */
+    private fun takeGrant(uri: Uri): String? {
+        val held = resolver.persistedUriPermissions
+        if (held.none { it.uri == uri && it.isReadPermission }) {
+            if (held.size >= MAX_GRANTS) return null
+            try {
+                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+                return null
+            }
+        }
+        return uri.toString()
+    }
+
+    /** Gives up a permission once no upload reads under it. */
+    private fun releaseGrant(grant: String?) {
+        if (grant == null) return
+        synchronized(lock) { if (grant in listings.values || records.values.any { it.grant == grant }) return }
+        try {
+            resolver.releasePersistableUriPermission(Uri.parse(grant), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Already gone, as when the file was deleted.
+        }
+    }
+
+    /** Runs one upload from wherever it had got to. */
+    private suspend fun send(session: Session, vault: VaultRepository, id: String) {
+        val client = AttachmentClient(session)
+        try {
+            // Written just before the app closed, or queued by a write that then failed.
+            if (vault.state.value.let { state -> (state.objects + state.trash.objects).any { it.id == id } }) {
+                settle(id)
+                forget(id)
+                return
+            }
+            var record = change(id) { it }
+            if (record.stored == null || !record.attachmentIds.all { client.isStored(it) }) {
+                record = store(client, vault, id) ?: return
+            }
+            val stored = checkNotNull(record.stored)
+            val entry = CoreNoteAttachment(
+                id = record.plan.attachmentId,
+                filename = record.name,
+                mimeType = record.mime,
+                byteSize = record.plan.byteSize,
+                width = stored.preview?.width,
+                height = stored.preview?.height,
+                adk = record.plan.key,
+                contentHash = stored.contentHash,
+                chunkSize = record.plan.chunkSize,
+                chunkCount = record.plan.chunkCount,
+                displayWidth = null,
+                thumbnail = null,
+                extra = "{}",
+            )
+            val storedAs = driveNaming.withLock {
+                val name = DriveNames.forNewFile(vault.driveNames(), id, record.name, record.folderId)
+                withContext(NonCancellable) {
+                    // Once its object is queued the file is in the drive, so a cancel must not delete the content.
+                    synchronized(lock) {
+                        change(id) { it }
+                        written += id
+                    }
+                    vault.put(
+                        objectId = id,
+                        contentType = DRIVE_FILE_CONTENT_TYPE,
+                        plaintext = DriveSerialization.serializeFile(
+                            name = name,
+                            folderId = record.folderId,
+                            file = entry,
+                            preview = stored.preview,
+                            modifiedAt = record.modifiedAt,
+                        ),
+                    )
+                    settle(id)
+                }
+                name
+            }
+            vault.refresh()
+            // The file shows in its folder now, so its row only stays to say it was renamed.
+            if (storedAs == record.name.trim()) {
+                forget(id)
+            } else {
+                update(id) { it.copy(state = TransferState.DONE, storedAs = storedAs) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            update(id) { it.copy(state = TransferState.FAILED, error = uploadError(t)) }
+        }
+    }
+
+    /** Sends the file and its preview. Null when the folder already holds the file. */
+    private suspend fun store(client: AttachmentClient, vault: VaultRepository, id: String): UploadRecord? {
+        val uri = Uri.parse(change(id) { it.copy(stored = null) }.uri)
+        val meta = describe(resolver, uri)
+        var record = change(id) { it.copy(modifiedAt = meta.modifiedAt ?: it.modifiedAt) }
+        if (meta.size != null && meta.size.toULong() != record.plan.byteSize) record = startOver(client, record, meta.size)
+        if (alreadyStored(vault, uri, record)) {
+            settle(id)?.takeIf { it.digests.isNotEmpty() }?.let { release(client, it) }
+            update(id) { it.copy(state = TransferState.SKIPPED) }
+            return null
+        }
+        val content = try {
+            sendContent(client, uri, record)
+        } catch (_: SourceChangedException) {
+            val size = describe(resolver, uri).size ?: record.plan.byteSize.toLong()
+            sendContent(client, uri, startOver(client, record, size))
+        }
+        val preview = previewOf(resolver, uri, record.mime, client)
+        return change(id) { it.copy(stored = StoredUpload(content.contentHash, preview)) }
+            .also { withContext(disk) { save(id) } }
+    }
+
+    private suspend fun sendContent(client: AttachmentClient, uri: Uri, record: UploadRecord): AttachmentClient.Uploaded {
+        val id = record.id
+        return client.uploadFile(
+            record.plan,
+            uriSource(resolver, uri),
+            sent = record.digests,
+            onSending = { index, digest ->
+                change(id) { it.withDigest(index, digest) }
+                // A file of one chunk has nothing to resume from.
+                if (record.plan.chunkCount > 1u) withContext(disk) { save(id) }
+            },
+        ) { done, total -> update(id) { it.copy(done = done, total = total) } }
+    }
+
+    /** Gives a file that has changed a new plan, as the chunks already sent are not its own. */
+    private suspend fun startOver(client: AttachmentClient, old: UploadRecord, size: Long): UploadRecord {
+        val fresh = change(old.id) { it.copy(plan = fileAttachmentPlan(size.toULong()), digests = emptyList(), stored = null) }
+        withContext(disk) { save(old.id) }
+        // Even with no digest noted, as one chunk's is not saved and may be all that was sent.
+        release(client, old)
+        return fresh
+    }
+
+    /** Gives back what an upload holds at the server. The orphan sweep finds anything this misses. */
+    private suspend fun release(client: AttachmentClient, record: UploadRecord) {
+        for (attachment in record.attachmentIds) {
+            try {
+                client.delete(attachment)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("SealbookDrive", "an upload's content was left for the sweep", error)
+            }
         }
     }
 
     /** What a failed upload says. A file that could not be read keeps its own reason. */
     internal fun uploadError(error: Throwable): String = when {
         error is ApiError && error.isUnreachable -> "The server could not be reached. Try again once you are online."
+        error is SecurityException || error is FileNotFoundException ->
+            "This file can no longer be read. It may have been moved or deleted."
         else -> error.message ?: "The upload failed"
     }
 
-    /** Whether [folderId] holds this file already, under its name or a numbered one. */
-    private suspend fun alreadyStored(
-        vault: VaultRepository,
-        resolver: ContentResolver,
-        uri: Uri,
-        meta: Described,
-        folderId: String,
-        plan: AttachmentPlan,
-    ): Boolean {
+    /** Whether the record's folder holds this file already, under its name or a numbered one. */
+    private suspend fun alreadyStored(vault: VaultRepository, uri: Uri, record: UploadRecord): Boolean {
         val state = vault.state.value
         val folders = HashSet<String>()
         val files = state.objects.mapNotNull { obj ->
@@ -340,7 +603,8 @@ object DriveTransfers {
                 else -> null
             }
         }
-        val hashes = DriveDuplicates.candidates(files, folders, folderId, meta.name, meta.size ?: return false, plan.chunkSize)
+        val plan = record.plan
+        val hashes = DriveDuplicates.candidates(files, folders, record.folderId, record.name, plan.byteSize.toLong(), plan.chunkSize)
         return hashes.isNotEmpty() && contentHashOf(plan, uriSource(resolver, uri)) in hashes
     }
 
@@ -466,20 +730,40 @@ object DriveTransfers {
 
     /** Drops a transfer that has ended, with what would start it again. */
     private fun forget(id: String) {
-        synchronized(lock) {
+        val grant = synchronized(lock) {
             retries.remove(id)
             jobs.remove(id)
+            listings.remove(id)
         }
+        releaseGrant(grant)
         _all.update { list -> list.filterNot { it.id == id } }
     }
 
     fun cancel(id: String) {
-        synchronized(lock) {
+        val (job, grant) = synchronized(lock) {
             waiting.remove(id)
             retries.remove(id)
-            jobs.remove(id)
-        }?.cancel()
+            abandon(listOfNotNull(records[id]), listOfNotNull(jobs[id]))
+            jobs.remove(id) to listings.remove(id)
+        }
+        job?.cancel()
+        releaseGrant(grant)
         _all.update { list -> list.filterNot { it.id == id } }
+    }
+
+    /**
+     * Forgets [dropped], and once [running] have ended deletes what they had at the
+     * server. Called with [lock] held.
+     */
+    private fun abandon(dropped: List<UploadRecord>, running: List<Job>): Job {
+        val session = owner
+        // Most of a long queue never reached the server, and each delete counts against its rate limit.
+        val unwritten = dropped.filter { it.id !in written && it.digests.isNotEmpty() }
+        dropped.forEach { settle(it.id) }
+        return scope.launch {
+            running.joinAll()
+            if (session != null && !session.offline) unwritten.forEach { release(AttachmentClient(session), it) }
+        }
     }
 
     fun retry(id: String) {
@@ -489,22 +773,32 @@ object DriveTransfers {
     /** Tries every failed upload and save again. */
     fun retryAll() = _all.value.filter(TransferSummary.Companion::retriedWithAll).forEach { retry(it.id) }
 
-    /** Stops what is waiting or running and empties the list. */
-    fun cancelAll() {
-        synchronized(lock) {
+    /** Stops what is waiting or running and empties the list. The job ends once the server has been told. */
+    fun cancelAll(): Job = synchronized(lock) {
+        val running = jobs.values.toList()
+        abandon(records.values.toList(), running).also {
             waiting.clear()
-            retries.clear()
-            // Under the lock, so that a folder being read cannot add another file afterwards.
-            jobs.values.toList().also { jobs.clear() }.forEach { it.cancel() }
-            exports.values.lastOrNull()?.let { _exported.value = it.copy(stopped = true) }
-            exports.clear()
-            _all.value = emptyList()
+            listings.clear()
+            stopRest()
         }
     }
 
-    /** Stops everything and removes every decrypted copy, as a lock must. */
+    /** Stops every job that is left and empties the list. Called with [lock] held. */
+    private fun stopRest() {
+        retries.clear()
+        // Under the lock, so that a folder being read cannot add another file afterwards.
+        jobs.values.toList().also { jobs.clear() }.forEach { it.cancel() }
+        exports.values.lastOrNull()?.let { _exported.value = it.copy(stopped = true) }
+        exports.clear()
+        _all.value = emptyList()
+    }
+
+    /** Stops everything, keeping the uploads for the next unlock, and removes every decrypted copy. */
     fun onLock(context: Context) {
-        cancelAll()
+        synchronized(lock) {
+            stopUploads()
+            stopRest()
+        }
         dismissExported()
         dismissLeftOut()
         wipeOpened(context)
@@ -519,6 +813,9 @@ object DriveTransfers {
     }
 
     private const val OPEN_DIR = "drive-open"
+
+    /** Below what Android keeps for one app, which was 128 before Android 11. Past that it drops the oldest. */
+    private val MAX_GRANTS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 500 else 120
 
     private class Described(val name: String, val size: Long?, val mime: String, val modifiedAt: String?)
 
@@ -563,13 +860,13 @@ object DriveTransfers {
     private suspend fun previewOf(
         resolver: ContentResolver,
         uri: Uri,
-        meta: Described,
+        mime: String,
         client: AttachmentClient,
-    ): Pair<CoreNoteAttachment, DriveThumbnail.Made>? {
-        if (!meta.mime.startsWith("image/")) return null
+    ): CoreNoteAttachment? {
+        if (!mime.startsWith("image/")) return null
         val made = withContext(Dispatchers.Default) { DriveThumbnail.make(resolver, uri) } ?: return null
         val uploaded = client.upload(made.jpeg)
-        val entry = CoreNoteAttachment(
+        return CoreNoteAttachment(
             id = uploaded.plan.attachmentId,
             filename = "preview.jpg",
             mimeType = "image/jpeg",
@@ -584,7 +881,6 @@ object DriveTransfers {
             thumbnail = null,
             extra = "{}",
         )
-        return entry to made
     }
 
     val maxFileSize: Long get() = attachmentLimits().maxFileSize.toLong()

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.sealbook.app.data.model.FeatureKey
+import com.sealbook.app.data.drive.DriveTransfers
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.storage.PinnedTabs
@@ -70,6 +71,7 @@ import com.sealbook.app.ui.trash.TrashScreen
 import com.sealbook.app.viewmodel.AuthViewModel
 import com.sealbook.app.ui.components.LocalFilePicks
 import com.sealbook.app.ui.components.rememberFilePicks
+import kotlinx.coroutines.flow.first
 
 object Routes {
     const val AUTH = "auth"
@@ -211,6 +213,12 @@ fun SealbookNavGraph(
         // Notices from a flush, such as a write the server refused, wherever the person is.
         LaunchedEffect(session) {
             VaultStore.of(session).notices.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        }
+        // Uploads an earlier run left. They wait for the server's copy, which says what the drive already holds.
+        LaunchedEffect(session) {
+            val vault = VaultStore.of(session)
+            vault.state.first { it.synced }
+            DriveTransfers.resume(session, vault)
         }
     }
 

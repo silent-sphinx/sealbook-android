@@ -41,12 +41,14 @@ object AttachmentSweep {
     /**
      * Sweeps if a day has passed since the last attempt. [objects] must be the
      * server's copy and this device's queued view together, so a write not yet
-     * sent keeps its files. Returns the number removed, or null when skipped.
+     * sent keeps its files. [uploading] gives the files of uploads that have no
+     * object yet, and is only asked when a sweep is due. Returns the number removed, or null when skipped.
      */
     suspend fun sweepIfDue(
         session: Session,
         objects: List<LocalObject>,
         now: Long = System.currentTimeMillis(),
+        uploading: suspend () -> Set<String> = { emptySet() },
         sweep: suspend (Set<String>, Long) -> Int = { referenced, nowSecs ->
             AttachmentClient(session).sweepOrphans(referenced, nowSecs)
         },
@@ -56,6 +58,6 @@ object AttachmentSweep {
         if (now - store.getLong(key, 0L) < SWEEP_INTERVAL_MS) return null
         val referenced = referencedIds(objects) ?: return null
         store.edit().putLong(key, now).apply()
-        return sweep(referenced, now / 1000)
+        return sweep(referenced + uploading(), now / 1000)
     }
 }
