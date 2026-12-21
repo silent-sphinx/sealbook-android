@@ -60,7 +60,15 @@ class OfflineQueue(private val store: OfflinePersistence) {
     private fun stateOf(outbox: Outbox) = QueueState(outbox.writes.size, outbox.failed)
 
     /** The live objects to list: the vault copy with the queue laid over it. */
-    fun view(): List<LocalObject> = localView(vault, outbox)
+    fun view(): List<LocalObject> {
+        val vault = vault
+        val outbox = outbox
+        // Core's view of an empty outbox is the live stored objects. Taking them
+        // here keeps the very instances, rather than a copy of the whole vault
+        // through the bridge on every listing, which also lets parses be reused.
+        if (outbox.writes.isEmpty()) return vault.objects.filter { !it.tombstone }
+        return localView(vault, outbox)
+    }
 
     /** `persist` is false for a read missing rows this device could not open. */
     fun setVault(next: LocalVault, persist: Boolean = true) {
