@@ -3,6 +3,7 @@ package com.sealbook.app.sync
 import android.accounts.AbstractAccountAuthenticator
 import android.accounts.Account
 import android.accounts.AccountAuthenticatorResponse
+import android.accounts.AccountManager
 import android.accounts.NetworkErrorException
 import android.content.Context
 import android.content.Intent
@@ -34,25 +35,19 @@ class SealbookAuthenticator(context: Context) : AbstractAccountAuthenticator(con
         options: Bundle?
     ): Bundle = Bundle()
 
+    /**
+     * Always refused. Contact sync reads its session from this app's own sealed
+     * storage, so only another app would ask, and a token reads the vault's
+     * ciphertext and metadata.
+     */
     override fun getAuthToken(
         response: AccountAuthenticatorResponse,
         account: Account,
         authTokenType: String,
         options: Bundle?
-    ): Bundle {
-        val session = SyncSessionStorage(appContext).load()
-        return if (session != null && account.type == SealbookSyncConstants.ACCOUNT_TYPE) {
-            Bundle().apply {
-                putString(AccountManagerKeys.ACCOUNT_NAME, account.name)
-                putString(AccountManagerKeys.ACCOUNT_TYPE, account.type)
-                putString(AccountManagerKeys.AUTHTOKEN, session.token)
-                putString(AccountManagerKeys.AUTHTOKEN_TYPE, authTokenType)
-            }
-        } else {
-            Bundle().apply {
-                putParcelable(AccountManagerKeys.INTENT, Intent(appContext, MainActivity::class.java))
-            }
-        }
+    ): Bundle = Bundle().apply {
+        putInt(AccountManager.KEY_ERROR_CODE, AccountManager.ERROR_CODE_UNSUPPORTED_OPERATION)
+        putString(AccountManager.KEY_ERROR_MESSAGE, "Sealbook does not share its session")
     }
 
     override fun getAuthTokenLabel(authTokenType: String): String = "Sealbook session"
@@ -72,10 +67,6 @@ class SealbookAuthenticator(context: Context) : AbstractAccountAuthenticator(con
 
     private object AccountManagerKeys {
         const val INTENT = "intent"
-        const val ACCOUNT_NAME = "authAccount"
-        const val ACCOUNT_TYPE = "accountType"
-        const val AUTHTOKEN = "authtoken"
-        const val AUTHTOKEN_TYPE = "authtokenType"
         const val HAS_FEATURES = "booleanResult"
     }
 }
