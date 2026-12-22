@@ -1,6 +1,6 @@
 package com.sealbook.app.data.api
 
-import android.util.LruCache
+import com.sealbook.app.data.DecryptedCache
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.offline.ChunkCache
 import kotlinx.coroutines.Dispatchers
@@ -111,6 +111,7 @@ class AttachmentClient(
      */
     suspend fun download(attachment: CoreNoteAttachment, thumbnail: Boolean = false): ByteArray = withContext(Dispatchers.IO) {
         cache.get(attachment.id)?.let { return@withContext it }
+        val startedAt = cache.generation
         val out = java.io.ByteArrayOutputStream(attachment.byteSize.toInt())
         val digests = mutableListOf<String>()
         for (index in 0u until attachment.chunkCount) {
@@ -126,7 +127,7 @@ class AttachmentClient(
         // The hash covers the padded chunks, so the padding comes off only after
         // it has matched.
         unpadded(attachment.id, attachment.byteSize, out.toByteArray())
-            .also { if (it.size <= MAX_CACHED_SIZE) cache.put(attachment.id, it) }
+            .also { if (it.size <= MAX_CACHED_SIZE) cache.put(attachment.id, it, startedAt) }
     }
 
     /**
@@ -397,9 +398,7 @@ class AttachmentClient(
         private const val MAX_CACHED_SIZE = 16 * 1024 * 1024
 
         /** Opened photos, in memory only, so nothing decrypted is written to disk. */
-        private val cache = object : LruCache<String, ByteArray>(48 * 1024 * 1024) {
-            override fun sizeOf(key: String, value: ByteArray): Int = value.size
-        }
+        private val cache = DecryptedCache<ByteArray>(48 * 1024 * 1024) { it.size }
     }
 }
 

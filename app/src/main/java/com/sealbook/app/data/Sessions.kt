@@ -40,6 +40,7 @@ object Sessions {
         // The shared vault cache belongs to this session; the next one reads fresh.
         session?.let { VaultStore.release(it) }
         AccountSettingsStore.reset()
+        DecryptedCache.clearAll()
         // Stops transfers, keeping the uploads for the next unlock, and wipes the decrypted copies of opened files.
         val stopped = DriveTransfers.onLock(app)
         // An offline session holds no token, so there is nothing to revoke.
