@@ -412,8 +412,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
         watchIdle()
-        // Earlier versions left contact sync's keys behind at sign-out, and a sign-out can be cut short.
-        if (storedDevice == null) SealbookContactSources.signOut(application, deviceId = null)
+        if (storedDevice == null) {
+            // Earlier versions left contact sync's keys behind at sign-out, and a sign-out can be cut short.
+            SealbookContactSources.signOut(application, deviceId = null)
+            // A restored copy cannot be read, and an unreadable queue would fail the next sign-in.
+            localCopy.clear()
+        }
     }
 
     /**

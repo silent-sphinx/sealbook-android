@@ -1,8 +1,7 @@
 package com.sealbook.app.data.drive
 
 import android.content.Context
-import androidx.security.crypto.EncryptedFile
-import androidx.security.crypto.MasterKeys
+import com.sealbook.app.data.storage.SealedStorage
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -148,11 +147,8 @@ interface RecordSealing {
 /** Encrypted under a keystore key, as the vault copy is, so a password change keeps the queue. */
 class KeystoreSealing(context: Context) : RecordSealing {
     private val appContext = context.applicationContext
-    private val masterKey by lazy { MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC) }
 
-    private fun encrypted(file: File) = EncryptedFile.Builder(
-        file, appContext, masterKey, EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB,
-    ).build()
+    private fun encrypted(file: File) = SealedStorage.file(appContext, file)
 
     override fun write(file: File, text: String) = encrypted(file).openFileOutput().use { it.write(text.toByteArray()) }
 

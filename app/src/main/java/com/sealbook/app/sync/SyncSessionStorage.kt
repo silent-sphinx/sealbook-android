@@ -1,20 +1,13 @@
 package com.sealbook.app.sync
 
 import android.content.Context
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.storage.SealedStorage
 import org.json.JSONObject
 
 class SyncSessionStorage(context: Context) {
-    private val prefs = EncryptedSharedPreferences.create(
-        SealbookSyncConstants.SESSION_PREFS,
-        MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
-        context,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private val prefs = SealedStorage.preferences(context, SealbookSyncConstants.SESSION_PREFS)
 
     /** Refused once the session's device has signed out, as work still stopping can hold the session for longer. */
     fun save(session: Session) = synchronized(lock) {

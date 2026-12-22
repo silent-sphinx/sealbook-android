@@ -1,21 +1,12 @@
 package com.sealbook.app.data.storage
 
 import android.content.Context
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.PinnedPosture
 import org.json.JSONObject
 
 class DeviceStorage(context: Context) {
-    private val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-    private val prefs = EncryptedSharedPreferences.create(
-        "sealbook_device",
-        masterKey,
-        context,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private val prefs = SealedStorage.preferences(context, "sealbook_device")
 
     fun load(): DeviceState? {
         val raw = prefs.getString("device", null) ?: return null
