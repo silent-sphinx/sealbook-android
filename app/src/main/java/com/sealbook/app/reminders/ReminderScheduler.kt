@@ -123,12 +123,16 @@ object ReminderScheduler {
         }
     }
 
-    /** Forgets every reminder, for a device that is signing out. */
+    /** Forgets every reminder and takes down those showing, for a device that is signing out. */
     fun clear(context: Context) {
         synchronized(this) {
             cleared++
             ReminderStore(context).clear()
             alarmManager(context).cancel(alarmIntent(context))
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.activeNotifications
+                .filter { it.notification.channelId == CHANNEL || it.notification.channelId == DATE_CHANNEL }
+                .forEach { manager.cancel(it.tag, it.id) }
         }
     }
 
