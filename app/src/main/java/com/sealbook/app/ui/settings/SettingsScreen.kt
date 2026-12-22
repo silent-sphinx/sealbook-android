@@ -2,6 +2,7 @@ package com.sealbook.app.ui.settings
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.AccountPasswordField
 import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
 import com.sealbook.app.ui.components.SealbookTopBar
@@ -33,7 +34,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.model.DeviceState
@@ -125,34 +125,22 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedTextField(
+                        AccountPasswordField(
                             value = currentPassword,
                             onValueChange = { currentPassword = it; passwordMessage = null },
-                            label = { Text("Current password") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = sealbookFieldColors()
+                            label = "Current password",
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                        AccountPasswordField(
                             value = newPassword,
                             onValueChange = { newPassword = it; passwordMessage = null },
-                            label = { Text("New password") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = sealbookFieldColors()
+                            label = "New password",
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                        AccountPasswordField(
                             value = confirmPassword,
                             onValueChange = { confirmPassword = it; passwordMessage = null },
-                            label = { Text("Confirm new password") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = sealbookFieldColors()
+                            label = "Confirm new password",
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         SbButton(

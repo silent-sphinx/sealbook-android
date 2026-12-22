@@ -2,6 +2,7 @@ package com.sealbook.app.ui.settings
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.AccountPasswordField
 import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
 import android.content.ClipData
@@ -33,7 +34,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -384,15 +384,11 @@ private fun RotationDialog(
                     )
                 }
                 extra?.invoke()
-                OutlinedTextField(
+                AccountPasswordField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Current password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
+                    label = "Current password",
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = sealbookFieldColors(),
                 )
                 uiState.rotationProgress?.takeIf { busy && it.second > 0 }?.let { (done, total) ->
                     Text("Re-encrypting $done of $total...", color = TextMuted, fontSize = FontSize.Caption)
