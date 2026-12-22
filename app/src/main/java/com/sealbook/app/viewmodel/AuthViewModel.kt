@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.PasswordPolicy
 import com.sealbook.app.data.PhraseGate
+import com.sealbook.app.data.SecretClipboard
 import com.sealbook.app.data.Sessions
 import com.sealbook.app.data.UnlockRules
 import com.sealbook.app.data.api.AuthClient
@@ -828,6 +829,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(isNewAccount = false) }
     }
 
+    /** The user has said the words are stored, so they are not kept here. */
+    fun phraseStored() {
+        _uiState.update { it.copy(recoveryPhrase = null) }
+    }
+
     fun lock() = lock(revokeAfter = null)
 
     /** The session is ended on the server once [revokeAfter] is done with it. */
@@ -838,7 +844,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         connectJob = null
         retryJob?.cancel()
         retryJob = null
-        _uiState.update { it.copy(currentSession = null, queuedChanges = queuedChanges()) }
+        _uiState.update { it.copy(currentSession = null, recoveryPhrase = null, queuedChanges = queuedChanges()) }
+        SecretClipboard.clearIfHeld(getApplication())
         Sessions.close(active, revokeAfter)
     }
 

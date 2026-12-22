@@ -5,11 +5,6 @@ import androidx.compose.runtime.setValue
 import com.sealbook.app.ui.components.AccountPasswordField
 import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.os.Build
-import android.os.PersistableBundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
@@ -38,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sealbook.app.data.SecretClipboard
 import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
@@ -424,13 +420,6 @@ private fun NewPhraseCard(phrase: String) {
     LaunchedEffect(copied) {
         if (copied) {
             delay(2500)
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                clipboard.clearPrimaryClip()
-            } else {
-                // clearPrimaryClip arrived in API 28; overwriting is the only way to drop the phrase before that.
-                clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
-            }
             copied = false
         }
     }
@@ -471,12 +460,7 @@ private fun NewPhraseCard(phrase: String) {
             SbButton(
                 text = if (copied) "Copied" else "Copy all",
                 onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val clip = ClipData.newPlainText("Recovery words", words.joinToString(" "))
-                    clip.description.extras = PersistableBundle().apply {
-                        putBoolean("android.content.extra.IS_SENSITIVE", true)
-                    }
-                    clipboard.setPrimaryClip(clip)
+                    SecretClipboard.copy(context, words.joinToString(" "))
                     copied = true
                 },
                 icon = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,

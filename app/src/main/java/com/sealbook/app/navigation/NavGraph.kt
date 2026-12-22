@@ -278,17 +278,21 @@ fun SealbookNavGraph(
                     }
 
                     composable(Routes.PHRASE) {
-                        PhraseScreen(
-                            phrase = uiState.recoveryPhrase ?: "",
-                            onContinue = {
-                                // A new account is set up before it is used; a recovered one
-                                // has been through this already.
-                                val next = if (uiState.isNewAccount) Routes.WELCOME else Routes.HOME
-                                navController.navigate(next) {
-                                    popUpTo(Routes.AUTH) { inclusive = true }
+                        uiState.recoveryPhrase?.let { phrase ->
+                            PhraseScreen(
+                                phrase = phrase,
+                                onContinue = {
+                                    // A new account is set up before it is used; a recovered one
+                                    // has been through this already.
+                                    val next = if (uiState.isNewAccount) Routes.WELCOME else Routes.HOME
+                                    navController.navigate(next) {
+                                        popUpTo(Routes.PHRASE) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                    authViewModel.phraseStored()
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
 
                     composable(Routes.WELCOME) {
@@ -300,6 +304,7 @@ fun SealbookNavGraph(
                                     authViewModel.welcomeFinished()
                                     navController.navigate(Routes.HOME) {
                                         popUpTo(Routes.WELCOME) { inclusive = true }
+                                        launchSingleTop = true
                                     }
                                 },
                             )

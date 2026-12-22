@@ -75,6 +75,7 @@ fun PhraseConfirmDialog(phrase: String, onConfirmed: () -> Unit, onAbandon: () -
                                 typed = typed.toMutableList().also { it[i] = value }
                             },
                             label = { Text("Word ${position + 1}") },
+                            keyboardOptions = SecretKeyboardOptions,
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             colors = sealbookFieldColors(),
