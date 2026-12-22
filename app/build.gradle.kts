@@ -112,6 +112,7 @@ dependencies {
 
     // Encrypted storage for device secrets
     implementation(libs.androidx.security.crypto)
+    implementation(libs.tink.android)
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
