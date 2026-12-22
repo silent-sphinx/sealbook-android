@@ -16,7 +16,17 @@ class SyncSessionStorage(context: Context) {
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
     )
 
-    fun save(session: Session) {
+    /** Refused once the session's device has signed out, as work still stopping can hold the session for longer. */
+    fun save(session: Session) = synchronized(lock) {
+        if (!isSignedOut(session)) write(session)
+    }
+
+    /** Saves [session] over the one stored for its device, and does nothing if that has been cleared. */
+    fun replace(session: Session) = synchronized(lock) {
+        if (load()?.state?.deviceId == session.state.deviceId) write(session)
+    }
+
+    private fun write(session: Session) {
         val state = session.state
         val value = JSONObject().apply {
             put("server", state.server)
@@ -66,7 +76,19 @@ class SyncSessionStorage(context: Context) {
         }
     }
 
-    fun clear() {
+    fun clear() = synchronized(lock) {
         prefs.edit().remove("session").apply()
+    }
+
+    companion object {
+        private val lock = Any()
+
+        /** An enrollment always makes a new device id, so this never has to be lifted. */
+        @Volatile
+        private var signedOutDevice: String? = null
+
+        fun signOut(deviceId: String) = synchronized(lock) { signedOutDevice = deviceId }
+
+        fun isSignedOut(session: Session): Boolean = session.state.deviceId == signedOutDevice
     }
 }

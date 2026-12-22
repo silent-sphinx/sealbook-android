@@ -36,6 +36,7 @@ import com.sealbook.app.data.storage.ViewSelectionStore
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.offline.ChunkCache
 import com.sealbook.app.data.offline.OfflineStore
+import com.sealbook.app.sync.SealbookContactSources
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -411,6 +412,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
         watchIdle()
+        // Earlier versions left contact sync's keys behind at sign-out, and a sign-out can be cut short.
+        if (storedDevice == null) SealbookContactSources.signOut(application, deviceId = null)
     }
 
     /**
@@ -868,6 +871,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     fun resetDevice() {
         Sessions.closed.end()
         storage.clear()
+        SealbookContactSources.signOut(getApplication(), _uiState.value.enrolledDevice?.deviceId)
         ReminderScheduler.clear(getApplication())
         ViewSelectionStore.clear()
         localCopy.clear()

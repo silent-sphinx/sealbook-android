@@ -71,11 +71,15 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
             }
             val sessions = SyncSessionStorage(context)
             val stored = sessions.load() ?: run {
-                cachedSession = null
-                vaultClient = null
+                forgetSession()
                 throw SessionUnavailableException("no stored session")
             }
-            runBlocking { fetchContacts(sessionFor(stored, sessions)) }
+            try {
+                runBlocking { fetchContacts(sessionFor(stored, sessions)) }
+            } finally {
+                // Turned off or signed out during the read, which may have cached the session after that cleared it.
+                if (sessions.load() == null) forgetSession()
+            }
         } catch (error: Throwable) {
             fail(targets.keys, error, syncResult)
             return
@@ -153,7 +157,7 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
         ) {
             return cached
         }
-        stored.persistState = { sessions.save(stored) }
+        stored.persistState = { sessions.replace(stored) }
         cachedSession = stored
         vaultClient = null
         return stored
@@ -400,13 +404,19 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
          * Kept for the life of the sync service's process so consecutive syncs
          * reuse the same [VaultClient] instead of re-fetching and re-verifying
          * every object in the vault on each run. Syncs never run in parallel
-         * (see `syncadapter.xml`), so these need no locking.
+         * (see `syncadapter.xml`), so these need no locking. [forgetSession]
+         * drops them when contact sync is turned off or the device signs out.
          */
         @Volatile
         private var cachedSession: Session? = null
 
         @Volatile
         private var vaultClient: VaultClient? = null
+
+        fun forgetSession() {
+            cachedSession = null
+            vaultClient = null
+        }
     }
 }
 
