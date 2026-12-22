@@ -3,6 +3,7 @@ package com.sealbook.app.ui.settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.sealbook.app.ui.components.AccountPasswordField
+import com.sealbook.app.ui.components.BlockScreenshots
 import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
 import com.sealbook.app.ui.components.SealbookTopBar
@@ -45,14 +46,17 @@ import com.sealbook.app.viewmodel.ContactsViewModel
 import com.sealbook.app.viewmodel.ContactsViewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-/** A page of the settings screen. [ACCOUNT] is the menu that leads to the other account pages. */
-enum class SettingsSection(val title: String) {
+/**
+ * A page of the settings screen. [ACCOUNT] is the menu that leads to the other account pages.
+ * One that [isSecret] shows or asks for a password, a phrase or a pairing code.
+ */
+enum class SettingsSection(val title: String, val isSecret: Boolean = false) {
     ACCOUNT("Account"),
-    PROFILE("Account name"),
-    PASSWORD("Password"),
+    PROFILE("Account name", isSecret = true),
+    PASSWORD("Password", isSecret = true),
     UNLOCK("Unlock"),
-    DEVICES("Devices"),
-    RECOVERY("Recovery phrase"),
+    DEVICES("Devices", isSecret = true),
+    RECOVERY("Recovery phrase", isSecret = true),
     BACKUP("Backup and restore"),
     DELETE("Delete account"),
     CONTACTS("Contacts"),
@@ -88,6 +92,7 @@ fun SettingsScreen(
     var passwordMessage by remember { mutableStateOf<String?>(null) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     val vault by VaultStore.of(session).state.collectAsState()
+    if (section.isSecret) BlockScreenshots()
     val deviceName = remember(vault.objects) { DeviceLabels.thisDeviceName(session, vault.objects) }
 
     Scaffold(
@@ -450,7 +455,7 @@ private fun AccountMenu(
             MenuRow(
                 icon = Icons.Default.Fingerprint,
                 title = "Unlock",
-                description = "Fingerprint unlock and auto-lock",
+                description = "Fingerprint unlock, auto-lock and screenshots",
                 onClick = { onOpenPage(SettingsSection.UNLOCK) },
             )
         }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.setValue
 import com.sealbook.app.ui.components.AccountPasswordField
 import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
+import com.sealbook.app.ui.components.SecretDialogProperties
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
@@ -363,6 +364,7 @@ private fun RotationDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
+        properties = SecretDialogProperties,
         shape = Radius.Lg,
         title = { Text(title, color = TextPrimary) },
         text = {

@@ -5,6 +5,7 @@ import androidx.compose.runtime.setValue
 import com.sealbook.app.ui.components.AccountPasswordField
 import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
+import com.sealbook.app.ui.components.SecretDialogProperties
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -106,6 +107,7 @@ fun DeleteAccountSection(
     if (confirming) {
         AlertDialog(
             onDismissRequest = { if (!uiState.deleting) confirming = false },
+            properties = SecretDialogProperties,
             shape = Radius.Lg,
             title = { Text("Delete account?", color = TextPrimary) },
             text = {

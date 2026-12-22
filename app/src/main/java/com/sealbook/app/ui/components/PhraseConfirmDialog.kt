@@ -41,6 +41,7 @@ fun PhraseConfirmDialog(phrase: String, onConfirmed: () -> Unit, onAbandon: () -
 
     AlertDialog(
         onDismissRequest = onAbandon,
+        properties = SecretDialogProperties,
         shape = Radius.Lg,
         title = { Text("Your new recovery words", color = TextPrimary) },
         text = {

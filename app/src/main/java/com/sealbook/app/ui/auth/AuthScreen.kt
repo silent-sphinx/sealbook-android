@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
+import com.sealbook.app.ui.components.BlockScreenshots
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AuthUiState
 import javax.crypto.Cipher
@@ -51,6 +52,7 @@ fun AuthScreen(
     onBiometricUnlock: (Cipher) -> Unit = {},
     onBiometricError: (String?) -> Unit = {},
 ) {
+    BlockScreenshots()
     var mode by remember { mutableStateOf("register") } // "register" or "signin"
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }

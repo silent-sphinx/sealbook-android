@@ -3,7 +3,9 @@ package com.sealbook.app
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -18,6 +20,7 @@ import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.storage.ThemeModeStore
 import com.sealbook.app.navigation.SealbookNavGraph
 import com.sealbook.app.transfers.TransferService
+import com.sealbook.app.ui.components.GuardScreenshots
 import com.sealbook.app.ui.theme.SealbookTheme
 import com.sealbook.app.viewmodel.AuthViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,9 +52,14 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Before anything is drawn. GuardScreenshots lifts it if the user allows screenshots.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // The recent apps list would go on showing the vault after a lock.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
         if (savedInstanceState == null && intent.action == ACTION_DRIVE) driveWanted.value = true
 
         setContent {
+            GuardScreenshots(window)
             // The accent is an account setting, so it arrives with the vault
             // rather than at startup, and re-tints the tree when it does.
             val settings by AccountSettingsStore.settings.collectAsState()

@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sealbook.app.ui.auth.BiometricAvailability
 import com.sealbook.app.ui.auth.biometricAvailability
 import com.sealbook.app.ui.auth.rememberBiometricLauncher
+import com.sealbook.app.ui.components.SecretDialogProperties
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Danger
@@ -140,6 +141,7 @@ fun FingerprintUnlockSection(authViewModel: AuthViewModel) {
         var password by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { passwordPrompt = false },
+            properties = SecretDialogProperties,
             title = { Text("Confirm your password", color = TextPrimary) },
             text = {
                 Column {

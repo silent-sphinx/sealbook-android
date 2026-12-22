@@ -2,6 +2,7 @@ package com.sealbook.app.ui.auth
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.BlockScreenshots
 import com.sealbook.app.ui.components.SbButton
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -37,6 +38,7 @@ fun PhraseScreen(
     val context = LocalContext.current
     val words = remember(phrase) { phrase.trim().split(Regex("\\s+")) }
     var confirmed by remember { mutableStateOf(false) }
+    BlockScreenshots()
 
     Column(
         modifier = Modifier

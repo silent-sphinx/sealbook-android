@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.text.InputType
 import android.util.Base64
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inspector.WindowInspector
 import androidx.activity.compose.setContent
@@ -154,6 +155,15 @@ class SecretEntryInstrumentedTest {
             val description = it.getSystemService(ClipboardManager::class.java).primaryClipDescription
             assertNotNull("nothing copied", description)
             assertTrue("not marked sensitive", description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
+        }
+    }
+
+    @Test
+    fun theWordsCannotBeCaptured() {
+        register()
+        awaitText(PHRASE_PAGE)
+        scenario.onActivity {
+            assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
         }
     }
 

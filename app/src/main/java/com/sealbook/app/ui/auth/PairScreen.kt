@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sealbook.app.ui.components.BlockScreenshots
 import com.sealbook.app.ui.components.PairingQrCode
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PairState
@@ -50,6 +51,7 @@ fun PairScreen(
     onFinishLogin: (password: String) -> Unit,
     onCancel: () -> Unit
 ) {
+    BlockScreenshots()
     var password by remember { mutableStateOf("") }
     val clipboard = LocalClipboard.current
     val context = LocalContext.current

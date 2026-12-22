@@ -58,6 +58,7 @@ import com.sealbook.app.ui.settings.CalendarSettingsScreen
 import com.sealbook.app.ui.settings.ContactSyncScreen
 import com.sealbook.app.ui.settings.FeaturesSettingsScreen
 import com.sealbook.app.ui.settings.FingerprintUnlockSection
+import com.sealbook.app.ui.settings.ScreenshotSection
 import com.sealbook.app.ui.settings.NotesSettingsScreen
 import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.ui.settings.SettingsMenuScreen
@@ -638,6 +639,7 @@ private fun AccountSettingsRoute(
         unlockSection = {
             FingerprintUnlockSection(authViewModel)
             AutoLockSection(authViewModel)
+            ScreenshotSection()
         }
     )
 }
