@@ -3,6 +3,8 @@ package com.sealbook.app.data.api
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.PinnedPosture
 import com.sealbook.app.data.model.Session
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.SafetySeverity
 import uniffi.sealbook_android.ServerCertificate
@@ -271,6 +273,22 @@ class AuthClient(
         savePosture(server, posture)
         pinAfterSignIn(server)
         return session
+    }
+
+    /**
+     * Checks [password] with a sign-in, and ends the session it opened, which
+     * nothing else would. Returns the state to store, for the pins it moved.
+     */
+    suspend fun checkPassword(state: DeviceState, password: String): DeviceState {
+        val session = login(state, password)
+        withContext(NonCancellable) {
+            try {
+                api.revokeSession(state.server, session.token)
+            } catch (_: Exception) {
+                // The password was right all the same, and the server expires an unused token on its own.
+            }
+        }
+        return session.state.copy(sessionToken = null)
     }
 
     /**

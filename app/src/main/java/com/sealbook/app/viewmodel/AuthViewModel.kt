@@ -930,7 +930,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(biometric = it.biometric.copy(isBusy = true, message = null, isError = false)) }
             try {
-                withContext(Dispatchers.IO) { persisting(auth.login(device, password)) }
+                withContext(Dispatchers.IO) { storage.save(auth.checkPassword(device, password)) }
                 if (SignedOutDevice.matches(device.deviceId)) return@launch
                 pendingBiometricPassword = password
                 _uiState.update {
