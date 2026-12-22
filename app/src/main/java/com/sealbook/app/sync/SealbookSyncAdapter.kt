@@ -77,7 +77,7 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
             try {
                 runBlocking { fetchContacts(sessionFor(stored, sessions)) }
             } finally {
-                // Turned off or signed out during the read, which may have cached the session after that cleared it.
+                // Locked, turned off or signed out during the read, which may have cached the session after that cleared it.
                 if (sessions.load() == null) forgetSession()
             }
         } catch (error: Throwable) {
@@ -132,7 +132,7 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
     private fun describe(error: Throwable): String = when {
         error is SecurityException -> "Contacts permission was removed. Grant it again to resume syncing."
         error is SessionUnavailableException ->
-            "This device's sync session is missing. Open Sealbook and unlock to resume syncing."
+            "Sealbook is locked. Unlock it and open Contacts to resume syncing."
         error is ApiError && (error.status == 401 || error.status == 403) ->
             "The server rejected this device's session. Unlock Sealbook to refresh it."
         error is InterruptedException -> "The sync was cancelled before it finished."
@@ -405,7 +405,7 @@ class SealbookSyncAdapter(context: Context, autoInitialize: Boolean) :
          * reuse the same [VaultClient] instead of re-fetching and re-verifying
          * every object in the vault on each run. Syncs never run in parallel
          * (see `syncadapter.xml`), so these need no locking. [forgetSession]
-         * drops them when contact sync is turned off or the device signs out.
+         * drops them at a lock, and when contact sync is turned off.
          */
         @Volatile
         private var cachedSession: Session? = null

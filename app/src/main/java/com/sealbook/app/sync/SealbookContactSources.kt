@@ -84,10 +84,19 @@ object SealbookContactSources {
             .toMap()
     }
 
+    /** Drops the keys contact sync holds. Its contacts stay on the phone, and an unlock can sync them again. */
+    fun forgetSession(context: Context) {
+        try {
+            // First, as a sync that ends after this sees it and drops its own copy.
+            SyncSessionStorage(context).clear()
+        } finally {
+            SealbookSyncAdapter.forgetSession()
+        }
+    }
+
     fun disable(context: Context) {
         // The keys go first, so that nothing below can fail and leave them behind.
-        SyncSessionStorage(context).clear()
-        SealbookSyncAdapter.forgetSession()
+        forgetSession(context)
         synchronized(this) {
             accounts(context).forEach { removeAccount(context, it) }
             ContactSyncStatus.clear(context)

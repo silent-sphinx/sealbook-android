@@ -10,9 +10,9 @@ import org.json.JSONObject
 class SyncSessionStorage(context: Context) {
     private val prefs = SealedStorage.preferences(context, SealbookSyncConstants.SESSION_PREFS)
 
-    /** Does nothing for a device that has signed out. */
+    /** Does nothing for a session that has been locked or a device that has signed out. */
     fun save(session: Session) = synchronized(lock) {
-        if (!SignedOutDevice.matches(session.state.deviceId)) write(session)
+        if (!session.closed && !SignedOutDevice.matches(session.state.deviceId)) write(session)
     }
 
     /** Saves [session] over the one stored for its device, and does nothing if that has been cleared. */

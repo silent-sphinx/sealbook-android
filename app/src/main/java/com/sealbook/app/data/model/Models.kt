@@ -83,6 +83,10 @@ data class Session(
      */
     var offline: Boolean = false
 
+    /** Set once the session is locked, so that work it left running cannot store its keys again. */
+    @Volatile
+    var closed: Boolean = false
+
     /**
      * Where the vault copy and the queued writes are kept. Wired by whoever owns
      * durable storage, as [persistState] is; unset, they last as long as the

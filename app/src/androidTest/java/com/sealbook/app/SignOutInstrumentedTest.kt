@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.provider.ContactsContract.RawContacts
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.sealbook.app.data.Sessions
 import com.sealbook.app.data.drive.UploadStore
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.DeviceState
@@ -158,6 +159,32 @@ class SignOutInstrumentedTest {
 
         assertNull(SyncSessionStorage(app).load())
         assertFalse(SealbookContactSources.isEnabled(app))
+    }
+
+    @Test
+    fun aLockForgetsTheSyncKeysAndKeepsTheContacts() {
+        val account = syncContacts()
+        assertNotNull(SyncSessionStorage(app).load())
+
+        Sessions.close(session)
+
+        assertNull(SyncSessionStorage(app).load())
+        assertTrue(SealbookContactSources.isEnabled(app))
+        assertEquals(1, SealbookContactSources.deviceContactCount(app, account))
+    }
+
+    @Test
+    fun workLeftFromALockedSessionCannotSaveTheSyncKeys() {
+        syncContacts()
+        Sessions.close(session)
+
+        SealbookContactSources.syncNow(app, session)
+        SealbookContactSources.enable(app, session, listOf(book))
+        assertNull(SyncSessionStorage(app).load())
+
+        val unlocked = sessionOf(session.state.deviceId)
+        SealbookContactSources.syncNow(app, unlocked)
+        assertNotNull(SyncSessionStorage(app).load())
     }
 
     @Test
