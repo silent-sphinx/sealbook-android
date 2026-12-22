@@ -91,6 +91,8 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    // Only to check that what released builds stored with it still opens.
+    androidTestImplementation(libs.androidx.security.crypto)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
@@ -111,7 +113,6 @@ dependencies {
     ksp(libs.moshi.codegen)
 
     // Encrypted storage for device secrets
-    implementation(libs.androidx.security.crypto)
     implementation(libs.tink.android)
 
     // Coroutines

@@ -1,7 +1,6 @@
 package com.sealbook.app
 
 import android.app.Application
-import androidx.security.crypto.MasterKeys
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sealbook.app.data.calendar.ReminderEntry
@@ -96,8 +95,9 @@ class LostKeyInstrumentedTest {
     }
 
     private fun loseTheKey() {
-        val alias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+        val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        assertTrue(keys.containsAlias(MASTER_KEY))
+        keys.deleteEntry(MASTER_KEY)
     }
 
     @Test
@@ -154,5 +154,9 @@ class LostKeyInstrumentedTest {
         assertEquals(setOf("book"), ViewSelectionStore.load(session, ViewSelectionStore.CONTACT_BOOKS))
         assertNotNull(OfflineStore(app).loadVault())
         assertEquals(emptyOutbox(), OfflineStore(app).loadOutbox())
+    }
+
+    private companion object {
+        const val MASTER_KEY = "_androidx_security_master_key_"
     }
 }
