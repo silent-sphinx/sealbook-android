@@ -19,10 +19,11 @@ import uniffi.sealbook_android.HttpClient
  *
  * One consequence worth knowing: `network_security_config.xml` no longer governs
  * the app's own traffic, because that file configures the platform stack. The
- * trust anchors are set here instead: the bundled public roots, the device's
- * system CAs only, the debug build's development certificate, and a [CustomCa]
- * the user chose in the app for the current server. CAs installed in the device's
- * user or MDM store are left out, so one cannot intercept the sync connection.
+ * trust anchors are set here instead: a [CustomCa] the user chose in the app for
+ * the current server, and nothing else, or without one the bundled public roots,
+ * the device's system CAs only, and the debug build's development certificate.
+ * CAs installed in the device's user or MDM store are left out, so one cannot
+ * intercept the sync connection.
  */
 object SealbookHttp {
 
@@ -88,8 +89,13 @@ object SealbookHttp {
                 .also { attachmentClient = it }
         }
 
-    // Kept apart from the device roots so the native client can tell a server the
-    // user vouched for from one a public authority vouches for.
+    /**
+     * A client that leaves a chosen CA out, to ask whether a server that CA does
+     * not vouch for has moved to a public certificate. Only for a request that
+     * carries nothing private.
+     */
+    fun publicClient(): HttpClient = HttpClient(null, deviceRoots(), emptyList(), TIMEOUT_SECONDS)
+
     private fun chosenRoots(): List<ByteArray> = customCa?.der.orEmpty()
 
     private fun deviceRoots(): List<ByteArray> = runCatching {

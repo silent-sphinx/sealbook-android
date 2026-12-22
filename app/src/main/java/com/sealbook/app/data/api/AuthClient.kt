@@ -94,7 +94,11 @@ class AuthClient(
      * succeeded.
      */
     private suspend fun preflight(server: String): PinnedPosture {
-        val profileJson = api.cryptoProfile(server)
+        val profileJson = try {
+            api.cryptoProfile(server)
+        } catch (error: ApiError) {
+            throw movedToPublic(server, error) ?: error
+        }
         val pinned = loadPosture(server)
         val verdict = serverSafetyCheck(profileJson, pinned?.pqRequired, pinned?.deviceProof)
         if (verdict.fatal) {
@@ -109,6 +113,19 @@ class AuthClient(
             throw CertificateChangedException(it)
         }
         return acceptedPosture(profileJson)
+    }
+
+    /**
+     * A chosen CA is the only thing trusted for its server, so one that moved to
+     * a public certificate is refused like any other. Tells the two apart, so
+     * the person is asked about the move rather than left with a refusal.
+     */
+    private suspend fun movedToPublic(server: String, error: ApiError): CertificateChangedException? {
+        if (!error.isCertificateProblem || !hasChosenCa(server)) return null
+        val seen = api.publicCertificate(server) ?: return null
+        return CertificateChangedException(
+            CertificateChange(server, seen.fingerprint, CertificateChange.Kind.CHOSEN_NOW_PUBLIC),
+        )
     }
 
     /**

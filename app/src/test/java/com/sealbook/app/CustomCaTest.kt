@@ -7,20 +7,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
+internal val TEST_CA_PEM = """
+    -----BEGIN CERTIFICATE-----
+    MIIBbDCCARKgAwIBAgIUai88QCPfCUny3GbWLt9NmjDCP6UwCgYIKoZIzj0EAwIw
+    GzEZMBcGA1UEAwwQU2VhbGJvb2sgVGVzdCBDQTAgFw0yNjExMTkxMjIzNDBaGA8y
+    MTI2MTAyNjEyMjM0MFowGzEZMBcGA1UEAwwQU2VhbGJvb2sgVGVzdCBDQTBZMBMG
+    ByqGSM49AgEGCCqGSM49AwEHA0IABC9Od1AdHN/Z4fEtkbbs/oBg09qGSVMjLkjp
+    VHfWB6Y8y6OWIILcwq1swEOsd23Df3ueJwnsGN/tqkxV42d/V3mjMjAwMB0GA1Ud
+    DgQWBBSZ3v42WYrn2gMw9BLE1efd2GF5LTAPBgNVHRMBAf8EBTADAQH/MAoGCCqG
+    SM49BAMCA0gAMEUCIB4zSacgbLV+NpYAKR6Jv6KxebLAr2NBNnPH6Goz7FaRAiEA
+    nzFIRXjif3OPkUbXSgv0LEr9/IULDju2+B2gl50bWwA=
+    -----END CERTIFICATE-----
+""".trimIndent() + "\n"
+
 class CustomCaTest {
 
-    private val pem = """
-        -----BEGIN CERTIFICATE-----
-        MIIBbDCCARKgAwIBAgIUai88QCPfCUny3GbWLt9NmjDCP6UwCgYIKoZIzj0EAwIw
-        GzEZMBcGA1UEAwwQU2VhbGJvb2sgVGVzdCBDQTAgFw0yNjExMTkxMjIzNDBaGA8y
-        MTI2MTAyNjEyMjM0MFowGzEZMBcGA1UEAwwQU2VhbGJvb2sgVGVzdCBDQTBZMBMG
-        ByqGSM49AgEGCCqGSM49AwEHA0IABC9Od1AdHN/Z4fEtkbbs/oBg09qGSVMjLkjp
-        VHfWB6Y8y6OWIILcwq1swEOsd23Df3ueJwnsGN/tqkxV42d/V3mjMjAwMB0GA1Ud
-        DgQWBBSZ3v42WYrn2gMw9BLE1efd2GF5LTAPBgNVHRMBAf8EBTADAQH/MAoGCCqG
-        SM49BAMCA0gAMEUCIB4zSacgbLV+NpYAKR6Jv6KxebLAr2NBNnPH6Goz7FaRAiEA
-        nzFIRXjif3OPkUbXSgv0LEr9/IULDju2+B2gl50bWwA=
-        -----END CERTIFICATE-----
-    """.trimIndent() + "\n"
+    private val pem = TEST_CA_PEM
 
     // From `openssl x509 -noout -fingerprint -sha256`, which is also how the server logs it.
     private val fingerprint =

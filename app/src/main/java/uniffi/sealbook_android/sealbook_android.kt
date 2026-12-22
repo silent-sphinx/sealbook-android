@@ -962,7 +962,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sealbook_android_checksum_method_httpclient_server_certificate() and 0xFFFF) != 59120) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 54632) {
+    if ((lib.uniffi_sealbook_android_checksum_constructor_httpclient_new() and 0xFFFF) != 10381) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1444,11 +1444,12 @@ open class HttpClient: Disposable, AutoCloseable, HttpClientInterface
         this.cleanable = null
     }
     /**
-     * Trusts the public roots, plus `extra_trust_pem` (a development server's
-     * certificate, debug builds only), `platform_roots`, the DER certificates
-     * of the device's own trust store, and `chosen_roots`, the DER of a
-     * certificate the user chose for the server. Only the public and platform
-     * roots make a certificate count as publicly trusted.
+     * Trusts only `chosen_roots`, the DER of the certificates the user chose
+     * for the server, when there are any. Otherwise trusts the public roots,
+     * plus `extra_trust_pem` (a development server's certificate, debug builds
+     * only) and `platform_roots`, the DER certificates of the device's own
+     * trust store. Only the public and platform roots make a certificate count
+     * as publicly trusted.
      */
     constructor(`extraTrustPem`: kotlin.String?, `platformRoots`: List<kotlin.ByteArray>, `chosenRoots`: List<kotlin.ByteArray>, `timeoutSeconds`: kotlin.UInt) :
         this(UniffiWithHandle, 
