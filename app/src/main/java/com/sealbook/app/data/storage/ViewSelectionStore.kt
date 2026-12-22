@@ -1,7 +1,6 @@
 package com.sealbook.app.data.storage
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.util.Log
 import com.sealbook.app.data.model.Session
 
@@ -22,7 +21,7 @@ object ViewSelectionStore {
     const val SHOWN_ARCHIVED_CALENDARS = "shown_archived_calendars"
 
     @Volatile
-    private var prefs: SharedPreferences? = null
+    private var prefs: SealedPreferences? = null
 
     fun init(context: Context) {
         prefs = try {

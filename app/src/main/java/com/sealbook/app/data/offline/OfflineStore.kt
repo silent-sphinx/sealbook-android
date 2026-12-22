@@ -1,7 +1,7 @@
 package com.sealbook.app.data.offline
 
 import android.content.Context
-import androidx.security.crypto.EncryptedFile
+import com.sealbook.app.data.storage.SealedFile
 import com.sealbook.app.data.storage.SealedStorage
 import uniffi.sealbook_core.LocalVault
 import uniffi.sealbook_core.Outbox
@@ -87,7 +87,7 @@ class OfflineStore(context: Context) : OfflinePersistence {
     /** The snapshot this store replaced. */
     private val legacyFile = File(appContext.filesDir, "vault-snapshot.json.enc")
 
-    private fun encrypted(file: File): EncryptedFile = SealedStorage.file(appContext, file)
+    private fun encrypted(file: File): SealedFile = SealedStorage.file(appContext, file)
 
     private val stagingDir = File(appContext.filesDir, "offline-staging")
     private val openedIn = generation
