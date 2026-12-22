@@ -32,6 +32,7 @@ import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.data.storage.AutoLockStore
 import com.sealbook.app.data.storage.BiometricUnlockStore
 import com.sealbook.app.data.storage.DeviceStorage
+import com.sealbook.app.data.storage.SignedOutDevice
 import com.sealbook.app.data.storage.ViewSelectionStore
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.offline.ChunkCache
@@ -196,7 +197,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private fun rememberPassword(state: DeviceState, password: String) {
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                storage.savePasswordCheck(passwordCheckSeal(password, UnlockRules.checkContext(state)))
+                storage.savePasswordCheck(state.deviceId, passwordCheckSeal(password, UnlockRules.checkContext(state)))
             } catch (t: Throwable) {
                 Log.w("SealbookAuth", "the password check could not be stored", t)
             }
@@ -344,7 +345,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = reconnect()
     }
-    private val localCopy = OfflineStore(application)
+    /** Replaced at a sign-out, which closes it to whatever the last session still has running. */
+    @Volatile
+    private var localCopy = OfflineStore(application)
 
     /** Shared by every session of the account, and replaced once a sign-out has closed it. */
     private var openChunks: ChunkCache? = null
@@ -414,7 +417,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         watchIdle()
         if (storedDevice == null) {
             // Earlier versions left contact sync's keys behind at sign-out, and a sign-out can be cut short.
-            SealbookContactSources.signOut(application, deviceId = null)
+            SealbookContactSources.signOut(application)
             // A restored copy cannot be read, and an unreadable queue would fail the next sign-in.
             localCopy.clear()
         }
@@ -625,6 +628,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Shows [session], and signs in behind it when it opened from the vault copy. */
     private fun showSession(session: Session, password: String) {
+        if (SignedOutDevice.matches(session.state.deviceId)) {
+            // Signed out while the server was answering, so the session is not wanted.
+            _uiState.update { it.copy(isLoading = false) }
+            if (!session.offline) revoke(session)
+            return
+        }
         // Before this one touches the vault or the uploads, which the two would share.
         Sessions.closed.end()
         _uiState.update { it.copy(isLoading = false, currentSession = session, offlineNotice = null) }
@@ -825,6 +834,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private fun lock(revokeAfter: Job?) {
         val active = _uiState.value.currentSession
         reconnectPassword = null
+        // Left to finish, so that the session it opens at the server can be ended.
         connectJob = null
         retryJob?.cancel()
         retryJob = null
@@ -874,11 +884,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetDevice() {
         Sessions.closed.end()
+        _uiState.value.enrolledDevice?.let { SignedOutDevice.mark(it.deviceId) }
         storage.clear()
-        SealbookContactSources.signOut(getApplication(), _uiState.value.enrolledDevice?.deviceId)
+        SealbookContactSources.signOut(getApplication())
         ReminderScheduler.clear(getApplication())
         ViewSelectionStore.clear()
-        localCopy.clear()
+        localCopy.signOut()
+        localCopy = OfflineStore(getApplication())
         forgetDriveChunks()
         com.sealbook.app.data.drive.DriveTransfers.forgetSaved()
         reconnectPassword = null
@@ -916,6 +928,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(biometric = it.biometric.copy(isBusy = true, message = null, isError = false)) }
             try {
                 withContext(Dispatchers.IO) { persisting(auth.login(device, password)) }
+                if (SignedOutDevice.matches(device.deviceId)) return@launch
                 pendingBiometricPassword = password
                 _uiState.update {
                     it.copy(biometric = it.biometric.copy(isBusy = false, awaitingPrompt = true))

@@ -4,14 +4,15 @@ import android.content.Context
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.storage.SealedStorage
+import com.sealbook.app.data.storage.SignedOutDevice
 import org.json.JSONObject
 
 class SyncSessionStorage(context: Context) {
     private val prefs = SealedStorage.preferences(context, SealbookSyncConstants.SESSION_PREFS)
 
-    /** Refused once the session's device has signed out, as work still stopping can hold the session for longer. */
+    /** Does nothing for a device that has signed out. */
     fun save(session: Session) = synchronized(lock) {
-        if (!isSignedOut(session)) write(session)
+        if (!SignedOutDevice.matches(session.state.deviceId)) write(session)
     }
 
     /** Saves [session] over the one stored for its device, and does nothing if that has been cleared. */
@@ -73,15 +74,7 @@ class SyncSessionStorage(context: Context) {
         prefs.edit().remove("session").apply()
     }
 
-    companion object {
-        private val lock = Any()
-
-        /** An enrollment always makes a new device id, so this never has to be lifted. */
-        @Volatile
-        private var signedOutDevice: String? = null
-
-        fun signOut(deviceId: String) = synchronized(lock) { signedOutDevice = deviceId }
-
-        fun isSignedOut(session: Session): Boolean = session.state.deviceId == signedOutDevice
+    private companion object {
+        val lock = Any()
     }
 }

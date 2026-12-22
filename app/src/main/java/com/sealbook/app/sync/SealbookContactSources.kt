@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.storage.SignedOutDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +35,7 @@ object SealbookContactSources {
         addressBooks: List<AddressBook>,
         selectedBookIds: Set<String> = addressBooks.map { it.id }.toSet()
     ) {
-        if (!hasWriteContactsPermission(context) || SyncSessionStorage.isSignedOut(session)) return
+        if (!hasWriteContactsPermission(context) || SignedOutDevice.matches(session.state.deviceId)) return
 
         val accountManager = AccountManager.get(context)
         storeSession(context, session)
@@ -94,12 +95,10 @@ object SealbookContactSources {
     }
 
     /**
-     * Forgets contact sync for a device that has signed out, or for whichever one
-     * left it behind when [deviceId] is null. Runs behind the caller, as removing
-     * many contacts takes seconds.
+     * Forgets contact sync for a device that has signed out. Runs behind the
+     * caller, as removing many contacts takes seconds.
      */
-    fun signOut(context: Context, deviceId: String?) {
-        deviceId?.let(SyncSessionStorage::signOut)
+    fun signOut(context: Context) {
         scope.launch {
             try {
                 disable(context)

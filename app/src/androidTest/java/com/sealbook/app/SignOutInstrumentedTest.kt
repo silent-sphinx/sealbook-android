@@ -12,6 +12,7 @@ import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.offline.OfflineStore
+import com.sealbook.app.data.offline.OutboxStorageException
 import com.sealbook.app.data.offline.emptyOutbox
 import com.sealbook.app.data.offline.emptyVault
 import com.sealbook.app.data.storage.BiometricUnlockStore
@@ -25,11 +26,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
@@ -117,7 +120,7 @@ class SignOutInstrumentedTest {
     fun signingOutEmptiesEveryStoreThatHoldsKeys() {
         val device = DeviceStorage(app)
         device.save(session.state)
-        device.savePasswordCheck("check")
+        device.savePasswordCheck(session.state.deviceId, "check")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(32), "AES"))
         val biometrics = BiometricUnlockStore(app)
@@ -168,6 +171,41 @@ class SignOutInstrumentedTest {
         sessions.replace(session)
 
         assertNull(sessions.load())
+    }
+
+    @Test
+    fun workLeftFromASignedOutSessionStoresNothing() {
+        val device = DeviceStorage(app)
+        device.save(session.state)
+        val offline = OfflineStore(app)
+        viewModel().signOutOnMain()
+
+        device.save(session.state)
+        device.savePasswordCheck(session.state.deviceId, "check")
+
+        assertNull(device.load())
+        assertNull(device.loadPasswordCheck())
+        assertFalse(offline.saveVault(emptyVault()))
+        assertThrows(OutboxStorageException::class.java) { offline.saveOutbox(emptyOutbox()) }
+        assertThrows(IOException::class.java) { offline.saveSealed { it.write("rows".toByteArray()) } }
+        assertFalse(offline.hasVault)
+        assertTrue(OfflineStore(app).saveVault(emptyVault()))
+    }
+
+    @Test
+    fun aSnapshotBeingWrittenDuringASignOutIsDropped() {
+        DeviceStorage(app).save(session.state)
+        val offline = OfflineStore(app)
+        val viewModel = viewModel()
+
+        assertThrows(IOException::class.java) {
+            offline.saveSealed {
+                it.write("rows".toByteArray())
+                viewModel.signOutOnMain()
+            }
+        }
+
+        assertNull(OfflineStore(app).readSealed { it.readBytes() })
     }
 
     @Test

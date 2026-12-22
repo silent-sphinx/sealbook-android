@@ -90,6 +90,7 @@ class OfflineStore(context: Context) : OfflinePersistence {
     private fun encrypted(file: File): EncryptedFile = SealedStorage.file(appContext, file)
 
     private val stagingDir = File(appContext.filesDir, "offline-staging")
+    private val openedIn = generation
 
     private fun decrypt(file: File): String =
         encrypted(file).openFileInput().use { it.readBytes().toString(Charsets.UTF_8) }
@@ -126,19 +127,24 @@ class OfflineStore(context: Context) : OfflinePersistence {
     private fun write(file: File, text: String) = write(file) { it.write(text.toByteArray(Charsets.UTF_8)) }
 
     private fun write(file: File, body: (OutputStream) -> Unit) {
+        refuseIfClosed()
         stagingDir.mkdirs()
         val next = File(stagingDir, file.name)
         if (next.exists()) next.delete()
         try {
             encrypted(next).openFileOutput().use(body)
+            synchronized(lock) {
+                refuseIfClosed()
+                if (!next.renameTo(file)) throw IOException("could not replace ${file.name}")
+            }
         } catch (t: Throwable) {
             next.delete()
             throw t
         }
-        if (!next.renameTo(file)) {
-            next.delete()
-            throw IOException("could not replace ${file.name}")
-        }
+    }
+
+    private fun refuseIfClosed() {
+        if (openedIn != generation) throw IOException("this device has signed out")
     }
 
     override val hasVault: Boolean get() = vaultFile.exists()
@@ -185,5 +191,23 @@ class OfflineStore(context: Context) : OfflinePersistence {
         runCatching { vaultFile.delete() }
         runCatching { outboxFile.delete() }
         runCatching { legacyFile.delete() }
+        runCatching { stagingDir.deleteRecursively() }
+    }
+
+    /**
+     * Clears what is kept and closes every store opened so far, for a device that
+     * is signing out. A read or a write still running can hold one for longer, and
+     * would otherwise store the vault again.
+     */
+    fun signOut() = synchronized(lock) {
+        generation++
+        clear()
+    }
+
+    private companion object {
+        val lock = Any()
+
+        @Volatile
+        var generation = 0
     }
 }
