@@ -24,7 +24,6 @@ import com.sealbook.app.data.api.SealbookHttp
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.api.JoinPairing
 import com.sealbook.app.data.api.PairJoinStep
-import com.sealbook.app.data.api.pairJoin
 import com.sealbook.app.data.api.pairJoinStep
 import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.model.DeviceState
@@ -55,7 +54,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_android.*
 import uniffi.sealbook_core.CoreDeviceSecrets
-import uniffi.sealbook_core.newDevice
 import uniffi.sealbook_core.CoreRosterPin
 import javax.crypto.Cipher
 
@@ -653,14 +651,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 withContext(Dispatchers.IO) {
                     val server = _uiState.value.serverUrl
-                    // One generator for every new device, whether it arrives by
-                    // registering, recovering or pairing, so the three cannot
-                    // drift apart again.
-                    val newDevice = newDevice()
                     // Core signs the enrollment and starts this device's half of
                     // the pairing's CPace run, whose password is the code's last
                     // five words. Only the first three reach the server.
-                    val joined = pairJoin(api, server, cleanUsername, newDevice)
+                    val joined = auth.startPairing(server, cleanUsername)
 
                     _uiState.update {
                         it.copy(
@@ -678,7 +672,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     pollPairStatus(server, joined)
                 }
             } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Pairing request failed") }
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = t.message ?: "Pairing request failed", certificateChange = t.certificateChange())
+                }
             }
         }
     }

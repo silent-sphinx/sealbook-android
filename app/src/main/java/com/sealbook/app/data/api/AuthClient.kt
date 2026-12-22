@@ -257,6 +257,17 @@ class AuthClient(
     }
 
     /**
+     * Asks to join [username]'s account with a freshly generated device. The
+     * posture is not pinned here: the [login] that finishes the pairing does that.
+     */
+    suspend fun startPairing(server: String, username: String): JoinPairing {
+        preflight(server)
+        // One generator for every new device, whether it arrives by registering,
+        // recovering or pairing, so the three cannot drift apart again.
+        return pairJoin(api, server, username, account { newDevice() })
+    }
+
+    /**
      * Changes the account password. The password wraps nothing, so nothing is
      * re-wrapped: the request is the new verifier, signed so a stolen token cannot
      * substitute one.
