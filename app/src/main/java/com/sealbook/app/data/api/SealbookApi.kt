@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.HttpClient
+import uniffi.sealbook_android.HttpException
 import uniffi.sealbook_android.ServerCertificate
 import uniffi.sealbook_core.AuthRequest
 
@@ -46,11 +47,17 @@ internal fun transportError(t: Throwable): ApiError {
  *  * account mutations are authorised by a device signature over a server-issued
  *    challenge rather than by how recently the session was created.
  */
-class SealbookApi(private val injected: HttpClient? = null) {
+class SealbookApi(
+    private val injected: HttpClient? = null,
+    private val publicClient: () -> HttpClient = SealbookHttp::publicClient,
+) {
     // Looked up per request, since choosing a custom CA replaces the shared client.
     private val client: HttpClient get() = injected ?: SealbookHttp.client()
 
     private fun fail(text: String, status: Int): Nothing {
+        if (status in 300..399) {
+            throw ApiError("The server redirects to another address. Enter that address in the server settings.", status)
+        }
         val message = try {
             JSONObject(text).optString("error", text)
         } catch (_: Exception) {
@@ -130,6 +137,21 @@ class SealbookApi(private val injected: HttpClient? = null) {
      * compare. Read right after [cryptoProfile], whose handshake captured it.
      */
     fun serverCertificate(): ServerCertificate? = client.serverCertificate()
+
+    /**
+     * The certificate [server] presents if a public authority vouches for it,
+     * or null. Asks for the crypto profile, which says nothing about the
+     * account, without trusting a chosen CA.
+     */
+    suspend fun publicCertificate(server: String): ServerCertificate? = withContext(Dispatchers.IO) {
+        try {
+            val probe = publicClient()
+            probe.request("GET", "$server/health/crypto", null, null)
+            probe.serverCertificate()?.takeIf { it.publiclyTrusted }
+        } catch (_: HttpException) {
+            null
+        }
+    }
 
     // -- Registration, login, recovery and account operations --
 

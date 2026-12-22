@@ -2,14 +2,15 @@ package com.sealbook.app.ui.settings
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.AccountPasswordField
 import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
+import com.sealbook.app.ui.components.SecretDialogProperties
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.DeviceState
@@ -50,14 +51,10 @@ fun AccountNameSection(
             modifier = Modifier.fillMaxWidth(),
             colors = sealbookFieldColors(),
         )
-        OutlinedTextField(
+        AccountPasswordField(
             value = password,
             onValueChange = { password = it; viewModel.clearAccountErrors() },
-            label = { Text("Current password") },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            colors = sealbookFieldColors(),
+            label = "Current password",
         )
         SbButton(
             text = if (uiState.renaming) "Changing..." else "Change account name",
@@ -110,6 +107,7 @@ fun DeleteAccountSection(
     if (confirming) {
         AlertDialog(
             onDismissRequest = { if (!uiState.deleting) confirming = false },
+            properties = SecretDialogProperties,
             shape = Radius.Lg,
             title = { Text("Delete account?", color = TextPrimary) },
             text = {
@@ -134,14 +132,10 @@ fun DeleteAccountSection(
                         modifier = Modifier.fillMaxWidth(),
                         colors = sealbookFieldColors(),
                     )
-                    OutlinedTextField(
+                    AccountPasswordField(
                         value = password,
                         onValueChange = { password = it; viewModel.clearAccountErrors() },
-                        label = { Text("Current password") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = sealbookFieldColors(),
+                        label = "Current password",
                     )
                     uiState.deleteError?.let {
                         Text(it, color = Danger, style = MaterialTheme.typography.bodySmall)

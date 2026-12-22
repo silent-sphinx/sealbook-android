@@ -1,10 +1,8 @@
 package com.sealbook.app.reminders
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import com.sealbook.app.data.calendar.ReminderEntry
+import com.sealbook.app.data.storage.SealedStorage
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -17,13 +15,7 @@ import org.json.JSONObject
  */
 class ReminderStore(context: Context) {
 
-    private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
-        PREFS,
-        MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
-        context,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-    )
+    private val prefs = SealedStorage.preferences(context, PREFS)
 
     fun load(): List<ReminderEntry> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()

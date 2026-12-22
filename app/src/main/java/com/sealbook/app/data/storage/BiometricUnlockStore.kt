@@ -6,8 +6,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -24,14 +22,7 @@ import javax.crypto.spec.GCMParameterSpec
  * and is destroyed by the platform as soon as a new fingerprint is enrolled.
  */
 class BiometricUnlockStore(context: Context) {
-    private val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-    private val prefs = EncryptedSharedPreferences.create(
-        "sealbook_biometric",
-        masterKey,
-        context,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private val prefs = SealedStorage.preferences(context, "sealbook_biometric")
 
     val isEnrolled: Boolean get() = prefs.contains(PREF_IV) && prefs.contains(PREF_SEALED)
 

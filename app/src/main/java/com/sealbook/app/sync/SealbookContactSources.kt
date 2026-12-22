@@ -7,25 +7,35 @@ import android.content.ContentResolver
 import android.content.Context
 import android.os.Bundle
 import android.provider.ContactsContract
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.sealbook.app.data.model.AddressBook
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.storage.SignedOutDevice
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 object SealbookContactSources {
     private const val PERIODIC_SYNC_SECONDS = 6L * 60 * 60
+
+    /** Outlives the screen a sign-out closes, which would otherwise cancel the removal. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
      * Makes the phone's Sealbook accounts match [selectedBookIds]: one account
      * per selected book, named after it. Accounts are matched by book id, so a
      * renamed book replaces its account instead of gaining a second one.
      */
+    @Synchronized
     fun enable(
         context: Context,
         session: Session,
         addressBooks: List<AddressBook>,
         selectedBookIds: Set<String> = addressBooks.map { it.id }.toSet()
     ) {
-        if (!hasWriteContactsPermission(context)) return
+        if (!hasWriteContactsPermission(context) || SignedOutDevice.matches(session.state.deviceId)) return
 
         val accountManager = AccountManager.get(context)
         storeSession(context, session)
@@ -74,10 +84,37 @@ object SealbookContactSources {
             .toMap()
     }
 
+    /** Drops the keys contact sync holds. Its contacts stay on the phone, and an unlock can sync them again. */
+    fun forgetSession(context: Context) {
+        try {
+            // First, as a sync that ends after this sees it and drops its own copy.
+            SyncSessionStorage(context).clear()
+        } finally {
+            SealbookSyncAdapter.forgetSession()
+        }
+    }
+
     fun disable(context: Context) {
-        accounts(context).forEach { removeAccount(context, it) }
-        SyncSessionStorage(context).clear()
-        ContactSyncStatus.clear(context)
+        // The keys go first, so that nothing below can fail and leave them behind.
+        forgetSession(context)
+        synchronized(this) {
+            accounts(context).forEach { removeAccount(context, it) }
+            ContactSyncStatus.clear(context)
+        }
+    }
+
+    /**
+     * Forgets contact sync for a device that has signed out. Runs behind the
+     * caller, as removing many contacts takes seconds.
+     */
+    fun signOut(context: Context) {
+        scope.launch {
+            try {
+                disable(context)
+            } catch (error: Exception) {
+                Log.e("SealbookSync", "contact sync could not be fully removed at sign-out", error)
+            }
+        }
     }
 
     fun syncNow(context: Context, session: Session, bookIds: Set<String>? = null) {
@@ -137,8 +174,7 @@ object SealbookContactSources {
 
     /** Replaces the phone sync's saved session, if it keeps one, after the key changed under it. */
     fun refreshSession(context: Context, session: Session) {
-        val storage = SyncSessionStorage(context)
-        if (!session.offline && storage.load() != null) storage.save(session)
+        if (!session.offline) SyncSessionStorage(context).replace(session)
     }
 
     /** An offline session has no token or collection key, so it must not replace a working one. */

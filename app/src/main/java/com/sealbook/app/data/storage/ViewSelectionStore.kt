@@ -3,8 +3,6 @@ package com.sealbook.app.data.storage
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import com.sealbook.app.data.model.Session
 
 /**
@@ -28,13 +26,7 @@ object ViewSelectionStore {
 
     fun init(context: Context) {
         prefs = try {
-            EncryptedSharedPreferences.create(
-                PREFS,
-                MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
-                context.applicationContext,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
+            SealedStorage.preferences(context.applicationContext, PREFS)
         } catch (error: Throwable) {
             Log.w(TAG, "view selection will not be remembered", error)
             null

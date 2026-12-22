@@ -8,6 +8,7 @@ import com.sealbook.app.data.drive.DriveTransfers
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.settings.AccountSettingsStore
+import com.sealbook.app.sync.SealbookContactSources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,9 +38,17 @@ object Sessions {
      * transfers have stopped and [revokeAfter] is done with it.
      */
     fun close(session: Session?, revokeAfter: Job? = null) {
+        session?.closed = true
         // The shared vault cache belongs to this session; the next one reads fresh.
         session?.let { VaultStore.release(it) }
         AccountSettingsStore.reset()
+        DecryptedCache.clearAll()
+        try {
+            SealbookContactSources.forgetSession(app)
+        } catch (error: Exception) {
+            // The rest of the lock still has to happen.
+            Log.e("SealbookAuth", "contact sync's keys could not be cleared", error)
+        }
         // Stops transfers, keeping the uploads for the next unlock, and wipes the decrypted copies of opened files.
         val stopped = DriveTransfers.onLock(app)
         // An offline session holds no token, so there is nothing to revoke.

@@ -1,22 +1,26 @@
 package com.sealbook.app.sync
 
 import android.content.Context
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.storage.SealedStorage
+import com.sealbook.app.data.storage.SignedOutDevice
 import org.json.JSONObject
 
 class SyncSessionStorage(context: Context) {
-    private val prefs = EncryptedSharedPreferences.create(
-        SealbookSyncConstants.SESSION_PREFS,
-        MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
-        context,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private val prefs = SealedStorage.preferences(context, SealbookSyncConstants.SESSION_PREFS)
 
-    fun save(session: Session) {
+    /** Does nothing for a session that has been locked or a device that has signed out. */
+    fun save(session: Session) = synchronized(lock) {
+        if (!session.closed && !SignedOutDevice.matches(session.state.deviceId)) write(session)
+    }
+
+    /** Saves [session] over the one stored for its device, and does nothing if that has been cleared. */
+    fun replace(session: Session) = synchronized(lock) {
+        if (load()?.state?.deviceId == session.state.deviceId) write(session)
+    }
+
+    private fun write(session: Session) {
         val state = session.state
         val value = JSONObject().apply {
             put("server", state.server)
@@ -66,7 +70,11 @@ class SyncSessionStorage(context: Context) {
         }
     }
 
-    fun clear() {
+    fun clear() = synchronized(lock) {
         prefs.edit().remove("session").apply()
+    }
+
+    private companion object {
+        val lock = Any()
     }
 }

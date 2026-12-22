@@ -3,6 +3,8 @@ package com.sealbook.app.data.api
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.PinnedPosture
 import com.sealbook.app.data.model.Session
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uniffi.sealbook_android.SafetySeverity
 import uniffi.sealbook_android.ServerCertificate
@@ -94,7 +96,11 @@ class AuthClient(
      * succeeded.
      */
     private suspend fun preflight(server: String): PinnedPosture {
-        val profileJson = api.cryptoProfile(server)
+        val profileJson = try {
+            api.cryptoProfile(server)
+        } catch (error: ApiError) {
+            throw movedToPublic(server, error) ?: error
+        }
         val pinned = loadPosture(server)
         val verdict = serverSafetyCheck(profileJson, pinned?.pqRequired, pinned?.deviceProof)
         if (verdict.fatal) {
@@ -109,6 +115,19 @@ class AuthClient(
             throw CertificateChangedException(it)
         }
         return acceptedPosture(profileJson)
+    }
+
+    /**
+     * A chosen CA is the only thing trusted for its server, so one that moved to
+     * a public certificate is refused like any other. Tells the two apart, so
+     * the person is asked about the move rather than left with a refusal.
+     */
+    private suspend fun movedToPublic(server: String, error: ApiError): CertificateChangedException? {
+        if (!error.isCertificateProblem || !hasChosenCa(server)) return null
+        val seen = api.publicCertificate(server) ?: return null
+        return CertificateChangedException(
+            CertificateChange(server, seen.fingerprint, CertificateChange.Kind.CHOSEN_NOW_PUBLIC),
+        )
     }
 
     /**
@@ -254,6 +273,33 @@ class AuthClient(
         savePosture(server, posture)
         pinAfterSignIn(server)
         return session
+    }
+
+    /**
+     * Checks [password] with a sign-in, and ends the session it opened, which
+     * nothing else would. Returns the state to store, for the pins it moved.
+     */
+    suspend fun checkPassword(state: DeviceState, password: String): DeviceState {
+        val session = login(state, password)
+        withContext(NonCancellable) {
+            try {
+                api.revokeSession(state.server, session.token)
+            } catch (_: Exception) {
+                // The password was right all the same, and the server expires an unused token on its own.
+            }
+        }
+        return session.state.copy(sessionToken = null)
+    }
+
+    /**
+     * Asks to join [username]'s account with a freshly generated device. The
+     * posture is not pinned here: the [login] that finishes the pairing does that.
+     */
+    suspend fun startPairing(server: String, username: String): JoinPairing {
+        preflight(server)
+        // One generator for every new device, whether it arrives by registering,
+        // recovering or pairing, so the three cannot drift apart again.
+        return pairJoin(api, server, username, account { newDevice() })
     }
 
     /**

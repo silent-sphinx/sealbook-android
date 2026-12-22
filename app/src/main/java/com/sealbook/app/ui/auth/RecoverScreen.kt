@@ -26,6 +26,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.R
 import com.sealbook.app.data.crypto.Bip39Words
+import com.sealbook.app.ui.components.BlockScreenshots
+import com.sealbook.app.ui.components.SecretKeyboardOptions
 import com.sealbook.app.ui.theme.*
 
 @Composable
@@ -36,6 +38,7 @@ fun RecoverScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    BlockScreenshots()
     var username by remember { mutableStateOf("") }
     var phrase by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -154,6 +157,7 @@ fun RecoverScreen(
                         value = phrase,
                         onValueChange = { phrase = it },
                         placeholder = { Text("word1 word2 word3 ...", color = TextMuted, fontSize = FontSize.Body) },
+                        keyboardOptions = SecretKeyboardOptions,
                         minLines = 3,
                         maxLines = 5,
                         shape = Radius.Md,

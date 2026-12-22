@@ -2,10 +2,8 @@ package com.sealbook.app.ui.auth
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.BlockScreenshots
 import com.sealbook.app.ui.components.SbButton
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,6 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.R
+import com.sealbook.app.data.SecretClipboard
 import com.sealbook.app.ui.theme.*
 
 @Composable
@@ -39,6 +38,7 @@ fun PhraseScreen(
     val context = LocalContext.current
     val words = remember(phrase) { phrase.trim().split(Regex("\\s+")) }
     var confirmed by remember { mutableStateOf(false) }
+    BlockScreenshots()
 
     Column(
         modifier = Modifier
@@ -115,9 +115,8 @@ fun PhraseScreen(
 
         TextButton(
             onClick = {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Recovery Phrase", phrase))
-                Toast.makeText(context, "Copied words to clipboard", Toast.LENGTH_SHORT).show()
+                SecretClipboard.copy(context, words.joinToString(" "))
+                Toast.makeText(context, "Copied. Cleared from the clipboard in a minute.", Toast.LENGTH_SHORT).show()
             },
             modifier = Modifier.fillMaxWidth()
         ) {

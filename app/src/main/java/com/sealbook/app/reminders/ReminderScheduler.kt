@@ -57,6 +57,10 @@ object ReminderScheduler {
     @Volatile
     private var appContext: Context? = null
 
+    /** Counts sign-outs, so a schedule being built from the vault during one is dropped. */
+    @Volatile
+    private var cleared = 0
+
     fun init(context: Context) {
         appContext = context.applicationContext
     }
@@ -64,6 +68,7 @@ object ReminderScheduler {
     /** Rebuilds the schedule from the vault's objects. Called off the main thread. */
     fun refresh(objects: List<VaultObject>) {
         val context = appContext ?: return
+        val startedAt = cleared
         val dateSettings = DateReminderStore(context).load()
         val events = mutableListOf<CalendarEvent>()
         val calendars = mutableListOf<Calendar>()
@@ -91,6 +96,7 @@ object ReminderScheduler {
             .sortedWith(compareBy({ it.fireAt }, { it.key }))
             .take(Reminders.MAX_ENTRIES)
         synchronized(this) {
+            if (startedAt != cleared) return
             try {
                 val store = ReminderStore(context)
                 val stored = store.load()
@@ -117,11 +123,16 @@ object ReminderScheduler {
         }
     }
 
-    /** Forgets every reminder, for a device that is signing out. */
+    /** Forgets every reminder and takes down those showing, for a device that is signing out. */
     fun clear(context: Context) {
         synchronized(this) {
+            cleared++
             ReminderStore(context).clear()
             alarmManager(context).cancel(alarmIntent(context))
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.activeNotifications
+                .filter { it.notification.channelId == CHANNEL || it.notification.channelId == DATE_CHANNEL }
+                .forEach { manager.cancel(it.tag, it.id) }
         }
     }
 

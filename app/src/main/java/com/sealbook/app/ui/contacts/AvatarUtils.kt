@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
+import com.sealbook.app.data.DecryptedCache
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Background
 import com.sealbook.app.ui.theme.DividerStrong
@@ -76,12 +76,11 @@ private object AvatarBitmapCache {
         .coerceIn(4L * 1024 * 1024, Int.MAX_VALUE.toLong())
         .toInt()
 
-    private val cache = object : LruCache<String, Entry>(maxBytes) {
-        override fun sizeOf(key: String, value: Entry): Int {
-            val bmp = value.bitmap ?: return 1
-            return (bmp.width * bmp.height * 4).coerceAtLeast(1)
-        }
+    private val cache = DecryptedCache<Entry>(maxBytes) { entry ->
+        entry.bitmap?.let { (it.width * it.height * 4).coerceAtLeast(1) } ?: 1
     }
+
+    val generation: Int get() = cache.generation
 
     /** True once the string has been decoded, whether to a bitmap or to null. */
     fun isDecoded(key: String): Boolean = cache.get(key) != null
@@ -89,8 +88,8 @@ private object AvatarBitmapCache {
     /** The decoded bitmap, or null if undecoded or known not to decode. */
     fun bitmap(key: String): ImageBitmap? = cache.get(key)?.bitmap
 
-    fun put(key: String, bitmap: ImageBitmap?) {
-        cache.put(key, Entry(bitmap))
+    fun put(key: String, bitmap: ImageBitmap?, startedAt: Int) {
+        cache.put(key, Entry(bitmap), startedAt)
     }
 }
 
@@ -114,8 +113,9 @@ fun rememberAvatarBitmap(avatarString: String?): ImageBitmap? {
     var bitmap by remember(key) { mutableStateOf(cached) }
     LaunchedEffect(key) {
         if (key != null && !AvatarBitmapCache.isDecoded(key)) {
+            val startedAt = AvatarBitmapCache.generation
             val decoded = withContext(Dispatchers.Default) { decodeAvatar(key) }
-            AvatarBitmapCache.put(key, decoded)
+            AvatarBitmapCache.put(key, decoded, startedAt)
             bitmap = decoded
         }
     }

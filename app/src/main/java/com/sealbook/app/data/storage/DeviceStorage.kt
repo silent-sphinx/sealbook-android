@@ -1,21 +1,12 @@
 package com.sealbook.app.data.storage
 
 import android.content.Context
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.PinnedPosture
 import org.json.JSONObject
 
 class DeviceStorage(context: Context) {
-    private val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-    private val prefs = EncryptedSharedPreferences.create(
-        "sealbook_device",
-        masterKey,
-        context,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private val prefs = SealedStorage.preferences(context, "sealbook_device")
 
     fun load(): DeviceState? {
         val raw = prefs.getString("device", null) ?: return null
@@ -39,7 +30,12 @@ class DeviceStorage(context: Context) {
         } catch (_: Exception) { null }
     }
 
-    fun save(state: DeviceState) {
+    /** Does nothing for a device that has signed out. */
+    fun save(state: DeviceState) = synchronized(lock) {
+        if (!SignedOutDevice.matches(state.deviceId)) write(state)
+    }
+
+    private fun write(state: DeviceState) {
         val j = JSONObject().apply {
             put("server", state.server)
             put("username", state.username)
@@ -133,15 +129,21 @@ class DeviceStorage(context: Context) {
      */
     fun loadPasswordCheck(): String? = prefs.getString("password_check", null)
 
-    fun savePasswordCheck(record: String) {
-        prefs.edit().putString("password_check", record).apply()
+    /** Does nothing if [deviceId] has signed out, as sealing the check takes long enough to be overtaken. */
+    fun savePasswordCheck(deviceId: String, record: String) = synchronized(lock) {
+        if (!SignedOutDevice.matches(deviceId)) prefs.edit().putString("password_check", record).apply()
     }
 
     fun clearPasswordCheck() {
         prefs.edit().remove("password_check").apply()
     }
 
-    fun clear() {
+    fun clear() = synchronized(lock) {
         prefs.edit().remove("device").remove("password_check").apply()
+    }
+
+    private companion object {
+        /** Shared, as each instance opens the same file. */
+        val lock = Any()
     }
 }

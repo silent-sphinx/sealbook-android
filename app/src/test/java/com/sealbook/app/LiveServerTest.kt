@@ -1,5 +1,7 @@
 package com.sealbook.app
 
+import com.sealbook.app.data.api.AccountException
+import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
@@ -28,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import uniffi.sealbook_android.HttpClient
+import uniffi.sealbook_android.NoHandle
 import uniffi.sealbook_android.openObject
 import uniffi.sealbook_core.CoreExportObject
 
@@ -42,6 +45,16 @@ private class Writer(private val client: VaultClient) {
     }
 }
 
+/** Notes the session tokens sent through [real]. */
+private class TokenRecorder(private val real: HttpClient) : HttpClient(NoHandle) {
+    val tokens = mutableSetOf<String>()
+
+    override fun serverCertificate() = real.serverCertificate()
+
+    override fun request(method: String, url: String, body: String?, bearer: String?) =
+        real.request(method, url, body, bearer).also { bearer?.let(tokens::add) }
+}
+
 /**
  * The live-server scenario in `fixtures/live/scenario.json`, through the native
  * library under a JVM. Skipped unless `scripts/e2e-hosts.sh` set the server.
@@ -51,10 +64,10 @@ class LiveServerTest {
     private val server: String? = System.getenv("SEALBOOK_E2E_SERVER")
     private val scenario = JSONObject(SharedFixtures.read("live/scenario.json"))
 
-    private fun api(): SealbookApi {
-        val pem = File(System.getenv("SEALBOOK_E2E_CERT")!!).readText()
-        return SealbookApi(HttpClient(pem, emptyList(), emptyList(), 30u))
-    }
+    private fun http(): HttpClient =
+        HttpClient(File(System.getenv("SEALBOOK_E2E_CERT")!!).readText(), emptyList(), emptyList(), 30u)
+
+    private fun api() = SealbookApi(http())
 
     @Test
     fun registersWritesReadsBackAndSignsInAgain() {
@@ -122,6 +135,32 @@ class LiveServerTest {
             check(VaultClient(api(), again), again.state.collectionId, again.collectionKey)
             assertThrows(Exception::class.java) {
                 runBlocking { auth.login(first.state, scenario.getString("wrong_password")) }
+            }
+        }
+    }
+
+    @Test
+    fun checkingThePasswordLeavesNoSessionBehind() {
+        assumeTrue("no SEALBOOK_E2E_SERVER", server != null)
+        runBlocking {
+            val password = scenario.getString("password")
+            val username = "droid" + UUID.randomUUID().toString().replace("-", "").take(10)
+            val open = AuthClient(api()).register(server!!, username, password).session
+            val recorder = TokenRecorder(http())
+            val auth = AuthClient(SealbookApi(recorder))
+
+            val checked = auth.checkPassword(open.state, password)
+
+            assertNull(checked.sessionToken)
+            val token = recorder.tokens.single()
+            val refused = assertThrows(ApiError::class.java) {
+                runBlocking { VaultClient(api(), open.copy(token = token)).listSealed() }
+            }
+            assertEquals(401, refused.status)
+            VaultClient(api(), open).listSealed()
+
+            assertThrows(AccountException::class.java) {
+                runBlocking { auth.checkPassword(open.state, scenario.getString("wrong_password")) }
             }
         }
     }

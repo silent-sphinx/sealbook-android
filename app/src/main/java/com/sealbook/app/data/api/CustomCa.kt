@@ -14,8 +14,8 @@ import java.util.Date
  * own CA or a self-signed server certificate.
  *
  * Read from PEM or DER, and from a bundle holding several certificates. Every
- * certificate in it is trusted alongside the public roots; the first one is the
- * one described to the user.
+ * certificate in it is trusted, in place of the public roots; the first one is
+ * the one described to the user.
  */
 class CustomCa private constructor(val certificates: List<X509Certificate>) {
 
