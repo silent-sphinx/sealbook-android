@@ -68,6 +68,7 @@ import com.sealbook.app.data.note.NoteSaveState
 import com.sealbook.app.data.note.NoteSegments
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTables
+import com.sealbook.app.data.note.NoteTyping
 import com.sealbook.app.data.note.NoteTree
 import com.sealbook.app.data.note.noteSaveLabel
 import com.sealbook.app.ui.components.SealbookMenuItem
@@ -81,6 +82,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_core.CoreNoteAttachment
 import com.sealbook.app.ui.components.LocalFilePicks
@@ -177,8 +180,20 @@ fun NoteEditorScreen(
     var activeText by remember(noteId) { mutableIntStateOf(0) }
     var focusTable by remember(noteId) { mutableStateOf<Int?>(null) }
     var awaitingTable by remember(noteId) { mutableStateOf(false) }
+    var focusText by remember(noteId) { mutableStateOf<Int?>(null) }
+    var awaitingPhoto by remember(noteId) { mutableStateOf<String?>(null) }
+    val textFocus = remember { FocusRequester() }
+    var editing by remember { mutableStateOf(false) }
 
     fun textAt(index: Int): String? = (segments.getOrNull(index) as? NoteSegments.Segment.Text)?.text
+
+    // An empty place beside a table or photo gets its gap when it first holds text.
+    fun placeOf(index: Int): NoteTyping.Place =
+        if ((segments.getOrNull(index) as? NoteSegments.Segment.Text)?.virtual == true) {
+            NoteTyping.Place()
+        } else {
+            NoteTyping.Place(above = index > 0, below = index < segments.lastIndex)
+        }
 
     fun valueAt(index: Int): TextFieldValue {
         val text = textAt(index).orEmpty()
@@ -187,7 +202,8 @@ fun NoteEditorScreen(
             stored
         } else {
             val selection = stored?.selection
-            TextFieldValue(text, TextRange((selection?.start ?: 0).coerceAtMost(text.length), (selection?.end ?: 0).coerceAtMost(text.length)))
+            val kept = TextFieldValue(text, TextRange((selection?.start ?: 0).coerceAtMost(text.length), (selection?.end ?: 0).coerceAtMost(text.length)))
+            settled(kept, kept, placeOf(index))
         }
     }
 
@@ -224,6 +240,33 @@ fun NoteEditorScreen(
         }
     }
 
+    // Typing goes on below a photo just added, as on desktop.
+    LaunchedEffect(segments, awaitingPhoto) {
+        val index = segments.indexOfFirst { it is NoteSegments.Segment.Photo && it.id == awaitingPhoto }
+        val below = textAt(index + 1)
+        if (index < 0 || below == null) return@LaunchedEffect
+        awaitingPhoto = null
+        activeText = index + 1
+        fields[index + 1] = TextFieldValue(below, TextRange(if (below.startsWith("\n")) 1 else 0))
+        if (editing) focusText = index + 1
+    }
+    LaunchedEffect(focusText) {
+        if (focusText == null) return@LaunchedEffect
+        textFocus.requestFocus()
+        focusText = null
+    }
+
+    // The upload outlasts the composition that began it, and typing goes on meanwhile.
+    val insertPhoto by rememberUpdatedState { id: String, alt: String ->
+        awaitingPhoto = id
+        apply { MarkdownEditing.photo(it, alt, id) }
+    }
+    // One at a time: each is held whole in memory while it is opened.
+    val photoLoads = remember { Mutex() }
+    val currentLoad by rememberUpdatedState(loadPhoto)
+    val loadInlinePhoto: suspend (CoreNoteAttachment) -> ByteArray =
+        remember { { attachment -> photoLoads.withLock { currentLoad(attachment) } } }
+
     val picks = LocalFilePicks.current
     val photoTarget = picks.waiting(PickSlot.NOTE_PHOTO)?.let(PhotoTarget::of)
     OnFilesPicked(PickSlot.NOTE_PHOTO, ready = photoTarget?.noteId == noteId) { uris, saved ->
@@ -238,7 +281,7 @@ fun NoteEditorScreen(
             val bytes = picked?.bytes
             if (picked != null && bytes == null) onPhotoTooLarge()
             if (picked == null || bytes == null) return@launch
-            onAddPhoto(bytes, picked.name, picked.mime) { id, alt -> apply { MarkdownEditing.photo(it, alt, id) } }
+            onAddPhoto(bytes, picked.name, picked.mime) { id, alt -> insertPhoto(id, alt) }
         }
     }
     fun pickPhoto() {
@@ -281,7 +324,6 @@ fun NoteEditorScreen(
         else -> editedLabel(lastEdited) ?: "Not saved yet"
     }
     val focusManager = LocalFocusManager.current
-    var editing by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Background,
@@ -445,6 +487,7 @@ fun NoteEditorScreen(
                         onValueChange = { title -> onEdit { it.copy(title = title.replace("\n", " ")) } },
                         textStyle = TextStyle(
                             color = TextPrimary,
+                            fontFamily = Inter,
                             fontSize = FontSize.Display,
                             lineHeight = 34.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -470,13 +513,19 @@ fun NoteEditorScreen(
                         when (segment) {
                             is NoteSegments.Segment.Text -> NoteTextBlock(
                                 value = valueAt(index),
-                                onValueChange = { value ->
+                                place = placeOf(index),
+                                onValueChange = { typed ->
+                                    val value = settled(valueAt(index), typed, placeOf(index))
                                     fields[index] = value
                                     if (value.text != segment.text) commitText(index, value)
                                 },
                                 palette = palette,
                                 showPlaceholder = draft.body.isEmpty() && index == 0,
-                                focusRequester = bodyFocus.takeIf { index == 0 },
+                                focusRequester = when (index) {
+                                    0 -> bodyFocus
+                                    focusText -> textFocus
+                                    else -> null
+                                },
                                 onFocused = { activeText = index },
                                 minHeight = if (index == lastIndex) 320.dp else 0.dp,
                                 lastBlock = index == lastIndex,
@@ -498,11 +547,32 @@ fun NoteEditorScreen(
                                     if (body != draft.body) onEdit { it.copy(body = body) }
                                 },
                                 onDelete = {
-                                    val body = NoteSegments.removeTable(segments, index)
+                                    val body = NoteSegments.remove(segments, index)
                                     onEdit { it.copy(body = body) }
                                 },
                                 focusFirstCell = focusTable == index,
                                 onFocusedFirstCell = { focusTable = null },
+                            )
+
+                            is NoteSegments.Segment.Photo -> NotePhotoBlock(
+                                alt = segment.alt,
+                                attachment = draft.attachments.firstOrNull { it.id == segment.id },
+                                palette = palette,
+                                load = loadInlinePhoto,
+                                onOpen = { viewing = it },
+                                onResize = { width ->
+                                    onEdit { current ->
+                                        current.copy(
+                                            attachments = current.attachments.map {
+                                                if (it.id == segment.id) it.copy(displayWidth = width) else it
+                                            },
+                                        )
+                                    }
+                                },
+                                onRemove = {
+                                    val body = NoteSegments.remove(segments, index)
+                                    onEdit { it.copy(body = body) }
+                                },
                             )
                         }
                     }
@@ -529,6 +599,16 @@ fun NoteEditorScreen(
     }
 }
 
+/** [new] as [NoteTyping] has it, untouched where it can be so the keyboard keeps its composition. */
+private fun settled(old: TextFieldValue, new: TextFieldValue, place: NoteTyping.Place): TextFieldValue {
+    fun edit(value: TextFieldValue) = MarkdownEditing.Edit(value.text, value.selection.min, value.selection.max)
+    val typed = edit(new)
+    val result = NoteTyping.settle(edit(old), typed, place)
+    if (result == typed) return new
+    val selection = if (new.selection.reversed) TextRange(result.end, result.start) else TextRange(result.start, result.end)
+    return if (result.text == new.text) new.copy(selection = selection) else TextFieldValue(result.text, selection)
+}
+
 /**
  * One run of the note's text, edited as markdown and drawn as the web sets it.
  *
@@ -539,6 +619,7 @@ fun NoteEditorScreen(
 @Composable
 private fun NoteTextBlock(
     value: TextFieldValue,
+    place: NoteTyping.Place,
     onValueChange: (TextFieldValue) -> Unit,
     palette: MarkdownPalette,
     showPlaceholder: Boolean,
@@ -565,7 +646,7 @@ private fun NoteTextBlock(
     } else {
         null
     }
-    val transformation = remember(palette, active) { MarkdownVisualTransformation(palette, cache, active) }
+    val transformation = remember(palette, active, place) { MarkdownVisualTransformation(palette, cache, active, place) }
 
     val slashQuery = if (focused && value.selection.collapsed) MarkdownEditing.slashQuery(text, value.selection.start) else null
     LaunchedEffect(slashQuery == null) { if (slashQuery == null) slashDismissed = false }
@@ -580,7 +661,7 @@ private fun NoteTextBlock(
         val result = layout ?: return@LaunchedEffect
         if (!focused) return@LaunchedEffect
         val caret = result.getCursorRect(caretOffset.coerceIn(0, result.layoutInput.text.length))
-        val slack = with(density) { 26.sp.toPx() }
+        val slack = with(density) { (NoteTextStyle.fontSize * NOTE_LINE).toPx() }
         caretVisibility.bringIntoView(Rect(caret.left, caret.top, caret.right, caret.bottom + slack))
     }
 
@@ -592,11 +673,7 @@ private fun NoteTextBlock(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            textStyle = TextStyle(
-                color = TextPrimary,
-                fontSize = FontSize.Title,
-                lineHeight = 26.sp,
-            ),
+            textStyle = NoteTextStyle.copy(color = TextPrimary),
             cursorBrush = SolidColor(Accent),
             visualTransformation = transformation,
             onTextLayout = { layout = it },
@@ -643,8 +720,7 @@ private fun NoteTextBlock(
                     Text(
                         "Write something. Press / for blocks, or type markdown.",
                         color = Faint,
-                        fontSize = FontSize.Title,
-                        lineHeight = 26.sp,
+                        style = NoteTextStyle,
                     )
                 }
                 inner()

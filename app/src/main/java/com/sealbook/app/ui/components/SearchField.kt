@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.sealbook.app.ui.theme.Inter
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Faint
 import com.sealbook.app.ui.theme.FontSize
@@ -70,7 +71,7 @@ fun SearchField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body),
+                textStyle = TextStyle(fontFamily = Inter, color = TextPrimary, fontSize = FontSize.Body),
                 cursorBrush = SolidColor(Accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),

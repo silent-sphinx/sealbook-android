@@ -832,6 +832,33 @@ object Markdown {
 
     const val ATTACHMENT_SCHEME = "attachment:"
 
+    /**
+     * The photos that have a source line to themselves, by line. One in a list,
+     * a quote or a code block is left out, as its line is part of that block.
+     */
+    fun photoLines(source: String): Map<Int, Inline.Image> {
+        val photos = mutableMapOf<Int, Inline.Image>()
+        var open: Fence? = null
+        var quoting = false
+        source.split("\n").forEachIndexed { index, line ->
+            val fence = fenceMarker(line)
+            val within = open
+            if (within != null) {
+                if (fence != null && fence.char == within.char && fence.length >= within.length) open = null
+                return@forEachIndexed
+            }
+            open = fence
+            // A plain line straight after a quoted one is still part of the quote.
+            quoting = QUOTE_START.containsMatchIn(line) || quoting && line.isNotBlank() && !startsBlock(line)
+            if (quoting) return@forEachIndexed
+            val text = line.trim()
+            if (!text.startsWith("![")) return@forEachIndexed
+            val (image, end) = readAttachmentImage(text, 0) ?: return@forEachIndexed
+            if (end == text.length) photos[index] = image as Inline.Image
+        }
+        return photos
+    }
+
     /** Every photo id the body shows, as the web's `attachmentIdsIn`. */
     fun attachmentIds(source: String): Set<String> {
         val ids = mutableSetOf<String>()

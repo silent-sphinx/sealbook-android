@@ -2,6 +2,7 @@ package com.sealbook.app.ui.notes
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.theme.NoteTextStyle
 import com.sealbook.app.ui.theme.Radius
 import com.sealbook.app.ui.theme.FontSize
 import androidx.compose.foundation.BorderStroke
@@ -40,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -308,7 +308,7 @@ private fun TableCellField(
                 )
                 if (clean.trim() != raw) onChange(clean)
             },
-            textStyle = TextStyle(
+            textStyle = NoteTextStyle.copy(
                 color = palette.text,
                 fontSize = if (header) 13.sp else 15.sp,
                 lineHeight = if (header) 20.sp else 24.sp,

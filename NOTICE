@@ -10,6 +10,14 @@ the License in the LICENSE file beside this one, or at
 Dependencies are resolved by Gradle at build time and are not
 redistributed in this source tree. Their own notices travel with them.
 
-The Inter typeface (app/src/main/res/font/inter.ttf) is bundled. Copyright
-2016 The Inter Project Authors, licensed under the SIL Open Font License 1.1;
-see licenses/Inter-OFL.txt.
+The Inter typeface (app/src/main/res/font/inter.ttf and inter_italic.ttf) is
+bundled. Copyright 2016 The Inter Project Authors, licensed under the SIL Open
+Font License 1.1; see licenses/Inter-OFL.txt.
+
+Sealbook Text (app/src/main/res/font/sealbook_text.ttf and
+sealbook_text_italic.ttf) is Inter with taller lines, built by
+scripts/build-note-fonts.py in sealbook-desktop, under the same license.
+
+The JetBrains Mono typeface (app/src/main/res/font/jetbrains_mono.ttf) is
+bundled. Copyright 2020 The JetBrains Mono Project Authors, licensed under the
+SIL Open Font License 1.1; see licenses/JetBrainsMono-OFL.txt.
