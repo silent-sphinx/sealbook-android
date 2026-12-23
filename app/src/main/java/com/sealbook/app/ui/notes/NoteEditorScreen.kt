@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -40,6 +41,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -228,6 +235,11 @@ fun NoteEditorScreen(
         val current = valueAt(index)
         val result = change(MarkdownEditing.Edit(current.text, current.selection.min, current.selection.max))
         commitText(index, TextFieldValue(result.text, TextRange(result.start, result.end)))
+    }
+
+    fun enterBody() {
+        bodyFocus.requestFocus()
+        fields[0] = valueAt(0).copy(selection = TextRange(0))
     }
 
     // A table just inserted takes the cursor into its first cell, as the web's does.
@@ -493,13 +505,19 @@ fun NoteEditorScreen(
                             fontWeight = FontWeight.SemiBold,
                         ),
                         cursorBrush = SolidColor(Accent),
-                        singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = {
-                            bodyFocus.requestFocus()
-                            fields[0] = valueAt(0).copy(selection = TextRange(0))
-                        }),
-                        modifier = Modifier.fillMaxWidth().padding(top = if (ancestors.isEmpty()) 22.dp else 4.dp, bottom = 8.dp),
+                        keyboardActions = KeyboardActions(onNext = { enterBody() }),
+                        // A wrapping field would type these from a hardware keyboard.
+                        modifier = Modifier.onPreviewKeyEvent { event ->
+                            when (event.key) {
+                                Key.Enter, Key.NumPadEnter -> if (event.type == KeyEventType.KeyDown) enterBody()
+                                Key.Tab -> if (event.type == KeyEventType.KeyDown) {
+                                    if (event.isShiftPressed) focusManager.moveFocus(FocusDirection.Previous) else enterBody()
+                                }
+                                else -> return@onPreviewKeyEvent false
+                            }
+                            true
+                        }.fillMaxWidth().padding(top = if (ancestors.isEmpty()) 22.dp else 4.dp, bottom = 8.dp),
                         decorationBox = { inner ->
                             if (draft.title.isEmpty()) {
                                 Text("Untitled note", color = Faint, fontSize = FontSize.Display, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
