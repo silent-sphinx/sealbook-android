@@ -50,6 +50,8 @@ fun SearchField(
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    /** What the keyboard's search key does, in place of putting the keyboard away. */
+    onSearch: (() -> Unit)? = null,
 ) {
     val colors = SealbookTheme.colors
     val keyboard = LocalSoftwareKeyboardController.current
@@ -74,7 +76,7 @@ fun SearchField(
                 textStyle = TextStyle(fontFamily = Inter, color = TextPrimary, fontSize = FontSize.Body),
                 cursorBrush = SolidColor(Accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() ?: keyboard?.hide() }),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
             )
         }

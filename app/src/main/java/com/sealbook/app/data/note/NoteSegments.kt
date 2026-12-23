@@ -114,6 +114,20 @@ object NoteSegments {
             if (segment is Segment.Text && segment.virtual) 0 else segment.text.count { it == '\n' } + 1
         }
 
+    /** The segment that holds [offset] of the body, and the offset inside it. */
+    fun locate(segments: List<Segment>, offset: Int): Pair<Int, Int> {
+        var start = 0
+        var last = 0 to 0
+        segments.forEachIndexed { index, segment ->
+            if (segment is Segment.Text && segment.virtual) return@forEachIndexed
+            val within = offset - start
+            last = index to within.coerceIn(0, segment.text.length)
+            if (within <= segment.text.length) return last
+            start += segment.text.length + 1
+        }
+        return last
+    }
+
     /**
      * Puts [newText] in the text segment at [index].
      *

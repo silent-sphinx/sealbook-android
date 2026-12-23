@@ -47,12 +47,11 @@ object NoteEditSession {
     /** Where a cursor at [offset] of [old] belongs in [new], so text changed above it does not move it. */
     fun carryOffset(old: String, new: String, offset: Int): Int {
         val at = offset.coerceIn(0, old.length)
-        val shared = minOf(old.length, new.length)
-        var prefix = 0
-        while (prefix < shared && old[prefix] == new[prefix]) prefix += 1
-        if (at <= prefix) return at
-        var suffix = 0
-        while (suffix < shared - prefix && old[old.length - 1 - suffix] == new[new.length - 1 - suffix]) suffix += 1
-        return if (at >= old.length - suffix) at + new.length - old.length else prefix
+        val change = TextChange.between(old, new)
+        return when {
+            at <= change.start -> at
+            at >= change.oldEnd -> at + new.length - old.length
+            else -> change.start
+        }
     }
 }

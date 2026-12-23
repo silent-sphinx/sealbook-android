@@ -1,0 +1,54 @@
+package com.sealbook.app
+
+import com.sealbook.app.data.note.NoteFind
+import com.sealbook.app.data.note.NoteFind.Cell
+import com.sealbook.app.data.note.NoteFind.Match
+import com.sealbook.app.data.note.NoteSegments
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Follows desktop's find tests, in its `editor/ops_tests.rs`. */
+class NoteFindTest {
+
+    private fun found(source: String, query: String) = NoteFind.hits(source, query).map { source.substring(it) }
+
+    @Test
+    fun findIgnoresCaseAndCoversCodeAndCells() {
+        val segments = NoteSegments.split("Tea and TEA\n\n```\ntea\n```\n\n| a | tea |\n| --- | --- |\n| 1 | *Tea*s |")
+        val found = NoteFind.matches(segments, "tea")
+        assertEquals(5, found.size)
+        assertEquals(Match(0, null, 8..10), found[1])
+        assertEquals(Match(1, Cell(0, 1), 0..2), found[3])
+        assertEquals(Match(1, Cell(1, 1), 1..3), found[4])
+        assertTrue(NoteFind.matches(segments, "").isEmpty())
+    }
+
+    @Test
+    fun findReadsTheTextAsShown() {
+        assertEquals(listOf("bo**ld"), found("**bo**ld", "bold"))
+        assertEquals(listOf("docs"), found("see [the docs](https://example.com/)", "docs"))
+        assertTrue(found("see [here](https://example.com/)", "example").isEmpty())
+        assertEquals(listOf("example"), found("https://example.com/", "example"))
+        assertEquals(listOf("x"), found("- [x] x", "x"))
+    }
+
+    @Test
+    fun matchesDoNotOverlap() {
+        assertEquals(listOf(0..1, 2..3), NoteFind.hits("aaaa", "aa"))
+        assertEquals(listOf(2..2), NoteFind.hits("x\u0130y \u0130", "y"))
+        assertEquals(listOf(0..4), NoteFind.hits("\u00C9COLE", "\u00E9cole"))
+    }
+
+    @Test
+    fun anOffsetInTheBodyIsFoundInItsSegment() {
+        val body = "| a |\n| --- |\n| b |\n\nafter\n\n| c |\n| --- |\n| d |"
+        val segments = NoteSegments.split(body)
+        for (offset in 0..body.length) {
+            val (index, within) = NoteSegments.locate(segments, offset)
+            assertEquals(body.substring(0, offset).takeLast(within), segments[index].text.take(within))
+        }
+        assertEquals(2 to 1, NoteSegments.locate(segments, body.indexOf("after")))
+        assertEquals(0 to 0, NoteSegments.locate(NoteSegments.split(""), 0))
+    }
+}

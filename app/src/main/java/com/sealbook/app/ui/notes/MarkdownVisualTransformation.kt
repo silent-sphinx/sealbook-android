@@ -55,6 +55,7 @@ internal class MarkdownVisualTransformation(
     private val cache: MarkdownSpanCache,
     private val active: IntRange?,
     private val place: NoteTyping.Place = NoteTyping.Place(),
+    private val found: FoundHere = FoundHere(),
 ) : VisualTransformation {
 
     private var lastText: String? = null
@@ -81,6 +82,12 @@ internal class MarkdownVisualTransformation(
                 if (start == end) continue
                 val shown = active != null && start >= active.first && start <= active.last
                 spanStyle(span.kind, shown)?.let { addStyle(it, start, end) }
+            }
+            for (range in found.ranges) {
+                val end = range.last + 1
+                if (end > source.length) continue
+                val alpha = if (range == found.current) 0.5f else 0.2f
+                addStyle(SpanStyle(background = palette.accent.copy(alpha = alpha)), range.first, end)
             }
         }.toAnnotatedString()
     }

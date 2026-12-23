@@ -984,7 +984,10 @@ object Markdown {
         return i
     }
 
-    private val NOTE_LINK = Regex("sealbook:note/[A-Za-z0-9_-]+")
+    private val NOTE_LINK = Regex("sealbook:note/([A-Za-z0-9_-]+)")
+
+    /** The id of the note [href] links to, or null when it goes anywhere else. */
+    fun noteLinkId(href: String): String? = NOTE_LINK.matchEntire(href)?.groupValues?.get(1)
 
     /**
      * The only way a [Inline.Link] is created. An allow-list of schemes, so

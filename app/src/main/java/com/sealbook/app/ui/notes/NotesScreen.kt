@@ -126,6 +126,12 @@ fun NotesScreen(
             onPhotoTooLarge = viewModel::photoTooLarge,
             onBeforePickPhoto = viewModel::saveUnsavedDraft,
             readOnly = uiState.readOnly,
+            canUndo = uiState.canUndo,
+            canRedo = uiState.canRedo,
+            onUndo = viewModel::undo,
+            onRedo = viewModel::redo,
+            onOpenLinkedNote = viewModel::openLinkedNote,
+            onError = viewModel::showError,
         )
 
         if (uiState.confirmDiscard) {

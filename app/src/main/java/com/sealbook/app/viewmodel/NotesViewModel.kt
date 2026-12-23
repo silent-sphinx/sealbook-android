@@ -21,6 +21,7 @@ import com.sealbook.app.data.note.Markdown
 import com.sealbook.app.data.note.NoteAutosave
 import com.sealbook.app.data.note.NoteEditSession
 import com.sealbook.app.data.note.NoteExport
+import com.sealbook.app.data.note.NoteHistory
 import com.sealbook.app.data.note.NoteSaveState
 import com.sealbook.app.data.note.PhotoPreview
 import com.sealbook.app.data.note.NoteSerialization
@@ -67,6 +68,8 @@ data class NotesUiState(
     val uploadingPhoto: Boolean = false,
     /** The open note is too large to save, and closing it would drop what was typed. */
     val confirmDiscard: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
 ) {
     /** Archived notebooks, and any nested under one: out of every overview and every search. */
     val awayNotebookIds: Set<String>
@@ -178,6 +181,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
 
     /** Whether the open note was edited since it was opened. */
     private var edited = false
+
+    /** What the open note can go back to, for as long as it stays open. */
+    private val history = NoteHistory()
 
     /** Writes not yet back from the vault, by note id. */
     private val saving = mutableMapOf<String, Int>()
@@ -339,7 +345,10 @@ class NotesViewModel(val session: Session) : ViewModel() {
         }
         saved = stored.toDraft()
         accepted = saved
-        _uiState.update { it.copy(draft = rebased.draft) }
+        // An earlier step does not hold that change, so going back to it would undo it.
+        val changed = rebased.draft.run { title != draft.title || body != draft.body || attachments != draft.attachments }
+        if (changed) history.clear()
+        _uiState.update { it.copy(draft = rebased.draft).withHistory() }
         rebased.conflictCopy?.let { copy ->
             vault.putBehind(newUuid(), NOTE_CONTENT_TYPE, copy)
             vault.queue.announce("This note was also changed on another device. Your version was kept as a copy.")
@@ -350,8 +359,11 @@ class NotesViewModel(val session: Session) : ViewModel() {
         val draft = note.toDraft()
         saved = draft
         accepted = draft
-        _uiState.update { it.copy(draft = draft) }
+        history.clear()
+        _uiState.update { it.copy(draft = draft).withHistory() }
     }
+
+    private fun NotesUiState.withHistory() = copy(canUndo = history.canUndo, canRedo = history.canRedo)
 
     /**
      * Creates the reserved default notebook if the collection has none, so a
@@ -414,8 +426,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
         accepted = null
         edited = false
         dirtySince = null
+        history.clear()
         _uiState.update {
-            it.copy(
+            it.withHistory().copy(
                 openNoteId = id,
                 draft = NoteSerialization.emptyNoteDraft(notebookId).copy(parentId = parentId),
                 errorMessage = null,
@@ -437,6 +450,16 @@ class NotesViewModel(val session: Session) : ViewModel() {
     /** Opens another note from inside the editor, saving this one first. */
     fun openNoteFromEditor(note: Note) {
         if (saveBeforeLeaving()) openNote(note)
+    }
+
+    /** Follows a link in the open note to another one. */
+    fun openLinkedNote(id: String) {
+        val note = _uiState.value.notes.firstOrNull { it.id == id }
+        if (note == null) showError("That note is no longer there.") else openNoteFromEditor(note)
+    }
+
+    fun showError(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
     }
 
     fun closeNote() {
@@ -495,8 +518,24 @@ class NotesViewModel(val session: Session) : ViewModel() {
         val state = _uiState.value
         val draft = state.draft ?: return
         if (state.readOnly) return
+        val next = update(draft)
+        history.record(draft, next, System.currentTimeMillis())
+        showEdited(next)
+    }
+
+    fun undo() = goThroughHistory(history::undo)
+
+    fun redo() = goThroughHistory(history::redo)
+
+    private fun goThroughHistory(step: (NoteDraft) -> NoteDraft?) {
+        val state = _uiState.value
+        if (state.readOnly) return
+        state.draft?.let(step)?.let(::showEdited)
+    }
+
+    private fun showEdited(draft: NoteDraft) {
         edited = true
-        _uiState.update { it.copy(draft = update(draft), saveState = NoteSaveState.Pending) }
+        _uiState.update { it.copy(draft = draft, saveState = NoteSaveState.Pending).withHistory() }
         scheduleAutosave()
     }
 

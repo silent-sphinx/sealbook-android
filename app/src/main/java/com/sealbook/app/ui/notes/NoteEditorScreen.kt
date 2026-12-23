@@ -1,6 +1,7 @@
 package com.sealbook.app.ui.notes
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -22,9 +23,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,14 +45,17 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -72,12 +79,15 @@ import com.sealbook.app.data.note.MarkdownEditing.LinePrefix
 import com.sealbook.app.data.note.MarkdownHighlight
 import com.sealbook.app.data.note.NoteEditSession
 import com.sealbook.app.data.note.NoteExport
+import com.sealbook.app.data.note.NoteFind
+import com.sealbook.app.data.note.NoteLinks
 import com.sealbook.app.data.note.NoteSaveState
 import com.sealbook.app.data.note.NoteSegments
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTables
 import com.sealbook.app.data.note.NoteTyping
 import com.sealbook.app.data.note.NoteTree
+import com.sealbook.app.data.note.TextChange
 import com.sealbook.app.data.note.noteSaveLabel
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookMoreAction
@@ -174,6 +184,12 @@ fun NoteEditorScreen(
     onPhotoTooLarge: () -> Unit = {},
     onBeforePickPhoto: () -> Unit = {},
     readOnly: Boolean = false,
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
+    onOpenLinkedNote: (String) -> Unit = {},
+    onError: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -193,6 +209,52 @@ fun NoteEditorScreen(
     var awaitingPhoto by remember(noteId) { mutableStateOf<String?>(null) }
     val textFocus = remember { FocusRequester() }
     var editing by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+
+    /** The draft an undo or redo is leaving, until the one it goes to is here. */
+    var leaving by remember(noteId) { mutableStateOf<NoteDraft?>(null) }
+    var linkToOpen by remember(noteId) { mutableStateOf<NoteLinks.Target.External?>(null) }
+
+    /** What is being looked for, or null while the find bar is closed. */
+    var query by remember(noteId) { mutableStateOf<String?>(null) }
+    var matchAt by remember(noteId) { mutableIntStateOf(0) }
+    var matchJump by remember(noteId) { mutableIntStateOf(0) }
+    var visibleHeight by remember { mutableIntStateOf(0) }
+    val matches = remember(segments, query) { NoteFind.matches(segments, query.orEmpty()) }
+    val currentMatch = matches.getOrNull(matchAt.coerceAtMost(matches.lastIndex))
+
+    fun foundIn(segment: Int, cell: NoteFind.Cell?): FoundHere {
+        if (matches.isEmpty()) return FoundHere()
+        val here = matches.filter { it.segment == segment && it.cell == cell }.map { it.range }
+        return FoundHere(here, currentMatch?.takeIf { it.segment == segment && it.cell == cell }?.range, matchJump)
+    }
+
+    fun stepMatch(by: Int) {
+        if (matches.isEmpty()) return
+        matchAt = (matchAt.coerceAtMost(matches.lastIndex) + by).mod(matches.size)
+        matchJump += 1
+    }
+
+    fun openLink(href: String) {
+        when (val target = NoteLinks.target(href)) {
+            null -> onError("Only web and mail links can be opened.")
+            is NoteLinks.Target.External -> linkToOpen = target
+            is NoteLinks.Target.Note -> {
+                focusManager.clearFocus()
+                onOpenLinkedNote(target.id)
+            }
+        }
+    }
+
+    fun undo() {
+        leaving = draft
+        onUndo()
+    }
+
+    fun redo() {
+        leaving = draft
+        onRedo()
+    }
 
     fun textAt(index: Int): String? = (segments.getOrNull(index) as? NoteSegments.Segment.Text)?.text
 
@@ -271,6 +333,24 @@ fun NoteEditorScreen(
         focusText = null
     }
 
+    // The cursor goes to what an undo or redo changed, which also scrolls to it.
+    LaunchedEffect(draft, leaving) {
+        val before = leaving ?: return@LaunchedEffect
+        if (before == draft) return@LaunchedEffect
+        leaving = null
+        if (before.body == draft.body) return@LaunchedEffect
+        val (index, offset) = NoteSegments.locate(segments, TextChange.between(before.body, draft.body).newEnd)
+        val text = textAt(index) ?: return@LaunchedEffect
+        val value = TextFieldValue(text, TextRange(offset))
+        fields[index] = settled(value, value, placeOf(index))
+        activeText = index
+        when {
+            !editing -> Unit
+            index == 0 -> bodyFocus.requestFocus()
+            else -> focusText = index
+        }
+    }
+
     // The upload outlasts the composition that began it, and typing goes on meanwhile.
     val insertPhoto by rememberUpdatedState { id: String, alt: String ->
         awaitingPhoto = id
@@ -338,10 +418,24 @@ fun NoteEditorScreen(
         failed || saveState != NoteSaveState.Clean || queuedLocally -> noteSaveLabel(saveState, queuedLocally, refusal)
         else -> editedLabel(lastEdited) ?: "Not saved yet"
     }
-    val focusManager = LocalFocusManager.current
+
+    BackHandler(enabled = query != null) { query = null }
 
     Scaffold(
         containerColor = Background,
+        // Ahead of the text field, whose own undo knows only part of the note.
+        modifier = Modifier.onPreviewKeyEvent { event ->
+            if (!event.isCtrlPressed) return@onPreviewKeyEvent false
+            val action: () -> Unit = when {
+                event.key == Key.F -> { { query = query.orEmpty() } }
+                readOnly -> return@onPreviewKeyEvent false
+                event.key == Key.Y || event.key == Key.Z && event.isShiftPressed -> ::redo
+                event.key == Key.Z -> ::undo
+                else -> return@onPreviewKeyEvent false
+            }
+            if (event.type == KeyEventType.KeyDown) action()
+            true
+        },
         topBar = {
             Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
                 Row(
@@ -384,7 +478,15 @@ fun NoteEditorScreen(
                             )
                         }
                     }
+                    if (canUndo || canRedo) {
+                        HistoryButton(Icons.AutoMirrored.Filled.Undo, "Undo", canUndo, ::undo)
+                        HistoryButton(Icons.AutoMirrored.Filled.Redo, "Redo", canRedo, ::redo)
+                    }
                     SealbookMoreAction { dismiss ->
+                        SealbookMenuItem("Find in note", icon = Icons.Default.Search) {
+                            dismiss()
+                            query = query.orEmpty()
+                        }
                         if (!readOnly) {
                             SealbookMenuItem("Move to notebook", icon = Icons.AutoMirrored.Filled.DriveFileMove) {
                                 dismiss()
@@ -413,15 +515,32 @@ fun NoteEditorScreen(
                         }
                     }
                 }
+                query?.let { looking ->
+                    NoteFindBar(
+                        query = looking,
+                        current = matchAt.coerceIn(0, matches.lastIndex.coerceAtLeast(0)),
+                        count = matches.size,
+                        onQueryChange = {
+                            query = it
+                            matchAt = 0
+                            matchJump += 1
+                        },
+                        onStep = ::stepMatch,
+                        onClose = { query = null },
+                    )
+                }
                 HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
             }
         },
         bottomBar = {
-            if (!readOnly) Column(
+            val belowText = WindowInsets.ime.union(WindowInsets.navigationBars)
+            if (query != null && (readOnly || !editing)) {
+                Spacer(modifier = Modifier.windowInsetsBottomHeight(belowText))
+            } else if (!readOnly) Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SealbookTheme.colors.panel)
-                    .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
+                    .windowInsetsPadding(belowText),
             ) {
                 HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
                 Row(
@@ -481,7 +600,12 @@ fun NoteEditorScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .onFocusChanged { editing = it.hasFocus }
-                    .verticalScroll(rememberScrollState()),
+                    .onSizeChanged {
+                        // The keyboard can come up over the match just scrolled to.
+                        if (it.height < visibleHeight && !editing) matchJump += 1
+                        visibleHeight = it.height
+                    }
+                    .verticalScroll(key(noteId) { rememberScrollState() }),
             ) {
                 Column(
                     modifier = Modifier
@@ -571,6 +695,8 @@ fun NoteEditorScreen(
                                 },
                                 onToggleTask = { line -> onToggleTask(NoteSegments.lineOffset(segments, index) + line) },
                                 onOpenPhoto = { id -> draft.attachments.firstOrNull { it.id == id }?.let { viewing = it } },
+                                found = foundIn(index, null),
+                                onOpenLink = ::openLink,
                             )
 
                             is NoteSegments.Segment.Table -> NoteTableBlock(
@@ -587,6 +713,8 @@ fun NoteEditorScreen(
                                 readOnly = readOnly,
                                 focusFirstCell = focusTable == index,
                                 onFocusedFirstCell = { focusTable = null },
+                                found = { cell -> foundIn(index, cell) },
+                                onOpenLink = ::openLink,
                             )
 
                             is NoteSegments.Segment.Photo -> NotePhotoBlock(
@@ -621,6 +749,14 @@ fun NoteEditorScreen(
         PhotoViewer(attachment = attachment, load = loadPhoto, onDismiss = { viewing = null })
     }
 
+    linkToOpen?.let { link ->
+        OpenLinkDialog(
+            link = link,
+            onFailed = { onError("No app on this device can open that link.") },
+            onDismiss = { linkToOpen = null },
+        )
+    }
+
     if (showNotebookPicker) {
         NotebookPickerDialog(
             notebooks = notebooks,
@@ -632,6 +768,13 @@ fun NoteEditorScreen(
             },
             onDismiss = { showNotebookPicker = false },
         )
+    }
+}
+
+@Composable
+private fun HistoryButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(icon, contentDescription = label, tint = if (enabled) TextMuted else Faint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -667,6 +810,8 @@ private fun NoteTextBlock(
     onSlash: (SlashBlock) -> Unit,
     onToggleTask: (Int) -> Unit,
     onOpenPhoto: (String) -> Unit,
+    found: FoundHere,
+    onOpenLink: (String) -> Unit,
 ) {
     val density = LocalDensity.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -683,7 +828,9 @@ private fun NoteTextBlock(
     } else {
         null
     }
-    val transformation = remember(palette, active, place) { MarkdownVisualTransformation(palette, cache, active, place) }
+    val transformation = remember(palette, active, place, found) {
+        MarkdownVisualTransformation(palette, cache, active, place, found)
+    }
 
     val slashQuery = if (focused && value.selection.collapsed) MarkdownEditing.slashQuery(text, value.selection.start) else null
     LaunchedEffect(slashQuery == null) { if (slashQuery == null) slashDismissed = false }
@@ -702,6 +849,10 @@ private fun NoteTextBlock(
         caretVisibility.bringIntoView(Rect(caret.left, caret.top, caret.right, caret.bottom + slack))
     }
 
+    RevealMatch(found, focused, { layout }, caretVisibility)
+
+    val currentActive = rememberUpdatedState(active)
+    val currentOpen = rememberUpdatedState(onOpenLink)
     val currentText = rememberUpdatedState(text)
     val currentToggle = rememberUpdatedState(onToggleTask)
     val currentPhoto = rememberUpdatedState(onOpenPhoto)
@@ -726,6 +877,11 @@ private fun NoteTextBlock(
                     focused = it.isFocused
                     if (it.isFocused) onFocused()
                 }
+                .opensLinks(
+                    layout = { layout },
+                    editable = { !readOnly && currentActive.value?.contains(it) == true },
+                    onOpen = { currentOpen.value(it) },
+                )
                 .pointerInput(Unit) {
                     // Watched on the initial pass and never consumed, so a tap on a
                     // task box or photo still places the cursor.

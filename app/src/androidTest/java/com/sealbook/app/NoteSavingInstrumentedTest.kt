@@ -265,8 +265,57 @@ class NoteSavingInstrumentedTest {
         assertEquals(1, queued().size)
     }
 
+    @Test
+    fun anUndoIsSavedAndGoesNoFurtherThanTheNoteAsOpened() {
+        openNote()
+        type("typed")
+        await("the edit to be saved") { savedBody() == "typed" }
+
+        onMain { undo() }
+
+        assertEquals(BODY, draftBody())
+        assertTrue(viewModel.uiState.value.canRedo)
+        await("the undo to be saved") { savedBody() == BODY }
+        onMain { undo() }
+        assertEquals(BODY, draftBody())
+    }
+
+    @Test
+    fun undoNeverTakesBackAChangeMadeElsewhere() {
+        openNote()
+        type("$BODY\nhere")
+        changeElsewhere(note("elsewhere\n$BODY"))
+        await("the changes to merge") { draftBody() == "elsewhere\n$BODY\nhere" }
+
+        onMain { undo() }
+
+        assertEquals("elsewhere\n$BODY\nhere", draftBody())
+        assertEquals(false, viewModel.uiState.value.canUndo)
+    }
+
+    @Test
+    fun followingALinkSavesThisNoteAndForgetsItsUndo() {
+        store.saveVault(vaultOf(note(BODY)).let { it.copy(objects = it.objects + LocalObject(OTHER, NOTE_CONTENT_TYPE, 1uL, false, note("other"))) })
+        vault.queue.setVault(store.loadVault()!!)
+        vault.refresh()
+        await("the other note") { viewModel.uiState.value.notes.any { it.id == OTHER } }
+        openNote()
+        type("typed")
+
+        onMain { openLinkedNote("gone") }
+        assertEquals(ID, viewModel.uiState.value.openNoteId)
+        assertNotNull(viewModel.uiState.value.errorMessage)
+
+        onMain { openLinkedNote(OTHER) }
+        assertEquals("other", draftBody())
+        onMain { undo() }
+        assertEquals("other", draftBody())
+        await("the first note to be saved") { savedBody() == "typed" }
+    }
+
     private companion object {
         const val ID = "11111111-1111-4111-8111-111111111111"
+        const val OTHER = "22222222-2222-4222-8222-222222222222"
         const val EARLIER = "2026-01-01T00:00:00Z"
         const val BODY = "first\nmiddle\nlast"
     }
