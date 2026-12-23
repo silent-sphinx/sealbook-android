@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
@@ -37,6 +39,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.sealbook.app.data.model.Note
 import com.sealbook.app.data.model.NoteDraft
 import com.sealbook.app.data.note.NoteHistory
 import com.sealbook.app.data.note.NoteSaveState
@@ -65,6 +68,8 @@ class NoteEditorToolsInstrumentedTest {
     private val history = NoteHistory()
     private var time = 0L
     private var linkedNote: String? = null
+    private var openedNote: String? = null
+    private var notes = emptyList<Note>()
     private var error: String? = null
 
     private fun show(body: String, readOnly: Boolean = false) {
@@ -82,7 +87,7 @@ class NoteEditorToolsInstrumentedTest {
                         draft = draft,
                         noteId = "note",
                         notebooks = emptyList(),
-                        notes = emptyList(),
+                        notes = notes,
                         saveState = NoteSaveState.Clean,
                         queuedLocally = false,
                         refusal = null,
@@ -104,6 +109,7 @@ class NoteEditorToolsInstrumentedTest {
                         onRedo = { put(history.redo(draft)) },
                         onOpenLinkedNote = { linkedNote = it },
                         onError = { error = it },
+                        onOpenNote = { openedNote = it.id },
                     )
                 }
             }
@@ -172,6 +178,51 @@ class NoteEditorToolsInstrumentedTest {
         show("| a |\n| --- |\n| $LINK |")
         field(LINK).tapOn("docs")
         compose.onNodeWithText("Open this link?").assertIsDisplayed()
+    }
+
+    @Test
+    fun aNoteIsPickedToLinkTo() {
+        notes = listOf(Note(id = "p", title = "The plan"), Note(id = "q", title = "Shopping"))
+        show("see ")
+        field("see").performClick()
+        field("see").performTextInputSelection(TextRange(4))
+        button("Link").performClick()
+        compose.onNodeWithText("Shopping").assertIsDisplayed()
+        button("Address or note title").performTextInput("PLAN")
+        compose.onNodeWithText("Shopping").assertDoesNotExist()
+        compose.onNodeWithText("The plan").performClick()
+        compose.waitForIdle()
+        assertEquals("see [The plan](sealbook:note/p)", draft.body)
+        assertEquals(TextRange(draft.body.length), field("see").selection())
+    }
+
+    @Test
+    fun aLinkIsChangedAndTakenOff() {
+        show(LINK)
+        field("docs").tapOn("read")
+        field("docs").performTextInputSelection(TextRange(8))
+        button("Link").performClick()
+        button("Address or note title").performTextReplacement("example.org")
+        button("Address or note title").performImeAction()
+        compose.waitForIdle()
+        assertEquals("read [the docs](https://example.org/) today", draft.body)
+
+        field("docs").performTextInputSelection(TextRange(8))
+        button("Link").performClick()
+        compose.onNodeWithText("Remove link").performClick()
+        compose.waitForIdle()
+        assertEquals("read the docs today", draft.body)
+    }
+
+    @Test
+    fun theNotesThatLinkHereAreBelowTheText() {
+        notes = listOf(Note(id = "p", title = "The plan", body = "[x](sealbook:note/note)"), Note(id = "q", title = "Shopping"))
+        show("text")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("The plan").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Linked from").assertIsDisplayed()
+        compose.onNodeWithText("Shopping").assertDoesNotExist()
+        compose.onNodeWithText("The plan").performClick()
+        assertEquals("p", openedNote)
     }
 
     @Test

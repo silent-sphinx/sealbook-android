@@ -1,5 +1,6 @@
 package com.sealbook.app
 
+import com.sealbook.app.data.model.Note
 import com.sealbook.app.data.note.NoteLinks
 import com.sealbook.app.data.note.NoteLinks.Target
 import org.junit.Assert.assertEquals
@@ -25,7 +26,7 @@ class NoteLinksTest {
 
     @Test
     fun aLinkToANoteStaysInTheApp() {
-        assertEquals(Target.Note("0b7e-A_1"), NoteLinks.target("sealbook:note/0b7e-A_1"))
+        assertEquals(Target.ToNote("0b7e-A_1"), NoteLinks.target("sealbook:note/0b7e-A_1"))
         assertNull(NoteLinks.target("sealbook:note/a/b"))
     }
 
@@ -66,5 +67,29 @@ class NoteLinksTest {
         assertEquals("https://xn--pple-43d.com/x%E2%80%AEy", link.uri)
         assertTrue(link.warnings.single().contains("\u0430pple.com"))
         assertEquals(1, external("https://xn--pple-43d.com/").warnings.size)
+    }
+
+    @Test
+    fun aTypedAddressIsCompleted() {
+        assertEquals("https://example.com/", NoteLinks.address(" example.com "))
+        assertEquals("https://example.com:8080/a", NoteLinks.address("example.com:8080/a"))
+        assertEquals("mailto:a@example.com", NoteLinks.address("a@example.com"))
+        assertEquals("https://example.com/a_(b%29", NoteLinks.address("https://example.com/a_(b)"))
+        for (typed in listOf("", "plan", "my plan v1.2", "/a.b", "javascript:alert(1)", "sealbook:note/a")) {
+            assertNull(typed, NoteLinks.address(typed))
+        }
+    }
+
+    @Test
+    fun notesThatLinkHereAreListedByTitle() {
+        fun note(id: String, body: String) = Note(id = id, title = "Note $id", body = body)
+        val notes = listOf(
+            note("c", "| x |\n| --- |\n| **[here](sealbook:note/a)** |"),
+            note("b", "- [here](sealbook:note/a)"),
+            note("code", "`[here](sealbook:note/a)`"),
+            note("longer", "[here](sealbook:note/ab)"),
+            note("a", "[myself](sealbook:note/a)"),
+        )
+        assertEquals(listOf("b", "c"), NoteLinks.backlinks(notes, "a").map { it.id })
     }
 }

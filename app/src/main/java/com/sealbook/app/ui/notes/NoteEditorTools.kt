@@ -86,6 +86,7 @@ internal fun FormatToolbar(
             ToolButton(Icons.Default.CheckBox, "Task list") { onPrefix(LinePrefix.TASK) }
             ToolButton(Icons.Default.FormatQuote, "Quote") { onPrefix(LinePrefix.QUOTE) }
             ToolButton(Icons.Default.DataObject, "Code block", onCodeBlock)
+            ToolButton(Icons.Default.Link, "Link", onLink)
             ToolButton(Icons.Default.TableChart, "Table", onTable)
             if (uploadingPhoto) {
                 Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {

@@ -103,7 +103,7 @@ fun NotesScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveUnsavedDraft() }
 
     if (draft != null && openId != null) {
-        BackHandler(onBack = viewModel::closeNote)
+        BackHandler(onBack = viewModel::goBack)
         NoteEditorScreen(
             draft = draft,
             noteId = openId,

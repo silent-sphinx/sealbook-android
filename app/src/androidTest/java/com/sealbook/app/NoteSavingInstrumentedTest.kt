@@ -34,8 +34,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import uniffi.sealbook_core.CorePayloadKind
 import uniffi.sealbook_core.LocalObject
 import uniffi.sealbook_core.LocalVault
+import uniffi.sealbook_core.trashWrite
 import java.util.UUID
 
 /** The view model against a real vault repository, offline, so every write stays in the queue to be read. */
@@ -295,10 +297,7 @@ class NoteSavingInstrumentedTest {
 
     @Test
     fun followingALinkSavesThisNoteAndForgetsItsUndo() {
-        store.saveVault(vaultOf(note(BODY)).let { it.copy(objects = it.objects + LocalObject(OTHER, NOTE_CONTENT_TYPE, 1uL, false, note("other"))) })
-        vault.queue.setVault(store.loadVault()!!)
-        vault.refresh()
-        await("the other note") { viewModel.uiState.value.notes.any { it.id == OTHER } }
+        addOther()
         openNote()
         type("typed")
 
@@ -311,6 +310,94 @@ class NoteSavingInstrumentedTest {
         onMain { undo() }
         assertEquals("other", draftBody())
         await("the first note to be saved") { savedBody() == "typed" }
+    }
+
+    private fun addOther() {
+        vault.queue.setVault(vaultOf(note(BODY)).let { it.copy(objects = it.objects + LocalObject(OTHER, NOTE_CONTENT_TYPE, 1uL, false, note("other"))) })
+        vault.refresh()
+        await("the other note") { viewModel.uiState.value.notes.any { it.id == OTHER } }
+    }
+
+    private fun trashed(payload: String) = trashWrite(CorePayloadKind.NOTE, payload, EARLIER)
+    private fun JSONObject.isTrashed() = has("trashedAt")
+
+    @Test
+    fun whatWasTypedGoesIntoTheTrashWithANoteTrashedElsewhere() {
+        openNote()
+        type("$BODY\nhere")
+        changeElsewhere(trashed(note("elsewhere\n$BODY")))
+
+        await("the text to be saved") { savedBody() == "elsewhere\n$BODY\nhere" }
+        assertTrue("it stays in the trash", JSONObject(queued().single().payload).isTrashed())
+        assertNull(viewModel.uiState.value.openNoteId)
+    }
+
+    @Test
+    fun aLineChangedInBothPlacesIsKeptOutsideTheTrash() {
+        openNote()
+        type("first\nmine\nlast")
+        changeElsewhere(trashed(note("first\ntheirs\nlast")))
+
+        await("the copy") { queued().isNotEmpty() }
+        settle()
+        val copy = queued().single()
+        assertTrue(copy.id != ID)
+        assertEquals("first\nmine\nlast", JSONObject(copy.payload).getString("body"))
+        assertTrue(!JSONObject(copy.payload).isTrashed())
+    }
+
+    @Test
+    fun aNoteDeletedForGoodWhileBeingEditedIsKept() {
+        openNote()
+        type("typed")
+        vault.queue.setVault(vaultOf(note(BODY), 2uL).let { v -> v.copy(objects = v.objects.filter { it.id != ID }) })
+        vault.refresh()
+
+        await("the note to be written again") { savedBody() == "typed" }
+    }
+
+    @Test
+    fun aNoteOnlyBeingReadIsNotKeptFromTheTrash() {
+        openNote()
+        changeElsewhere(trashed(note(BODY)))
+        await("the note to close") { viewModel.uiState.value.openNoteId == null }
+
+        settle()
+        assertTrue(queued().isEmpty())
+    }
+
+    @Test
+    fun deletingANoteHereTakesTheLastWordsAlong() {
+        openNote()
+        type("typed")
+        onMain { deleteNote(stored()!!) }
+
+        await("the text to be saved") { savedBody() == "typed" }
+        settle()
+        assertTrue(JSONObject(queued().single().payload).isTrashed())
+    }
+
+    @Test
+    fun goingBackRetracesTheNotesFollowed() {
+        addOther()
+        openNote()
+        type("typed")
+        onMain { openLinkedNote(OTHER) }
+        await("the first note to be saved") { stored()?.body == "typed" }
+        onMain { openLinkedNote(OTHER) }
+
+        onMain { goBack() }
+        assertEquals("typed", draftBody())
+        onMain { goBack() }
+        assertNull(viewModel.uiState.value.openNoteId)
+
+        openNote()
+        onMain { openLinkedNote(OTHER) }
+        onMain { closeNote() }
+        assertNull(viewModel.uiState.value.openNoteId)
+        openNote()
+        onMain { goBack() }
+        assertNull("a closed trail is forgotten", viewModel.uiState.value.openNoteId)
     }
 
     private companion object {

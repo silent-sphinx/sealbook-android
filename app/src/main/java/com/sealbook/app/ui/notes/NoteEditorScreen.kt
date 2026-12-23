@@ -132,12 +132,13 @@ private enum class SlashBlock(val label: String) {
     CODE("Code block"),
     TABLE("Table"),
     DIVIDER("Divider"),
+    LINK("Link"),
     PHOTO("Photo"),
     ;
 
-    /** The edit this block makes on the emptied line; the photo block is a picker instead. */
+    /** The edit this block makes on the emptied line; links and photos are picked instead. */
     fun apply(edit: MarkdownEditing.Edit): MarkdownEditing.Edit = when (this) {
-        TEXT, PHOTO -> edit
+        TEXT, LINK, PHOTO -> edit
         HEADING1 -> MarkdownEditing.setHeading(edit, 1)
         HEADING2 -> MarkdownEditing.setHeading(edit, 2)
         HEADING3 -> MarkdownEditing.setHeading(edit, 3)
@@ -213,6 +214,7 @@ fun NoteEditorScreen(
 
     /** The draft an undo or redo is leaving, until the one it goes to is here. */
     var leaving by remember(noteId) { mutableStateOf<NoteDraft?>(null) }
+    var linking by remember(noteId) { mutableStateOf(false) }
     var linkToOpen by remember(noteId) { mutableStateOf<NoteLinks.Target.External?>(null) }
 
     /** What is being looked for, or null while the find bar is closed. */
@@ -239,7 +241,7 @@ fun NoteEditorScreen(
         when (val target = NoteLinks.target(href)) {
             null -> onError("Only web and mail links can be opened.")
             is NoteLinks.Target.External -> linkToOpen = target
-            is NoteLinks.Target.Note -> {
+            is NoteLinks.Target.ToNote -> {
                 focusManager.clearFocus()
                 onOpenLinkedNote(target.id)
             }
@@ -295,10 +297,14 @@ fun NoteEditorScreen(
         if (replacement.body != draft.body) onEdit { it.copy(body = replacement.body) }
     }
 
+    fun activeIndex() = if (textAt(activeText) != null) activeText else segments.indexOfLast { it is NoteSegments.Segment.Text }
+
+    fun activeEdit(): MarkdownEditing.Edit =
+        valueAt(activeIndex()).let { MarkdownEditing.Edit(it.text, it.selection.min, it.selection.max) }
+
     fun apply(change: (MarkdownEditing.Edit) -> MarkdownEditing.Edit) {
-        val index = if (textAt(activeText) != null) activeText else segments.indexOfLast { it is NoteSegments.Segment.Text }
-        val current = valueAt(index)
-        val result = change(MarkdownEditing.Edit(current.text, current.selection.min, current.selection.max))
+        val index = activeIndex()
+        val result = change(activeEdit())
         commitText(index, TextFieldValue(result.text, TextRange(result.start, result.end)))
     }
 
@@ -381,7 +387,7 @@ fun NoteEditorScreen(
     }
     fun pickPhoto() {
         onBeforePickPhoto()
-        val index = if (textAt(activeText) != null) activeText else segments.indexOfLast { it is NoteSegments.Segment.Text }
+        val index = activeIndex()
         val target = PhotoTarget(
             noteId = noteId,
             segment = index,
@@ -397,6 +403,9 @@ fun NoteEditorScreen(
 
     val words = remember(draft.body) { NoteSerialization.noteWordCount(draft.body) }
     val ancestors = remember(draft.parentId, notes) { NoteTree.ancestors(notes, draft.parentId) }
+    val backlinks by produceState(emptyList<Note>(), noteId, notes) {
+        value = withContext(Dispatchers.Default) { NoteLinks.backlinks(notes, noteId) }
+    }
     val lastEdited = remember(noteId, notes, draft.updatedAt, draft.createdAt) {
         val stored = notes.firstOrNull { it.id == noteId }
         (stored?.updatedAt ?: stored?.createdAt) ?: (draft.updatedAt ?: draft.createdAt)
@@ -555,7 +564,7 @@ fun NoteEditorScreen(
                             onWrap = { marker -> apply { MarkdownEditing.wrap(it, marker) } },
                             onPrefix = { prefix -> apply { MarkdownEditing.linePrefix(it, prefix) } },
                             onCodeBlock = { apply(MarkdownEditing::codeBlock) },
-                            onLink = { apply(MarkdownEditing::link) },
+                            onLink = { linking = true },
                             onTable = {
                                 awaitingTable = true
                                 apply(MarkdownEditing::table)
@@ -685,13 +694,18 @@ fun NoteEditorScreen(
                                     else -> null
                                 },
                                 onFocused = { activeText = index },
-                                minHeight = if (index == lastIndex) 320.dp else 0.dp,
+                                minHeight = when {
+                                    index != lastIndex -> 0.dp
+                                    backlinks.isEmpty() -> 320.dp
+                                    else -> 96.dp
+                                },
                                 lastBlock = index == lastIndex,
                                 onSlash = { block ->
                                     if (block == SlashBlock.TABLE) awaitingTable = true
                                     activeText = index
                                     apply { block.apply(MarkdownEditing.removeSlashCommand(it)) }
                                     if (block == SlashBlock.PHOTO) pickPhoto()
+                                    if (block == SlashBlock.LINK) linking = true
                                 },
                                 onToggleTask = { line -> onToggleTask(NoteSegments.lineOffset(segments, index) + line) },
                                 onOpenPhoto = { id -> draft.attachments.firstOrNull { it.id == id }?.let { viewing = it } },
@@ -740,6 +754,12 @@ fun NoteEditorScreen(
                             )
                         }
                     }
+                    if (backlinks.isNotEmpty()) {
+                        LinkedFrom(backlinks) {
+                            focusManager.clearFocus()
+                            onOpenNote(it)
+                        }
+                    }
                 }
             }
         }
@@ -747,6 +767,19 @@ fun NoteEditorScreen(
 
     viewing?.let { attachment ->
         PhotoViewer(attachment = attachment, load = loadPhoto, onDismiss = { viewing = null })
+    }
+
+    if (linking) {
+        LinkDialog(
+            current = remember { MarkdownEditing.linkTarget(activeEdit()) },
+            notes = remember(notes, noteId) { NoteLinks.linkable(notes, noteId) },
+            notebooks = notebooks,
+            onLink = { href, title ->
+                linking = false
+                apply { MarkdownEditing.setLink(it, href, title) }
+            },
+            onDismiss = { linking = false },
+        )
     }
 
     linkToOpen?.let { link ->

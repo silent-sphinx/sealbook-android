@@ -1,5 +1,6 @@
 package com.sealbook.app.data.note
 
+import com.sealbook.app.data.model.Note
 import java.net.IDN
 import java.net.URI
 
@@ -8,7 +9,7 @@ object NoteLinks {
 
     sealed interface Target {
         /** Another note in this vault. */
-        data class Note(val id: String) : Target
+        data class ToNote(val id: String) : Target
 
         /**
          * Somewhere outside the app. [uri] is exactly what is handed to the
@@ -35,9 +36,38 @@ object NoteLinks {
     /** Where [href] goes, or null when it is not a link the app may follow. */
     fun target(href: String): Target? {
         val safe = Markdown.safeHref(href) ?: return null
-        Markdown.noteLinkId(safe)?.let { return Target.Note(it) }
+        Markdown.noteLinkId(safe)?.let { return Target.ToNote(it) }
         return runCatching { external(safe) }.getOrNull()
     }
+
+    /** An address typed into the link box as it would be stored, or null if it is not a web or mail one. */
+    fun address(typed: String): String? {
+        val text = typed.trim()
+        if (text.isEmpty() || text[0] in "/#?.") return null
+        val scheme = SCHEME.containsMatchIn(text)
+        // Most likely the start of a note's title.
+        if (!scheme && '.' !in text && '@' !in text) return null
+        val full = when {
+            // A bare "example.com" would otherwise be read as a path.
+            scheme -> text
+            '@' in text && '/' !in text -> "mailto:$text"
+            else -> "https://$text"
+        }
+        if (target(full) !is Target.External) return null
+        // A bracket would end the markdown link early.
+        return Markdown.safeHref(full)?.replace(")", "%29")
+    }
+
+    /** The notes that link to the note [id], by title. */
+    fun backlinks(notes: List<Note>, id: String): List<Note> {
+        val href = Markdown.NOTE_LINK_PREFIX + id
+        return linkable(notes, id).filter { href in it.body && href in Markdown.linkTargets(it.body) }
+    }
+
+    /** The notes that the note [except] can link to, by title. */
+    fun linkable(notes: List<Note>, except: String): List<Note> =
+        notes.filter { it.id != except && Markdown.noteLinkId(Markdown.NOTE_LINK_PREFIX + it.id) != null }
+            .sortedBy { it.title.lowercase() }
 
     private fun external(href: String): Target.External? {
         val uri = URI(href)
@@ -69,6 +99,7 @@ object NoteLinks {
         return Target.External(URI(address).toASCIIString(), host, warnings = warnings)
     }
 
+    private val SCHEME = Regex("^[A-Za-z]+:")
     private val PORT = Regex(":\\d*$")
     private val RELATIVE_HOST = URI(Markdown.PARSE_BASE).host
 }
