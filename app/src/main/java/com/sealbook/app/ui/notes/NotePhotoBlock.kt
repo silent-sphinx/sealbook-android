@@ -69,6 +69,7 @@ internal fun NotePhotoBlock(
     onOpen: (CoreNoteAttachment) -> Unit,
     onResize: (UInt?) -> Unit,
     onRemove: () -> Unit,
+    readOnly: Boolean = false,
 ) {
     val density = LocalDensity.current
     var onScreen by remember { mutableStateOf(false) }
@@ -165,7 +166,7 @@ internal fun NotePhotoBlock(
                     )
                 }
             }
-            PhotoMenu(
+            if (!readOnly) PhotoMenu(
                 size = attachment?.displayWidth,
                 resizable = attachment != null,
                 onResize = onResize,

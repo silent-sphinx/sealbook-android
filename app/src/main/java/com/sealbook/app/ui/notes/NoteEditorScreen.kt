@@ -70,6 +70,7 @@ import com.sealbook.app.data.note.Markdown
 import com.sealbook.app.data.note.MarkdownEditing
 import com.sealbook.app.data.note.MarkdownEditing.LinePrefix
 import com.sealbook.app.data.note.MarkdownHighlight
+import com.sealbook.app.data.note.NoteEditSession
 import com.sealbook.app.data.note.NoteExport
 import com.sealbook.app.data.note.NoteSaveState
 import com.sealbook.app.data.note.NoteSegments
@@ -172,6 +173,7 @@ fun NoteEditorScreen(
     loadPhoto: suspend (CoreNoteAttachment) -> ByteArray = { error("No photo loader") },
     onPhotoTooLarge: () -> Unit = {},
     onBeforePickPhoto: () -> Unit = {},
+    readOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -208,8 +210,9 @@ fun NoteEditorScreen(
         return if (stored != null && stored.text == text) {
             stored
         } else {
-            val selection = stored?.selection
-            val kept = TextFieldValue(text, TextRange((selection?.start ?: 0).coerceAtMost(text.length), (selection?.end ?: 0).coerceAtMost(text.length)))
+            fun carried(offset: Int) = NoteEditSession.carryOffset(stored?.text.orEmpty(), text, offset)
+            val selection = stored?.selection ?: TextRange.Zero
+            val kept = TextFieldValue(text, TextRange(carried(selection.start), carried(selection.end)))
             settled(kept, kept, placeOf(index))
         }
     }
@@ -352,7 +355,7 @@ fun NoteEditorScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(Radius.Sm)
-                            .clickable(onClickLabel = "Move to notebook") { showNotebookPicker = true }
+                            .clickable(enabled = !readOnly, onClickLabel = "Move to notebook") { showNotebookPicker = true }
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -382,9 +385,11 @@ fun NoteEditorScreen(
                         }
                     }
                     SealbookMoreAction { dismiss ->
-                        SealbookMenuItem("Move to notebook", icon = Icons.AutoMirrored.Filled.DriveFileMove) {
-                            dismiss()
-                            showNotebookPicker = true
+                        if (!readOnly) {
+                            SealbookMenuItem("Move to notebook", icon = Icons.AutoMirrored.Filled.DriveFileMove) {
+                                dismiss()
+                                showNotebookPicker = true
+                            }
                         }
                         SealbookMenuItem("Export as Markdown", icon = Icons.Default.Share) {
                             dismiss()
@@ -412,7 +417,7 @@ fun NoteEditorScreen(
             }
         },
         bottomBar = {
-            Column(
+            if (!readOnly) Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SealbookTheme.colors.panel)
@@ -462,6 +467,15 @@ fun NoteEditorScreen(
                 NoteBanner(message = it, tone = Danger, icon = Icons.Default.ErrorOutline, onDismiss = onDismissError)
             }
 
+            if (readOnly) {
+                Text(
+                    "This note was written by a newer version of Sealbook, so it can't be changed here.",
+                    color = TextMuted,
+                    fontSize = FontSize.Caption,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+                )
+            }
+
             // Title and body scroll together, as the web's note column does.
             Column(
                 modifier = Modifier
@@ -496,6 +510,7 @@ fun NoteEditorScreen(
                     }
                     BasicTextField(
                         value = draft.title,
+                        readOnly = readOnly,
                         onValueChange = { title -> onEdit { it.copy(title = title.replace("\n", " ")) } },
                         textStyle = TextStyle(
                             color = TextPrimary,
@@ -531,6 +546,7 @@ fun NoteEditorScreen(
                         when (segment) {
                             is NoteSegments.Segment.Text -> NoteTextBlock(
                                 value = valueAt(index),
+                                readOnly = readOnly,
                                 place = placeOf(index),
                                 onValueChange = { typed ->
                                     val value = settled(valueAt(index), typed, placeOf(index))
@@ -568,6 +584,7 @@ fun NoteEditorScreen(
                                     val body = NoteSegments.remove(segments, index)
                                     onEdit { it.copy(body = body) }
                                 },
+                                readOnly = readOnly,
                                 focusFirstCell = focusTable == index,
                                 onFocusedFirstCell = { focusTable = null },
                             )
@@ -591,6 +608,7 @@ fun NoteEditorScreen(
                                     val body = NoteSegments.remove(segments, index)
                                     onEdit { it.copy(body = body) }
                                 },
+                                readOnly = readOnly,
                             )
                         }
                     }
@@ -637,6 +655,7 @@ private fun settled(old: TextFieldValue, new: TextFieldValue, place: NoteTyping.
 @Composable
 private fun NoteTextBlock(
     value: TextFieldValue,
+    readOnly: Boolean,
     place: NoteTyping.Place,
     onValueChange: (TextFieldValue) -> Unit,
     palette: MarkdownPalette,
@@ -690,6 +709,7 @@ private fun NoteTextBlock(
     Box(modifier = Modifier.fillMaxWidth()) {
         BasicTextField(
             value = value,
+            readOnly = readOnly,
             onValueChange = onValueChange,
             textStyle = NoteTextStyle.copy(color = TextPrimary),
             cursorBrush = SolidColor(Accent),

@@ -80,6 +80,7 @@ internal fun NoteTableBlock(
     onDelete: () -> Unit,
     focusFirstCell: Boolean,
     onFocusedFirstCell: () -> Unit,
+    readOnly: Boolean = false,
 ) {
     val model = remember(source) { NoteTables.read(source) } ?: return
     val latest by rememberUpdatedState(source)
@@ -99,7 +100,7 @@ internal fun NoteTableBlock(
             .fillMaxWidth()
             .onFocusChanged { hasFocus = it.hasFocus },
     ) {
-        if (hasFocus) {
+        if (hasFocus && !readOnly) {
             TableTools(
                 canInsertAbove = activeRow >= 1,
                 canRemoveRow = activeRow >= 1 && model.rows.size > 1,
@@ -150,7 +151,7 @@ internal fun NoteTableBlock(
                                 .coerceAtMost(rows.size - rowIndex)
                             val fill = tableFill(model.layout.fills["$rowIndex.$position"])
                                 ?: if (rowIndex == 0) palette.surface else Color.Transparent
-                            val actions = buildList {
+                            val actions = if (readOnly) emptyList() else buildList {
                                 if (NoteTables.canMergeRight(source, rowIndex, index)) {
                                     add(MenuChoice("Merge right", false, null) { onChange(NoteTables.mergeRight(latest, rowIndex, index)) })
                                 }
@@ -164,6 +165,7 @@ internal fun NoteTableBlock(
                             TableCellField(
                                 actions = actions,
                                 raw = cell.raw,
+                                readOnly = readOnly,
                                 header = rowIndex == 0,
                                 align = model.align.getOrNull(position),
                                 fill = fill,
@@ -247,6 +249,7 @@ private fun TableGrid(
 private fun TableCellField(
     actions: List<MenuChoice>,
     raw: String,
+    readOnly: Boolean,
     header: Boolean,
     align: Markdown.Align?,
     fill: Color,
@@ -300,6 +303,7 @@ private fun TableCellField(
     ) {
         BasicTextField(
             value = value,
+            readOnly = readOnly,
             onValueChange = { next ->
                 val clean = next.text.replace("\n", "").replace("\r", "")
                 value = TextFieldValue(

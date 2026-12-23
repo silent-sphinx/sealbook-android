@@ -61,8 +61,10 @@ class OfflineQueue(private val store: OfflinePersistence) {
 
     /** The live objects to list: the vault copy with the queue laid over it. */
     fun view(): List<LocalObject> {
-        val vault = vault
+        // In this order, as a flush updates the copy and then empties the queue:
+        // the other way round could list a sent write as neither.
         val outbox = outbox
+        val vault = vault
         // Core's view of an empty outbox is the live stored objects. Taking them
         // here keeps the very instances, rather than a copy of the whole vault
         // through the bridge on every listing, which also lets parses be reused.

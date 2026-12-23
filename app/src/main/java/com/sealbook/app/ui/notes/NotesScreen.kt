@@ -1,5 +1,6 @@
 package com.sealbook.app.ui.notes
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
@@ -26,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteSerialization
@@ -97,7 +100,10 @@ fun NotesScreen(
         if (content != null) viewModel.importNotes(name, content, notebookId)
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveUnsavedDraft() }
+
     if (draft != null && openId != null) {
+        BackHandler(onBack = viewModel::closeNote)
         NoteEditorScreen(
             draft = draft,
             noteId = openId,
@@ -110,7 +116,7 @@ fun NotesScreen(
             onEdit = viewModel::editDraft,
             onClose = viewModel::closeNote,
             onOpenNote = viewModel::openNoteFromEditor,
-            onSave = { viewModel.saveNow(openId, draft) },
+            onSave = viewModel::saveUnsavedDraft,
             onDelete = { uiState.openNote?.let { noteToDelete = it } },
             onDismissError = viewModel::clearMessages,
             uploadingPhoto = uiState.uploadingPhoto,
@@ -119,7 +125,12 @@ fun NotesScreen(
             loadPhoto = viewModel::loadPhoto,
             onPhotoTooLarge = viewModel::photoTooLarge,
             onBeforePickPhoto = viewModel::saveUnsavedDraft,
+            readOnly = uiState.readOnly,
         )
+
+        if (uiState.confirmDiscard) {
+            DiscardLargeNoteDialog(onDiscard = viewModel::discardAndClose, onDismiss = viewModel::keepEditing)
+        }
 
         noteToDelete?.let { note ->
             DeleteNoteDialog(

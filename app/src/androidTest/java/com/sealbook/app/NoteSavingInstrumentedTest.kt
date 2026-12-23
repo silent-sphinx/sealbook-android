@@ -1,0 +1,273 @@
+package com.sealbook.app
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.sealbook.app.data.model.DEFAULT_NOTEBOOK_ID
+import com.sealbook.app.data.model.DeviceState
+import com.sealbook.app.data.model.NOTEBOOK_CONTENT_TYPE
+import com.sealbook.app.data.model.NOTE_CONTENT_TYPE
+import com.sealbook.app.data.model.Note
+import com.sealbook.app.data.model.NoteDraft
+import com.sealbook.app.data.model.Session
+import com.sealbook.app.data.note.NoteSaveState
+import com.sealbook.app.data.note.NoteSerialization
+import com.sealbook.app.data.offline.MemoryOfflineStore
+import com.sealbook.app.data.repository.VaultStore
+import com.sealbook.app.ui.components.LocalFilePicks
+import com.sealbook.app.ui.components.rememberFilePicks
+import com.sealbook.app.ui.notes.NotesScreen
+import com.sealbook.app.ui.theme.SealbookTheme
+import com.sealbook.app.viewmodel.NotesViewModel
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import uniffi.sealbook_core.LocalObject
+import uniffi.sealbook_core.LocalVault
+import java.util.UUID
+
+/** The view model against a real vault repository, offline, so every write stays in the queue to be read. */
+@RunWith(AndroidJUnit4::class)
+class NoteSavingInstrumentedTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val store = MemoryOfflineStore()
+    private val owner = ViewModelStore()
+    private val session = Session(
+        DeviceState(
+            server = "https://127.0.0.1:1",
+            username = "note-saving-test",
+            accountId = "account",
+            collectionId = "collection",
+            deviceId = UUID.randomUUID().toString(),
+            hpkeSk = "hpke",
+            mldsaSeed = "mldsa",
+            ed25519Sk = "ed25519",
+        ),
+        collectionKey = "",
+        token = "",
+    ).apply {
+        offline = true
+        offlineStore = store
+    }
+    private val vault get() = VaultStore.of(session)
+    private lateinit var viewModel: NotesViewModel
+
+    @Before
+    fun open() {
+        store.saveVault(vaultOf(note(BODY)))
+        instrumentation.runOnMainSync {
+            val factory = object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T = NotesViewModel(session) as T
+            }
+            viewModel = ViewModelProvider.create(owner, factory)[NotesViewModel::class]
+        }
+        await("the vault to load") { stored() != null && !viewModel.uiState.value.isLoading }
+    }
+
+    @After
+    fun close() {
+        instrumentation.runOnMainSync { owner.clear() }
+        VaultStore.release(session)
+    }
+
+    private fun note(body: String, title: String = "Title") =
+        NoteSerialization.serializeNote(NoteDraft(title = title, body = body, createdAt = EARLIER), EARLIER)
+
+    private fun vaultOf(payload: String, revision: ULong = 1uL) = LocalVault(
+        version = 1u,
+        latestRevision = revision,
+        keyEpoch = 1uL,
+        objects = listOf(
+            LocalObject(ID, NOTE_CONTENT_TYPE, revision, false, payload),
+            LocalObject(DEFAULT_NOTEBOOK_ID, NOTEBOOK_CONTENT_TYPE, 1uL, false, NoteSerialization.serializeNotebook("Notes")),
+        ),
+    )
+
+    private fun stored(): Note? = viewModel.uiState.value.notes.firstOrNull { it.id == ID }
+    private fun queued() = vault.queue.outbox.writes
+    private fun savedBody(id: String = ID) = queued().firstOrNull { it.id == id }?.let { JSONObject(it.payload).getString("body") }
+    private fun draftBody() = viewModel.uiState.value.draft?.body
+
+    private fun onMain(block: NotesViewModel.() -> Unit) = instrumentation.runOnMainSync { viewModel.block() }
+    private fun openNote() = onMain { openNote(stored()!!) }
+    private fun type(body: String) = onMain { editDraft { it.copy(body = body) } }
+
+    private fun await(what: String, done: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!done()) {
+            assertTrue("timed out waiting: $what", System.currentTimeMillis() < deadline)
+            Thread.sleep(20)
+        }
+    }
+
+    /** Longer than an autosave takes, for asserting that something does not happen. */
+    private fun settle() = Thread.sleep(1_500)
+
+    private fun changeElsewhere(payload: String, revision: ULong = 2uL) {
+        vault.queue.setVault(vaultOf(payload, revision))
+        vault.refresh()
+    }
+
+    @Test
+    fun theBackGestureSavesTheNoteAndShowsTheList() {
+        compose.setContent {
+            val picks = rememberFilePicks(session = null, liveSession = { null }, currentRoute = { null }, openRoute = {})
+            CompositionLocalProvider(LocalFilePicks provides picks) {
+                SealbookTheme { NotesScreen(session, viewModel) }
+            }
+        }
+        openNote()
+        compose.waitForIdle()
+        type("typed")
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+        await("the editor to close") { viewModel.uiState.value.openNoteId == null }
+        await("the note to be saved") { savedBody() == "typed" }
+    }
+
+    @Test
+    fun leavingTheScreenSavesWhatWasJustTyped() {
+        openNote()
+        type("typed")
+
+        instrumentation.runOnMainSync { owner.clear() }
+
+        await("the note to be saved") { savedBody() == "typed" }
+    }
+
+    @Test
+    fun aChangeMadeElsewhereSurvivesTypingHere() {
+        openNote()
+        type("$BODY\nhere")
+        changeElsewhere(note("elsewhere\n$BODY"))
+
+        await("both changes to be saved") { savedBody() == "elsewhere\n$BODY\nhere" }
+        assertEquals("elsewhere\n$BODY\nhere", draftBody())
+    }
+
+    @Test
+    fun aChangeMadeElsewhereSurvivesFurtherTypingAfterASave() {
+        openNote()
+        type("$BODY\nhere")
+        await("the first save") { savedBody() == "$BODY\nhere" }
+        vault.queue.setVault(vaultOf(note("elsewhere\n$BODY\nhere"), 2uL))
+        kotlinx.coroutines.runBlocking { vault.discardFailed(listOf(ID)) }
+        onMain { editDraft { it.copy(body = it.body + " again") } }
+
+        await("both changes to be saved") { savedBody() == "elsewhere\n$BODY\nhere again" }
+    }
+
+    @Test
+    fun aNoteOnlyBeingReadShowsAChangeMadeElsewhereAndWritesNothing() {
+        openNote()
+        changeElsewhere(note("elsewhere"))
+        await("the change to show") { draftBody() == "elsewhere" }
+
+        onMain { closeNote() }
+
+        settle()
+        assertTrue(queued().isEmpty())
+    }
+
+    @Test
+    fun theSameLineChangedInBothPlacesKeepsBoth() {
+        openNote()
+        type("first\nmine\nlast")
+        changeElsewhere(note("first\ntheirs\nlast"))
+
+        await("this device's version to be kept as a copy") {
+            queued().any { it.id != ID && JSONObject(it.payload).getString("body") == "first\nmine\nlast" }
+        }
+        settle()
+        assertEquals("first\ntheirs\nlast", draftBody())
+        assertEquals(1, queued().count { it.id != ID })
+    }
+
+    @Test
+    fun openingAndClosingANoteWritesNothing() {
+        openNote()
+        onMain { closeNote() }
+
+        settle()
+        assertTrue(queued().isEmpty())
+    }
+
+    @Test
+    fun aNoteEmptiedStaysEmpty() {
+        openNote()
+        onMain { editDraft { it.copy(title = "", body = "") } }
+
+        await("the empty note to be saved") { savedBody() == "" }
+    }
+
+    @Test
+    fun aNewNoteLeftEmptyIsNotWritten() {
+        onMain { newNote() }
+        type("x")
+        type("")
+        onMain { closeNote() }
+
+        settle()
+        assertTrue(queued().isEmpty())
+    }
+
+    @Test
+    fun aNoteFromANewerVersionOpensAndClosesUntouched() {
+        val newer = JSONObject(note(BODY)).put("version", "9.0").toString()
+        changeElsewhere(newer)
+        await("the newer note") { stored()?.readable == false }
+        openNote()
+        type("typed")
+        onMain { closeNote() }
+
+        settle()
+        assertNull(viewModel.uiState.value.openNoteId)
+        assertTrue(queued().isEmpty())
+    }
+
+    @Test
+    fun aNoteTooLargeToSaveIsNotDroppedOnTheWayOut() {
+        openNote()
+        val huge = "x".repeat(9 * 1024 * 1024)
+        type(huge)
+        onMain { closeNote() }
+
+        assertNotNull(viewModel.uiState.value.draft)
+        assertEquals(huge.length, draftBody()?.length)
+    }
+
+    @Test
+    fun aSaveLeavesTheNoteClean() {
+        openNote()
+        type("typed ")
+
+        await("the save to land") { savedBody() == "typed " && viewModel.uiState.value.saveState == NoteSaveState.Clean }
+        settle()
+        assertEquals("typed ", draftBody())
+        assertEquals(1, queued().size)
+    }
+
+    private companion object {
+        const val ID = "11111111-1111-4111-8111-111111111111"
+        const val EARLIER = "2026-01-01T00:00:00Z"
+        const val BODY = "first\nmiddle\nlast"
+    }
+}
