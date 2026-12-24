@@ -28,6 +28,7 @@ import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
 import com.sealbook.app.data.note.NotebookTree
 import com.sealbook.app.data.settings.AccountSettingsCollector
+import com.sealbook.app.data.storage.ViewSelectionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -43,6 +44,11 @@ import java.time.LocalDate
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.CoreNoteAttachment
 
+/** A note another screen asked the Notes tab to open, such as a recent one on Home. */
+object PendingNoteOpen {
+    val id = MutableStateFlow<String?>(null)
+}
+
 data class NotesUiState(
     val notes: List<Note> = emptyList(),
     val notebooks: List<Notebook> = emptyList(),
@@ -57,6 +63,7 @@ data class NotesUiState(
     val queuedLocally: Boolean = false,
     /** Why the server refused the open note's write, while it is still refused. */
     val refusal: String? = null,
+    val sort: NoteSort = NoteSort.UPDATED,
     /** Collapsed subtrees in the list, by note id. */
     val collapsed: Set<String> = emptySet(),
     val isLoading: Boolean = false,
@@ -129,11 +136,11 @@ data class NotesUiState(
         get() {
             val filtered = searchQuery.isNotBlank()
             if (filtered || selectedNotebookId == ALL_NOTEBOOKS) {
-                return NoteSerialization.sortNotes(visibleNotes).map {
+                return NoteSerialization.sortNotes(visibleNotes, sort).map {
                     NoteTree.Node(note = it, depth = 0, children = emptyList())
                 }
             }
-            return visibleRows(NoteTree.build(visibleNotes, selectedNotebookId))
+            return visibleRows(NoteTree.build(visibleNotes, selectedNotebookId, sort))
         }
 
     private fun visibleRows(nodes: List<NoteTree.Node>): List<NoteTree.Node> {
@@ -162,7 +169,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
 
     private val attachments by lazy { AttachmentClient(session) }
 
-    private val _uiState = MutableStateFlow(NotesUiState())
+    private val _uiState = MutableStateFlow(
+        NotesUiState(sort = NoteSort.fromKey(ViewSelectionStore.loadChoice(session, ViewSelectionStore.NOTE_SORT))),
+    )
     val uiState: StateFlow<NotesUiState> = _uiState.asStateFlow()
 
     /** Set on the first attempt, successful or not. See [ensureDefaultNotebook]. */
@@ -206,6 +215,10 @@ class NotesViewModel(val session: Session) : ViewModel() {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    fun setSort(sort: NoteSort) {
+        _uiState.update { it.copy(sort = sort) }
+        ViewSelectionStore.saveChoice(session, ViewSelectionStore.NOTE_SORT, sort.key)
+    }
 
     fun selectNotebook(notebookId: String) {
         _uiState.update { it.copy(selectedNotebookId = notebookId) }
@@ -488,6 +501,16 @@ class NotesViewModel(val session: Session) : ViewModel() {
     fun openNote(note: Note) {
         trail.clear()
         show(note)
+    }
+
+    /** Opens the note another screen asked for, in place of any left open here. */
+    fun openFromElsewhere(id: String) {
+        if (id == _uiState.value.openNoteId) return
+        val note = _uiState.value.notes.firstOrNull { it.id == id }
+        when {
+            note == null -> showError("That note is no longer there.")
+            saveBeforeLeaving() -> openNote(note)
+        }
     }
 
     private fun show(note: Note) {

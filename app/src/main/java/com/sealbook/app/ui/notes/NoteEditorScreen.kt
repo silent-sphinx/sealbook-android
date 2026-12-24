@@ -82,6 +82,7 @@ import com.sealbook.app.data.note.NoteEditSession
 import com.sealbook.app.data.note.NoteExport
 import com.sealbook.app.data.note.NoteFind
 import com.sealbook.app.data.note.NoteLinks
+import com.sealbook.app.data.note.NoteLists
 import com.sealbook.app.data.note.NoteSaveState
 import com.sealbook.app.data.note.NoteSegments
 import com.sealbook.app.data.note.NoteSerialization
@@ -458,6 +459,8 @@ fun NoteEditorScreen(
         checked = Accent,
         onAccent = SealbookTheme.colors.onAccent,
     )
+    val inList = editing && fields[activeText].let { it != null && it.text == textAt(activeText) } &&
+        remember(draft.body, activeText, fields[activeText]?.selection) { NoteLists.inItem(activeEdit()) }
     val activeSelected = fields[activeText]?.selection?.collapsed == false
 
     val failed = saveState is NoteSaveState.Failed || refusal != null
@@ -614,9 +617,11 @@ fun NoteEditorScreen(
                         FormatToolbar(
                             uploadingPhoto = uploadingPhoto,
                             hasSelection = activeSelected,
+                            inList = inList,
                             onHeading = { apply(MarkdownEditing::heading) },
                             onWrap = { marker -> apply { MarkdownEditing.wrap(it, marker) } },
                             onPrefix = { prefix -> apply { MarkdownEditing.linePrefix(it, prefix) } },
+                            onIndent = { deeper -> apply { NoteLists.move(it, deeper) } },
                             onCodeBlock = { apply(MarkdownEditing::codeBlock) },
                             onLink = { linking = true },
                             onTable = {
@@ -761,6 +766,10 @@ fun NoteEditorScreen(
                                     if (block == SlashBlock.PHOTO) pickPhoto()
                                     if (block == SlashBlock.LINK) linking = true
                                 },
+                                onIndent = { deeper ->
+                                    activeText = index
+                                    apply { NoteLists.move(it, deeper) }
+                                },
                                 onToggleTask = { line -> onToggleTask(NoteSegments.lineOffset(segments, index) + line) },
                                 onOpenPhoto = { id -> draft.attachments.firstOrNull { it.id == id }?.let { viewing = it } },
                                 found = foundIn(index, null),
@@ -895,6 +904,7 @@ private fun NoteTextBlock(
     minHeight: androidx.compose.ui.unit.Dp,
     lastBlock: Boolean,
     onSlash: (SlashBlock) -> Unit,
+    onIndent: (deeper: Boolean) -> Unit,
     onToggleTask: (Int) -> Unit,
     onOpenPhoto: (String) -> Unit,
     found: FoundHere,
@@ -963,6 +973,14 @@ private fun NoteTextBlock(
                 .onFocusChanged {
                     focused = it.isFocused
                     if (it.isFocused) onFocused()
+                }
+                .onPreviewKeyEvent { event ->
+                    if (event.key != Key.Tab || readOnly) return@onPreviewKeyEvent false
+                    if (!NoteLists.inItem(MarkdownEditing.Edit(text, value.selection.min, value.selection.max))) {
+                        return@onPreviewKeyEvent false
+                    }
+                    if (event.type == KeyEventType.KeyDown) onIndent(!event.isShiftPressed)
+                    true
                 }
                 .opensLinks(
                     layout = { layout },

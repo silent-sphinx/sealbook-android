@@ -42,8 +42,10 @@ object DriveOrder {
         return end
     }
 
-    private fun <T> byName(items: List<T>, name: (T) -> String): List<T> =
-        items.map { name(it).lowercase() to it }.sortedWith(compareBy(NATURAL) { it.first }).map { it.second }
+    internal fun <T> byName(items: List<T>, descending: Boolean = false, name: (T) -> String): List<T> {
+        val order = if (descending) NATURAL.reversed() else NATURAL
+        return items.map { name(it).lowercase() to it }.sortedWith(compareBy(order) { it.first }).map { it.second }
+    }
 
     fun files(files: List<DriveFile>, sort: DriveSort): List<DriveFile> {
         val named = byName(files) { it.name }

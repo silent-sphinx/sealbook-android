@@ -353,7 +353,7 @@ object Markdown {
     }
 
     /** Leading whitespace as columns, a tab advancing to the next multiple of four. */
-    private fun columnWidth(indent: String): Int {
+    internal fun columnWidth(indent: String): Int {
         var width = 0
         for (char in indent) width = if (char == '\t') width + 4 - (width % 4) else width + 1
         return width

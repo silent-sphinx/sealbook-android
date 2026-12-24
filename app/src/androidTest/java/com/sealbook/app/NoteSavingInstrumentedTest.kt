@@ -3,6 +3,9 @@ package com.sealbook.app
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -14,6 +17,7 @@ import com.sealbook.app.data.model.NOTEBOOK_CONTENT_TYPE
 import com.sealbook.app.data.model.NOTE_CONTENT_TYPE
 import com.sealbook.app.data.model.Note
 import com.sealbook.app.data.model.NoteDraft
+import com.sealbook.app.data.model.NoteSort
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.note.NoteSaveState
 import com.sealbook.app.data.note.NoteSerialization
@@ -24,6 +28,7 @@ import com.sealbook.app.ui.components.rememberFilePicks
 import com.sealbook.app.ui.notes.NotesScreen
 import com.sealbook.app.ui.theme.SealbookTheme
 import com.sealbook.app.viewmodel.NotesViewModel
+import com.sealbook.app.viewmodel.PendingNoteOpen
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -127,14 +132,45 @@ class NoteSavingInstrumentedTest {
         vault.refresh()
     }
 
+    private fun showScreen() = compose.setContent {
+        val picks = rememberFilePicks(session = null, liveSession = { null }, currentRoute = { null }, openRoute = {})
+        CompositionLocalProvider(LocalFilePicks provides picks) {
+            SealbookTheme { NotesScreen(session, viewModel) }
+        }
+    }
+
+    @Test
+    fun aNoteAskedForFromHomeOpensAndTheOneLeftOpenIsSaved() {
+        onMain { newNote(id = "other") }
+        type("typed")
+        PendingNoteOpen.id.value = ID
+        showScreen()
+        await("the note to open") { viewModel.uiState.value.openNoteId == ID }
+        assertEquals("typed", savedBody("other"))
+        assertNull(PendingNoteOpen.id.value)
+
+        PendingNoteOpen.id.value = "gone"
+        compose.waitUntil(10_000) { viewModel.uiState.value.errorMessage == "That note is no longer there." }
+        assertEquals(ID, viewModel.uiState.value.openNoteId)
+    }
+
+    @Test
+    fun theListIsSortedFromItsHeader() {
+        // The choice outlasts the screen, and so an earlier run.
+        onMain { setSort(NoteSort.UPDATED) }
+        showScreen()
+        compose.onNodeWithContentDescription("Sort notes", substring = true).assertDoesNotExist()
+        onMain { selectNotebook(DEFAULT_NOTEBOOK_ID) }
+        compose.onNodeWithContentDescription("Sort notes: Recently updated").performClick()
+        compose.onNodeWithText("Title Z to A").performClick()
+        compose.onNodeWithContentDescription("Sort notes: Title Z to A").assertExists()
+        assertEquals(NoteSort.TITLE_DESC, viewModel.uiState.value.sort)
+        assertEquals(NoteSort.TITLE_DESC, NotesViewModel(session).uiState.value.sort)
+    }
+
     @Test
     fun theBackGestureSavesTheNoteAndShowsTheList() {
-        compose.setContent {
-            val picks = rememberFilePicks(session = null, liveSession = { null }, currentRoute = { null }, openRoute = {})
-            CompositionLocalProvider(LocalFilePicks provides picks) {
-                SealbookTheme { NotesScreen(session, viewModel) }
-            }
-        }
+        showScreen()
         openNote()
         compose.waitForIdle()
         type("typed")

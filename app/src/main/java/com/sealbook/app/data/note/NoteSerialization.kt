@@ -1,5 +1,6 @@
 package com.sealbook.app.data.note
 
+import com.sealbook.app.data.drive.DriveOrder
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.orderedByRecency
 import com.sealbook.app.data.orderedContainers
@@ -15,6 +16,7 @@ import uniffi.sealbook_core.notebookTone as coreNotebookTone
 import uniffi.sealbook_core.notebookWrite
 import uniffi.sealbook_core.resolveNotebookId as coreResolveNotebookId
 import java.time.Instant
+import java.time.OffsetDateTime
 
 /**
  * The wire form of a note and a notebook.
@@ -136,6 +138,21 @@ object NoteSerialization {
      */
     fun sortNotes(notes: List<Note>): List<Note> =
         notes.orderedByRecency({ it.title }, { it.updatedAt ?: it.createdAt })
+
+    /** [notes] in the order [sort] names, those that tie in the order of [sortNotes]. */
+    fun sortNotes(notes: List<Note>, sort: NoteSort): List<Note> {
+        val recent = sortNotes(notes)
+        return when (sort) {
+            NoteSort.UPDATED -> recent
+            NoteSort.CREATED_NEWEST -> recent.map { createdAt(it) to it }.sortedByDescending { it.first }.map { it.second }
+            NoteSort.CREATED_OLDEST -> recent.map { createdAt(it) to it }.sortedBy { it.first }.map { it.second }
+            NoteSort.TITLE_ASC -> DriveOrder.byName(recent) { it.title }
+            NoteSort.TITLE_DESC -> DriveOrder.byName(recent, descending = true) { it.title }
+        }
+    }
+
+    private fun createdAt(note: Note): Instant =
+        note.createdAt?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: Instant.EPOCH
 
     /**
      * One line of plain text for a list row. The body is sliced before the

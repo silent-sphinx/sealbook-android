@@ -14,7 +14,7 @@ object NoteTyping {
     /** Whether a table or photo sits [above] or [below] the text, which takes a gap of its own. */
     data class Place(val above: Boolean = false, val below: Boolean = false)
 
-    private val LIST = Regex("^([ \t]*)(?:([-*+])|(\\d{1,9})([.)]))([ \t]+)(\\[[ xX]][ \t])?")
+    internal val LIST = Regex("^([ \t]*)(?:([-*+])|(\\d{1,9})([.)]))([ \t]+)(\\[[ xX]][ \t])?")
     private val HEADING = Regex("^#{1,6}[ \t]+")
     private val QUOTE = Regex("^ {0,3}(?:> ?)+")
 

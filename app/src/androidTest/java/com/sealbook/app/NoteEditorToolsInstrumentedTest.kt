@@ -226,6 +226,29 @@ class NoteEditorToolsInstrumentedTest {
     }
 
     @Test
+    fun aListItemMovesInAndOut() {
+        show("- a\n- b")
+        button("Move item in").assertDoesNotExist()
+        field("- a").performClick()
+        field("- a").performTextInputSelection(TextRange(7))
+        button("Move item in").performClick()
+        compose.waitForIdle()
+        assertEquals("- a\n  - b", draft.body)
+        assertEquals(TextRange(9), field("- a").selection())
+        button("Move item out").performClick()
+        compose.waitForIdle()
+        assertEquals("- a\n- b", draft.body)
+
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.Tab) }
+        compose.waitForIdle()
+        assertEquals("- a\n  - b", draft.body)
+        compose.onNode(isFocused()).performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        compose.waitForIdle()
+        assertEquals("- a\n- b", draft.body)
+        field("- a").assertIsFocused()
+    }
+
+    @Test
     fun undoAndRedoMoveTheCursorToTheChange() {
         show("one two")
         button("Undo").assertDoesNotExist()

@@ -72,12 +72,13 @@ import com.sealbook.app.ui.theme.TextPrimary
 import com.sealbook.app.ui.theme.toneOnSurface
 import com.sealbook.app.viewmodel.HomeViewModel
 import com.sealbook.app.viewmodel.HomeViewModelFactory
+import com.sealbook.app.viewmodel.PendingNoteOpen
 import java.time.LocalTime
 import kotlinx.coroutines.delay
 
 /**
  * The landing screen, after desktop's Overview: what is coming up and what changed
- * lately. Read-only; every tile, card and row opens its section.
+ * lately. Read-only; every tile, card and row opens its section, and a note its editor.
  */
 @Composable
 fun HomeScreen(
@@ -130,7 +131,13 @@ fun HomeScreen(
             }
             if (overview.stats.any { it.feature == FeatureKey.NOTES }) {
                 item {
-                    RecentCard("Recent notes", Icons.AutoMirrored.Filled.StickyNote2, "Notes", overview.notes, "No notes yet") {
+                    RecentCard(
+                        "Recent notes", Icons.AutoMirrored.Filled.StickyNote2, "Notes", overview.notes, "No notes yet",
+                        onOpenRow = { id ->
+                            PendingNoteOpen.id.value = id
+                            onOpen(FeatureKey.NOTES)
+                        },
+                    ) {
                         onOpen(FeatureKey.NOTES)
                     }
                 }
@@ -376,12 +383,13 @@ private fun RecentCard(
     link: String,
     rows: List<OverviewRecent>,
     empty: String,
+    onOpenRow: ((String) -> Unit)? = null,
     onOpen: () -> Unit,
 ) {
     HomeCard(title, icon, link, onOpen) {
         if (rows.isEmpty()) Quiet(empty)
         rows.forEach { row ->
-            HomeRow(onClick = onOpen, minHeight = 48.dp) {
+            HomeRow(onClick = { onOpenRow?.invoke(row.id) ?: onOpen() }, minHeight = 48.dp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(row.title, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(row.detail, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
