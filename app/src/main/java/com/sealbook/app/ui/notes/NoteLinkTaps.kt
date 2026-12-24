@@ -55,9 +55,11 @@ internal fun Modifier.opensLinks(
 /** The character drawn at [position], where the offset nearest it may be far away on the line. */
 private fun TextLayoutResult.characterAt(position: Offset): Int? {
     val near = getOffsetForPosition(position)
-    return listOf(near, near - 1).firstOrNull {
-        it in layoutInput.text.indices && getBoundingBox(it).contains(position)
-    }
+    val text = layoutInput.text.indices
+    // Hidden syntax has no width, so any amount of it can lie between the nearest offset and the character.
+    fun drawn(offset: Int) = getBoundingBox(offset).width > 0
+    return listOfNotNull((near..text.last).firstOrNull(::drawn), (near - 1 downTo 0).firstOrNull(::drawn))
+        .firstOrNull { getBoundingBox(it).contains(position) }
 }
 
 /** Asks before a link leaves the app, naming where it really goes. */

@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +53,8 @@ fun SearchField(
     modifier: Modifier = Modifier,
     /** What the keyboard's search key does, in place of putting the keyboard away. */
     onSearch: (() -> Unit)? = null,
+    icon: ImageVector = Icons.Default.Search,
+    clearLabel: String = "Clear search",
 ) {
     val colors = SealbookTheme.colors
     val keyboard = LocalSoftwareKeyboardController.current
@@ -66,7 +69,7 @@ fun SearchField(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.Sm),
     ) {
-        Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(IconSize.Sm))
+        Icon(icon, contentDescription = null, tint = TextMuted, modifier = Modifier.size(IconSize.Sm))
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text(placeholder, color = Faint, fontSize = FontSize.Body, maxLines = 1)
             BasicTextField(
@@ -82,7 +85,7 @@ fun SearchField(
         }
         if (query.isNotEmpty()) {
             IconButton(onClick = { onQueryChange("") }) {
-                Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextMuted, modifier = Modifier.size(IconSize.Sm))
+                Icon(Icons.Default.Close, contentDescription = clearLabel, tint = TextMuted, modifier = Modifier.size(IconSize.Sm))
             }
         }
     }

@@ -40,6 +40,36 @@ class NoteFindTest {
         assertEquals(listOf(0..4), NoteFind.hits("\u00C9COLE", "\u00E9cole"))
     }
 
+    private fun replaceAll(body: String, query: String, with: String): String {
+        val segments = NoteSegments.split(body)
+        return NoteFind.replace(segments, NoteFind.matches(segments, query), with)
+    }
+
+    @Test
+    fun replaceReachesTextCodeAndCells() {
+        assertEquals(
+            "milk and milk\n\n```\nmilk\n```\n\n| a | milk |\n| --- | --- |\n| 1 | *milk*s |\n\nmilk",
+            replaceAll("Tea and TEA\n\n```\ntea\n```\n\n| a | tea |\n| --- | --- |\n| 1 | *Tea*s |\n\ntea", "tea", "milk"),
+        )
+        assertEquals("[my docs](https://docs.com/)", replaceAll("[the docs](https://docs.com/)", "the", "my"))
+        assertEquals("teatea x", replaceAll("tt x", "t", "tea"))
+        assertEquals(" x", replaceAll("tea x", "tea", ""))
+    }
+
+    @Test
+    fun replaceLeavesAMatchThatFormattingRunsThrough() {
+        val segments = NoteSegments.split("**bo**ld bold")
+        assertEquals(listOf(false, true), NoteFind.matches(segments, "bold").map { it.whole })
+        assertEquals("**bo**ld thin", replaceAll("**bo**ld bold", "bold", "thin"))
+    }
+
+    @Test
+    fun replacementCannotBreakATableOrALine() {
+        val table = replaceAll("| a | b |\n| --- | --- |\n| x | y |", "x", "1|2\n3")
+        assertEquals("| a | b |\n| --- | --- |\n| 1\\|2 3 | y |", table)
+        assertEquals("- one two", replaceAll("- x", "x", "one\ntwo"))
+    }
+
     @Test
     fun anOffsetInTheBodyIsFoundInItsSegment() {
         val body = "| a |\n| --- |\n| b |\n\nafter\n\n| c |\n| --- |\n| d |"

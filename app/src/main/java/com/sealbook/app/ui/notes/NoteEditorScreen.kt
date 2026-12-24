@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
@@ -221,6 +222,11 @@ fun NoteEditorScreen(
     var query by remember(noteId) { mutableStateOf<String?>(null) }
     var matchAt by remember(noteId) { mutableIntStateOf(0) }
     var matchJump by remember(noteId) { mutableIntStateOf(0) }
+    var replacing by remember(noteId) { mutableStateOf(false) }
+    var replacement by remember(noteId) { mutableStateOf("") }
+
+    /** How the last replacement went, and the body it left, past which it is out of date. */
+    var replaced by remember(noteId) { mutableStateOf<Pair<String, String>?>(null) }
     var visibleHeight by remember { mutableIntStateOf(0) }
     val matches = remember(segments, query) { NoteFind.matches(segments, query.orEmpty()) }
     val currentMatch = matches.getOrNull(matchAt.coerceAtMost(matches.lastIndex))
@@ -231,10 +237,42 @@ fun NoteEditorScreen(
         return FoundHere(here, currentMatch?.takeIf { it.segment == segment && it.cell == cell }?.range, matchJump)
     }
 
+    fun openFind(replace: Boolean) {
+        query = query.orEmpty()
+        replacing = replace
+        replaced = null
+    }
+
     fun stepMatch(by: Int) {
         if (matches.isEmpty()) return
+        replaced = null
         matchAt = (matchAt.coerceAtMost(matches.lastIndex) + by).mod(matches.size)
         matchJump += 1
+    }
+
+    fun replaceMatch() {
+        val match = currentMatch ?: return
+        if (!match.whole) {
+            stepMatch(1)
+            replaced = "Formatted, skipped" to draft.body
+            return
+        }
+        val looking = query.orEmpty()
+        val body = NoteFind.replace(segments, listOf(match), replacement)
+        // On past what was just put in, which may itself hold the query.
+        val next = matches.indexOf(match) + NoteFind.hits(replacement, looking).size
+        matchAt = if (next < NoteFind.matches(NoteSegments.split(body), looking).size) next else 0
+        matchJump += 1
+        replaced = null
+        if (body != draft.body) onEdit { it.copy(body = body) }
+    }
+
+    fun replaceAll() {
+        val (whole, skipped) = matches.partition { it.whole }
+        val body = NoteFind.replace(segments, whole, replacement)
+        replaced = "Replaced ${whole.size}${if (skipped.isEmpty()) "" else ", skipped ${skipped.size} with formatting"}" to body
+        matchAt = 0
+        if (body != draft.body) onEdit { it.copy(body = body) }
     }
 
     fun openLink(href: String) {
@@ -436,8 +474,9 @@ fun NoteEditorScreen(
         modifier = Modifier.onPreviewKeyEvent { event ->
             if (!event.isCtrlPressed) return@onPreviewKeyEvent false
             val action: () -> Unit = when {
-                event.key == Key.F -> { { query = query.orEmpty() } }
+                event.key == Key.F -> { { openFind(replace = false) } }
                 readOnly -> return@onPreviewKeyEvent false
+                event.key == Key.H -> { { openFind(replace = true) } }
                 event.key == Key.Y || event.key == Key.Z && event.isShiftPressed -> ::redo
                 event.key == Key.Z -> ::undo
                 else -> return@onPreviewKeyEvent false
@@ -494,9 +533,13 @@ fun NoteEditorScreen(
                     SealbookMoreAction { dismiss ->
                         SealbookMenuItem("Find in note", icon = Icons.Default.Search) {
                             dismiss()
-                            query = query.orEmpty()
+                            openFind(replace = false)
                         }
                         if (!readOnly) {
+                            SealbookMenuItem("Find and replace", icon = Icons.Default.FindReplace) {
+                                dismiss()
+                                openFind(replace = true)
+                            }
                             SealbookMenuItem("Move to notebook", icon = Icons.AutoMirrored.Filled.DriveFileMove) {
                                 dismiss()
                                 showNotebookPicker = true
@@ -533,10 +576,21 @@ fun NoteEditorScreen(
                             query = it
                             matchAt = 0
                             matchJump += 1
+                            replaced = null
                         },
                         onStep = ::stepMatch,
                         onClose = { query = null },
                     )
+                    if (replacing && !readOnly) {
+                        NoteReplaceBar(
+                            replacement = replacement,
+                            enabled = matches.isNotEmpty(),
+                            status = replaced?.takeIf { it.second == draft.body }?.first,
+                            onReplacementChange = { replacement = it },
+                            onReplace = ::replaceMatch,
+                            onReplaceAll = ::replaceAll,
+                        )
+                    }
                 }
                 HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.divider)
             }

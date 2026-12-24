@@ -122,7 +122,7 @@ internal class MarkdownVisualTransformation(
         Kind.TASK_BOX, Kind.TASK_DONE, Kind.TASK_LEAD, Kind.BULLET -> SpanStyle(color = Color.Transparent)
         Kind.TASK_DONE_TEXT -> SpanStyle(color = palette.muted, textDecoration = TextDecoration.LineThrough)
         Kind.ORDERED -> null
-        Kind.MARKER -> if (shown) SpanStyle(color = palette.muted) else SpanStyle(fontSize = 1.sp, color = Color.Transparent)
+        Kind.MARKER -> if (shown) SpanStyle(color = palette.muted) else SpanStyle(fontSize = 0.sp, color = Color.Transparent)
     }
 
     private companion object {

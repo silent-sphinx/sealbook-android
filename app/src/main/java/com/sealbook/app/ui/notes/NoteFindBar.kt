@@ -1,16 +1,19 @@
 package com.sealbook.app.ui.notes
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -26,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.ui.components.SearchField
+import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Faint
 import com.sealbook.app.ui.theme.FontSize
 import com.sealbook.app.ui.theme.Space
@@ -81,6 +85,41 @@ internal fun NoteFindBar(
         }
         IconButton(onClick = onClose) {
             Icon(Icons.Default.Close, contentDescription = "Close find", tint = TextMuted)
+        }
+    }
+}
+
+/** Replaces what the find bar above it found. [status] says how the last replacement went. */
+@Composable
+internal fun NoteReplaceBar(
+    replacement: String,
+    enabled: Boolean,
+    status: String?,
+    onReplacementChange: (String) -> Unit,
+    onReplace: () -> Unit,
+    onReplaceAll: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(start = Space.Lg, end = 4.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SearchField(
+                query = replacement,
+                onQueryChange = onReplacementChange,
+                placeholder = "Replace with",
+                modifier = Modifier.weight(1f),
+                icon = Icons.Default.FindReplace,
+                clearLabel = "Clear replacement",
+            )
+            val color = if (enabled) Accent else Faint
+            TextButton(onClick = onReplace, enabled = enabled) { Text("Replace", color = color, fontSize = FontSize.Small) }
+            TextButton(onClick = onReplaceAll, enabled = enabled) { Text("All", color = color, fontSize = FontSize.Small) }
+        }
+        status?.let {
+            Text(
+                text = it,
+                color = TextMuted,
+                fontSize = FontSize.Caption,
+                modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }

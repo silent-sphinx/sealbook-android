@@ -326,9 +326,84 @@ class NoteEditorToolsInstrumentedTest {
         compose.onNodeWithText("text").assertIsDisplayed()
     }
 
-    private fun openFind() {
+    @Test
+    fun aLinksHiddenAddressLeavesNoGap() {
+        val address = "https://example.com/" + "a".repeat(200)
+        show("read [the docs]($address) today")
+        val layouts = mutableListOf<TextLayoutResult>()
+        field("docs").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        val layout = layouts.single()
+        val text = layout.layoutInput.text.text
+        assertEquals(
+            layout.getBoundingBox(text.indexOf("docs") + 3).right,
+            layout.getBoundingBox(text.indexOf(" today")).left,
+            1f,
+        )
+        assertEquals(1, layout.lineCount)
+    }
+
+    @Test
+    fun theLastLetterOfALinkOpensItAndTheSpaceAfterDoesNot() {
+        show(LINK)
+        fun tap(find: TextLayoutResult.(String) -> androidx.compose.ui.geometry.Offset) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            field(LINK).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+            val at = layouts.single().run { find(layoutInput.text.text) }
+            field(LINK).performTouchInput { click(at) }
+            compose.waitForIdle()
+        }
+        tap { getBoundingBox(it.indexOf("docs") + 3).run { center.copy(x = right - 1) } }
+        compose.onNodeWithText("Open this link?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        tap { getBoundingBox(it.indexOf("the")).run { center.copy(x = left + 1) } }
+        compose.onNodeWithText("Open this link?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        tap { getBoundingBox(it.indexOf(" today")).run { center.copy(x = left + 1) } }
+        compose.onNodeWithText("Open this link?").assertDoesNotExist()
+    }
+
+    @Test
+    fun replaceGoesThroughTheMatches() {
+        show("tea, tea\n\n| a |\n| --- |\n| tea |\n\n**te**a")
+        openFind("Find and replace")
+        compose.onNodeWithText("Replace").assertIsNotEnabled()
+        button("Find in note").performTextInput("tea")
+        button("Replace with").performTextInput("teas")
+        compose.onNodeWithText("Replace").performClick()
+        compose.waitForIdle()
+        assertEquals("teas, tea\n\n| a |\n| --- |\n| tea |\n\n**te**a", draft.body)
+        compose.onNodeWithText("2 of 4").assertIsDisplayed()
+
+        button("Previous match").performClick()
+        button("Previous match").performClick()
+        compose.onNodeWithText("4 of 4").assertIsDisplayed()
+        compose.onNodeWithText("Replace").performClick()
+        compose.onNodeWithText("Formatted, skipped").assertIsDisplayed()
+        compose.onNodeWithText("1 of 4").assertIsDisplayed()
+
+        button("Replace with").performTextReplacement("milk")
+        compose.onNodeWithText("All").performClick()
+        compose.waitForIdle()
+        assertEquals("milks, milk\n\n| a |\n| --- |\n| milk |\n\n**te**a", draft.body)
+        compose.onNodeWithText("Replaced 3, skipped 1 with formatting").assertIsDisplayed()
+
+        button("Undo").performClick()
+        compose.waitForIdle()
+        assertEquals("teas, tea\n\n| a |\n| --- |\n| tea |\n\n**te**a", draft.body)
+        compose.onNodeWithText("Replaced 3, skipped 1 with formatting").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNoteThatCannotBeChangedOffersNoReplace() {
+        show("text", readOnly = true)
         button("More options").performClick()
-        compose.onNodeWithText("Find in note").performClick()
+        compose.onNodeWithText("Find in note").assertIsDisplayed()
+        compose.onNodeWithText("Find and replace").assertDoesNotExist()
+    }
+
+    private fun openFind(item: String = "Find in note") {
+        button("More options").performClick()
+        compose.onNodeWithText(item).performClick()
         compose.waitForIdle()
     }
 
