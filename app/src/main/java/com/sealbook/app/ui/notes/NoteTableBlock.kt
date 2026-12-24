@@ -2,6 +2,7 @@ package com.sealbook.app.ui.notes
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.theme.NoteTextStyle
 import com.sealbook.app.ui.theme.Radius
 import com.sealbook.app.ui.theme.FontSize
 import androidx.compose.foundation.BorderStroke
@@ -10,6 +11,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -39,8 +42,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -48,6 +51,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.note.Markdown
+import com.sealbook.app.data.note.NoteEditSession
+import com.sealbook.app.data.note.NoteFind
 import com.sealbook.app.data.note.NoteTables
 import com.sealbook.app.ui.theme.Danger
 import com.sealbook.app.ui.theme.SealbookTheme
@@ -80,6 +85,9 @@ internal fun NoteTableBlock(
     onDelete: () -> Unit,
     focusFirstCell: Boolean,
     onFocusedFirstCell: () -> Unit,
+    readOnly: Boolean = false,
+    found: (NoteFind.Cell) -> FoundHere = { FoundHere() },
+    onOpenLink: (String) -> Unit = {},
 ) {
     val model = remember(source) { NoteTables.read(source) } ?: return
     val latest by rememberUpdatedState(source)
@@ -99,7 +107,7 @@ internal fun NoteTableBlock(
             .fillMaxWidth()
             .onFocusChanged { hasFocus = it.hasFocus },
     ) {
-        if (hasFocus) {
+        if (hasFocus && !readOnly) {
             TableTools(
                 canInsertAbove = activeRow >= 1,
                 canRemoveRow = activeRow >= 1 && model.rows.size > 1,
@@ -150,7 +158,7 @@ internal fun NoteTableBlock(
                                 .coerceAtMost(rows.size - rowIndex)
                             val fill = tableFill(model.layout.fills["$rowIndex.$position"])
                                 ?: if (rowIndex == 0) palette.surface else Color.Transparent
-                            val actions = buildList {
+                            val actions = if (readOnly) emptyList() else buildList {
                                 if (NoteTables.canMergeRight(source, rowIndex, index)) {
                                     add(MenuChoice("Merge right", false, null) { onChange(NoteTables.mergeRight(latest, rowIndex, index)) })
                                 }
@@ -164,6 +172,7 @@ internal fun NoteTableBlock(
                             TableCellField(
                                 actions = actions,
                                 raw = cell.raw,
+                                readOnly = readOnly,
                                 header = rowIndex == 0,
                                 align = model.align.getOrNull(position),
                                 fill = fill,
@@ -173,6 +182,8 @@ internal fun NoteTableBlock(
                                 focus = firstCell.takeIf { rowIndex == 0 && index == 0 },
                                 onFocus = { activeRow = rowIndex; activeColumn = position },
                                 onChange = { onChange(NoteTables.setCell(latest, rowIndex, index, it)) },
+                                found = found(NoteFind.Cell(rowIndex, index)),
+                                onOpenLink = onOpenLink,
                                 modifier = Modifier.then(GridCell(rowIndex, position, cell.span, rowSpan)),
                             )
                         }
@@ -247,6 +258,7 @@ private fun TableGrid(
 private fun TableCellField(
     actions: List<MenuChoice>,
     raw: String,
+    readOnly: Boolean,
     header: Boolean,
     align: Markdown.Align?,
     fill: Color,
@@ -256,6 +268,8 @@ private fun TableCellField(
     focus: FocusRequester?,
     onFocus: () -> Unit,
     onChange: (String) -> Unit,
+    found: FoundHere,
+    onOpenLink: (String) -> Unit,
     modifier: Modifier,
 ) {
     val focusManager = LocalFocusManager.current
@@ -263,12 +277,20 @@ private fun TableCellField(
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     // The source holds the cell trimmed, so a trailing space just typed is not a change to undo.
-    LaunchedEffect(raw) { if (raw != value.text.trim()) value = TextFieldValue(raw) }
+    LaunchedEffect(raw) {
+        if (raw != value.text.trim()) {
+            value = TextFieldValue(raw, TextRange(NoteEditSession.carryOffset(value.text, raw, value.selection.end)))
+        }
+    }
 
     val cache = remember { MarkdownSpanCache() }
-    val transformation = remember(palette, focused) {
-        MarkdownVisualTransformation(palette, cache, if (focused) 0..Int.MAX_VALUE else null)
+    val transformation = remember(palette, focused, found) {
+        MarkdownVisualTransformation(palette, cache, if (focused) 0..Int.MAX_VALUE else null, found = found)
     }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val matchVisibility = remember { BringIntoViewRequester() }
+    RevealMatch(found, focused, { layout }, matchVisibility)
+    val currentOpen by rememberUpdatedState(onOpenLink)
 
     Box(
         modifier = modifier
@@ -300,6 +322,7 @@ private fun TableCellField(
     ) {
         BasicTextField(
             value = value,
+            readOnly = readOnly,
             onValueChange = { next ->
                 val clean = next.text.replace("\n", "").replace("\r", "")
                 value = TextFieldValue(
@@ -308,7 +331,7 @@ private fun TableCellField(
                 )
                 if (clean.trim() != raw) onChange(clean)
             },
-            textStyle = TextStyle(
+            textStyle = NoteTextStyle.copy(
                 color = palette.text,
                 fontSize = if (header) 13.sp else 15.sp,
                 lineHeight = if (header) 20.sp else 24.sp,
@@ -321,11 +344,14 @@ private fun TableCellField(
             ),
             cursorBrush = SolidColor(palette.accent),
             visualTransformation = transformation,
+            onTextLayout = { layout = it },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Next) }),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
+                .bringIntoViewRequester(matchVisibility)
+                .opensLinks({ layout }, editable = { focused && !readOnly }, onOpen = { currentOpen(it) })
                 .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
                 .onFocusChanged {
                     focused = it.isFocused

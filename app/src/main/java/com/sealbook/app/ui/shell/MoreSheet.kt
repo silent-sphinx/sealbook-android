@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.repository.VaultStore
+import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.contacts.ContactAvatar
@@ -163,6 +164,7 @@ fun MoreSheet(
 private fun AccountHeader(session: Session, onSyncNow: () -> Unit, onLock: () -> Unit) {
     val repository = remember(session) { VaultStore.of(session) }
     val state by repository.state.collectAsState()
+    val settings by AccountSettingsStore.settings.collectAsState()
     val summary = syncSummary(state)
     val scope = rememberCoroutineScope()
     var reviewing by remember { mutableStateOf(false) }
@@ -172,7 +174,7 @@ private fun AccountHeader(session: Session, onSyncNow: () -> Unit, onLock: () ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.Md),
     ) {
-        ContactAvatar(name = session.state.username, avatar = null, size = 40.dp)
+        ContactAvatar(name = settings.displayName ?: session.state.username, avatar = null, size = 40.dp)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 session.state.username,

@@ -2,6 +2,7 @@ package com.sealbook.app
 
 import com.sealbook.app.data.model.DEFAULT_NOTEBOOK_ID
 import com.sealbook.app.data.model.Note
+import com.sealbook.app.data.model.NoteSort
 import com.sealbook.app.data.note.NoteTree
 import org.junit.Assert.*
 import org.junit.Test
@@ -125,5 +126,26 @@ class NoteTreeTest {
         )
         val flat = NoteTree.flatten(NoteTree.build(notes, DEFAULT_NOTEBOOK_ID))
         assertEquals(listOf("a", "b", "z"), flat.map { it.note.id })
+    }
+
+    @Test
+    fun everySortOrdersEachLevel() {
+        fun made(id: String, title: String, created: String?, updated: String, parent: String? = null) =
+            Note(id = id, title = title, parentId = parent, createdAt = created?.plus("T00:00:00Z"), updatedAt = "${updated}T00:00:00Z")
+        val notes = listOf(
+            made("1", "banana 10", "2026-01-01", "2026-01-01"),
+            made("2", "Banana 9", "2025-01-01", "2026-03-01"),
+            made("3", "cherry", "2026-02-01", "2026-02-01"),
+            made("4", "b", null, "2026-02-01", parent = "3"),
+            made("5", "a", "2026-02-01", "2026-01-01", parent = "3"),
+        )
+        fun order(sort: NoteSort) = NoteTree.flatten(NoteTree.build(notes, DEFAULT_NOTEBOOK_ID, sort)).joinToString("") { it.note.id }
+        assertEquals("23451", order(NoteSort.UPDATED))
+        assertEquals("35412", order(NoteSort.CREATED_NEWEST))
+        assertEquals("21345", order(NoteSort.CREATED_OLDEST))
+        assertEquals("21354", order(NoteSort.TITLE_ASC))
+        assertEquals("34512", order(NoteSort.TITLE_DESC))
+        for (sort in NoteSort.entries) assertEquals(sort, NoteSort.fromKey(sort.key))
+        assertEquals(NoteSort.UPDATED, NoteSort.fromKey("nonsense"))
     }
 }

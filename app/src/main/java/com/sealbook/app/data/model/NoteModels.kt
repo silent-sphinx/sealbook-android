@@ -33,6 +33,19 @@ data class NoteDraft(
     val raw: String? = null,
 )
 
+/** The orders the note list offers, as on desktop. Kept on this device only. */
+enum class NoteSort(val key: String, val label: String) {
+    UPDATED("updated", "Recently updated"),
+    CREATED_NEWEST("createdNewest", "Newest created"),
+    CREATED_OLDEST("createdOldest", "Oldest created"),
+    TITLE_ASC("titleAsc", "Title A to Z"),
+    TITLE_DESC("titleDesc", "Title Z to A");
+
+    companion object {
+        fun fromKey(key: String?): NoteSort = entries.firstOrNull { it.key == key } ?: UPDATED
+    }
+}
+
 data class Note(
     val id: String,
     val title: String,

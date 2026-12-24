@@ -99,6 +99,8 @@ data class AuthUiState(
     val isNewAccount: Boolean = false,
     /** Minutes idle before the vault locks; 0 never locks. */
     val autoLockMinutes: Int = AutoLockStore.DEFAULT_MINUTES,
+    /** The name the unlock screen shows, empty while none is set, or null to show the account name. */
+    val lockName: String? = null,
     /** A server certificate change waiting on the user before anything is sent. */
     val certificateChange: CertificateChange? = null,
 )
@@ -407,6 +409,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             biometric = BiometricUnlockState(isEnrolled = biometrics.isEnrolled),
             queuedChanges = queuedChanges(),
             autoLockMinutes = autoLock.load(),
+            lockName = storage.loadLockName(),
         )
     )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -414,6 +417,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
         watchIdle()
+        watchName()
         if (storedDevice == null) {
             // Earlier versions left contact sync's keys behind at sign-out, and a sign-out can be cut short.
             SealbookContactSources.signOut(application)
@@ -440,6 +444,27 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
         }
+    }
+
+    /**
+     * Keeps the unlock screen's copy of the name in step with the vault. Settings
+     * with no payload behind them are the defaults a lock leaves, which say
+     * nothing about the name.
+     */
+    private fun watchName() {
+        viewModelScope.launch {
+            AccountSettingsStore.settings.collect { settings ->
+                if (AccountSettingsStore.raw == null) return@collect
+                val kept = storage.updateLockName(settings.displayName.orEmpty())
+                _uiState.update { it.copy(lockName = kept) }
+            }
+        }
+    }
+
+    fun setShowNameWhenLocked(show: Boolean) {
+        val name = if (show) AccountSettingsStore.settings.value.displayName.orEmpty() else null
+        storage.saveLockName(name)
+        _uiState.update { it.copy(lockName = name) }
     }
 
     private fun idleRemainingMillis(minutes: Int): Long =
@@ -908,6 +933,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 recoveryPhrase = null,
                 pairState = null,
                 errorMessage = null,
+                lockName = null,
                 biometric = BiometricUnlockState()
             )
         }

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.repository.VaultStore
+import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.contacts.ContactAvatar
 import com.sealbook.app.ui.shell.SyncTone
 import com.sealbook.app.ui.shell.syncSummary
@@ -159,12 +160,13 @@ private fun AccountButton(account: ShellAccount) {
         SyncTone.Waiting -> Warning
         SyncTone.Problem -> Danger
     }
+    val settings by AccountSettingsStore.settings.collectAsState()
     IconButton(
         onClick = account.onOpen,
         modifier = Modifier.semantics { stateDescription = summary.label },
     ) {
         Box {
-            ContactAvatar(name = account.session.state.username, avatar = null, size = 30.dp)
+            ContactAvatar(name = settings.displayName ?: account.session.state.username, avatar = null, size = 30.dp)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

@@ -596,7 +596,7 @@ private fun QuickAddField(
                 onValueChange = { text = it },
                 enabled = enabled,
                 singleLine = true,
-                textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body),
+                textStyle = TextStyle(fontFamily = Inter, color = TextPrimary, fontSize = FontSize.Body),
                 cursorBrush = SolidColor(Accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),

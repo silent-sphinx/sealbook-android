@@ -116,6 +116,10 @@ fun greeting(hour: Int): String = when (hour) {
     else -> "Good evening"
 }
 
+/** The greeting with [name] after it, when the person has chosen one. */
+fun greeting(hour: Int, name: String?): String =
+    if (name == null) greeting(hour) else "${greeting(hour)}, $name"
+
 /**
  * What Home shows: what is coming up and what changed lately, across every
  * feature that is switched on. A port of desktop's `overview::model`, with the
@@ -279,11 +283,11 @@ object OverviewRules {
         ArchiveRules.away(items, id, parentId, archived) + ArchiveRules.away(items, id, parentId, hidden)
 
     /** `now` is in the device's zone, which says what day it is and places the events. */
-    fun build(input: OverviewInput, enabled: Set<FeatureKey>, now: ZonedDateTime): Overview {
+    fun build(input: OverviewInput, enabled: Set<FeatureKey>, now: ZonedDateTime, name: String? = null): Overview {
         val today = now.toLocalDate()
         val weekAgo = now.toInstant().minus(7, ChronoUnit.DAYS)
         val stats = mutableListOf<OverviewStat>()
-        var overview = Overview(greeting = greeting(now.hour), dateLine = now.format(DATE_LINE))
+        var overview = Overview(greeting = greeting(now.hour, name), dateLine = now.format(DATE_LINE))
 
         if (FeatureKey.CALENDAR in enabled) {
             val agenda = agenda(input, today, now)

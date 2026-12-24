@@ -19,15 +19,19 @@ import com.sealbook.app.data.repository.VaultState
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.data.note.Markdown
 import com.sealbook.app.data.note.NoteAutosave
+import com.sealbook.app.data.note.NoteEditSession
 import com.sealbook.app.data.note.NoteExport
+import com.sealbook.app.data.note.NoteHistory
 import com.sealbook.app.data.note.NoteSaveState
 import com.sealbook.app.data.note.PhotoPreview
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.data.note.NoteTree
 import com.sealbook.app.data.note.NotebookTree
 import com.sealbook.app.data.settings.AccountSettingsCollector
+import com.sealbook.app.data.storage.ViewSelectionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,8 +40,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.time.LocalDate
 import uniffi.sealbook_android.newUuid
 import uniffi.sealbook_core.CoreNoteAttachment
+
+/** A note another screen asked the Notes tab to open, such as a recent one on Home. */
+object PendingNoteOpen {
+    val id = MutableStateFlow<String?>(null)
+}
 
 data class NotesUiState(
     val notes: List<Note> = emptyList(),
@@ -53,6 +63,7 @@ data class NotesUiState(
     val queuedLocally: Boolean = false,
     /** Why the server refused the open note's write, while it is still refused. */
     val refusal: String? = null,
+    val sort: NoteSort = NoteSort.UPDATED,
     /** Collapsed subtrees in the list, by note id. */
     val collapsed: Set<String> = emptySet(),
     val isLoading: Boolean = false,
@@ -62,6 +73,10 @@ data class NotesUiState(
     val showImportExportDialog: Boolean = false,
     val importProgress: ImportProgress? = null,
     val uploadingPhoto: Boolean = false,
+    /** The open note is too large to save, and closing it would drop what was typed. */
+    val confirmDiscard: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
 ) {
     /** Archived notebooks, and any nested under one: out of every overview and every search. */
     val awayNotebookIds: Set<String>
@@ -121,11 +136,11 @@ data class NotesUiState(
         get() {
             val filtered = searchQuery.isNotBlank()
             if (filtered || selectedNotebookId == ALL_NOTEBOOKS) {
-                return NoteSerialization.sortNotes(visibleNotes).map {
+                return NoteSerialization.sortNotes(visibleNotes, sort).map {
                     NoteTree.Node(note = it, depth = 0, children = emptyList())
                 }
             }
-            return visibleRows(NoteTree.build(visibleNotes, selectedNotebookId))
+            return visibleRows(NoteTree.build(visibleNotes, selectedNotebookId, sort))
         }
 
     private fun visibleRows(nodes: List<NoteTree.Node>): List<NoteTree.Node> {
@@ -138,6 +153,9 @@ data class NotesUiState(
     }
 
     val openNote: Note? get() = notes.firstOrNull { it.id == openNoteId }
+
+    /** The open note was written by a newer version, which core refuses to write over. */
+    val readOnly: Boolean get() = openNote?.readable == false
 }
 
 class NotesViewModel(val session: Session) : ViewModel() {
@@ -151,7 +169,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
 
     private val attachments by lazy { AttachmentClient(session) }
 
-    private val _uiState = MutableStateFlow(NotesUiState())
+    private val _uiState = MutableStateFlow(
+        NotesUiState(sort = NoteSort.fromKey(ViewSelectionStore.loadChoice(session, ViewSelectionStore.NOTE_SORT))),
+    )
     val uiState: StateFlow<NotesUiState> = _uiState.asStateFlow()
 
     /** Set on the first attempt, successful or not. See [ensureDefaultNotebook]. */
@@ -161,6 +181,27 @@ class NotesViewModel(val session: Session) : ViewModel() {
 
     /** When the open note first went unsaved, for the typing cap on autosave. */
     private var dirtySince: Long? = null
+
+    /** The open draft as last opened or handed to the vault; null for a new note never saved. */
+    private var saved: NoteDraft? = null
+
+    /** The open draft as the vault last accepted it, which a failed save goes back to. */
+    private var accepted: NoteDraft? = null
+
+    /** Whether the open note was edited since it was opened. */
+    private var edited = false
+
+    /** What the open note can go back to, for as long as it stays open. */
+    private val history = NoteHistory()
+
+    /** The notes gone through to reach the open one, which going back returns to. */
+    private val trail = ArrayDeque<String>()
+
+    /** The note this screen is moving to the trash. */
+    private var deleting: String? = null
+
+    /** Writes not yet back from the vault, by note id. */
+    private val saving = mutableMapOf<String, Int>()
 
     init {
         observeVault()
@@ -174,6 +215,10 @@ class NotesViewModel(val session: Session) : ViewModel() {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    fun setSort(sort: NoteSort) {
+        _uiState.update { it.copy(sort = sort) }
+        ViewSelectionStore.saveChoice(session, ViewSelectionStore.NOTE_SORT, sort.key)
+    }
 
     fun selectNotebook(notebookId: String) {
         _uiState.update { it.copy(selectedNotebookId = notebookId) }
@@ -259,6 +304,8 @@ class NotesViewModel(val session: Session) : ViewModel() {
     }
 
     private fun applyLoaded(loaded: LoadedNotes, vs: VaultState) {
+        val open = _uiState.value.openNoteId
+        if (open != null && NoteTree.wasRemoved(open, _uiState.value.notes, loaded.notes)) keepUnsavedOfRemoved(open, vs)
         _uiState.update { state ->
             val ids = loaded.notebooks.map { it.id }.toSet()
             val openRemoved = state.openNoteId?.let { NoteTree.wasRemoved(it, state.notes, loaded.notes) } == true
@@ -291,7 +338,92 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 draft = state.draft.takeUnless { openRemoved },
             )
         }
+        rebaseOpenNote()
     }
+
+    /**
+     * Takes a change made elsewhere into the open draft. Without it the next save
+     * would count as made on top of that change, and so undo it.
+     */
+    private fun rebaseOpenNote() {
+        val state = _uiState.value
+        val id = state.openNoteId ?: return
+        val draft = state.draft ?: return
+        // Until a write is back, the listing may still hold what it replaces.
+        if (id in saving) return
+        val vs = vault.state.value
+        // Nor does the listing hold a write refused later, once it was queued.
+        if (vs.failed.any { it.write.id == id && it.write.payload == draft.raw }) return
+        val obj = vs.objects.firstOrNull { it.id == id } ?: return
+        if (obj.payload == draft.raw) return
+        val stored = vault.parsed.of("note", obj) { NoteSerialization.parseNote(it.id, it.payload) }
+        val rebased = rebasedOnto(stored, draft)
+        saved = stored.toDraft()
+        accepted = saved
+        // An earlier step does not hold that change, so going back to it would undo it.
+        val changed = rebased.draft.run { title != draft.title || body != draft.body || attachments != draft.attachments }
+        if (changed) history.clear()
+        _uiState.update { it.copy(draft = rebased.draft).withHistory() }
+        rebased.conflictCopy?.let { copy ->
+            vault.putBehind(newUuid(), NOTE_CONTENT_TYPE, copy)
+            vault.queue.announce("This note was also changed on another device. Your version was kept as a copy.")
+        }
+    }
+
+    private fun rebasedOnto(stored: Note, draft: NoteDraft): NoteEditSession.Rebased =
+        if (stored.readable) {
+            NoteEditSession.rebase(draft, stored, LocalDate.now().toString())
+        } else {
+            // Core will not write over a newer version, so what was typed goes beside it.
+            val unsaved = NoteEditSession.needsSaving(draft, saved)
+            NoteEditSession.Rebased(stored.toDraft(), if (unsaved) NoteSerialization.serializeNote(draft) else null)
+        }
+
+    /**
+     * Saves what was typed into the open note [id] since it was last written,
+     * now that the note is gone from the list. One in the trash takes it in and
+     * stays there. One deleted for good is written again, as core does with any
+     * edit that meets a deletion.
+     */
+    private fun keepUnsavedOfRemoved(id: String, vs: VaultState) {
+        val state = _uiState.value
+        if (state.readOnly || !edited) return
+        val draft = withoutUnshownPhotos(state.draft ?: return)
+        if (!NoteEditSession.needsSaving(draft, saved)) return
+        if (!NoteSerialization.noteFitsObjectLimit(draft)) {
+            vault.queue.announce("This note was deleted on another device, and your changes were too large to save.")
+            return
+        }
+        val trashed = vs.trash.objects.firstOrNull { it.id == id }?.let { NoteSerialization.parseNote(it.id, it.payload) }
+        if (trashed == null) {
+            vault.putBehind(id, NOTE_CONTENT_TYPE, NoteSerialization.serializeNote(draft))
+            vault.queue.announce("This note was deleted on another device. It was kept because you were editing it.")
+            return
+        }
+        val rebased = rebasedOnto(trashed, draft)
+        if (NoteEditSession.needsSaving(rebased.draft, trashed.toDraft())) {
+            vault.putBehind(id, NOTE_CONTENT_TYPE, NoteSerialization.serializeNote(rebased.draft))
+        }
+        rebased.conflictCopy?.let { vault.putBehind(newUuid(), NOTE_CONTENT_TYPE, it) }
+        if (deleting == id) return
+        vault.queue.announce(
+            if (rebased.conflictCopy == null) {
+                "This note was moved to the trash on another device. What you typed was saved with it."
+            } else {
+                "This note was moved to the trash on another device. Your version was kept as a copy."
+            },
+        )
+    }
+
+    private fun openDraft(note: Note) {
+        val draft = note.toDraft()
+        saved = draft
+        accepted = draft
+        history.clear()
+        _uiState.update { it.copy(draft = draft).withHistory() }
+    }
+
+    private fun NotesUiState.withHistory() = copy(canUndo = history.canUndo, canRedo = history.canRedo)
 
     /**
      * Creates the reserved default notebook if the collection has none, so a
@@ -350,8 +482,14 @@ class NotesViewModel(val session: Session) : ViewModel() {
         notebookId: String = _uiState.value.selectedNotebookId.takeIf { it != ALL_NOTEBOOKS }
             ?: DEFAULT_NOTEBOOK_ID,
     ) {
+        trail.clear()
+        saved = null
+        accepted = null
+        edited = false
+        dirtySince = null
+        history.clear()
         _uiState.update {
-            it.copy(
+            it.withHistory().copy(
                 openNoteId = id,
                 draft = NoteSerialization.emptyNoteDraft(notebookId).copy(parentId = parentId),
                 errorMessage = null,
@@ -361,45 +499,134 @@ class NotesViewModel(val session: Session) : ViewModel() {
     }
 
     fun openNote(note: Note) {
+        trail.clear()
+        show(note)
+    }
+
+    /** Opens the note another screen asked for, in place of any left open here. */
+    fun openFromElsewhere(id: String) {
+        if (id == _uiState.value.openNoteId) return
+        val note = _uiState.value.notes.firstOrNull { it.id == id }
+        when {
+            note == null -> showError("That note is no longer there.")
+            saveBeforeLeaving() -> openNote(note)
+        }
+    }
+
+    private fun show(note: Note) {
         autosave?.cancel()
         dirtySince = null
+        edited = false
+        openDraft(note)
         _uiState.update {
-            it.copy(openNoteId = note.id, draft = note.toDraft(), errorMessage = null, saveState = NoteSaveState.Clean)
+            it.copy(openNoteId = note.id, errorMessage = null, saveState = NoteSaveState.Clean)
         }
     }
 
     /** Opens another note from inside the editor, saving this one first. */
     fun openNoteFromEditor(note: Note) {
-        autosave?.cancel()
-        val state = _uiState.value
-        val draft = state.draft?.let(::withoutUnshownPhotos)
-        val id = state.openNoteId
-        if (draft != null && id != null && isWorthSaving(draft)) {
-            saveNow(id, draft, announce = false)
+        val from = _uiState.value.openNoteId
+        if (note.id == from || !saveBeforeLeaving()) return
+        from?.let(trail::addLast)
+        show(note)
+    }
+
+    /** Leaves the open note for the one it was opened from, or for the list. */
+    fun goBack() {
+        if (!saveBeforeLeaving()) return
+        while (trail.isNotEmpty()) {
+            val id = trail.removeLast()
+            val note = _uiState.value.notes.firstOrNull { it.id == id } ?: continue
+            show(note)
+            return
         }
-        openNote(note)
+        leaveNote()
+    }
+
+    /** Follows a link in the open note to another one. */
+    fun openLinkedNote(id: String) {
+        val note = _uiState.value.notes.firstOrNull { it.id == id }
+        if (note == null) showError("That note is no longer there.") else openNoteFromEditor(note)
+    }
+
+    fun showError(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
     }
 
     fun closeNote() {
+        if (saveBeforeLeaving()) leaveNote()
+    }
+
+    /** Closes a note that cannot be saved, without what was typed since it last was. */
+    fun discardAndClose() = leaveNote()
+
+    fun keepEditing() {
+        _uiState.update { it.copy(confirmDiscard = false) }
+    }
+
+    private fun leaveNote() {
         autosave?.cancel()
-        val state = _uiState.value
-        val draft = state.draft?.let(::withoutUnshownPhotos)
-        val id = state.openNoteId
-        // A draft left dirty is saved on the way out rather than dropped: the
-        // editor has no save button, so closing is the commit.
-        if (draft != null && id != null && isWorthSaving(draft)) {
-            saveNow(id, draft, announce = false)
-        }
         dirtySince = null
-        _uiState.update { it.copy(openNoteId = null, draft = null, saveState = NoteSaveState.Clean) }
+        _uiState.update {
+            it.copy(openNoteId = null, draft = null, saveState = NoteSaveState.Clean, confirmDiscard = false)
+        }
+    }
+
+    /**
+     * Saves the open note if it was changed: the editor has no save button, so
+     * leaving is the commit. False when it is too large to be saved and has to
+     * stay open.
+     */
+    private fun saveBeforeLeaving(): Boolean {
+        autosave?.cancel()
+        val (id, draft) = unsavedOnLeaving() ?: return true
+        if (!NoteSerialization.noteFitsObjectLimit(draft)) {
+            _uiState.update { it.copy(confirmDiscard = true) }
+            return false
+        }
+        saveOpen(id, draft)
+        return true
+    }
+
+    /** The open note as it should be left, when that is not what is stored. */
+    private fun unsavedOnLeaving(): Pair<String, NoteDraft>? {
+        rebaseOpenNote()
+        val state = _uiState.value
+        val id = state.openNoteId ?: return null
+        val draft = state.draft ?: return null
+        if (state.readOnly || !edited) return null
+        return (id to withoutUnshownPhotos(draft)).takeIf { NoteEditSession.needsSaving(it.second, saved) }
+    }
+
+    /** The back stack can drop this screen with an autosave still waiting, and its scope with it. */
+    override fun onCleared() {
+        val (id, draft) = unsavedOnLeaving() ?: return
+        if (!NoteSerialization.noteFitsObjectLimit(draft)) return
+        vault.putBehind(id, NOTE_CONTENT_TYPE, NoteSerialization.serializeNote(draft))
     }
 
     fun editDraft(update: (NoteDraft) -> NoteDraft) {
         val state = _uiState.value
         val draft = state.draft ?: return
+        if (state.readOnly) return
         val next = update(draft)
-        _uiState.update { it.copy(draft = next) }
-        _uiState.update { it.copy(saveState = NoteSaveState.Pending) }
+        history.record(draft, next, System.currentTimeMillis())
+        showEdited(next)
+    }
+
+    fun undo() = goThroughHistory(history::undo)
+
+    fun redo() = goThroughHistory(history::redo)
+
+    private fun goThroughHistory(step: (NoteDraft) -> NoteDraft?) {
+        val state = _uiState.value
+        if (state.readOnly) return
+        state.draft?.let(step)?.let(::showEdited)
+    }
+
+    private fun showEdited(draft: NoteDraft) {
+        edited = true
+        _uiState.update { it.copy(draft = draft, saveState = NoteSaveState.Pending).withHistory() }
         scheduleAutosave()
     }
 
@@ -416,15 +643,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
         val since = dirtySince ?: now.also { dirtySince = it }
         autosave = viewModelScope.launch {
             delay(NoteAutosave.delayMs(since, now))
-            val state = _uiState.value
-            val draft = state.draft ?: return@launch
-            val id = state.openNoteId ?: return@launch
-            if (!isWorthSaving(draft)) {
-                dirtySince = null
-                _uiState.update { it.copy(saveState = NoteSaveState.Clean) }
-                return@launch
-            }
-            saveNow(id, draft, announce = false)
+            saveUnsavedDraft()
         }
     }
 
@@ -439,14 +658,20 @@ class NotesViewModel(val session: Session) : ViewModel() {
         return if (kept.size == draft.attachments.size) draft else draft.copy(attachments = kept)
     }
 
-    /** Writes anything unsaved now, ahead of leaving for another app. */
+    /** Writes anything unsaved now, rather than when the typing stops. */
     fun saveUnsavedDraft() {
+        autosave?.cancel()
+        rebaseOpenNote()
         val state = _uiState.value
         val draft = state.draft ?: return
         val id = state.openNoteId ?: return
-        if (state.saveState == NoteSaveState.Clean || !isWorthSaving(draft)) return
-        autosave?.cancel()
-        saveNow(id, draft, announce = false)
+        if (state.readOnly) return
+        if (NoteEditSession.needsSaving(draft, saved)) {
+            saveOpen(id, draft)
+        } else {
+            dirtySince = null
+            if (id !in saving) _uiState.update { it.copy(saveState = NoteSaveState.Clean) }
+        }
     }
 
     /** Flips the task on [line] of the open note's body. */
@@ -515,43 +740,74 @@ class NotesViewModel(val session: Session) : ViewModel() {
     /** The full photo, decrypted and checked; cached in memory for this session. */
     suspend fun loadPhoto(attachment: CoreNoteAttachment): ByteArray = attachments.download(attachment)
 
-    /** An untouched new note is not written, so opening the editor leaves nothing behind. */
-    private fun isWorthSaving(draft: NoteDraft): Boolean =
-        draft.title.isNotBlank() || draft.body.isNotBlank()
-
-    fun saveNow(noteId: String, draft: NoteDraft, announce: Boolean = true) {
-        if (!NoteSerialization.noteFitsObjectLimit(draft)) {
-            _uiState.update {
-                it.copy(errorMessage = "This note is larger than the 8 MB limit for one note.")
-            }
-            return
+    /** Writes the open note as [draft], which later edits are then measured against. */
+    private fun saveOpen(id: String, draft: NoteDraft) {
+        val payload = payloadOf(draft) ?: return
+        val written = draft.copy(raw = payload, createdAt = NoteSerialization.parseNote(id, payload).createdAt)
+        saved = written
+        dirtySince = null
+        _uiState.update {
+            it.copy(
+                draft = it.draft?.copy(raw = written.raw, createdAt = written.createdAt),
+                saveState = NoteSaveState.Saving,
+            )
         }
+        write(id, payload) { accepted = written }
+    }
+
+    /** What to write for [draft], or null having said why it cannot be. */
+    private fun payloadOf(draft: NoteDraft): String? {
+        val problem = try {
+            if (NoteSerialization.noteFitsObjectLimit(draft)) return NoteSerialization.serializeNote(draft)
+            "This note is larger than the 8 MB limit for one note."
+        } catch (t: Throwable) {
+            vaultErrorMessage(t, "Failed to save note")
+        }
+        _uiState.update {
+            it.copy(
+                errorMessage = problem,
+                saveState = if (it.draft == null) it.saveState else NoteSaveState.Failed(problem),
+            )
+        }
+        return null
+    }
+
+    private fun write(noteId: String, payload: String, onAccepted: () -> Unit = {}) {
+        saving.merge(noteId, 1, Int::plus)
         viewModelScope.launch {
-            dirtySince = null
-            _uiState.update { it.copy(saveState = NoteSaveState.Saving) }
-            try {
-                withContext(Dispatchers.IO) {
-                    vault.put(
-                        objectId = noteId,
-                        contentType = NOTE_CONTENT_TYPE,
-                        plaintext = NoteSerialization.serializeNote(draft),
-                    )
-                }
-                _uiState.update {
-                    it.copy(
-                        // An edit made while this write was in flight is still unsaved.
-                        saveState = if (dirtySince != null) NoteSaveState.Pending else NoteSaveState.Clean,
-                        successMessage = if (announce) "Note saved" else null,
-                    )
-                }
-                // The collector's applyLoaded keeps the open draft, so a reload
-                // here does not discard keystrokes made while the save was in flight.
-                vault.refresh()
+            val failure = try {
+                // Leaving the screen ends this scope, which must not take the write with it.
+                withContext(Dispatchers.IO + NonCancellable) { vault.put(noteId, NOTE_CONTENT_TYPE, payload) }
+                null
             } catch (t: Throwable) {
-                val message = vaultErrorMessage(t, "Failed to save note")
-                _uiState.update {
-                    it.copy(saveState = NoteSaveState.Failed(message), errorMessage = message)
+                vaultErrorMessage(t, "Failed to save note")
+            }
+            saving.computeIfPresent(noteId) { _, count -> (count - 1).takeIf { it > 0 } }
+            val open = _uiState.value.openNoteId == noteId
+            if (failure == null) {
+                if (open) {
+                    onAccepted()
+                    _uiState.update {
+                        it.copy(
+                            // An edit made while this write was in flight is still unsaved.
+                            saveState = when {
+                                noteId in saving -> NoteSaveState.Saving
+                                dirtySince != null -> NoteSaveState.Pending
+                                else -> NoteSaveState.Clean
+                            },
+                        )
+                    }
+                    rebaseOpenNote()
                 }
+                vault.refresh()
+            } else {
+                if (open) {
+                    saved = accepted
+                    _uiState.update {
+                        it.copy(draft = it.draft?.copy(raw = accepted?.raw), saveState = NoteSaveState.Failed(failure))
+                    }
+                }
+                _uiState.update { it.copy(errorMessage = failure) }
             }
         }
     }
@@ -569,10 +825,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
             notebookId = notebookId,
             parentId = if (keepParent) note.parentId else null,
         )
-        saveNow(note.id, draft, announce = false)
-        if (_uiState.value.openNoteId == note.id) {
-            _uiState.update { it.copy(draft = draft) }
-        }
+        payloadOf(draft)?.let { write(note.id, it) }
     }
 
     fun reparent(note: Note, parentId: String?) {
@@ -581,10 +834,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
             return
         }
         val draft = note.toDraft().copy(parentId = parentId)
-        saveNow(note.id, draft, announce = false)
-        if (_uiState.value.openNoteId == note.id) {
-            _uiState.update { it.copy(draft = draft) }
-        }
+        payloadOf(draft)?.let { write(note.id, it) }
     }
 
     /**
@@ -595,9 +845,12 @@ class NotesViewModel(val session: Session) : ViewModel() {
         val ids = NoteTree.subtree(_uiState.value.notes, note.id)
         viewModelScope.launch {
             autosave?.cancel()
+            deleting = note.id
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 withContext(Dispatchers.IO) { vault.trashIds(listOf(note.id)) }
+                // The new listing may not have closed the note yet, which is what saves its last words.
+                if (_uiState.value.openNoteId == note.id) keepUnsavedOfRemoved(note.id, vault.state.value)
                 _uiState.update {
                     it.copy(
                         openNoteId = null,
@@ -614,6 +867,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 _uiState.update {
                     it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to delete note"))
                 }
+                deleting = null
             }
         }
     }

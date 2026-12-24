@@ -3,6 +3,7 @@ package com.sealbook.app
 import android.accessibilityservice.AccessibilityService
 import android.app.Application
 import android.app.UiAutomation
+import android.os.Bundle
 import android.util.Base64
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.lifecycle.ViewModelProvider
@@ -47,7 +48,7 @@ class RecoveryWordsShownOnceTest {
             SealbookHttp.trust(CustomCa.parse(Base64.decode(it, Base64.DEFAULT)))
         }
         scenario.onActivity {
-            auth(it).register("once" + UUID.randomUUID().toString().take(8), "correct horse battery staple")
+            auth(it).register("once" + UUID.randomUUID().toString().take(8), PASSWORD)
         }
         await(PHRASE_PAGE)
     }
@@ -64,23 +65,27 @@ class RecoveryWordsShownOnceTest {
     private fun auth(activity: MainActivity) = ViewModelProvider(activity)[AuthViewModel::class.java]
 
     // Compose does not answer findAccessibilityNodeInfosByText.
-    private fun find(text: String): AccessibilityNodeInfo? =
-        instrumentation.uiAutomation.rootInActiveWindow?.let { find(it, text) }
+    private fun find(text: String): AccessibilityNodeInfo? = find { it.text?.toString() == text }
 
-    private fun find(node: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? =
-        if (node.text?.toString() == text) {
+    private fun find(matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? =
+        instrumentation.uiAutomation.rootInActiveWindow?.let { find(it, matches) }
+
+    private fun find(node: AccessibilityNodeInfo, matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? =
+        if (matches(node)) {
             node
         } else {
-            (0 until node.childCount).firstNotNullOfOrNull { i -> node.getChild(i)?.let { find(it, text) } }
+            (0 until node.childCount).firstNotNullOfOrNull { i -> node.getChild(i)?.let { find(it, matches) } }
         }
 
-    private fun await(text: String): AccessibilityNodeInfo {
+    private fun await(text: String): AccessibilityNodeInfo = awaitNode(text) { it.text?.toString() == text }
+
+    private fun awaitNode(what: String, matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
         val deadline = System.currentTimeMillis() + WAIT_MS
         while (System.currentTimeMillis() < deadline) {
-            find(text)?.let { return it }
+            find(matches)?.let { return it }
             Thread.sleep(50)
         }
-        throw AssertionError("not shown: $text")
+        throw AssertionError("not shown: $what")
     }
 
     private fun click(text: String) {
@@ -139,7 +144,42 @@ class RecoveryWordsShownOnceTest {
         assertTrue("still on the welcome page", find(WELCOME_PAGE) == null)
     }
 
+    @Test
+    fun aNameGivenOnTheWelcomePageIsUsedToGreet() {
+        continuePast()
+
+        val field = awaitNode("the name field") { it.isEditable }
+        val typed = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Ada")
+        }
+        assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, typed))
+        await("Ada")
+        click("Start using Sealbook")
+
+        awaitNode("a greeting with the name") {
+            it.text?.matches(Regex("Good (morning|afternoon|evening), Ada")) == true
+        }
+    }
+
+    @Test
+    fun theUnlockScreenShowsTheNameOnlyOnceAskedTo() {
+        aNameGivenOnTheWelcomePageIsUsedToGreet()
+
+        scenario.onActivity { auth(it).lock() }
+        await("Welcome back")
+
+        scenario.onActivity { auth(it).login(PASSWORD) }
+        awaitNode("Home") { it.text?.startsWith("Good ") == true }
+        scenario.onActivity { auth(it).setShowNameWhenLocked(true) }
+        scenario.onActivity { auth(it).lock() }
+        await("Welcome back, Ada")
+
+        scenario.recreate()
+        await("Welcome back, Ada")
+    }
+
     private companion object {
+        const val PASSWORD = "correct horse battery staple"
         const val WAIT_MS = 15_000L
         const val SETTLE_MS = 2_500L
         const val CLICK_MS = 300L

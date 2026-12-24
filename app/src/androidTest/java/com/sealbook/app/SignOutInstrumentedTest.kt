@@ -122,6 +122,7 @@ class SignOutInstrumentedTest {
         val device = DeviceStorage(app)
         device.save(session.state)
         device.savePasswordCheck(session.state.deviceId, "check")
+        device.saveLockName("Ada")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(32), "AES"))
         val biometrics = BiometricUnlockStore(app)
@@ -139,6 +140,8 @@ class SignOutInstrumentedTest {
 
         assertNull(device.load())
         assertNull(device.loadPasswordCheck())
+        assertNull(device.loadLockName())
+        assertNull("a late update brought the name back", device.updateLockName("Ada"))
         assertFalse(biometrics.isEnrolled)
         await("the vault copy, the outbox and the sealed rows to be deleted") {
             app.filesDir.listFiles().orEmpty().none { it.name.endsWith(".enc") }

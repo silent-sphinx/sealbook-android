@@ -6,24 +6,41 @@ import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
 import com.sealbook.app.data.contact.ContactSerialization
-import com.sealbook.app.data.api.rosterDevices
+import com.sealbook.app.data.api.rosterCoreDevices
 import com.sealbook.app.data.api.syncRoster
 import com.sealbook.app.data.model.ContactDraft
 import com.sealbook.app.data.model.JSCONTACT_CONTENT_TYPE
+import com.sealbook.app.data.offline.MemoryOfflineStore
+import com.sealbook.app.data.offline.OfflineQueue
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import uniffi.sealbook_android.DualSigResult
-import uniffi.sealbook_android.ManifestEntryIn
 import uniffi.sealbook_android.openObject
 import uniffi.sealbook_android.sealedContentType
-import uniffi.sealbook_android.manifestVerify
-import uniffi.sealbook_android.objectContentDigest
+import uniffi.sealbook_core.CoreException
+import uniffi.sealbook_core.CoreManifestEntry
+import uniffi.sealbook_core.ManifestContext
+import uniffi.sealbook_core.manifestEntryFor
+import uniffi.sealbook_core.manifestRequest
+import uniffi.sealbook_core.manifestVerify
 import java.util.UUID
+
+/** Writes as the app does: queued, then sent through the flush. */
+private class QueuedWriter(private val client: VaultClient) {
+    private val queue = OfflineQueue(MemoryOfflineStore())
+
+    suspend fun put(objectId: String, contentType: String, plaintext: String, tombstone: Boolean = false) {
+        queue.queue(objectId, contentType, tombstone, plaintext)
+        val report = client.flush(queue)
+        check(report.stopped == null && report.refused.isEmpty()) { "write not sent: $report" }
+    }
+}
 
 /**
  * The protocol, end to end, on a real device against a real server.
@@ -51,6 +68,9 @@ import java.util.UUID
  * ```
  * adb reverse tcp:18700 tcp:18700
  * ```
+ *
+ * Run this class on its own. The server limits sign-ins per address, and the whole
+ * suite against one server can go over that and fail with "rate limited".
  *
  * Without a reachable server the data tests skip rather than fail, so an offline
  * build still passes; the handshake test fails outright, because a device that
@@ -120,14 +140,15 @@ class VaultInstrumentedTest {
             assertEquals(24, registered.phrase.trim().split(Regex("\\s+")).size)
 
             val vault = VaultClient(api, registered.session)
+            val writer = QueuedWriter(vault)
             val objectId = UUID.randomUUID().toString()
             val card = ContactSerialization.serializeCard(ContactDraft(name = "Ada Lovelace"))
-            vault.put(objectId = objectId, contentType = JSCONTACT_CONTENT_TYPE, plaintext = card)
+            writer.put(objectId = objectId, contentType = JSCONTACT_CONTENT_TYPE, plaintext = card)
 
             // A second write, to prove the manifest sequence and revision both advance
             // rather than the first write being the only one the server accepts.
             val secondId = UUID.randomUUID().toString()
-            vault.put(
+            writer.put(
                 objectId = secondId,
                 contentType = JSCONTACT_CONTENT_TYPE,
                 plaintext = ContactSerialization.serializeCard(ContactDraft(name = "Alan Turing")),
@@ -153,7 +174,7 @@ class VaultInstrumentedTest {
             assertTrue(names.containsAll(listOf("Ada Lovelace", "Alan Turing")))
 
             // Deleting writes a tombstone the manifest still counts.
-            vault.put(objectId = secondId, contentType = JSCONTACT_CONTENT_TYPE, plaintext = "", tombstone = true)
+            writer.put(objectId = secondId, contentType = JSCONTACT_CONTENT_TYPE, plaintext = "", tombstone = true)
             val afterDelete = vault.listSealed()
             assertEquals(2, afterDelete.size)
             assertEquals(1, afterDelete.count { it.tombstone })
@@ -177,11 +198,12 @@ class VaultInstrumentedTest {
             val username = uniqueUsername("droidcache")
             val registered = AuthClient(api).register(server, username, password)
             val vault = VaultClient(api, registered.session)
+            val writer = QueuedWriter(vault)
 
             val stableId = UUID.randomUUID().toString()
             val changingId = UUID.randomUUID().toString()
-            vault.put(stableId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Ada Lovelace")))
-            vault.put(changingId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Alan Turing")))
+            writer.put(stableId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Ada Lovelace")))
+            writer.put(changingId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Alan Turing")))
 
             fun names(objects: List<com.sealbook.app.data.model.VaultObject>) =
                 objects.associate { it.id to ContactSerialization.parseCard(it.id, it.payload).name }
@@ -192,7 +214,7 @@ class VaultInstrumentedTest {
 
             // Rewriting one object gives it a new ciphertext, so the cache entry
             // keyed by the old one misses and it is opened afresh.
-            vault.put(changingId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Alan M. Turing")))
+            writer.put(changingId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Alan M. Turing")))
 
             val second = names(vault.readAll().objects)
             // The untouched object still reads correctly from cache.
@@ -219,12 +241,13 @@ class VaultInstrumentedTest {
             val username = uniqueUsername("droidincr")
             val registered = AuthClient(api).register(server, username, password)
             val vault = VaultClient(api, registered.session)
+            val writer = QueuedWriter(vault)
 
             val keepId = UUID.randomUUID().toString()
             val dropId = UUID.randomUUID().toString()
             val addId = UUID.randomUUID().toString()
-            vault.put(keepId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Grace Hopper")))
-            vault.put(dropId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Radia Perlman")))
+            writer.put(keepId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Grace Hopper")))
+            writer.put(dropId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Radia Perlman")))
 
             // Seeds the cache and the watermark from a full read.
             val first = vault.readAll().objects.map { it.id }.toSet()
@@ -232,8 +255,8 @@ class VaultInstrumentedTest {
 
             // A write past the watermark: one object added, one tombstoned. The next
             // read fetches only these from the log and merges them onto the cache.
-            vault.put(addId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Katherine Johnson")))
-            vault.put(dropId, JSCONTACT_CONTENT_TYPE, plaintext = "", tombstone = true)
+            writer.put(addId, JSCONTACT_CONTENT_TYPE, ContactSerialization.serializeCard(ContactDraft(name = "Katherine Johnson")))
+            writer.put(dropId, JSCONTACT_CONTENT_TYPE, plaintext = "", tombstone = true)
 
             val second = vault.readAll().objects.associate {
                 it.id to ContactSerialization.parseCard(it.id, it.payload).name
@@ -259,8 +282,9 @@ class VaultInstrumentedTest {
             val username = uniqueUsername("droidtamper")
             val registered = AuthClient(api).register(server, username, password)
             val vault = VaultClient(api, registered.session)
+            val writer = QueuedWriter(vault)
             val objectId = UUID.randomUUID().toString()
-            vault.put(
+            writer.put(
                 objectId = objectId,
                 contentType = JSCONTACT_CONTENT_TYPE,
                 plaintext = ContactSerialization.serializeCard(ContactDraft(name = "Katherine Johnson")),
@@ -268,7 +292,7 @@ class VaultInstrumentedTest {
             // Written twice, so the object has a real earlier revision to be rolled
             // back to. The first write takes revision 1, so claiming 1 while the
             // current revision is 2 is exactly what a rollback looks like.
-            vault.put(
+            writer.put(
                 objectId = objectId,
                 contentType = JSCONTACT_CONTENT_TYPE,
                 plaintext = ContactSerialization.serializeCard(
@@ -281,61 +305,29 @@ class VaultInstrumentedTest {
             assertEquals(1, rows.size)
             assertEquals(2uL, rows[0].revision)
 
-            val response = api.collectionManifest(
-                registered.session.state.server,
-                registered.session.state.collectionId,
-                registered.session.token,
+            val session = registered.session
+            val context = ManifestContext(
+                collectionId = session.state.collectionId,
+                deviceId = session.state.deviceId,
+                manifestSeq = session.state.manifestSeq,
             )
-            val manifest = response.getJSONObject("manifest")
-            val signature = manifest.getJSONObject("signature")
+            val response = api.collectionManifest(session.state.server, manifestRequest(context).path, session.token)
+            val manifest = JSONObject(response).getJSONObject("manifest").toString()
             // From the signed roster: the account's own word for which devices exist,
             // which is the only one there is now.
-            val signer = rosterDevices(syncRoster(api, registered.session)).first()
+            val devices = rosterCoreDevices(syncRoster(api, session))
+            fun verify(entries: List<CoreManifestEntry>) = manifestVerify(context, manifest, entries, devices)
+            fun entry(revision: ULong) =
+                manifestEntryFor(rows[0].id, revision, rows[0].tombstone, rows[0].nonce, rows[0].ciphertext)
+
+            // What was really written verifies, so the refusals below are for the entries alone.
+            assertEquals(2uL, verify(listOf(entry(revision = 2uL))).latestRevision)
 
             // Withholding the object: the manifest commits to one entry, we present none.
-            val withheld = runCatching {
-                manifestVerify(
-                    signerMldsaPkB64 = signer.mldsaPk,
-                    signerEd25519PkB64 = signer.ed25519Pk,
-                    collectionId = registered.session.state.collectionId,
-                    manifestSeq = manifest.getLong("manifest_seq").toULong(),
-                    keyEpoch = manifest.getLong("key_epoch").toULong(),
-                    latestRevision = manifest.getLong("latest_revision").toULong(),
-                    entries = emptyList(),
-                    expectedDigestB64 = manifest.getString("digest"),
-                    signature = DualSigResult(
-                        mldsa = signature.getString("mldsa"),
-                        ed25519 = signature.getString("ed25519"),
-                    ),
-                )
-            }
-            assertTrue("a withheld object must fail verification", withheld.isFailure)
+            assertThrows(CoreException::class.java) { verify(emptyList()) }
 
             // Rolling the revision back, with everything else left alone.
-            val rolledBack = runCatching {
-                manifestVerify(
-                    signerMldsaPkB64 = signer.mldsaPk,
-                    signerEd25519PkB64 = signer.ed25519Pk,
-                    collectionId = registered.session.state.collectionId,
-                    manifestSeq = manifest.getLong("manifest_seq").toULong(),
-                    keyEpoch = manifest.getLong("key_epoch").toULong(),
-                    latestRevision = manifest.getLong("latest_revision").toULong(),
-                    entries = listOf(
-                        ManifestEntryIn(
-                            id = rows[0].id,
-                            revision = 1uL,
-                            tombstone = rows[0].tombstone,
-                            contentDigest = objectContentDigest(rows[0].nonce, rows[0].ciphertext),
-                        )
-                    ),
-                    expectedDigestB64 = manifest.getString("digest"),
-                    signature = DualSigResult(
-                        mldsa = signature.getString("mldsa"),
-                        ed25519 = signature.getString("ed25519"),
-                    ),
-                )
-            }
-            assertTrue("a rolled-back revision must fail verification", rolledBack.isFailure)
+            assertThrows(CoreException::class.java) { verify(listOf(entry(revision = 1uL))) }
         }
     }
 
@@ -347,13 +339,15 @@ class VaultInstrumentedTest {
             val auth = AuthClient(api)
             val username = uniqueUsername("droidrecover")
             val registered = auth.register(server, username, password)
-            VaultClient(api, registered.session).put(
+            QueuedWriter(VaultClient(api, registered.session)).put(
                 objectId = UUID.randomUUID().toString(),
                 contentType = JSCONTACT_CONTENT_TYPE,
                 plaintext = ContactSerialization.serializeCard(ContactDraft(name = "Grace Hopper")),
             )
 
-            val recovered = auth.recover(server, username, registered.phrase, password)
+            var confirmed: String? = null
+            val recovered = auth.recover(server, username, registered.phrase, password) { confirmed = it }
+            assertEquals("the new phrase must be shown before it replaces the old one", recovered.phrase, confirmed)
             assertNotEquals(
                 "recovery must issue a new phrase, because it rotates the key",
                 registered.phrase,
@@ -382,7 +376,7 @@ class VaultInstrumentedTest {
             )
 
             // And the phrase that was just used cannot be used again.
-            val reused = runCatching { auth.recover(server, username, registered.phrase, password) }
+            val reused = runCatching { auth.recover(server, username, registered.phrase, password) {} }
             assertTrue("the retired phrase must stop working", reused.isFailure)
         }
     }
@@ -395,14 +389,14 @@ class VaultInstrumentedTest {
             val auth = AuthClient(api)
             val username = uniqueUsername("droidpassword")
             val registered = auth.register(server, username, password)
-            VaultClient(api, registered.session).put(
+            QueuedWriter(VaultClient(api, registered.session)).put(
                 objectId = UUID.randomUUID().toString(),
                 contentType = JSCONTACT_CONTENT_TYPE,
                 plaintext = ContactSerialization.serializeCard(ContactDraft(name = "Radia Perlman")),
             )
 
             val newPassword = "a different passphrase entirely"
-            val changed = auth.changePassword(registered.session, newPassword)
+            val changed = auth.changePassword(registered.session, password, newPassword)
 
             // Signing in with the new password unwraps the same collection key.
             val session = auth.login(changed, newPassword)

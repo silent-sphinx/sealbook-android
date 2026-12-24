@@ -113,6 +113,7 @@ class VaultRepository(val session: Session) {
     /** What a flush has to tell the person. */
     val notices: Flow<String> = flow { emitAll(queue.notices) }.flowOn(Dispatchers.IO)
 
+    private val listing = Any()
     private var started = false
     /** One read at a time; one asked for meanwhile, by a write or a reconnect, runs after it. */
     private val reads = CoalescedRunner(scope, ::load)
@@ -156,7 +157,8 @@ class VaultRepository(val session: Session) {
         refresh()
     }
 
-    private fun showLocal(loaded: Boolean = true) {
+    /** One at a time, so a listing taken earlier cannot replace a later one. */
+    private fun showLocal(loaded: Boolean = true) = synchronized(listing) {
         val listed = queue.view().map { it.toVaultObject() }
         parsed.retain(listed)
         // Every screen, the reminders and search read `objects`, so the trash
@@ -279,7 +281,20 @@ class VaultRepository(val session: Session) {
         } catch (t: ApiError) {
             if (t.status == 0) emptyMap() else throw t
         }
+        // Sending can merge in another device's change, which the next edit has to start from.
+        showLocal()
         refused[objectId]?.let { throw IllegalStateException(it) }
+    }
+
+    /** [put] for a screen that is going away, which has nowhere left to show a failure. */
+    fun putBehind(objectId: String, contentType: String, plaintext: String) {
+        scope.launch {
+            try {
+                put(objectId, contentType, plaintext)
+            } catch (t: Throwable) {
+                queue.announce(t.message ?: "A change could not be saved.")
+            }
+        }
     }
 
     /**

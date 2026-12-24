@@ -419,7 +419,7 @@ private fun FormField(
         value = value,
         onValueChange = onValueChange,
         singleLine = singleLine,
-        textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body, lineHeight = 20.sp),
+        textStyle = TextStyle(fontFamily = Inter, color = TextPrimary, fontSize = FontSize.Body, lineHeight = 20.sp),
         cursorBrush = SolidColor(Accent),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         interactionSource = interaction,

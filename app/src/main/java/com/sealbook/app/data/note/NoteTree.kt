@@ -1,6 +1,7 @@
 package com.sealbook.app.data.note
 
 import com.sealbook.app.data.model.Note
+import com.sealbook.app.data.model.NoteSort
 
 /**
  * The notebook's note tree.
@@ -48,7 +49,7 @@ object NoteTree {
      * The tree for one notebook. A note whose parent is in another notebook sits
      * at this notebook's top level, so moving a parent never hides its children.
      */
-    fun build(notes: List<Note>, notebookId: String): List<Node> {
+    fun build(notes: List<Note>, notebookId: String, sort: NoteSort = NoteSort.UPDATED): List<Node> {
         val scoped = notes.filter { NoteSerialization.resolveNotebookId(it.notebookId) == notebookId }
         val byId = scoped.associateBy { it.id }
         val children = mutableMapOf<String?, MutableList<Note>>()
@@ -57,7 +58,7 @@ object NoteTree {
             children.getOrPut(parent) { mutableListOf() }.add(note)
         }
         fun walk(parent: String?, depth: Int): List<Node> =
-            NoteSerialization.sortNotes(children[parent] ?: emptyList()).map { note ->
+            NoteSerialization.sortNotes(children[parent] ?: emptyList(), sort).map { note ->
                 Node(note = note, depth = depth, children = walk(note.id, depth + 1))
             }
         return walk(null, 0)

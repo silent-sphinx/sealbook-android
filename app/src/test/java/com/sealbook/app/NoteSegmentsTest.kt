@@ -12,6 +12,7 @@ class NoteSegmentsTest {
 
     private val table = "| a | b |\n| --- | :-: |\n| 1 | 2 |"
     private val sidecar = "<!-- sealbook:table bg=1.0:amber h=1:44 -->"
+    private val photo = "![cat.jpg](attachment:p1)"
 
     @Test
     fun aNoteWithoutATableIsOneSegment() {
@@ -72,6 +73,76 @@ class NoteSegmentsTest {
         assertEquals(listOf(Segment.Text(fenced)), NoteSegments.split(fenced))
         val quoted = "> | a | b |\n> | --- | --- |"
         assertEquals(listOf(Segment.Text(quoted)), NoteSegments.split(quoted))
+    }
+
+    @Test
+    fun aPhotoOnItsOwnLineSplitsTheTextAroundItAndJoinsBackExactly() {
+        val body = "intro\n\n$photo\n\nafter"
+        val parts = NoteSegments.split(body)
+        assertEquals(listOf(Segment.Text("intro\n"), Segment.Photo(photo, "p1", "cat.jpg"), Segment.Text("\nafter")), parts)
+        assertEquals(body, NoteSegments.join(parts))
+
+        val inside = "above\n  $photo \nbelow"
+        assertEquals(Segment.Photo("  $photo ", "p1", "cat.jpg"), NoteSegments.split(inside)[1])
+        assertEquals(inside, NoteSegments.join(NoteSegments.split(inside)))
+    }
+
+    @Test
+    fun aPhotoAtEitherEndGetsAVirtualSegmentToTypeIn() {
+        val parts = NoteSegments.split(photo)
+        assertEquals(listOf(Segment.Text("", true), Segment.Photo(photo, "p1", "cat.jpg"), Segment.Text("", true)), parts)
+        assertEquals(photo, NoteSegments.join(parts))
+        assertEquals("$photo\n\nhi", NoteSegments.replaceText(parts, 2, "hi").body)
+    }
+
+    @Test
+    fun photosAndTablesKeepTheirOrder() {
+        val body = "$photo\n![](attachment:p2)\n\n$table\n\n$photo"
+        val parts = NoteSegments.split(body)
+        assertEquals(
+            listOf(
+                Segment.Text("", true),
+                Segment.Photo(photo, "p1", "cat.jpg"),
+                Segment.Photo("![](attachment:p2)", "p2", ""),
+                Segment.Text(""),
+                Segment.Table(table),
+                Segment.Text(""),
+                Segment.Photo(photo, "p1", "cat.jpg"),
+                Segment.Text("", true),
+            ),
+            parts,
+        )
+        assertEquals(body, NoteSegments.join(parts))
+        assertEquals(7, NoteSegments.lineOffset(parts, 6))
+    }
+
+    @Test
+    fun aPhotoAmongTextOrInAListQuoteOrFenceStaysText() {
+        for (body in listOf(
+            "see $photo here",
+            "- $photo",
+            "> $photo",
+            "> quoted\n$photo",
+            "```\n$photo\n```",
+            "~~~~\n```\n$photo\n~~~~",
+            "```\n$photo",
+            "![web](https://example.com/a.png)",
+            "![cat.jpg](attachment:)",
+        )) {
+            assertEquals(listOf(Segment.Text(body)), NoteSegments.split(body))
+        }
+    }
+
+    @Test
+    fun aPhotoAfterAFenceOrQuoteEndsIsDrawn() {
+        assertEquals("p1", (NoteSegments.split("```\ncode\n```\n$photo")[1] as Segment.Photo).id)
+        assertEquals("p1", (NoteSegments.split("> quoted\n\n$photo")[1] as Segment.Photo).id)
+    }
+
+    @Test
+    fun removingAPhotoLeavesTheTextEitherSide() {
+        val parts = NoteSegments.split("above\n$photo\nbelow")
+        assertEquals("above\nbelow", NoteSegments.remove(parts, 1))
     }
 
     @Test

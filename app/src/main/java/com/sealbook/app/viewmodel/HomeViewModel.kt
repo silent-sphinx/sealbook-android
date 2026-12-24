@@ -66,7 +66,7 @@ class HomeViewModel(session: Session) : ViewModel() {
 
     val uiState: StateFlow<HomeUiState> =
         combine(vault.state, AccountSettingsStore.settings, clock) { vs, settings, now ->
-            homeUiState(vs) { OverviewRules.build(mapper.of(vs.objects), settings.enabled.toSet(), now) }
+            homeUiState(vs) { OverviewRules.build(mapper.of(vs.objects), settings.enabled.toSet(), now, settings.displayName) }
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())

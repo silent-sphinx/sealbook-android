@@ -262,6 +262,25 @@ fun DeleteNoteDialog(
     )
 }
 
+/** Closing a note that is over the size limit loses what was typed since it was last saved. */
+@Composable
+fun DiscardLargeNoteDialog(onDiscard: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = Radius.Lg,
+        title = { Text("Note too large to save", color = TextPrimary, fontSize = FontSize.Title) },
+        text = {
+            Text(
+                text = "This note is larger than the 8 MB limit for one note. Closing it now discards your unsaved changes.",
+                color = TextMuted,
+                fontSize = FontSize.Body,
+            )
+        },
+        confirmButton = { TextButton(onClick = onDiscard) { Text("Discard", color = Danger) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Keep editing", color = TextMuted) } },
+    )
+}
+
 /** Moves a note to another notebook, or under another note in this one. */
 @Composable
 fun MoveNoteDialog(

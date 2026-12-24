@@ -155,7 +155,7 @@ internal fun PartialDateField(
             interactionSource = yearSource,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            textStyle = TextStyle(color = TextPrimary, fontSize = FontSize.Body, textAlign = TextAlign.Center),
+            textStyle = TextStyle(fontFamily = Inter, color = TextPrimary, fontSize = FontSize.Body, textAlign = TextAlign.Center),
             cursorBrush = SolidColor(Accent),
             modifier = Modifier
                 .width(56.dp)

@@ -54,10 +54,11 @@ internal fun Modifier.noteBlockDecor(
         return out
     }
 
+    // How far a code block's box and a quote's bar sit out in the page margin.
+    val spill = 10.dp.toPx()
     for ((from, to) in groups(Kind.CODE_FENCE, Kind.CODE_BLOCK)) {
         val top = lineTop(from)
         val bottom = lineBottom(to.coerceAtLeast(from))
-        val spill = 10.dp.toPx()
         val box = Rect(-spill, top, size.width + spill, bottom)
         drawRoundRect(palette.surface, box.topLeft, box.size, CornerRadius(8.dp.toPx()))
         drawRoundRect(palette.line, box.topLeft, box.size, CornerRadius(8.dp.toPx()), style = Stroke(1.dp.toPx()))
@@ -67,7 +68,7 @@ internal fun Modifier.noteBlockDecor(
         val width = 2.dp.toPx()
         drawRoundRect(
             palette.accentDim,
-            Offset(0f, lineTop(from)),
+            Offset(-spill, lineTop(from)),
             Size(width, lineBottom(to.coerceAtLeast(from)) - lineTop(from)),
             CornerRadius(width / 2),
         )

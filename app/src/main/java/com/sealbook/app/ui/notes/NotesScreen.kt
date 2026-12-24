@@ -1,11 +1,14 @@
 package com.sealbook.app.ui.notes
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
@@ -26,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.note.NoteSerialization
@@ -37,9 +42,11 @@ import com.sealbook.app.ui.components.SearchField
 import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookTopBar
+import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.NotesViewModel
+import com.sealbook.app.viewmodel.PendingNoteOpen
 import com.sealbook.app.viewmodel.NotesViewModelFactory
 import com.sealbook.app.ui.components.LocalFilePicks
 import com.sealbook.app.ui.components.OnFilesPicked
@@ -89,6 +96,15 @@ fun NotesScreen(
         }
     }
 
+    val pendingOpen by PendingNoteOpen.id.collectAsState()
+    LaunchedEffect(pendingOpen, uiState.notes, uiState.isLoading) {
+        val id = pendingOpen ?: return@LaunchedEffect
+        // Not in the cached copy, a note may still come with the server's.
+        if (uiState.isLoading && uiState.notes.none { it.id == id }) return@LaunchedEffect
+        PendingNoteOpen.id.value = null
+        viewModel.openFromElsewhere(id)
+    }
+
     val context = LocalContext.current
     OnFilesPicked(PickSlot.NOTES_FILE, ready = uiState.notebooks.isNotEmpty()) { uris, (notebookId) ->
         val uri = uris.first()
@@ -97,7 +113,10 @@ fun NotesScreen(
         if (content != null) viewModel.importNotes(name, content, notebookId)
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveUnsavedDraft() }
+
     if (draft != null && openId != null) {
+        BackHandler(onBack = viewModel::goBack)
         NoteEditorScreen(
             draft = draft,
             noteId = openId,
@@ -110,7 +129,7 @@ fun NotesScreen(
             onEdit = viewModel::editDraft,
             onClose = viewModel::closeNote,
             onOpenNote = viewModel::openNoteFromEditor,
-            onSave = { viewModel.saveNow(openId, draft) },
+            onSave = viewModel::saveUnsavedDraft,
             onDelete = { uiState.openNote?.let { noteToDelete = it } },
             onDismissError = viewModel::clearMessages,
             uploadingPhoto = uiState.uploadingPhoto,
@@ -119,7 +138,18 @@ fun NotesScreen(
             loadPhoto = viewModel::loadPhoto,
             onPhotoTooLarge = viewModel::photoTooLarge,
             onBeforePickPhoto = viewModel::saveUnsavedDraft,
+            readOnly = uiState.readOnly,
+            canUndo = uiState.canUndo,
+            canRedo = uiState.canRedo,
+            onUndo = viewModel::undo,
+            onRedo = viewModel::redo,
+            onOpenLinkedNote = viewModel::openLinkedNote,
+            onError = viewModel::showError,
         )
+
+        if (uiState.confirmDiscard) {
+            DiscardLargeNoteDialog(onDiscard = viewModel::discardAndClose, onDismiss = viewModel::keepEditing)
+        }
 
         noteToDelete?.let { note ->
             DeleteNoteDialog(
@@ -135,6 +165,7 @@ fun NotesScreen(
         return
     }
 
+    val overview = uiState.selectedNotebookId == ALL_NOTEBOOKS && uiState.searchQuery.isBlank()
     val selectedNotebook = uiState.notebooks.firstOrNull { it.id == uiState.selectedNotebookId }
 
     Scaffold(
@@ -148,6 +179,8 @@ fun NotesScreen(
                     uiState.notes.count { NoteSerialization.resolveNotebookId(it.notebookId) == nb.id }
                 } ?: uiState.overviewNotes.size,
                 actions = {
+                    // The overview is always what changed last.
+                    if (!overview) NoteSortAction(uiState.sort, viewModel::setSort)
                     SealbookMoreAction { dismiss ->
                         SealbookMenuItem("Import and export") {
                             dismiss()
@@ -196,9 +229,8 @@ fun NotesScreen(
                 uiState.searchQuery,
                 uiState.selectedNotebookId,
                 uiState.collapsed,
+                uiState.sort,
             ) { uiState.rows }
-            val overview = uiState.selectedNotebookId == ALL_NOTEBOOKS &&
-                uiState.searchQuery.isBlank()
             if (overview && !(uiState.isLoading && uiState.notes.isEmpty())) {
                 NotesOverview(
                     notebooks = uiState.liveNotebooks.filter { !it.hideFromAll },
@@ -213,6 +245,7 @@ fun NotesScreen(
                 )
             } else {
                 LazyColumn(
+                    state = key(uiState.sort) { rememberLazyListState() },
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 92.dp),
                 ) {
@@ -220,6 +253,7 @@ fun NotesScreen(
                         NoteRow(
                             node = node,
                             notebooks = uiState.notebooks,
+                            sort = uiState.sort,
                             showNotebook = uiState.selectedNotebookId == ALL_NOTEBOOKS,
                             collapsed = node.note.id in uiState.collapsed,
                             onOpen = { viewModel.openNote(node.note) },
@@ -286,10 +320,28 @@ fun NotesScreen(
     }
 }
 
+/** The header's sort button, with the current order ticked in its menu. */
+@Composable
+private fun NoteSortAction(current: NoteSort, onSelect: (NoteSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SealbookTopBarAction(Icons.AutoMirrored.Filled.Sort, "Sort notes: ${current.label}") { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Elevated) {
+            NoteSort.entries.forEach { sort ->
+                SealbookMenuItem(sort.label, checked = sort == current) {
+                    open = false
+                    onSelect(sort)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun NoteRow(
     node: NoteTree.Node,
     notebooks: List<Notebook>,
+    sort: NoteSort,
     showNotebook: Boolean,
     collapsed: Boolean,
     onOpen: () -> Unit,
@@ -368,7 +420,8 @@ private fun NoteRow(
             }
         }
 
-        rowDate(note.updatedAt ?: note.createdAt)?.let {
+        val created = sort == NoteSort.CREATED_NEWEST || sort == NoteSort.CREATED_OLDEST
+        rowDate(if (created) note.createdAt else note.updatedAt ?: note.createdAt)?.let {
             Text(text = it, color = Faint, fontSize = FontSize.Caption, modifier = Modifier.padding(horizontal = 4.dp))
         }
 

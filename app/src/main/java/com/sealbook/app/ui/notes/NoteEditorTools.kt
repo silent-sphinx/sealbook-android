@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatIndentDecrease
+import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CheckBox
@@ -58,9 +60,11 @@ import uniffi.sealbook_core.CoreNoteAttachment
 internal fun FormatToolbar(
     uploadingPhoto: Boolean,
     hasSelection: Boolean,
+    inList: Boolean,
     onHeading: () -> Unit,
     onWrap: (String) -> Unit,
     onPrefix: (LinePrefix) -> Unit,
+    onIndent: (deeper: Boolean) -> Unit,
     onCodeBlock: () -> Unit,
     onLink: () -> Unit,
     onTable: () -> Unit,
@@ -79,13 +83,16 @@ internal fun FormatToolbar(
             ToolButton(Icons.Default.FormatStrikethrough, "Strikethrough") { onWrap("~~") }
             ToolButton(Icons.Default.Code, "Inline code") { onWrap("`") }
             ToolButton(Icons.Default.Link, "Link", onLink)
+            if (inList) IndentButtons(onIndent)
         } else {
             ToolButton(Icons.Default.Title, "Heading", onHeading)
             ToolButton(Icons.AutoMirrored.Filled.FormatListBulleted, "Bulleted list") { onPrefix(LinePrefix.BULLET) }
             ToolButton(Icons.Default.FormatListNumbered, "Numbered list") { onPrefix(LinePrefix.NUMBERED) }
             ToolButton(Icons.Default.CheckBox, "Task list") { onPrefix(LinePrefix.TASK) }
+            if (inList) IndentButtons(onIndent)
             ToolButton(Icons.Default.FormatQuote, "Quote") { onPrefix(LinePrefix.QUOTE) }
             ToolButton(Icons.Default.DataObject, "Code block", onCodeBlock)
+            ToolButton(Icons.Default.Link, "Link", onLink)
             ToolButton(Icons.Default.TableChart, "Table", onTable)
             if (uploadingPhoto) {
                 Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
@@ -96,6 +103,12 @@ internal fun FormatToolbar(
             }
         }
     }
+}
+
+@Composable
+private fun IndentButtons(onIndent: (deeper: Boolean) -> Unit) {
+    ToolButton(Icons.AutoMirrored.Filled.FormatIndentDecrease, "Move item out") { onIndent(false) }
+    ToolButton(Icons.AutoMirrored.Filled.FormatIndentIncrease, "Move item in") { onIndent(true) }
 }
 
 @Composable

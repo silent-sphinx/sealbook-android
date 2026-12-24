@@ -353,7 +353,7 @@ object Markdown {
     }
 
     /** Leading whitespace as columns, a tab advancing to the next multiple of four. */
-    private fun columnWidth(indent: String): Int {
+    internal fun columnWidth(indent: String): Int {
         var width = 0
         for (char in indent) width = if (char == '\t') width + 4 - (width % 4) else width + 1
         return width
@@ -832,16 +832,57 @@ object Markdown {
 
     const val ATTACHMENT_SCHEME = "attachment:"
 
+    /**
+     * The photos that have a source line to themselves, by line. One in a list,
+     * a quote or a code block is left out, as its line is part of that block.
+     */
+    fun photoLines(source: String): Map<Int, Inline.Image> {
+        val photos = mutableMapOf<Int, Inline.Image>()
+        var open: Fence? = null
+        var quoting = false
+        source.split("\n").forEachIndexed { index, line ->
+            val fence = fenceMarker(line)
+            val within = open
+            if (within != null) {
+                if (fence != null && fence.char == within.char && fence.length >= within.length) open = null
+                return@forEachIndexed
+            }
+            open = fence
+            // A plain line straight after a quoted one is still part of the quote.
+            quoting = QUOTE_START.containsMatchIn(line) || quoting && line.isNotBlank() && !startsBlock(line)
+            if (quoting) return@forEachIndexed
+            val text = line.trim()
+            if (!text.startsWith("![")) return@forEachIndexed
+            val (image, end) = readAttachmentImage(text, 0) ?: return@forEachIndexed
+            if (end == text.length) photos[index] = image as Inline.Image
+        }
+        return photos
+    }
+
     /** Every photo id the body shows, as the web's `attachmentIdsIn`. */
     fun attachmentIds(source: String): Set<String> {
         val ids = mutableSetOf<String>()
+        eachInline(source) { if (it is Inline.Image) ids += it.attachmentId }
+        return ids
+    }
+
+    /** Where every link in the body goes, which leaves out any it only quotes as code. */
+    fun linkTargets(source: String): Set<String> {
+        val targets = mutableSetOf<String>()
+        eachInline(source) { if (it is Inline.Link) targets += it.href }
+        return targets
+    }
+
+    private fun eachInline(source: String, visit: (Inline) -> Unit) {
         fun inlines(nodes: List<Inline>) {
-            for (node in nodes) when (node) {
-                is Inline.Image -> ids += node.attachmentId
-                is Inline.Strong -> inlines(node.children)
-                is Inline.Em -> inlines(node.children)
-                is Inline.Strike -> inlines(node.children)
-                else -> {}
+            for (node in nodes) {
+                visit(node)
+                when (node) {
+                    is Inline.Strong -> inlines(node.children)
+                    is Inline.Em -> inlines(node.children)
+                    is Inline.Strike -> inlines(node.children)
+                    else -> {}
+                }
             }
         }
         fun blocks(list: List<Block>) {
@@ -855,7 +896,6 @@ object Markdown {
             }
         }
         blocks(parse(source))
-        return ids
     }
 
     private fun isWordChar(char: Char?): Boolean =
@@ -957,7 +997,11 @@ object Markdown {
         return i
     }
 
-    private val NOTE_LINK = Regex("sealbook:note/[A-Za-z0-9_-]+")
+    const val NOTE_LINK_PREFIX = "sealbook:note/"
+    private val NOTE_LINK = Regex("$NOTE_LINK_PREFIX([A-Za-z0-9_-]+)")
+
+    /** The id of the note [href] links to, or null when it goes anywhere else. */
+    fun noteLinkId(href: String): String? = NOTE_LINK.matchEntire(href)?.groupValues?.get(1)
 
     /**
      * The only way a [Inline.Link] is created. An allow-list of schemes, so

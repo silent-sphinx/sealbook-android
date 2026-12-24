@@ -138,8 +138,27 @@ class DeviceStorage(context: Context) {
         prefs.edit().remove("password_check").apply()
     }
 
+    /**
+     * The person's name for the unlock screen, which cannot read it from the
+     * vault. Null unless they asked for it there, and empty while they have no
+     * name set.
+     */
+    fun loadLockName(): String? = prefs.getString("lock_name", null)
+
+    /** Null stops showing a name and forgets the copy. */
+    fun saveLockName(name: String?) = synchronized(lock) {
+        prefs.edit().apply { if (name == null) remove("lock_name") else putString("lock_name", name) }.apply()
+    }
+
+    /** Brings the copy up to date, unless the person has not asked for one. Returns what is now kept. */
+    fun updateLockName(name: String): String? = synchronized(lock) {
+        val kept = loadLockName() ?: return null
+        if (kept != name) saveLockName(name)
+        name
+    }
+
     fun clear() = synchronized(lock) {
-        prefs.edit().remove("device").remove("password_check").apply()
+        prefs.edit().remove("device").remove("password_check").remove("lock_name").apply()
     }
 
     private companion object {

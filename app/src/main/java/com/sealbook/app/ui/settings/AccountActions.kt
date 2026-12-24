@@ -7,10 +7,14 @@ import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
 import com.sealbook.app.ui.components.SecretDialogProperties
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.DeviceState
@@ -19,6 +23,50 @@ import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
 import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
+
+/** What the app calls the person. Synced and optional, unlike the account name they sign in with. */
+@Composable
+fun DisplayNameSection(
+    session: Session,
+    viewModel: AccountSettingsViewModel = viewModel(factory = AccountSettingsViewModelFactory(session)),
+) {
+    val settings by viewModel.settings.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    val stored = settings.displayName.orEmpty()
+    var name by rememberSaveable { mutableStateOf(stored) }
+
+    VaultSettingsCard(
+        title = "Your name",
+        subtitle = "Optional. Sealbook greets you with it on every device. Leave it empty to " +
+            "remove it.",
+    ) {
+        DisplayNameField(name, onValueChange = { name = it; viewModel.clearMessages() })
+        SbButton(
+            text = if (uiState.saving) "Saving..." else "Save name",
+            onClick = { viewModel.setDisplayName(name) {} },
+            enabled = name.trim() != stored && !uiState.saving,
+        )
+        uiState.errorMessage?.let { message ->
+            VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearMessages)
+        }
+    }
+}
+
+@Composable
+fun DisplayNameField(value: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text("Name") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Words,
+            imeAction = ImeAction.Done,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+        colors = sealbookFieldColors(),
+    )
+}
 
 /**
  * Renames the account. The server drops every session on a rename, so

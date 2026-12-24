@@ -85,10 +85,22 @@ class NoteEditingTest {
     }
 
     @Test
-    fun aLinkSelectsItsAddress() {
-        val link = MarkdownEditing.link(Edit("see docs", 4, 8))
-        assertEquals("see [docs](https://)", link.text)
-        assertEquals("https://", link.text.substring(link.start, link.end))
+    fun aLinkNamesTheSelectionOrTakesATitle() {
+        val linked = Edit("see [docs](https://a.b/)!", 24, 24)
+        assertEquals(linked, MarkdownEditing.setLink(Edit("see docs!", 4, 8), "https://a.b/", "Title"))
+        assertEquals("see [A plan](x)", MarkdownEditing.setLink(Edit("see ", 4, 4), "x", "[A] pl\\an").text)
+        assertEquals("one\ntwo[T](x)", MarkdownEditing.setLink(Edit("one\ntwo", 0, 7), "x", "T").text)
+    }
+
+    @Test
+    fun theLinkUnderTheCursorIsChangedOrTakenOff() {
+        val inside = Edit("see [docs](https://a.b/)!", 7, 7)
+        assertEquals("https://a.b/", MarkdownEditing.linkTarget(inside))
+        assertEquals("see [docs](x)!", MarkdownEditing.setLink(inside, "x", "T").text)
+        assertEquals("see docs!", MarkdownEditing.setLink(inside, null).text)
+        assertEquals(null, MarkdownEditing.linkTarget(inside.copy(start = 24, end = 24)))
+        assertEquals("see docs", MarkdownEditing.setLink(Edit("see docs", 4, 8), null).text)
+        assertEquals("[https://a.b](x)", MarkdownEditing.setLink(Edit("https://a.b", 5, 5), "x", "T").text)
     }
 
     @Test

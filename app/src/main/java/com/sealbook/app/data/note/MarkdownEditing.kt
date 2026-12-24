@@ -119,14 +119,42 @@ object MarkdownEditing {
         return Edit(out, from + 4, from + 4 + body.length)
     }
 
-    /** `[selection](https://)`, with the address selected so typing replaces it. */
-    fun link(edit: Edit): Edit {
-        val label = edit.text.substring(edit.start, edit.end)
-        val inserted = "[$label](https://)"
-        val out = edit.text.replaceRange(edit.start, edit.end, inserted)
-        val urlStart = edit.start + label.length + 3
-        return Edit(out, urlStart, urlStart + "https://".length)
+    /** The link the cursor or selection is inside, by its offsets, or null outside one. */
+    private fun linkAround(edit: Edit): MarkdownHighlight.Span? =
+        MarkdownHighlight.spans(edit.text).lastOrNull {
+            it.kind == MarkdownHighlight.Kind.LINK &&
+                if (edit.start == edit.end) edit.start > it.start && edit.start < it.end else edit.start >= it.start && edit.end <= it.end
+        }
+
+    /** Where the `[label](target)` around the cursor goes, or null when there is none to change. */
+    fun linkTarget(edit: Edit): String? =
+        linkAround(edit)?.takeIf { edit.text[it.start] == '[' }?.let { NoteLinks.hrefAt(edit.text, it.start) }
+
+    /**
+     * Links the selection to [href], or changes the link the cursor is in. With
+     * nothing selected the link is named [title]. A null [href] takes the link
+     * off and leaves its words.
+     */
+    fun setLink(edit: Edit, href: String?, title: String = ""): Edit {
+        val around = linkAround(edit)
+        val selected = edit.text.substring(edit.start, edit.end)
+        val (from, to, label) = when {
+            around != null -> {
+                val source = edit.text.substring(around.start, around.end)
+                val words = if (source.startsWith("[")) source.substring(1, source.indexOf(']')) else source
+                Triple(around.start, around.end, words)
+            }
+            // A link cannot run over a line's end.
+            selected.isNotBlank() && '\n' !in selected -> Triple(edit.start, edit.end, linkLabel(selected))
+            else -> Triple(edit.end, edit.end, linkLabel(title))
+        }
+        if (href == null && around == null) return edit
+        val link = if (href == null) label else "[$label]($href)"
+        return Edit(edit.text.replaceRange(from, to, link), from + link.length, from + link.length)
     }
+
+    /** Without what would end the label early. */
+    private fun linkLabel(text: String) = text.replace(Regex("[\\[\\]\\\\]"), "").replace('\n', ' ')
 
     /** A two-column table on lines of its own, with the first header cell selected. */
     fun table(edit: Edit): Edit = insertBlock(edit, NoteTables.TEMPLATE, 2, 8)
