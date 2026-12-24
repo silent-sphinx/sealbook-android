@@ -11,6 +11,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,7 +21,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.components.SectionLabel
+import com.sealbook.app.ui.contacts.initialsOf
 import com.sealbook.app.ui.theme.*
 
 /** Identity card at the top of a settings menu. Tappable only when [onClick] is set. */
@@ -30,6 +34,7 @@ internal fun AccountHeader(
     caption: String,
     onClick: (() -> Unit)? = null,
 ) {
+    val settings by AccountSettingsStore.settings.collectAsState()
     val shape = Radius.Lg
     Row(
         modifier = Modifier
@@ -49,7 +54,7 @@ internal fun AccountHeader(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                username.firstOrNull()?.uppercase() ?: "?",
+                initialsOf(settings.displayName ?: username),
                 color = Accent,
                 fontSize = FontSize.Large,
                 fontWeight = FontWeight.SemiBold,

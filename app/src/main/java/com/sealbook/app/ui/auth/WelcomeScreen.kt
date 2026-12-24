@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.*
+import com.sealbook.app.ui.settings.DisplayNameField
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
 import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
@@ -31,9 +33,9 @@ import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
 /**
  * What a new account sees once its recovery phrase is written down.
  *
- * The three choices here are the ones that are awkward to discover later: which
- * sections the account uses, how much of a contact to keep, and the accent. Each
- * writes the same settings object the web client's welcome writes, so an account
+ * The choices here are the ones that are awkward to discover later: what to call
+ * the person, which sections the account uses, how much of a contact to keep, and
+ * the accent. Each writes the same settings object the web client's welcome writes, so an account
  * set up on either client opens the same way on the other.
  *
  * Deliberately one screen rather than the web's five: creating a second address
@@ -48,18 +50,27 @@ fun WelcomeScreen(
 ) {
     val settings by viewModel.settings.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
+    val stored = settings.displayName.orEmpty()
+    var name by rememberSaveable { mutableStateOf(stored) }
+    val scroll = rememberScrollState()
+
+    // The message is at the top, and the button that can cause it is at the bottom.
+    LaunchedEffect(uiState.errorMessage) {
+        if (uiState.errorMessage != null) scroll.animateScrollTo(0)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Background)
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
@@ -71,7 +82,7 @@ fun WelcomeScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Your vault is ready. These three settings live in the vault itself, " +
+                    text = "Your vault is ready. These settings live in the vault itself, " +
                         "so they follow you to every device and can be changed at any time in " +
                         "Settings.",
                     color = TextMuted,
@@ -81,6 +92,13 @@ fun WelcomeScreen(
 
             uiState.errorMessage?.let { message ->
                 Text(message, color = Danger, fontSize = FontSize.Caption)
+            }
+
+            WelcomeCard(
+                title = "What should we call you?",
+                subtitle = "Optional. Sealbook greets you with it.",
+            ) {
+                DisplayNameField(name, onValueChange = { name = it })
             }
 
             WelcomeCard(
@@ -188,7 +206,7 @@ fun WelcomeScreen(
         HorizontalDivider(thickness = 1.dp, color = Divider)
         SbButton(
             text = "Start using Sealbook",
-            onClick = onDone,
+            onClick = { viewModel.setDisplayName(name, onSaved = onDone) },
             enabled = !uiState.saving,
             modifier = Modifier
                 .fillMaxWidth()

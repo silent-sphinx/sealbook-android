@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 import com.sealbook.app.ui.components.BlockScreenshots
+import com.sealbook.app.ui.contacts.initialsOf
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AuthUiState
 import javax.crypto.Cipher
@@ -58,6 +59,7 @@ fun AuthScreen(
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     val stored = uiState.enrolledDevice
+    val lockName = uiState.lockName?.takeIf { it.isNotEmpty() }
 
     val context = LocalContext.current
     val biometricLauncher = rememberBiometricLauncher()
@@ -113,7 +115,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(18.dp))
             Text(
                 text = when {
-                    stored != null -> "Welcome back"
+                    stored != null -> if (lockName == null) "Welcome back" else "Welcome back, $lockName"
                     mode == "signin" -> "Sign in"
                     else -> "Create your account"
                 },
@@ -158,14 +160,14 @@ fun AuthScreen(
                                 modifier = Modifier.size(36.dp).clip(CircleShape).background(AccentGlow)
                             ) {
                                 Text(
-                                    text = stored.username.take(1).uppercase(),
+                                    text = initialsOf(lockName ?: stored.username),
                                     color = Accent,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = stored.username,
+                                text = lockName ?: stored.username,
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
                                 color = TextPrimary,

@@ -137,6 +137,16 @@ fun avatarColours(name: String, dark: Boolean): Pair<Color, Color> {
     return if (dark) hsl(0.30f, 0.25f) to hsl(0.40f, 0.75f) else hsl(0.40f, 0.85f) to hsl(0.45f, 0.28f)
 }
 
+/** First letters of the first and last words, or the first character, or "?". */
+fun initialsOf(name: String): String {
+    val parts = name.trim().split(Regex("\\s+"))
+    return if (parts.size >= 2) {
+        "${parts.first().take(1)}${parts.last().take(1)}".uppercase()
+    } else {
+        name.take(1).uppercase().ifBlank { "?" }
+    }
+}
+
 @Composable
 fun ContactAvatar(
     name: String,
@@ -151,14 +161,7 @@ fun ContactAvatar(
     val dark = SealbookTheme.colors.isDark
     val (bgHsl, textHsl) = remember(name, dark) { avatarColours(name, dark) }
 
-    val initials = remember(name) {
-        val parts = name.trim().split(Regex("\\s+"))
-        if (parts.size >= 2) {
-            "${parts.first().take(1)}${parts.last().take(1)}".uppercase()
-        } else {
-            name.take(1).uppercase().ifBlank { "?" }
-        }
-    }
+    val initials = remember(name) { initialsOf(name) }
 
     val fontSize = (size.value * 0.38f).sp
 

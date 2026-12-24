@@ -6,6 +6,12 @@ import org.junit.Test
 
 class HomeGreetingTest {
     @Test
+    fun aChosenNameFollowsTheGreeting() {
+        assertEquals("Good morning, Ada", greeting(9, "Ada"))
+        assertEquals("Good morning", greeting(9, null))
+    }
+
+    @Test
     fun greetingFollowsTheHour() {
         assertEquals("Good evening", greeting(4))
         assertEquals("Good morning", greeting(5))

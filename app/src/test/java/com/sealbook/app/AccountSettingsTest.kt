@@ -18,6 +18,7 @@ class AccountSettingsTest {
             ),
             contactMode = ContactMode.DETAILED,
             accent = AccentKey.PURPLE,
+            displayName = "Ada",
         )
         val parsed = AccountSettingsSerialization.parse(
             AccountSettingsSerialization.serialize(settings)
@@ -27,6 +28,19 @@ class AccountSettingsTest {
         assertFalse(parsed.isEnabled(FeatureKey.CALENDAR))
         assertEquals(ContactMode.DETAILED, parsed.contactMode)
         assertEquals(AccentKey.PURPLE, parsed.accent)
+        assertEquals("Ada", parsed.displayName)
+    }
+
+    @Test
+    fun changingAnotherSettingKeepsTheNameAndClearingItRemovesTheKey() {
+        val named = AccountSettingsSerialization.serialize(AccountSettings(displayName = "Ada"))
+        val toggled = AccountSettingsSerialization.withFeature(
+            AccountSettingsSerialization.parse(named), FeatureKey.NOTES, false,
+        )
+        assertEquals("Ada", toggled.displayName)
+
+        val cleared = AccountSettingsSerialization.serialize(toggled.copy(displayName = null), named)
+        assertFalse(JSONObject(cleared).has("displayName"))
     }
 
     @Test

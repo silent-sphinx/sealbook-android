@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  */
 enum class SettingsSection(val title: String, val isSecret: Boolean = false) {
     ACCOUNT("Account"),
+    NAME("Your name"),
     PROFILE("Account name", isSecret = true),
     PASSWORD("Password", isSecret = true),
     UNLOCK("Unlock"),
@@ -75,8 +76,9 @@ fun SettingsScreen(
     onPhoneSync: () -> Unit = {},
     section: SettingsSection = SettingsSection.ACCOUNT,
     onOpenPage: (SettingsSection) -> Unit = {},
-    // Fingerprint unlock lives on the auth view model, which this screen does not hold.
+    // Fingerprint unlock and the unlock screen's name live on the auth view model, which this screen does not hold.
     unlockSection: @Composable () -> Unit = {},
+    lockNameSection: @Composable () -> Unit = {},
     viewModel: ContactsViewModel = viewModel(
         factory = ContactsViewModelFactory(session) { state ->
             onPasswordChanged(state)
@@ -119,6 +121,10 @@ fun SettingsScreen(
                     onLock = onLock,
                     onSignOut = { showSignOutConfirm = true },
                 )
+                SettingsSection.NAME -> {
+                    DisplayNameSection(session)
+                    lockNameSection()
+                }
                 SettingsSection.PROFILE -> AccountNameSection(session, onRenamed = onUsernameChanged)
                 SettingsSection.PASSWORD -> {
                     SettingsSection {

@@ -1193,6 +1193,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sealbook_core_checksum_func_default_account_settings(
     ): Int
+    external fun uniffi_sealbook_core_checksum_func_normalize_display_name(
+    ): Int
     external fun uniffi_sealbook_core_checksum_func_settings_parse(
     ): Int
     external fun uniffi_sealbook_core_checksum_func_settings_with_feature(
@@ -1876,6 +1878,8 @@ internal object UniffiLib {
     external fun uniffi_sealbook_core_fn_func_can_disable_feature(`settings`: RustBuffer.ByValue,`feature`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_sealbook_core_fn_func_default_account_settings(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sealbook_core_fn_func_normalize_display_name(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_sealbook_core_fn_func_settings_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2877,6 +2881,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_default_account_settings() and 0xFFFF) != 36768) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_display_name() and 0xFFFF) != 6741) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sealbook_core_checksum_func_settings_parse() and 0xFFFF) != 1828) {
@@ -4956,6 +4963,11 @@ data class CoreAccountSettings (
     var `accent`: kotlin.String
     , 
     /**
+     * What the apps call the person when greeting them, absent until chosen.
+     */
+    var `displayName`: kotlin.String?
+    , 
+    /**
      * Whether this build reads the schema major the payload declares. False
      * means the fields above were still read, but [`settings_write`] refuses.
      */
@@ -4982,6 +4994,7 @@ public object FfiConverterTypeCoreAccountSettings: FfiConverterRustBuffer<CoreAc
             FfiConverterSequenceTypeCoreFeatureFlag.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
@@ -4992,6 +5005,7 @@ public object FfiConverterTypeCoreAccountSettings: FfiConverterRustBuffer<CoreAc
             FfiConverterSequenceTypeCoreFeatureFlag.allocationSize(value.`unknownFeatures`) +
             FfiConverterString.allocationSize(value.`contactMode`) +
             FfiConverterString.allocationSize(value.`accent`) +
+            FfiConverterOptionalString.allocationSize(value.`displayName`) +
             FfiConverterBoolean.allocationSize(value.`readable`) +
             FfiConverterString.allocationSize(value.`raw`)
     )
@@ -5001,6 +5015,7 @@ public object FfiConverterTypeCoreAccountSettings: FfiConverterRustBuffer<CoreAc
             FfiConverterSequenceTypeCoreFeatureFlag.write(value.`unknownFeatures`, buf)
             FfiConverterString.write(value.`contactMode`, buf)
             FfiConverterString.write(value.`accent`, buf)
+            FfiConverterOptionalString.write(value.`displayName`, buf)
             FfiConverterBoolean.write(value.`readable`, buf)
             FfiConverterString.write(value.`raw`, buf)
     }
@@ -5028,6 +5043,11 @@ data class CoreAccountSettingsDraft (
     var `accent`: kotlin.String
     , 
     /**
+     * What the apps call the person when greeting them. Blank clears it.
+     */
+    var `displayName`: kotlin.String?
+    , 
+    /**
      * The stored payload this edit starts from.
      */
     var `raw`: kotlin.String?
@@ -5052,6 +5072,7 @@ public object FfiConverterTypeCoreAccountSettingsDraft: FfiConverterRustBuffer<C
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -5060,6 +5081,7 @@ public object FfiConverterTypeCoreAccountSettingsDraft: FfiConverterRustBuffer<C
             FfiConverterSequenceTypeCoreFeatureFlag.allocationSize(value.`unknownFeatures`) +
             FfiConverterString.allocationSize(value.`contactMode`) +
             FfiConverterString.allocationSize(value.`accent`) +
+            FfiConverterOptionalString.allocationSize(value.`displayName`) +
             FfiConverterOptionalString.allocationSize(value.`raw`)
     )
 
@@ -5068,6 +5090,7 @@ public object FfiConverterTypeCoreAccountSettingsDraft: FfiConverterRustBuffer<C
             FfiConverterSequenceTypeCoreFeatureFlag.write(value.`unknownFeatures`, buf)
             FfiConverterString.write(value.`contactMode`, buf)
             FfiConverterString.write(value.`accent`, buf)
+            FfiConverterOptionalString.write(value.`displayName`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
     }
 }
@@ -24600,6 +24623,17 @@ public typealias FfiConverterTypeUuid = FfiConverterString fun `coreBuild`(): Co
     UniffiLib.uniffi_sealbook_core_fn_func_default_account_settings(
     
         _status)
+}
+    )
+    }
+    
+ fun `normalizeDisplayName`(`name`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sealbook_core_fn_func_normalize_display_name(
+    
+        
+        FfiConverterString.lower(`name`),_status)
 }
     )
     }

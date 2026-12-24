@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ fun SettingsMenuScreen(
     server: String,
     onBack: () -> Unit,
     onAccountSettings: () -> Unit,
+    onNameSettings: () -> Unit,
     onFeaturesSettings: () -> Unit,
     onAppearanceSettings: () -> Unit,
     onContactsSettings: () -> Unit,
@@ -71,6 +73,13 @@ fun SettingsMenuScreen(
 
             MenuGroupLabel("General")
             MenuGroup {
+                MenuRow(
+                    icon = Icons.Default.Person,
+                    title = "Your name",
+                    description = settings.displayName ?: "What Sealbook calls you",
+                    onClick = onNameSettings,
+                )
+                MenuDivider()
                 MenuRow(
                     icon = Icons.Default.Tune,
                     title = "Features",

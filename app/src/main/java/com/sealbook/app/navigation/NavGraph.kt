@@ -59,6 +59,7 @@ import com.sealbook.app.ui.settings.ContactSyncScreen
 import com.sealbook.app.ui.settings.FeaturesSettingsScreen
 import com.sealbook.app.ui.settings.FingerprintUnlockSection
 import com.sealbook.app.ui.settings.ScreenshotSection
+import com.sealbook.app.ui.settings.LockNameSection
 import com.sealbook.app.ui.settings.NotesSettingsScreen
 import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.ui.settings.SettingsMenuScreen
@@ -459,6 +460,7 @@ fun SealbookNavGraph(
                                 server = session.state.server,
                                 onBack = { navController.popBackStack() },
                                 onAccountSettings = { navController.navigate(Routes.ACCOUNT_SETTINGS) },
+                                onNameSettings = { navController.navigate(Routes.accountPage(SettingsSection.NAME)) },
                                 onFeaturesSettings = { navController.navigate(Routes.FEATURES_SETTINGS) },
                                 onAppearanceSettings = { navController.navigate(Routes.APPEARANCE_SETTINGS) },
                                 onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) },
@@ -640,6 +642,7 @@ private fun AccountSettingsRoute(
             FingerprintUnlockSection(authViewModel)
             AutoLockSection(authViewModel)
             ScreenshotSection()
-        }
+        },
+        lockNameSection = { LockNameSection(authViewModel) },
     )
 }

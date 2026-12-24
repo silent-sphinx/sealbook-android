@@ -61,6 +61,8 @@ data class AccountSettings(
     val features: Map<FeatureKey, Boolean> = FeatureKey.entries.associateWith { true },
     val contactMode: ContactMode = ContactMode.BASIC,
     val accent: AccentKey = DEFAULT_ACCENT,
+    /** What to call the person when greeting them, or null until they choose. */
+    val displayName: String? = null,
     /** Flags from a newer build, carried through a save untouched. */
     val unknownFeatures: Map<String, Boolean> = emptyMap(),
 ) {

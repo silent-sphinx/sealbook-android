@@ -38,6 +38,7 @@ class SettingsPayloadTest {
         unknownFeatures = flagsOf(json.optJSONArray("unknown_features")),
         contactMode = json.getString("contact_mode"),
         accent = json.getString("accent"),
+        displayName = if (json.has("display_name")) json.getString("display_name") else null,
         readable = json.getBoolean("readable"),
         raw = json.getString("raw"),
     )
@@ -71,6 +72,7 @@ class SettingsPayloadTest {
                 assertEquals(case.getString("case"), shown.map { it.enabled }, FeatureKey.entries.map { view.isEnabled(it) })
             }
             assertEquals(case.getString("case"), expected.accent, view.accent.key)
+            assertEquals(case.getString("case"), expected.displayName, view.displayName)
             assertEquals(case.getString("case"), expected.contactMode, view.contactMode.key)
             val others = (expected.features + expected.unknownFeatures).filter { FeatureKey.from(it.key) == null }
             assertEquals(case.getString("case"), others.associate { it.key to it.enabled }, view.unknownFeatures)

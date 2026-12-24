@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.sealbook_core.CoreDeviceEntry
+import uniffi.sealbook_core.normalizeDisplayName
 import uniffi.sealbook_core.normalizeUsername
 
 data class AccountSettingsUiState(
@@ -116,6 +117,12 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
 
     fun setContactMode(mode: ContactMode) = write(settings.value.copy(contactMode = mode))
 
+    /** A blank [name] clears it. [onSaved] runs once it is written, or at once if nothing changed. */
+    fun setDisplayName(name: String, onSaved: () -> Unit) {
+        val next = settings.value.copy(displayName = normalizeDisplayName(name))
+        if (next == settings.value) onSaved() else write(next, onSaved)
+    }
+
     fun setFeature(feature: FeatureKey, enabled: Boolean) {
         val next = AccountSettingsSerialization.withFeature(settings.value, feature, enabled)
         if (next == settings.value) {
@@ -134,7 +141,7 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
      * accent is the whole app's chrome, and waiting for a round trip to repaint
      * makes a tap on a swatch feel broken.
      */
-    private fun write(next: AccountSettings) {
+    private fun write(next: AccountSettings, onSaved: () -> Unit = {}) {
         val previous = settings.value
         AccountSettingsStore.update(next)
         viewModelScope.launch {
@@ -155,6 +162,7 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
                 }
                 AccountSettingsStore.adopt(next, plaintext)
                 _uiState.update { it.copy(saving = false) }
+                onSaved()
             } catch (t: Throwable) {
                 // Put the old value back: a preference shown as changed but not
                 // written is the one state the user cannot recover from.

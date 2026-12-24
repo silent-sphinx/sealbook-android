@@ -25,6 +25,7 @@ object AccountSettingsSerialization {
         unknownFeatures = flags(settings.unknownFeatures),
         contactMode = settings.contactMode.key,
         accent = settings.accent.key,
+        displayName = settings.displayName,
         readable = true,
         raw = "",
     )
@@ -47,6 +48,7 @@ object AccountSettingsSerialization {
             features = known,
             contactMode = ContactMode.from(core.contactMode),
             accent = AccentKey.from(core.accent),
+            displayName = core.displayName,
             unknownFeatures = others,
         )
     }
@@ -59,6 +61,7 @@ object AccountSettingsSerialization {
                 unknownFeatures = flags(settings.unknownFeatures),
                 contactMode = settings.contactMode.key,
                 accent = settings.accent.key,
+                displayName = settings.displayName,
                 raw = previousRaw,
             )
         )
