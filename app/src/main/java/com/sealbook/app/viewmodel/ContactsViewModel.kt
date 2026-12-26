@@ -869,13 +869,17 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         }
     }
 
-    fun approvePair() {
+    /** Signs in with [password] first, since the server wants a recent session for an approval. */
+    fun approvePair(password: String) {
         val response = _uiState.value.pairResponse ?: return
         val preview = _uiState.value.pairPreview ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isPairingBusy = true, pairError = null) }
             try {
-                withContext(Dispatchers.IO) { pairApprove(api, session, response, preview) }
+                withContext(Dispatchers.IO) {
+                    session.adopt(auth.login(session.state, password))
+                    pairApprove(api, session, response, preview)
+                }
                 _uiState.update {
                     it.copy(
                         isPairingBusy = false,
