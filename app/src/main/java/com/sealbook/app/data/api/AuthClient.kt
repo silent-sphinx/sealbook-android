@@ -385,8 +385,8 @@ class AuthClient(
      * [session] onto the new key.
      *
      * Signs in with [password] first, since the server wants a recent session
-     * for a rotation. [revokeDeviceIds] are left out of the new key wraps; empty
-     * only replaces the recovery phrase.
+     * for a rotation, and again once the phrase is confirmed. [revokeDeviceIds]
+     * are left out of the new key wraps; empty only replaces the recovery phrase.
      *
      * [confirmPhrase] is shown the new phrase before anything is sent and throws to
      * abandon the rotation, which posts nothing. The phrase replaces the old one,
@@ -406,9 +406,33 @@ class AuthClient(
         fresh.persistState = session.persistState
         // Strictly ascending, which the signature covers in order.
         val rotation = VaultClient(api, fresh)
-            .rotate(revokeDeviceIds.distinct().sorted(), confirmPhrase, onProgress)
+            .rotate(revokeDeviceIds.distinct().sorted(), confirmThenSignIn(fresh, password, confirmPhrase), onProgress)
         session.adopt(fresh)
         return rotation
+    }
+
+    /**
+     * [confirmPhrase], then a new token for [session]: writing the phrase down
+     * can outlast the recent login the server wants for the rotation.
+     *
+     * Only the token is taken. The rotation is already signed over what
+     * [session] holds, so anything newer is for the server to refuse.
+     */
+    private fun confirmThenSignIn(
+        session: Session,
+        password: String,
+        confirmPhrase: suspend (String) -> Unit,
+    ): suspend (String) -> Unit = { phrase ->
+        confirmPhrase(phrase)
+        try {
+            val token = login(session.state, password).token
+            session.token = token
+            session.state = session.state.copy(sessionToken = token)
+        } catch (error: ApiError) {
+            // Too many sign-ins in the last minute, so the token held may still
+            // be recent enough. The server decides.
+            if (error.status != 429) throw error
+        }
     }
 
     /**
@@ -469,7 +493,8 @@ class AuthClient(
         // The phrase just used would otherwise keep working, and so would any copy
         // of it somebody else kept. The rotation mints a fresh key and a fresh
         // phrase, and the server refuses writes until it lands.
-        val rotation = VaultClient(api, session).rotate(emptyList(), confirmPhrase)
+        val rotation = VaultClient(api, session)
+            .rotate(emptyList(), confirmThenSignIn(session, password, confirmPhrase))
         return Recovered(session = session, phrase = rotation.phrase)
     }
 }

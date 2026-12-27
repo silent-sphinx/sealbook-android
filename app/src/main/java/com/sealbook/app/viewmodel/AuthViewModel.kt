@@ -861,6 +861,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private fun lock(revokeAfter: Job?) {
         val active = _uiState.value.currentSession
         reconnectPassword = null
+        if (pendingBiometricPassword != null) cancelBiometricEnrollment()
         // Left to finish, so that the session it opens at the server can be ended.
         connectJob = null
         retryJob?.cancel()
@@ -958,6 +959,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 withContext(Dispatchers.IO) { storage.save(auth.checkPassword(device, password)) }
                 if (SignedOutDevice.matches(device.deviceId)) return@launch
+                if (_uiState.value.currentSession == null) {
+                    // Locked while the server was checking it.
+                    cancelBiometricEnrollment()
+                    return@launch
+                }
                 pendingBiometricPassword = password
                 _uiState.update {
                     it.copy(biometric = it.biometric.copy(isBusy = false, awaitingPrompt = true))

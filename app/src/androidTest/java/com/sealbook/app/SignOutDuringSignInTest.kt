@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import java.util.UUID
 
 /**
- * Signs out while the server is still answering a sign-in.
+ * Signs out or locks while the server is still answering a sign-in.
  *
  * Skipped without a server to sign in to, given as runner arguments: its
  * address as `sealbookServer`, and its certificate's PEM in base64 as
@@ -122,6 +122,35 @@ class SignOutDuringSignInTest {
         await("the sign-in") { it.currentSession != null }
 
         assertNotNull(DeviceStorage(app).load())
+    }
+
+    private fun unlockAndEnroll() {
+        onMain { auth.login(password) }
+        await("the sign-in") { it.currentSession?.offline == false }
+        onMain { auth.enrollBiometricUnlock(password) }
+    }
+
+    /** The password waits in memory for the fingerprint, which a lock must not leave behind. */
+    @Test
+    fun aLockDropsThePasswordWaitingForAFingerprint() {
+        unlockAndEnroll()
+        await("the fingerprint prompt") { it.biometric.awaitingPrompt }
+
+        onMain { auth.lock() }
+
+        assertFalse(auth.uiState.value.biometric.awaitingPrompt)
+    }
+
+    @Test
+    fun aLockWhileThePasswordIsCheckedKeepsNoneOfIt() {
+        unlockAndEnroll()
+        await("the check to start") { it.biometric.isBusy || it.biometric.awaitingPrompt }
+        assertFalse("checked too soon to test", auth.uiState.value.biometric.awaitingPrompt)
+
+        onMain { auth.lock() }
+
+        await("the check to end") { !it.biometric.isBusy }
+        assertFalse(auth.uiState.value.biometric.awaitingPrompt)
     }
 
     private companion object {

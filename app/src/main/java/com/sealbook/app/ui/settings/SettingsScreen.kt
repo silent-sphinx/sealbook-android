@@ -209,6 +209,7 @@ fun SettingsScreen(
                         val preview = uiState.pairPreview
                         when {
                             preview != null -> {
+                                var approvalPassword by remember { mutableStateOf("") }
                                 Text(
                                     "The new device matched the code. It says it is:",
                                     color = TextMuted,
@@ -226,6 +227,13 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
+                                AccountPasswordField(
+                                    value = approvalPassword,
+                                    onValueChange = { approvalPassword = it },
+                                    label = "Current password",
+                                    enabled = !uiState.isPairingBusy,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SbButton(
                                         text = "Don't approve",
@@ -235,8 +243,8 @@ fun SettingsScreen(
                                     )
                                     SbButton(
                                         text = "Approve",
-                                        onClick = { viewModel.approvePair() },
-                                        enabled = !uiState.isPairingBusy,
+                                        onClick = { viewModel.approvePair(approvalPassword) },
+                                        enabled = approvalPassword.isNotEmpty() && !uiState.isPairingBusy,
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
