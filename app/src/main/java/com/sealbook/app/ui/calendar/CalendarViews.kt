@@ -51,6 +51,7 @@ import com.sealbook.app.data.model.Calendar
 import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.task.TaskMark
 import com.sealbook.app.ui.theme.*
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -309,7 +310,8 @@ fun MonthView(
     onOpenTask: (String) -> Unit = {},
 ) {
     val slots = remember(days, occurrences, spans) { buildDaySlots(days, occurrences, spans) }
-    val headings = remember { weekdayInitials() }
+    val weekStart = rememberWeekStart()
+    val headings = remember(weekStart) { weekdayInitials(weekStart) }
     var previewDay by remember(month) { mutableStateOf<LocalDate?>(null) }
 
     BackHandler(enabled = previewDay != null) { previewDay = null }
@@ -333,7 +335,7 @@ fun MonthView(
             headings.forEachIndexed { index, label ->
                 // The column today falls in is picked out, so the grid can be
                 // read at a glance without hunting for the ringed date.
-                val isToday = index == indexInWeek(today)
+                val isToday = index == indexInWeek(today, weekStart)
                 Text(
                     text = label,
                     color = if (isToday) Accent else TextMuted,
@@ -368,6 +370,7 @@ fun MonthView(
                         week.forEach { day ->
                             MonthCell(
                                 day = day,
+                                weekStart = weekStart,
                                 inMonth = day.month == month.month && day.year == month.year,
                                 isToday = day == today,
                                 isSelected = day == selected,
@@ -534,6 +537,7 @@ private fun bubbleTimeLabel(span: EventSpan?): String {
 @Composable
 private fun MonthCell(
     day: LocalDate,
+    weekStart: DayOfWeek,
     inMonth: Boolean,
     isToday: Boolean,
     isSelected: Boolean,
@@ -598,6 +602,7 @@ private fun MonthCell(
                     span = spans[event.id],
                     day = day,
                     color = colorFor(event, calendars),
+                    weekStart = weekStart,
                 )
             }
             Spacer(modifier = Modifier.height(MONTH_CHIP_GAP))
@@ -635,9 +640,10 @@ private fun MonthChip(
     span: EventSpan?,
     day: LocalDate,
     color: Color,
+    weekStart: DayOfWeek,
 ) {
     val ends = segmentEnds(span, day)
-    val labelled = ends.startsRun || isFirstDayOfWeek(day)
+    val labelled = ends.startsRun || isFirstDayOfWeek(day, weekStart)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -780,6 +786,7 @@ private fun AllDayStrip(
     taskMarks: Map<LocalDate, List<TaskMark>>,
     onOpenTask: (String) -> Unit,
 ) {
+    val weekStart = rememberWeekStart()
     val slots = remember(days, occurrences, spans) {
         buildDaySlots(days, allDayOccurrences(occurrences, spans), spans)
     }
@@ -847,7 +854,7 @@ private fun AllDayStrip(
                                 Box(modifier = Modifier.width(2.dp).fillMaxHeight().background(color))
                             }
                             Text(
-                                text = if (startsHere || isFirstDayOfWeek(day)) event.title else "",
+                                text = if (startsHere || isFirstDayOfWeek(day, weekStart)) event.title else "",
                                 color = if (isLegibleOnDark(color)) color else TextPrimary,
                                 fontSize = FontSize.Label,
                                 lineHeight = GRID_LABEL_LINE,
@@ -1215,7 +1222,8 @@ private fun YearMonth(
     onOpenDay: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cells = remember(month) { monthGridDays(month) }
+    val weekStart = rememberWeekStart()
+    val cells = remember(month, weekStart) { monthGridDays(month, weekStart) }
     val isCurrentMonth = month.month == today.month && month.year == today.year
 
     Column(modifier = modifier) {
@@ -1227,7 +1235,7 @@ private fun YearMonth(
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
         )
         Row(modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
-            weekdayInitials().forEach { label ->
+            weekdayInitials(weekStart).forEach { label ->
                 Text(
                     text = label,
                     color = TextMuted,

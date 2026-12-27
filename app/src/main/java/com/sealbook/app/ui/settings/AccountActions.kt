@@ -24,7 +24,7 @@ import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
 import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
 
-/** What the app calls the person. Synced and optional, unlike the account name they sign in with. */
+/** What the app calls the person. Synced and optional, unlike the username they sign in with. */
 @Composable
 fun DisplayNameSection(
     session: Session,
@@ -73,7 +73,7 @@ fun DisplayNameField(value: String, onValueChange: (String) -> Unit) {
  * [onRenamed] gets the state to save before signing in again.
  */
 @Composable
-fun AccountNameSection(
+fun UsernameSection(
     session: Session,
     onRenamed: (DeviceState) -> Unit,
     viewModel: AccountSettingsViewModel = viewModel(factory = AccountSettingsViewModelFactory(session)),
@@ -87,14 +87,14 @@ fun AccountNameSection(
     }
 
     VaultSettingsCard(
-        title = "Account name",
+        title = "Username",
         subtitle = "The name you sign in with on every device. You will sign in again " +
             "on this device after changing it.",
     ) {
         OutlinedTextField(
             value = newName,
             onValueChange = { newName = it; viewModel.clearAccountErrors() },
-            label = { Text("New account name") },
+            label = { Text("New username") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             colors = sealbookFieldColors(),
@@ -105,7 +105,7 @@ fun AccountNameSection(
             label = "Current password",
         )
         SbButton(
-            text = if (uiState.renaming) "Changing..." else "Change account name",
+            text = if (uiState.renaming) "Changing..." else "Change username",
             onClick = { viewModel.changeUsername(newName, password) },
             enabled = newName.isNotBlank() && password.isNotEmpty() && !uiState.renaming,
         )
@@ -116,7 +116,7 @@ fun AccountNameSection(
 }
 
 /**
- * Deletes the account from the server. Asks for the account name and the
+ * Deletes the account from the server. Asks for the username and the
  * password, as the web client does, since nothing can bring the account back.
  */
 @Composable
@@ -135,22 +135,22 @@ fun DeleteAccountSection(
         if (uiState.accountDeleted) onDeleted()
     }
 
-    SbButton(
-        text = "Delete account...",
-        onClick = {
-            typedName = ""
-            password = ""
-            viewModel.clearAccountErrors()
-            confirming = true
-        },
-        modifier = Modifier.fillMaxWidth(),
-        tone = ButtonTone.DangerSecondary,
-    )
-    Text(
-        "Deletes the account and everything in it from the server, on every device.",
-        color = TextMuted,
-        style = MaterialTheme.typography.bodySmall,
-    )
+    VaultSettingsCard(
+        title = "Delete account",
+        subtitle = "Deletes the account and everything in it from the server, on every device. This cannot be undone.",
+    ) {
+        SbButton(
+            text = "Delete account...",
+            onClick = {
+                typedName = ""
+                password = ""
+                viewModel.clearAccountErrors()
+                confirming = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+            tone = ButtonTone.DangerSecondary,
+        )
+    }
 
     if (confirming) {
         AlertDialog(

@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Lock
@@ -88,6 +89,7 @@ fun MoreSheet(
     onAddDevice: () -> Unit,
     onTrash: () -> Unit,
     onSettings: () -> Unit,
+    onSignOut: () -> Unit,
 ) {
     var editing by remember { mutableStateOf(false) }
     var draft by remember(pinned) { mutableStateOf(pinned) }
@@ -112,7 +114,7 @@ fun MoreSheet(
                 modifier = Modifier.fillMaxWidth().padding(start = Space.Xs, top = Space.Sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SectionLabel("Sections", modifier = Modifier.weight(1f))
+                SectionLabel("Apps", modifier = Modifier.weight(1f))
                 TextButton(onClick = {
                     if (editing) onSavePinned(draft) else draft = pinned
                     editing = !editing
@@ -138,7 +140,7 @@ fun MoreSheet(
                 val unpinned = sections.filter { it !in pinned }
                 if (unpinned.isEmpty()) {
                     Text(
-                        "Every section is in the bar.",
+                        "Every app is in the bar.",
                         color = TextMuted,
                         fontSize = FontSize.Caption,
                         modifier = Modifier.padding(start = Space.Xs, bottom = Space.Sm),
@@ -153,9 +155,10 @@ fun MoreSheet(
                 color = SealbookTheme.colors.divider,
                 modifier = Modifier.padding(top = Space.Md, bottom = Space.Xs),
             )
-            SheetRow("Add a device", Icons.Default.Devices, onAddDevice)
+            SheetRow("Add device", Icons.Default.Devices, onAddDevice)
             SheetRow("Trash", Icons.Default.Delete, onTrash)
             SheetRow("Settings", Icons.Default.Settings, onSettings)
+            SheetRow("Sign out...", Icons.AutoMirrored.Filled.Logout, onSignOut)
         }
     }
 }

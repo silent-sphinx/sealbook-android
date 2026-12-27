@@ -5,6 +5,7 @@ import com.sealbook.app.data.api.AttachmentSweep
 import com.sealbook.app.data.Sessions
 import com.sealbook.app.data.TrashSweep
 import com.sealbook.app.data.api.SealbookHttp
+import com.sealbook.app.data.storage.CalendarPrefsStore
 import com.sealbook.app.data.storage.PinnedTabsStore
 import com.sealbook.app.data.storage.ScreenshotStore
 import com.sealbook.app.data.storage.ThemeModeStore
@@ -32,6 +33,7 @@ class SealbookApplication : Application() {
         ThemeModeStore.init(this)
         PinnedTabsStore.init(this)
         ScreenshotStore.init(this)
+        CalendarPrefsStore.init(this)
         AttachmentSweep.init(this)
         com.sealbook.app.data.drive.DriveTransfers.init(this)
         Sessions.init(this)

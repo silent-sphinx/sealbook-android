@@ -52,6 +52,7 @@ import com.sealbook.app.ui.calendar.CalendarScreen
 import com.sealbook.app.ui.components.SealbookTab
 import com.sealbook.app.ui.contacts.ContactsScreen
 import com.sealbook.app.ui.notes.NotesScreen
+import com.sealbook.app.ui.settings.AboutSettingsScreen
 import com.sealbook.app.ui.settings.AppearanceSettingsScreen
 import com.sealbook.app.ui.settings.AutoLockSection
 import com.sealbook.app.ui.settings.CalendarSettingsScreen
@@ -63,7 +64,7 @@ import com.sealbook.app.ui.settings.LockNameSection
 import com.sealbook.app.ui.settings.NotesSettingsScreen
 import com.sealbook.app.ui.settings.SettingsScreen
 import com.sealbook.app.ui.settings.SettingsMenuScreen
-import com.sealbook.app.ui.settings.SettingsSection
+import com.sealbook.app.ui.settings.SettingsPage
 import com.sealbook.app.ui.settings.TasksSettingsScreen
 import com.sealbook.app.ui.settings.BookmarksSettingsScreen
 import com.sealbook.app.ui.tasks.TasksScreen
@@ -91,20 +92,12 @@ object Routes {
     const val TASKS = "tasks"
     const val DRIVE = "drive"
     const val SETTINGS = "settings"
-    const val ACCOUNT_SETTINGS = "account-settings"
-    const val FEATURES_SETTINGS = "features-settings"
-    const val APPEARANCE_SETTINGS = "appearance-settings"
-    const val CONTACTS_SETTINGS = "contacts-settings"
+    const val SETTINGS_PAGE = "settings/{page}"
     const val CONTACTS_SYNC = "contacts-sync"
-    const val CALENDAR_SETTINGS = "calendar-settings"
-    const val NOTES_SETTINGS = "notes-settings"
-    const val TASKS_SETTINGS = "tasks-settings"
-    const val BOOKMARKS_SETTINGS = "bookmarks-settings"
-    const val ACCOUNT_PAGE = "account-settings/{page}"
     const val TRASH = "trash/{tab}"
 
     fun trash(tab: TrashTab) = "trash/${tab.name}"
-    fun accountPage(page: SettingsSection) = "account-settings/${page.name}"
+    fun settingsPage(page: SettingsPage) = "settings/${page.name}"
 }
 
 /** Routes that need no open session. */
@@ -141,8 +134,8 @@ private fun NavHostController.openSection(route: String) {
 private fun NavHostController.currentRoute(): String? {
     val entry = currentBackStackEntry ?: return null
     val route = entry.destination.route
-    if (route != Routes.ACCOUNT_PAGE) return route
-    return entry.arguments?.getString("page")?.let { Routes.accountPage(SettingsSection.valueOf(it)) }
+    if (route != Routes.SETTINGS_PAGE) return route
+    return entry.arguments?.getString("page")?.let { Routes.settingsPage(SettingsPage.valueOf(it)) }
 }
 
 @Composable
@@ -459,111 +452,23 @@ fun SealbookNavGraph(
                                 username = session.state.username,
                                 server = session.state.server,
                                 onBack = { navController.popBackStack() },
-                                onAccountSettings = { navController.navigate(Routes.ACCOUNT_SETTINGS) },
-                                onNameSettings = { navController.navigate(Routes.accountPage(SettingsSection.NAME)) },
-                                onFeaturesSettings = { navController.navigate(Routes.FEATURES_SETTINGS) },
-                                onAppearanceSettings = { navController.navigate(Routes.APPEARANCE_SETTINGS) },
-                                onContactsSettings = { navController.navigate(Routes.CONTACTS_SETTINGS) },
-                                onCalendarSettings = { navController.navigate(Routes.CALENDAR_SETTINGS) },
-                                onNotesSettings = { navController.navigate(Routes.NOTES_SETTINGS) },
-                                onTasksSettings = { navController.navigate(Routes.TASKS_SETTINGS) },
-                                onBookmarksSettings = { navController.navigate(Routes.BOOKMARKS_SETTINGS) },
+                                onOpen = { navController.navigate(Routes.settingsPage(it)) },
                             )
                         }
                     }
 
-                    composable(Routes.ACCOUNT_SETTINGS) {
-                        uiState.currentSession?.let { AccountSettingsRoute(SettingsSection.ACCOUNT, it, navController, authViewModel) }
-                    }
-
-                    composable(Routes.ACCOUNT_PAGE) { entry ->
+                    composable(Routes.SETTINGS_PAGE) { entry ->
                         val page = entry.arguments?.getString("page")?.let { name ->
-                            SettingsSection.entries.firstOrNull { it.name == name && it != SettingsSection.CONTACTS }
+                            SettingsPage.entries.firstOrNull { it.name == name }
                         }
                         val session = uiState.currentSession
-                        if (page != null && session != null) AccountSettingsRoute(page, session, navController, authViewModel)
-                    }
-
-                    composable(Routes.FEATURES_SETTINGS) {
-                        val session = uiState.currentSession
-                        if (session != null) {
-                            FeaturesSettingsScreen(
-                                session = session,
-                                onBack = { navController.popBackStack() },
-                            )
-                        }
-                    }
-
-                    composable(Routes.APPEARANCE_SETTINGS) {
-                        val session = uiState.currentSession
-                        if (session != null) {
-                            AppearanceSettingsScreen(
-                                session = session,
-                                onBack = { navController.popBackStack() },
-                            )
-                        }
-                    }
-
-                    composable(Routes.CONTACTS_SETTINGS) {
-                        val session = uiState.currentSession
-                        if (session != null) {
-                            SettingsScreen(
-                                session = session,
-                                section = SettingsSection.CONTACTS,
-                                onBack = { navController.popBackStack() },
-                                onPhoneSync = { navController.navigate(Routes.CONTACTS_SYNC) },
-                                onLock = {
-                                    authViewModel.lock()
-                                    navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-                                }
-                            )
-                        }
+                        if (page != null && session != null) SettingsPageRoute(page, session, navController, authViewModel)
                     }
 
                     composable(Routes.CONTACTS_SYNC) {
                         val session = uiState.currentSession
                         if (session != null) {
                             ContactSyncScreen(
-                                session = session,
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                    }
-
-                    composable(Routes.CALENDAR_SETTINGS) {
-                        val session = uiState.currentSession
-                        if (session != null) {
-                            CalendarSettingsScreen(
-                                session = session,
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                    }
-
-                    composable(Routes.NOTES_SETTINGS) {
-                        val session = uiState.currentSession
-                        if (session != null) {
-                            NotesSettingsScreen(
-                                session = session,
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                    }
-
-                    composable(Routes.TASKS_SETTINGS) {
-                        val session = uiState.currentSession
-                        if (session != null) {
-                            TasksSettingsScreen(
-                                session = session,
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                    }
-
-                    composable(Routes.BOOKMARKS_SETTINGS) {
-                        val session = uiState.currentSession
-                        if (session != null) {
-                            BookmarksSettingsScreen(
                                 session = session,
                                 onBack = { navController.popBackStack() }
                             )
@@ -591,7 +496,7 @@ fun SealbookNavGraph(
                 onLock = ::lock,
                 onAddDevice = {
                     moreOpen = false
-                    navController.navigate(Routes.accountPage(SettingsSection.DEVICES))
+                    navController.navigate(Routes.settingsPage(SettingsPage.DEVICES))
                 },
                 onTrash = {
                     moreOpen = false
@@ -602,47 +507,63 @@ fun SealbookNavGraph(
                     moreOpen = false
                     navController.navigate(Routes.SETTINGS)
                 },
+                onSignOut = {
+                    moreOpen = false
+                    navController.navigate(Routes.settingsPage(SettingsPage.LEAVE))
+                },
             )
         }
     }
 }
 
-/** The account menu and each of its pages, which share these callbacks. */
 @Composable
-private fun AccountSettingsRoute(
-    page: SettingsSection,
+private fun SettingsPageRoute(
+    page: SettingsPage,
     session: Session,
     navController: NavHostController,
     authViewModel: AuthViewModel,
 ) {
-    SettingsScreen(
-        session = session,
-        section = page,
-        onOpenPage = { navController.navigate(Routes.accountPage(it)) },
-        onBack = { navController.popBackStack() },
-        onLock = {
-            authViewModel.lock()
-            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-        },
-        onSignOut = {
-            authViewModel.signOut()
-            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-        },
-        onPasswordChanged = { authViewModel.persistPasswordChange(it) },
-        onUsernameChanged = {
-            authViewModel.persistUsernameChange(it)
-            authViewModel.lock()
-            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-        },
-        onAccountDeleted = {
-            authViewModel.signOut()
-            navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
-        },
-        unlockSection = {
-            FingerprintUnlockSection(authViewModel)
-            AutoLockSection(authViewModel)
-            ScreenshotSection()
-        },
-        lockNameSection = { LockNameSection(authViewModel) },
-    )
+    val onBack: () -> Unit = { navController.popBackStack() }
+    fun toSignIn() = navController.navigate(Routes.AUTH) { popUpTo(0) { inclusive = true } }
+
+    when (page) {
+        SettingsPage.APPEARANCE -> AppearanceSettingsScreen(session = session, onBack = onBack)
+        SettingsPage.FEATURES -> FeaturesSettingsScreen(session = session, onBack = onBack)
+        SettingsPage.CALENDAR -> CalendarSettingsScreen(session = session, onBack = onBack)
+        SettingsPage.NOTES -> NotesSettingsScreen(session = session, onBack = onBack)
+        SettingsPage.BOOKMARKS -> BookmarksSettingsScreen(session = session, onBack = onBack)
+        SettingsPage.TASKS -> TasksSettingsScreen(session = session, onBack = onBack)
+        SettingsPage.ABOUT -> AboutSettingsScreen(session = session, authViewModel = authViewModel, onBack = onBack)
+        SettingsPage.PROFILE, SettingsPage.DEVICES, SettingsPage.LEAVE, SettingsPage.PASSWORD, SettingsPage.LOCK,
+        SettingsPage.RECOVERY, SettingsPage.BACKUP, SettingsPage.CONTACTS -> SettingsScreen(
+            session = session,
+            page = page,
+            onBack = onBack,
+            onPhoneSync = { navController.navigate(Routes.CONTACTS_SYNC) },
+            onLock = {
+                authViewModel.lock()
+                toSignIn()
+            },
+            onSignOut = {
+                authViewModel.signOut()
+                toSignIn()
+            },
+            onPasswordChanged = { authViewModel.persistPasswordChange(it) },
+            onUsernameChanged = {
+                authViewModel.persistUsernameChange(it)
+                authViewModel.lock()
+                toSignIn()
+            },
+            onAccountDeleted = {
+                authViewModel.signOut()
+                toSignIn()
+            },
+            lockSections = {
+                AutoLockSection(authViewModel)
+                FingerprintUnlockSection(authViewModel)
+                LockNameSection(authViewModel)
+                ScreenshotSection()
+            },
+        )
+    }
 }

@@ -30,8 +30,8 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.storage.DeviceStorage
 import com.sealbook.app.ui.auth.RecoverScreen
 import com.sealbook.app.ui.components.PhraseConfirmDialog
+import com.sealbook.app.ui.settings.SettingsPage
 import com.sealbook.app.ui.settings.SettingsScreen
-import com.sealbook.app.ui.settings.SettingsSection
 import com.sealbook.app.ui.theme.SealbookTheme
 import com.sealbook.app.viewmodel.AuthUiState
 import com.sealbook.app.viewmodel.AuthViewModel
@@ -188,22 +188,22 @@ class SecretEntryInstrumentedTest {
     @Test
     fun settingsAskForThePasswordAsAPassword() {
         val session = register()
-        fun open(section: SettingsSection) {
-            show { SettingsScreen(session = session, onBack = {}, onLock = {}, section = section) }
+        fun open(page: SettingsPage) {
+            show { SettingsScreen(session = session, page = page, onBack = {}, onLock = {}) }
             compose.waitForIdle()
         }
 
-        open(SettingsSection.PASSWORD)
+        open(SettingsPage.PASSWORD)
         listOf("Current password", "New password", "Confirm new password").forEach { assertKeyboardSeesAPassword(field(it)) }
 
-        open(SettingsSection.PROFILE)
+        open(SettingsPage.PROFILE)
         assertKeyboardSeesAPassword(field("Current password"))
 
-        open(SettingsSection.RECOVERY)
+        open(SettingsPage.RECOVERY)
         compose.onNodeWithText("Generate new phrase...").performScrollTo().performClick()
         assertKeyboardSeesAPassword(field("Current password"))
 
-        open(SettingsSection.DELETE)
+        open(SettingsPage.LEAVE)
         compose.onNodeWithText("Delete account...").performScrollTo().performClick()
         compose.onNodeWithText("Delete account?").assertIsDisplayed()
         assertKeyboardSeesAPassword(field("Current password"))

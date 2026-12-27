@@ -120,6 +120,8 @@ fun CalendarSettingsScreen(
                 VaultSettingsNotice(message = it, tone = Success, onDismiss = viewModel::clearMessages)
             }
 
+            CalendarDisplaySection(session)
+
             VaultSettingsCard(
                 title = "Time zone",
                 subtitle = "New events are composed in this device's time zone and stored as an instant, so they " +

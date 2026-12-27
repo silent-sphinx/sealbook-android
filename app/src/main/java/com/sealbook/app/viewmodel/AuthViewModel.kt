@@ -583,6 +583,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The fingerprint this device remembers for [server], if it is one only this device vouches for. */
+    fun rememberedCertificate(server: String): String? = storage.loadCert(server)
+
     fun dismissCertificateChange() {
         _uiState.update { it.copy(certificateChange = null) }
     }

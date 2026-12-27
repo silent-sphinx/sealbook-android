@@ -115,8 +115,9 @@ fun CalendarScreen(
         PendingTaskOpen.id.value = id
         onNavigateTab(SealbookTab.TASKS)
     }
-    val days = remember(anchorMonth) { monthGridDays(anchorMonth) }
-    val week = remember(selected) { weekDays(selected) }
+    val weekStart = rememberWeekStart()
+    val days = remember(anchorMonth, weekStart) { monthGridDays(anchorMonth, weekStart) }
+    val week = remember(selected, weekStart) { weekDays(selected, weekStart) }
 
     // Each mode expands repeat rules over just the window it draws, so the year
     // view does not pay for a month view and vice versa.

@@ -1,6 +1,10 @@
 package com.sealbook.app.ui.calendar
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import com.sealbook.app.data.storage.CalendarPrefsStore
 import com.sealbook.app.ui.theme.AccentFallback
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -70,6 +74,13 @@ fun formatSearchDate(date: LocalDate, today: LocalDate): String =
  */
 fun firstDayOfWeek(locale: Locale = Locale.getDefault()): DayOfWeek =
     WeekFields.of(locale).firstDayOfWeek
+
+/** The day weeks start on here: the choice made in Settings, or else the locale's. */
+@Composable
+fun rememberWeekStart(): DayOfWeek {
+    val chosen by CalendarPrefsStore.weekStart.collectAsState()
+    return chosen.day ?: firstDayOfWeek()
+}
 
 /** How far [day] sits into its week, 0 being the week's first day. */
 fun indexInWeek(day: LocalDate, weekStart: DayOfWeek = firstDayOfWeek()): Int =

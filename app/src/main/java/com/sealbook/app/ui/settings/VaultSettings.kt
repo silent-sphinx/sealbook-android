@@ -74,10 +74,10 @@ fun FeaturesSettingsScreen(
             }
 
             VaultSettingsCard(
-                title = "Sections",
-                subtitle = "Turn contacts, calendar, notes, bookmarks or tasks off for this " +
-                    "account. A section switched off loses its tab on every device. Nothing " +
-                    "in it is deleted.",
+                title = "Enabled features",
+                subtitle = "Turning one off hides its tab and its settings on every device signed in " +
+                    "to this account. Nothing is deleted: the entries stay in your vault and come " +
+                    "back when you turn the feature on again.",
             ) {
                 FeatureKey.entries.forEach { feature ->
                     val featureEnabled = !settings.isEnabled(feature) || settings.canDisable(feature)

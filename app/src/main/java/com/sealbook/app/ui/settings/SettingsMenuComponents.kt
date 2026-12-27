@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,13 +25,12 @@ import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.contacts.initialsOf
 import com.sealbook.app.ui.theme.*
 
-/** Identity card at the top of a settings menu. Tappable only when [onClick] is set. */
+/** Identity card at the top of the settings menu, which opens the profile. */
 @Composable
 internal fun AccountHeader(
     username: String,
     server: String,
-    caption: String,
-    onClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
 ) {
     val settings by AccountSettingsStore.settings.collectAsState()
     val shape = Radius.Lg
@@ -42,7 +40,7 @@ internal fun AccountHeader(
             .clip(shape)
             .background(Panel)
             .border(1.dp, DividerStrong, shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .clickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -71,12 +69,8 @@ internal fun AccountHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(server, color = TextMuted, fontSize = FontSize.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(caption, color = Accent, fontSize = FontSize.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (onClick != null) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
-        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
     }
 }
 
@@ -110,7 +104,6 @@ internal fun MenuRow(
     title: String,
     description: String,
     onClick: () -> Unit,
-    tint: Color = Accent,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -124,16 +117,16 @@ internal fun MenuRow(
             modifier = Modifier
                 .size(36.dp)
                 .clip(Radius.Md)
-                .background(tint.copy(alpha = 0.12f)),
+                .background(Accent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp))
         }
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
-                color = if (tint == Danger) Danger else TextPrimary,
+                color = TextPrimary,
                 fontSize = FontSize.Title,
                 fontWeight = FontWeight.Medium,
             )
