@@ -21,9 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,6 +47,8 @@ import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.SectionLabel
 import com.sealbook.app.ui.components.EmptyState
+import com.sealbook.app.ui.components.Tone
+import com.sealbook.app.ui.components.color
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.BookmarksViewModel
 import com.sealbook.app.viewmodel.BookmarksViewModelFactory
@@ -119,12 +119,17 @@ fun BookmarksScreen(
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             RotationOwedBanner(session)
             uiState.errorMessage?.let { message ->
-                BookmarkBanner(message = message, tone = Danger, icon = Icons.Default.ErrorOutline) {
+                BookmarkBanner(message = message, tone = Tone.Error) {
+                    viewModel.clearMessages()
+                }
+            }
+            uiState.warningMessage?.let { message ->
+                BookmarkBanner(message = message, tone = Tone.Warning) {
                     viewModel.clearMessages()
                 }
             }
             uiState.successMessage?.let { message ->
-                BookmarkBanner(message = message, tone = Success, icon = Icons.Default.CheckCircle) {
+                BookmarkBanner(message = message, tone = Tone.Success) {
                     viewModel.clearMessages()
                 }
             }
@@ -450,18 +455,17 @@ private fun BookmarksEmptyState(filtered: Boolean, loading: Boolean) {
 @Composable
 internal fun BookmarkBanner(
     message: String,
-    tone: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tone: Tone,
     onDismiss: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(tone.copy(alpha = 0.12f))
+            .background(tone.color.copy(alpha = 0.12f))
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = tone, modifier = Modifier.size(16.dp))
+        Icon(tone.icon, contentDescription = null, tint = tone.color, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(text = message, color = TextPrimary, fontSize = FontSize.Caption, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
         IconButton(onClick = onDismiss) {

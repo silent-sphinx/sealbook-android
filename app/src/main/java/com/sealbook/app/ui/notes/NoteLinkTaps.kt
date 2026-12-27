@@ -27,6 +27,7 @@ import com.sealbook.app.ui.theme.FontSize
 import com.sealbook.app.ui.theme.Radius
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
+import com.sealbook.app.ui.theme.Warning
 
 /**
  * Opens a link in the text on a tap. The tap is taken from the field, so the
@@ -85,7 +86,7 @@ internal fun OpenLinkDialog(link: NoteLinks.Target.External, onFailed: () -> Uni
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(link.host, color = TextPrimary, fontSize = FontSize.Body, fontWeight = FontWeight.SemiBold)
                 Text(link.uri, color = TextMuted, fontSize = FontSize.Small, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                link.warnings.forEach { Text(it, color = Danger, fontSize = FontSize.Small) }
+                link.warnings.forEach { Text(it, color = Warning, fontSize = FontSize.Small) }
             }
         },
         confirmButton = {

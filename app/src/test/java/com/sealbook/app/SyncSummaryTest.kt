@@ -23,9 +23,9 @@ class SyncSummaryTest {
     }
 
     @Test
-    fun offlineIsAProblemAndStillCountsTheQueue() {
+    fun offlineWaitsAndStillCountsTheQueue() {
         val summary = syncSummary(loaded.copy(offline = true, pending = 1))
-        assertEquals(SyncTone.Problem, summary.tone)
+        assertEquals(SyncTone.Waiting, summary.tone)
         assertEquals("Offline, 1 waiting to sync", summary.label)
     }
 
@@ -37,9 +37,16 @@ class SyncSummaryTest {
     }
 
     @Test
+    fun anUnreachableServerWaitsAndIsNotSynced() {
+        val summary = syncSummary(loaded.copy(unreachable = true, pending = 1))
+        assertEquals(SyncTone.Waiting, summary.tone)
+        assertEquals("Couldn't reach the server, 1 waiting to sync", summary.label)
+    }
+
+    @Test
     fun loadingIsBusyAndAFailedLoadIsAProblem() {
         assertEquals(SyncTone.Busy, syncSummary(VaultState()).tone)
         assertEquals(SyncTone.Problem, syncSummary(loaded.copy(error = RuntimeException())).tone)
-        assertEquals(SyncTone.Problem, syncSummary(loaded.copy(signInNeeded = true)).tone)
+        assertEquals(SyncTone.Waiting, syncSummary(loaded.copy(signInNeeded = true)).tone)
     }
 }

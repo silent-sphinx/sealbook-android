@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -193,11 +194,25 @@ class SecretEntryInstrumentedTest {
             compose.waitForIdle()
         }
 
+        fun assertNotAskedYet() =
+            assertEquals(0, compose.onAllNodes(field("Current password")).fetchSemanticsNodes().size)
+
         open(SettingsPage.PASSWORD)
-        listOf("Current password", "New password", "Confirm new password").forEach { assertKeyboardSeesAPassword(field(it)) }
+        listOf("New password", "Confirm new password").forEach {
+            assertKeyboardSeesAPassword(field(it))
+            compose.onNode(field(it)).performTextInput("another horse battery staple")
+        }
+        assertNotAskedYet()
+        compose.onNodeWithText("Change password...").performScrollTo().performClick()
+        assertKeyboardSeesAPassword(field("Current password"))
+        compose.onNodeWithText("Cancel").performClick()
 
         open(SettingsPage.PROFILE)
+        compose.onNode(field("New username")).performScrollTo().performTextInput("someone-else")
+        assertNotAskedYet()
+        compose.onNodeWithText("Change username...").performScrollTo().performClick()
         assertKeyboardSeesAPassword(field("Current password"))
+        compose.onNodeWithText("Cancel").performClick()
 
         open(SettingsPage.RECOVERY)
         compose.onNodeWithText("Generate new phrase...").performScrollTo().performClick()
@@ -207,6 +222,31 @@ class SecretEntryInstrumentedTest {
         compose.onNodeWithText("Delete account...").performScrollTo().performClick()
         compose.onNodeWithText("Delete account?").assertIsDisplayed()
         assertKeyboardSeesAPassword(field("Current password"))
+    }
+
+    @Test
+    fun aWrongPasswordKeepsThePromptUp() {
+        val session = register()
+        show { SettingsScreen(session = session, page = SettingsPage.PROFILE, onBack = {}, onLock = {}) }
+        compose.waitForIdle()
+
+        compose.onNode(field("New username")).performScrollTo().performTextInput(session.state.username)
+        compose.onNodeWithText("Change username...").performScrollTo().performClick()
+        awaitText("That is already the account name.")
+        assertEquals(0, compose.onAllNodesWithText("Change username?").fetchSemanticsNodes().size)
+
+        compose.onNode(hasSetTextAction() and hasText(session.state.username)).performTextInput("two")
+        compose.onNodeWithText("Change username...").performScrollTo().performClick()
+        compose.onNode(field("Current password")).performTextInput("not the password")
+        compose.onNodeWithText("Change username").performClick()
+        compose.waitUntil(WAIT_MS) {
+            compose.onAllNodesWithText("Changing...").fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithText("Change username?").assertIsDisplayed()
+
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithText("Change username?").fetchSemanticsNodes().size)
     }
 
     private companion object {

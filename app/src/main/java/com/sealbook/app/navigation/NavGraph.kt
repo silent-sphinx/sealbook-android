@@ -28,6 +28,7 @@ import com.sealbook.app.ui.components.LocalShellAccount
 import com.sealbook.app.ui.components.SealbookBottomBar
 import com.sealbook.app.ui.components.ShellAccount
 import com.sealbook.app.ui.home.HomeScreen
+import com.sealbook.app.ui.settings.ServerCertificateScreen
 import com.sealbook.app.ui.shell.MoreSheet
 import com.sealbook.app.ui.theme.Background
 import androidx.compose.runtime.Composable
@@ -533,7 +534,8 @@ private fun SettingsPageRoute(
         SettingsPage.NOTES -> NotesSettingsScreen(session = session, onBack = onBack)
         SettingsPage.BOOKMARKS -> BookmarksSettingsScreen(session = session, onBack = onBack)
         SettingsPage.TASKS -> TasksSettingsScreen(session = session, onBack = onBack)
-        SettingsPage.ABOUT -> AboutSettingsScreen(session = session, authViewModel = authViewModel, onBack = onBack)
+        SettingsPage.SERVER -> ServerCertificateScreen(session = session, authViewModel = authViewModel, onBack = onBack)
+        SettingsPage.ABOUT -> AboutSettingsScreen(onBack = onBack)
         SettingsPage.PROFILE, SettingsPage.DEVICES, SettingsPage.LEAVE, SettingsPage.PASSWORD, SettingsPage.LOCK,
         SettingsPage.RECOVERY, SettingsPage.BACKUP, SettingsPage.CONTACTS -> SettingsScreen(
             session = session,

@@ -46,6 +46,8 @@ data class BookmarksUiState(
     val savingDraft: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    /** Something done only in part, or that has to wait. */
+    val warningMessage: String? = null,
     val successMessage: String? = null,
     val importProgress: ImportProgress? = null,
     /** A file with folders, waiting for the person to choose what becomes of each. */
@@ -145,7 +147,7 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
     }
 
     fun clearMessages() {
-        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+        _uiState.update { it.copy(errorMessage = null, warningMessage = null, successMessage = null) }
     }
 
     fun setSearchQuery(query: String) {
@@ -749,13 +751,15 @@ class BookmarksViewModel(val session: Session) : ViewModel() {
                 }
                 val made = plan.collections.size
                 val skipped = pending.read.skipped
+                val done = "Imported $written bookmark${if (written == 1) "" else "s"} into " +
+                    (if (made > 0) "$made new collection${if (made == 1) "" else "s"}" else "\"$targetName\"") + "." +
+                    (if (skipped > 0) " $skipped entr${if (skipped == 1) "y was" else "ies were"} missing a URL or not a web page, and skipped." else "") +
+                    (if (plan.excluded > 0) " ${plan.excluded} in skipped folders ${if (plan.excluded == 1) "was" else "were"} left out." else "")
                 _uiState.update {
                     it.copy(
                         importProgress = null,
-                        successMessage = "Imported $written bookmark${if (written == 1) "" else "s"} into " +
-                            (if (made > 0) "$made new collection${if (made == 1) "" else "s"}" else "\"$targetName\"") + "." +
-                            (if (skipped > 0) " $skipped entr${if (skipped == 1) "y was" else "ies were"} missing a URL or not a web page, and skipped." else "") +
-                            (if (plan.excluded > 0) " ${plan.excluded} in skipped folders ${if (plan.excluded == 1) "was" else "were"} left out." else ""),
+                        warningMessage = done.takeIf { skipped > 0 },
+                        successMessage = done.takeIf { skipped == 0 },
                     )
                 }
             } catch (t: Throwable) {

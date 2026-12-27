@@ -29,6 +29,8 @@ import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.model.ContactMode
 import com.sealbook.app.data.model.FeatureKey
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.ui.components.Tone
+import com.sealbook.app.ui.components.color
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
 import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
@@ -67,10 +69,10 @@ fun FeaturesSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             uiState.errorMessage?.let { message ->
-                VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearMessages)
+                VaultSettingsNotice(message = message, tone = Tone.Error, onDismiss = viewModel::clearMessages)
             }
             uiState.successMessage?.let { message ->
-                VaultSettingsNotice(message = message, tone = Success, onDismiss = viewModel::clearMessages)
+                VaultSettingsNotice(message = message, tone = Tone.Success, onDismiss = viewModel::clearMessages)
             }
 
             VaultSettingsCard(
@@ -166,10 +168,10 @@ fun AccountExportSection(
             busy = uiState.exporting,
         )
         uiState.errorMessage?.let { message ->
-            VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearMessages)
+            VaultSettingsNotice(message = message, tone = Tone.Error, onDismiss = viewModel::clearMessages)
         }
         uiState.successMessage?.let { message ->
-            VaultSettingsNotice(message = message, tone = Success, onDismiss = viewModel::clearMessages)
+            VaultSettingsNotice(message = message, tone = Tone.Success, onDismiss = viewModel::clearMessages)
         }
     }
 }
@@ -229,21 +231,19 @@ fun AccountRestoreSection(
                 fontWeight = FontWeight.Medium,
             )
             if (unreadable > 0) {
-                Text(
+                VaultSettingsNotice(
                     "This file is incomplete: $unreadable item${if (unreadable == 1) "" else "s"} " +
                         "could not be opened by the device that exported it, so " +
                         "${if (unreadable == 1) "it is" else "they are"} not in the file and " +
                         "importing it will not bring ${if (unreadable == 1) "it" else "them"} back.",
-                    color = Danger,
-                    style = MaterialTheme.typography.bodySmall,
+                    tone = Tone.Warning,
                 )
             }
             if (!picked.source.startsWith("${session.state.username} at ")) {
-                Text(
+                VaultSettingsNotice(
                     "This file was exported from a different account. Importing it adds its " +
                         "contents to ${session.state.username}.",
-                    color = Accent,
-                    style = MaterialTheme.typography.bodySmall,
+                    tone = Tone.Warning,
                 )
             }
             Row(
@@ -290,10 +290,10 @@ fun AccountRestoreSection(
             }
         }
         uiState.restoreError?.let { message ->
-            VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearRestore)
+            VaultSettingsNotice(message = message, tone = Tone.Error, onDismiss = viewModel::clearRestore)
         }
         uiState.restoreResult?.let { message ->
-            VaultSettingsNotice(message = message, tone = Success, onDismiss = viewModel::clearRestore)
+            VaultSettingsNotice(message = message, tone = Tone.Success, onDismiss = viewModel::clearRestore)
         }
     }
 }
@@ -336,10 +336,10 @@ fun ContactDetailSection(
             }
         }
         uiState.errorMessage?.let { message ->
-            VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearMessages)
+            VaultSettingsNotice(message = message, tone = Tone.Error, onDismiss = viewModel::clearMessages)
         }
         uiState.successMessage?.let { message ->
-            VaultSettingsNotice(message = message, tone = Success, onDismiss = viewModel::clearMessages)
+            VaultSettingsNotice(message = message, tone = Tone.Success, onDismiss = viewModel::clearMessages)
         }
     }
 }
@@ -365,17 +365,19 @@ internal fun VaultSettingsCard(
     }
 }
 
+/** A tinted note on a settings page. One that can be dismissed goes away when it is tapped. */
 @Composable
-internal fun VaultSettingsNotice(message: String, tone: Color, onDismiss: () -> Unit) {
+internal fun VaultSettingsNotice(message: String, tone: Tone, onDismiss: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(Radius.Md)
-            .background(tone.copy(alpha = 0.12f))
-            .clickable(onClick = onDismiss)
+            .background(tone.color.copy(alpha = 0.12f))
+            .then(if (onDismiss != null) Modifier.clickable(onClick = onDismiss) else Modifier)
             .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(message, color = TextPrimary, fontSize = FontSize.Caption)
+        Icon(tone.icon, contentDescription = null, tint = tone.color, modifier = Modifier.size(16.dp))
+        Text(message, color = TextPrimary, fontSize = FontSize.Caption, modifier = Modifier.weight(1f))
     }
 }

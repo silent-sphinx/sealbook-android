@@ -55,6 +55,7 @@ class NoteTitleInstrumentedTest {
                         queuedLocally = false,
                         refusal = null,
                         errorMessage = null,
+                        warningMessage = null,
                         onEdit = { draft = it(draft) },
                         onClose = {},
                         onSave = {},

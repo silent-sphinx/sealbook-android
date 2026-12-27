@@ -127,6 +127,7 @@ class NotePhotosInstrumentedTest {
                         queuedLocally = false,
                         refusal = null,
                         errorMessage = null,
+                        warningMessage = null,
                         onEdit = { change -> draft = change(draft) },
                         onClose = {},
                         onSave = {},

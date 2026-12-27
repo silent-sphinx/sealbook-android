@@ -38,7 +38,6 @@ import com.sealbook.app.data.contact.ContactSerialization
 import com.sealbook.app.data.model.*
 import com.sealbook.app.data.settings.AccountSettingsStore
 import com.sealbook.app.ui.components.ConfirmDialog
-import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
 import com.sealbook.app.ui.components.SealbookMenuItem
@@ -366,7 +365,7 @@ fun ContactDetailScreen(
             heading = "Move \u201c${contact.name}\u201d to the trash?",
             body = "It can be restored from the trash for 30 days, then it is deleted for good on every device.",
             confirmLabel = "Move to trash",
-            tone = Tone.Danger,
+            tone = ButtonTone.Danger,
             onConfirm = {
                 showDeleteConfirm = false
                 onDelete()
@@ -380,7 +379,7 @@ fun ContactDetailScreen(
             heading = "Discard your changes to this contact?",
             body = "The contact is still open for editing. Anything you have typed since you started is lost, and the saved contact is left as it was.",
             confirmLabel = "Discard changes",
-            tone = Tone.Danger,
+            tone = ButtonTone.Danger,
             dismissLabel = "Keep editing",
             onConfirm = {
                 showDiscardConfirm = false
@@ -500,7 +499,7 @@ private fun ContactIdentityHeader(
             heading = "Remove this profile photo?",
             body = "The photo is deleted from your encrypted vault on every paired device. You can upload a new one at any time.",
             confirmLabel = "Remove photo",
-            tone = Tone.Danger,
+            tone = ButtonTone.Danger,
             onConfirm = {
                 confirmRemove = false
                 onSaveAvatar(null)

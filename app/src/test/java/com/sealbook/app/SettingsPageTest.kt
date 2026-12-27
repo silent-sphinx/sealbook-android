@@ -15,7 +15,7 @@ class SettingsPageTest {
         assertEquals(
             listOf(
                 "Account" to listOf("Profile", "Devices", "Sign out or delete"),
-                "Security" to listOf("Password", "Lock and unlock", "Recovery phrase"),
+                "Security" to listOf("Password", "Lock and unlock", "Recovery phrase", "Server certificate"),
                 "General" to listOf("Appearance", "Features", "Backup and restore"),
                 "Apps" to listOf("Contacts", "Calendar", "Notes", "Bookmarks", "Tasks"),
                 "Sealbook" to listOf("About"),

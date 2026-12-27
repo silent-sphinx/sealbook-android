@@ -11,12 +11,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,38 +28,59 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.ui.theme.Accent
-import com.sealbook.app.ui.theme.AccentSoft
 import com.sealbook.app.ui.theme.Danger
 import com.sealbook.app.ui.theme.FontSize
 import com.sealbook.app.ui.theme.IconSize
+import com.sealbook.app.ui.theme.Info
 import com.sealbook.app.ui.theme.Radius
+import com.sealbook.app.ui.theme.Success
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
-
-/** How loudly a [Banner] or [ConfirmDialog] speaks. Danger is never conveyed by colour alone. */
-enum class Tone { Neutral, Danger }
+import com.sealbook.app.ui.theme.Warning
 
 /**
- * A dismissible strip under the top bar, tinted like desktop's banner: accent-soft,
- * or danger at 16% when something is wrong. The icon carries the tone as well as the colour.
+ * What a message says about itself, which gives it its colour and its icon. The desktop's `Tones`
+ * (`ui/components/tone.slint`) follows the same rule, so change both.
  */
+enum class Tone(val icon: ImageVector) {
+    /** Explains something and asks for nothing. */
+    Info(Icons.Default.Info),
+
+    /** Done. */
+    Success(Icons.Default.CheckCircle),
+
+    /** Has a consequence, was only partly done, or waits for the person. */
+    Warning(Icons.Default.WarningAmber),
+
+    /** Failed, was refused, or did not pass a security check. */
+    Error(Icons.Default.ErrorOutline),
+}
+
+val Tone.color: Color
+    @Composable @ReadOnlyComposable get() = when (this) {
+        Tone.Info -> Info
+        Tone.Success -> Success
+        Tone.Warning -> Warning
+        Tone.Error -> Danger
+    }
+
+/** A dismissible strip under the top bar. The icon carries the tone as well as the colour. */
 @Composable
-fun Banner(text: String, tone: Tone, icon: ImageVector, onDismiss: () -> Unit) {
-    val tint: Color = if (tone == Tone.Danger) Danger else Accent
+fun Banner(text: String, tone: Tone, onDismiss: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(Radius.Md)
-            .background(if (tone == Tone.Danger) Danger.copy(alpha = 0.16f) else AccentSoft)
+            .background(tone.color.copy(alpha = 0.14f))
             .padding(start = 12.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(IconSize.Sm))
+        Icon(tone.icon, contentDescription = null, tint = tone.color, modifier = Modifier.size(IconSize.Sm))
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = text,
-            color = if (tone == Tone.Danger) Danger else TextPrimary,
+            color = TextPrimary,
             fontSize = FontSize.Small,
             modifier = Modifier.weight(1f).padding(vertical = 8.dp),
         )
@@ -69,10 +93,10 @@ fun Banner(text: String, tone: Tone, icon: ImageVector, onDismiss: () -> Unit) {
 @Composable
 fun MessageBanners(errorMessage: String?, successMessage: String?, onDismiss: () -> Unit) {
     if (errorMessage != null) {
-        Banner(text = errorMessage, tone = Tone.Danger, icon = Icons.Default.ErrorOutline, onDismiss = onDismiss)
+        Banner(text = errorMessage, tone = Tone.Error, onDismiss = onDismiss)
     }
     if (successMessage != null) {
-        Banner(text = successMessage, tone = Tone.Neutral, icon = Icons.Default.CheckCircle, onDismiss = onDismiss)
+        Banner(text = successMessage, tone = Tone.Success, onDismiss = onDismiss)
     }
 }
 
@@ -102,7 +126,7 @@ fun ConfirmDialog(
     heading: String,
     body: String,
     confirmLabel: String,
-    tone: Tone,
+    tone: ButtonTone,
     dismissLabel: String = "Cancel",
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -115,7 +139,7 @@ fun ConfirmDialog(
             SbButton(
                 text = confirmLabel,
                 onClick = onConfirm,
-                tone = if (tone == Tone.Danger) ButtonTone.Danger else ButtonTone.Primary,
+                tone = tone,
             )
         },
         dismissButton = {

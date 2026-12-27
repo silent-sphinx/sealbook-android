@@ -42,9 +42,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sealbook.app.data.model.ContactAttachment
 import com.sealbook.app.data.note.PhotoPreview
+import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.notes.readPicked
 import com.sealbook.app.ui.components.ConfirmDialog
-import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PickedAttachment
 import kotlinx.coroutines.Dispatchers
@@ -333,7 +333,7 @@ private fun AttachmentViewer(
                 heading = "Delete “${attachment.filename}”?",
                 body = "The file is removed from this contact and deleted from your encrypted vault on every paired device. This cannot be undone.",
                 confirmLabel = "Delete",
-                tone = Tone.Danger,
+                tone = ButtonTone.Danger,
                 onConfirm = {
                     confirming = null
                     onDelete(attachment.id)

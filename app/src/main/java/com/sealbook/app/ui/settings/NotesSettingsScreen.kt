@@ -18,6 +18,7 @@ import com.sealbook.app.data.model.Session
 import com.sealbook.app.data.note.NoteExport
 import com.sealbook.app.data.note.NoteSerialization
 import com.sealbook.app.ui.calendar.CalendarProgressDialog
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.NotesViewModel
 import com.sealbook.app.viewmodel.NotesViewModelFactory
@@ -69,10 +70,13 @@ fun NotesSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             uiState.errorMessage?.let {
-                VaultSettingsNotice(message = it, tone = Danger, onDismiss = viewModel::clearMessages)
+                VaultSettingsNotice(message = it, tone = Tone.Error, onDismiss = viewModel::clearMessages)
+            }
+            uiState.warningMessage?.let {
+                VaultSettingsNotice(message = it, tone = Tone.Warning, onDismiss = viewModel::clearMessages)
             }
             uiState.successMessage?.let {
-                VaultSettingsNotice(message = it, tone = Success, onDismiss = viewModel::clearMessages)
+                VaultSettingsNotice(message = it, tone = Tone.Success, onDismiss = viewModel::clearMessages)
             }
 
             ImportCard(

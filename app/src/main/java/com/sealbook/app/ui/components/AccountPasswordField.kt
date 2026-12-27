@@ -18,6 +18,7 @@ fun AccountPasswordField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
     OutlinedTextField(
@@ -28,7 +29,7 @@ fun AccountPasswordField(
         keyboardOptions = SecretKeyboardOptions,
         singleLine = true,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = sealbookFieldColors(),
     )
 }

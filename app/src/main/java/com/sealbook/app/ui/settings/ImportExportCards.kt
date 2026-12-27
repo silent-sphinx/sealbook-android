@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.ui.components.LocalFilePicks
@@ -100,7 +101,7 @@ internal fun ImportCard(
             modifier = Modifier.fillMaxWidth(),
             tone = ButtonTone.Secondary,
         )
-        error?.let { VaultSettingsNotice(message = it, tone = Danger, onDismiss = { error = null }) }
+        error?.let { VaultSettingsNotice(message = it, tone = Tone.Error, onDismiss = { error = null }) }
         review()
     }
 }
@@ -155,7 +156,7 @@ internal fun ExportCard(
             Text("Nothing to export here yet.", color = TextMuted, fontSize = FontSize.Caption)
         }
         notice?.let { (message, isError) ->
-            VaultSettingsNotice(message = message, tone = if (isError) Danger else Success, onDismiss = { notice = null })
+            VaultSettingsNotice(message = message, tone = if (isError) Tone.Error else Tone.Success, onDismiss = { notice = null })
         }
     }
 }

@@ -3,6 +3,7 @@ package com.sealbook.app.ui.settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.sealbook.app.ui.components.AccountPasswordField
+import com.sealbook.app.ui.components.PasswordPrompt
 import com.sealbook.app.ui.components.BlockScreenshots
 import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.SbButton
@@ -10,6 +11,7 @@ import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.repository.VaultStore
 import com.sealbook.app.ui.components.PairingQrScanner
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.pairingWordsFromScan
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -61,10 +63,9 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var pairCodeInput by remember { mutableStateOf("") }
-    var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
-    var passwordMessage by remember { mutableStateOf<String?>(null) }
+    var confirmingPassword by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     val vault by VaultStore.of(session).state.collectAsState()
     if (page.isSecret) BlockScreenshots()
@@ -105,49 +106,32 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         AccountPasswordField(
-                            value = currentPassword,
-                            onValueChange = { currentPassword = it; passwordMessage = null },
-                            label = "Current password",
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        AccountPasswordField(
                             value = newPassword,
-                            onValueChange = { newPassword = it; passwordMessage = null },
+                            onValueChange = { newPassword = it; viewModel.clearPasswordError() },
                             label = "New password",
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         AccountPasswordField(
                             value = confirmPassword,
-                            onValueChange = { confirmPassword = it; passwordMessage = null },
+                            onValueChange = { confirmPassword = it; viewModel.clearPasswordError() },
                             label = "Confirm new password",
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         SbButton(
-                            text = "Change password",
+                            text = "Change password...",
                             onClick = {
-                                passwordMessage = when {
-                                    newPassword.length < 8 -> "New password must be at least 8 characters."
-                                    newPassword != confirmPassword -> "New passwords do not match."
-                                    else -> {
-                                        viewModel.changePassword(currentPassword, newPassword)
-                                        "Updating password..."
-                                    }
-                                }
+                                confirmingPassword = viewModel.canChangePasswordTo(newPassword, confirmPassword)
                             },
-                            enabled = currentPassword.isNotBlank() && newPassword.isNotBlank() && confirmPassword.isNotBlank() && !uiState.isLoading,
+                            enabled = newPassword.isNotBlank() && confirmPassword.isNotBlank(),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        passwordMessage?.let { message ->
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(message, color = if (message.startsWith("Password updated") || message.startsWith("Updating")) Accent else Danger, style = MaterialTheme.typography.bodySmall)
-                        }
-                        uiState.errorMessage?.let { message ->
+                        uiState.passwordError?.takeUnless { confirmingPassword }?.let { message ->
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(message, color = Danger, style = MaterialTheme.typography.bodySmall)
                         }
                         uiState.successMessage?.let { message ->
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(message, color = Accent, style = MaterialTheme.typography.bodySmall)
+                            Text(message, color = Success, style = MaterialTheme.typography.bodySmall)
                         }
                 }
                 }
@@ -177,7 +161,7 @@ fun SettingsScreen(
                         val preview = uiState.pairPreview
                         when {
                             preview != null -> {
-                                var approvalPassword by remember { mutableStateOf("") }
+                                var approving by remember { mutableStateOf(false) }
                                 Text(
                                     "The new device matched the code. It says it is:",
                                     color = TextMuted,
@@ -189,17 +173,9 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(
+                                VaultSettingsNotice(
                                     "Approving gives it your vault's encryption keys. Only approve if you are holding this device and started the pairing yourself.",
-                                    color = TextMuted,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                AccountPasswordField(
-                                    value = approvalPassword,
-                                    onValueChange = { approvalPassword = it },
-                                    label = "Current password",
-                                    enabled = !uiState.isPairingBusy,
+                                    tone = Tone.Warning,
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -210,10 +186,24 @@ fun SettingsScreen(
                                         tone = ButtonTone.Secondary,
                                     )
                                     SbButton(
-                                        text = "Approve",
-                                        onClick = { viewModel.approvePair(approvalPassword) },
-                                        enabled = approvalPassword.isNotEmpty() && !uiState.isPairingBusy,
+                                        text = "Approve...",
+                                        onClick = { approving = true },
                                         modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (approving) {
+                                    PasswordPrompt(
+                                        title = "Approve this device?",
+                                        text = "Enter your password to give the new device your vault's encryption keys.",
+                                        confirmLabel = "Approve",
+                                        busyLabel = "Approving...",
+                                        busy = uiState.isPairingBusy,
+                                        error = uiState.pairError,
+                                        onConfirm = viewModel::approvePair,
+                                        onDismiss = {
+                                            approving = false
+                                            viewModel.clearMessages()
+                                        },
                                     )
                                 }
                             }
@@ -270,13 +260,13 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        uiState.pairError?.let {
+                        uiState.pairError?.takeIf { preview == null }?.let {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(it, color = Danger, style = MaterialTheme.typography.bodySmall)
                         }
                         uiState.pairSuccess?.let {
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(it, color = Accent, style = MaterialTheme.typography.bodySmall)
+                            Text(it, color = Success, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     DevicesSection(session)
@@ -288,10 +278,10 @@ fun SettingsScreen(
                 }
                 SettingsPage.CONTACTS -> {
                     uiState.errorMessage?.let {
-                        VaultSettingsNotice(message = it, tone = Danger, onDismiss = viewModel::clearMessages)
+                        VaultSettingsNotice(message = it, tone = Tone.Error, onDismiss = viewModel::clearMessages)
                     }
                     uiState.successMessage?.let {
-                        VaultSettingsNotice(message = it, tone = Success, onDismiss = viewModel::clearMessages)
+                        VaultSettingsNotice(message = it, tone = Tone.Success, onDismiss = viewModel::clearMessages)
                     }
                     ContactDetailSection(session)
                     MenuGroup {
@@ -321,9 +311,25 @@ fun SettingsScreen(
                 }
                 // These have screens of their own.
                 SettingsPage.APPEARANCE, SettingsPage.FEATURES, SettingsPage.CALENDAR, SettingsPage.NOTES,
-                SettingsPage.BOOKMARKS, SettingsPage.TASKS, SettingsPage.ABOUT -> Unit
+                SettingsPage.BOOKMARKS, SettingsPage.TASKS, SettingsPage.SERVER, SettingsPage.ABOUT -> Unit
             }
         }
+    }
+
+    if (confirmingPassword) {
+        PasswordPrompt(
+            title = "Change password?",
+            text = "Enter the password you use now to replace it with the new one. This device then asks for the new one.",
+            confirmLabel = "Change password",
+            busyLabel = "Changing...",
+            busy = uiState.changingPassword,
+            error = uiState.passwordError,
+            onConfirm = { viewModel.changePassword(it, newPassword) },
+            onDismiss = {
+                confirmingPassword = false
+                viewModel.clearPasswordError()
+            },
+        )
     }
 
     if (showSignOutConfirm) {
@@ -336,11 +342,10 @@ fun SettingsScreen(
                 val queued = sync.pending + sync.failed.size
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (queued > 0) {
-                        Text(
+                        VaultSettingsNotice(
                             "$queued change${if (queued == 1) "" else "s"} made on this device " +
                                 "${if (queued == 1) "has" else "have"} not synced yet and will be lost.",
-                            color = Danger,
-                            style = MaterialTheme.typography.bodySmall,
+                            tone = Tone.Warning,
                         )
                     }
                     Text(
@@ -409,6 +414,10 @@ private fun SignOutSection(onSignOut: () -> Unit) {
         title = "Sign out of this device",
         subtitle = "Removes this device's keys from this phone. Your account and everything in it stays on the server.",
     ) {
+        VaultSettingsNotice(
+            "To get back in you will need another device that is still signed in, or your 24 recovery words.",
+            tone = Tone.Info,
+        )
         SbButton(
             text = "Sign out...",
             onClick = onSignOut,

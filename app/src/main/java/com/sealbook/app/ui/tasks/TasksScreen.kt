@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
@@ -61,6 +60,7 @@ import com.sealbook.app.ui.components.CollectionView
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.EmptyState
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.UndoBanner
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.PendingTaskOpen
@@ -200,13 +200,18 @@ fun TasksScreen(
             RotationOwedBanner(session)
             if (uiState.draft == null) {
                 uiState.errorMessage?.let { message ->
-                    BookmarkBanner(message = message, tone = Danger, icon = Icons.Default.ErrorOutline) {
+                    BookmarkBanner(message = message, tone = Tone.Error) {
                         viewModel.clearMessages()
                     }
                 }
             }
+            uiState.warningMessage?.let { message ->
+                BookmarkBanner(message = message, tone = Tone.Warning) {
+                    viewModel.clearMessages()
+                }
+            }
             uiState.successMessage?.let { message ->
-                BookmarkBanner(message = message, tone = Success, icon = Icons.Default.CheckCircle) {
+                BookmarkBanner(message = message, tone = Tone.Success) {
                     viewModel.clearMessages()
                 }
             }

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.sealbook.app.data.model.AccountSettings
 import com.sealbook.app.data.model.FeatureKey
@@ -61,6 +62,12 @@ enum class SettingsPage(
     ),
     LOCK(SettingsGroup.SECURITY, "Lock and unlock", "Fingerprint, auto-lock and screenshots", Icons.Default.Lock),
     RECOVERY(SettingsGroup.SECURITY, "Recovery phrase", "Your 24 recovery words", Icons.Default.Key, isSecret = true),
+    SERVER(
+        SettingsGroup.SECURITY,
+        "Server certificate",
+        "The server you use, and how it is trusted",
+        Icons.Default.VerifiedUser,
+    ),
 
     APPEARANCE(SettingsGroup.GENERAL, "Appearance", "Theme and accent colour", Icons.Default.Palette),
     FEATURES(SettingsGroup.GENERAL, "Features", "Choose which apps appear", Icons.Default.Tune),
@@ -96,7 +103,7 @@ enum class SettingsPage(
     ),
     TASKS(SettingsGroup.APPS, "Tasks", "Import and export", Icons.Default.Checklist, feature = FeatureKey.TASKS),
 
-    ABOUT(SettingsGroup.SEALBOOK, "About", "Version, licences and server", Icons.Default.Info);
+    ABOUT(SettingsGroup.SEALBOOK, "About", "Version and licences", Icons.Default.Info);
 
     companion object {
         /** The menu for an account: its groups in order, each with the pages it shows. */
