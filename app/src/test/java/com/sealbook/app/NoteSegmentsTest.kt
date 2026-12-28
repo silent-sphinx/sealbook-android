@@ -60,6 +60,23 @@ class NoteSegmentsTest {
     }
 
     @Test
+    fun textOnABlankLineThatKeptATableOrPhotoApartTakesAnotherForThat() {
+        fun typed(body: String, index: Int, text: String) = NoteSegments.replaceText(NoteSegments.split(body), index, text)
+
+        val between = typed("$table\n\n$table", 2, "hi")
+        assertEquals("$table\n\nhi\n\n$table", between.body)
+        assertEquals("\nhi\n", between.text)
+        assertEquals(1, between.caretShift)
+
+        assertEquals("$photo\n\nhi\n\n$photo", typed("$photo\n\n$photo", 2, "hi").body)
+        assertEquals("one\n\ntwo\n\n$table", typed("one\n\n\n$table", 0, "one\n\ntwo").body)
+        assertEquals("$table\n\na | b", typed("$table\n", 2, "a | b").body)
+
+        assertEquals("# Title\n$table", typed("# Tile\n$table", 0, "# Title").body)
+        assertEquals("$table\n\n$table", typed("$table\n\n$table", 2, "").body)
+    }
+
+    @Test
     fun theTextAfterATableIsNotParsedAsAnotherRow() {
         val after = NoteSegments.replaceText(NoteSegments.split(table), 2, "a | b").body
         val parts = NoteSegments.split(after)

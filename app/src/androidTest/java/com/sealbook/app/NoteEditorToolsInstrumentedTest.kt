@@ -175,6 +175,19 @@ class NoteEditorToolsInstrumentedTest {
     }
 
     @Test
+    fun typingOnTheOneLineBetweenTwoTablesKeepsBoth() {
+        val table = "| a | b |\n| --- | --- |\n| 1 | 2 |"
+        show("$table\n\n$table")
+        // After the title, the place above the first table, and its cells.
+        compose.onAllNodes(hasSetTextAction())[6].performClick()
+        for (letter in listOf("h", "i")) {
+            compose.onNode(isFocused()).performTextInput(letter)
+            compose.waitForIdle()
+        }
+        assertEquals("$table\n\nhi\n\n$table", draft.body)
+    }
+
+    @Test
     fun aLinkInATableOpensToo() {
         show("| a |\n| --- |\n| $LINK |")
         field(LINK).tapOn("docs")
