@@ -42,6 +42,23 @@ class MarkdownHighlightTest {
     }
 
     @Test
+    fun marksOnTheSameWordsAreReadAsCoreWritesThem() {
+        assertEquals(listOf("***both***"), covered("a ***both*** b", Kind.STRONG))
+        assertEquals(listOf("***both***"), covered("a ***both*** b", Kind.EM))
+        assertEquals(listOf("***", "***"), covered("a ***both*** b", Kind.MARKER))
+        assertEquals("side by side", listOf("*a*", "***c***"), covered("*a***b*****c***", Kind.EM))
+        assertEquals("side by side", listOf("**b**", "***c***"), covered("*a***b*****c***", Kind.STRONG))
+        assertEquals("a star in code closes nothing", listOf("*a `*` b*"), covered("*a `*` b*", Kind.EM))
+    }
+
+    @Test
+    fun theWordsOfALinkAreStyledButHoldNoOther() {
+        assertEquals(listOf("**bold**"), covered("[a **bold** link](x)", Kind.STRONG))
+        assertEquals(1, spans("[https://a.b](https://a.b)").count { it.kind == Kind.LINK })
+        assertTrue(covered("![**a**](attachment:p1)", Kind.STRONG).isEmpty())
+    }
+
+    @Test
     fun photosAndBareAddressesAreFound() {
         val text = "![Beach](attachment:p1)\nsee https://e.example/a, ok"
         assertEquals(listOf("![Beach](attachment:p1)"), covered(text, Kind.IMAGE))

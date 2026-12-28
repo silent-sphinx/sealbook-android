@@ -2,15 +2,26 @@ package com.sealbook.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.sealbook.app.data.model.ALL_NOTEBOOKS
 import com.sealbook.app.data.model.DEFAULT_NOTEBOOK_ID
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.NOTEBOOK_CONTENT_TYPE
@@ -159,13 +170,146 @@ class NoteSavingInstrumentedTest {
         // The choice outlasts the screen, and so an earlier run.
         onMain { setSort(NoteSort.UPDATED) }
         showScreen()
-        compose.onNodeWithContentDescription("Sort notes", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Sort notes: Recently updated").assertIsDisplayed()
         onMain { selectNotebook(DEFAULT_NOTEBOOK_ID) }
         compose.onNodeWithContentDescription("Sort notes: Recently updated").performClick()
         compose.onNodeWithText("Title Z to A").performClick()
         compose.onNodeWithContentDescription("Sort notes: Title Z to A").assertExists()
         assertEquals(NoteSort.TITLE_DESC, viewModel.uiState.value.sort)
         assertEquals(NoteSort.TITLE_DESC, NotesViewModel(session).uiState.value.sort)
+    }
+
+    private fun add(vararg objects: LocalObject) {
+        vault.queue.setVault(vaultOf(note(BODY)).let { it.copy(objects = it.objects + objects) })
+        vault.refresh()
+        await("what was added") { viewModel.uiState.value.run { notes.size + notebooks.size } == objects.size + 2 }
+    }
+
+    private fun addNotebooks() = add(
+        LocalObject(OUTER, NOTEBOOK_CONTENT_TYPE, 1uL, false, NoteSerialization.serializeNotebook("Outer")),
+        LocalObject(INNER, NOTEBOOK_CONTENT_TYPE, 1uL, false, NoteSerialization.serializeNotebook("Inner", parentId = OUTER, moveParent = true)),
+    )
+
+    @Test
+    fun goingBackClimbsOutOfOneNotebookAtATime() {
+        addNotebooks()
+        showScreen()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.onNodeWithText("Inner").assertDoesNotExist()
+        compose.onNodeWithText("Outer").performClick()
+        compose.onNodeWithText("Inner").performClick()
+        assertEquals(INNER, viewModel.uiState.value.selectedNotebookId)
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(OUTER, viewModel.uiState.value.selectedNotebookId)
+        compose.onNodeWithText("Inner").assertIsDisplayed()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("All notes").assertIsDisplayed()
+        assertEquals(ALL_NOTEBOOKS, viewModel.uiState.value.selectedNotebookId)
+    }
+
+    @Test
+    fun aNotebooksNotesShowAsCardsWhenAskedTo() {
+        // The choice outlasts the screen, and so an earlier run.
+        onMain { setGrid(false) }
+        showScreen()
+        compose.onNodeWithContentDescription("Show as a grid").assertDoesNotExist()
+        onMain { selectNotebook(DEFAULT_NOTEBOOK_ID) }
+        compose.onNodeWithContentDescription("Show as a grid").performClick()
+        compose.onNodeWithContentDescription("Show as a list").assertIsDisplayed()
+        assertTrue(NotesViewModel(session).uiState.value.grid)
+
+        hold("Title")
+        compose.onNodeWithText("Duplicate").assertIsDisplayed()
+        onMain { setGrid(false) }
+    }
+
+    @Test
+    fun closingANoteReturnsToItsPlaceInTheList() {
+        add(*Array(60) { LocalObject(UUID.randomUUID().toString(), NOTE_CONTENT_TYPE, 1uL, false, note("", title = "Note $it")) })
+        showScreen()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Note 40"))
+        fun place() = compose.onNodeWithText("Note 40").fetchSemanticsNode().positionInRoot
+        val before = place()
+        compose.onNodeWithText("Note 40").performClick()
+        compose.onNodeWithContentDescription("Back to notes").performClick()
+        compose.waitForIdle()
+        assertEquals(before, place())
+    }
+
+    @Test
+    fun aRowOpensFromTheVeryEdgeOfTheScreen() {
+        showScreen()
+        assertEquals(0f, compose.onNodeWithText("Title").fetchSemanticsNode().positionInRoot.x)
+        compose.onNodeWithText("Title").performTouchInput { click(Offset(1f, centerY)) }
+        await("the note to open") { viewModel.uiState.value.openNoteId == ID }
+    }
+
+    @Test
+    fun aNoteIsMovedFromTheEditorsHeader() {
+        addNotebooks()
+        showScreen()
+        openNote()
+        compose.onNodeWithText("Notes").performClick()
+        compose.onNodeWithText("Inner").performClick()
+        await("the move") { queued().any { it.id == ID && JSONObject(it.payload).getString("notebookId") == INNER } }
+        compose.onNodeWithText("Inner").assertIsDisplayed()
+    }
+
+    private fun hold(title: String) = compose.onNodeWithText(title).performTouchInput { longClick() }
+
+    @Test
+    fun holdingANoteInTheOverviewDuplicatesIt() {
+        showScreen()
+        hold("Title")
+        compose.onNodeWithText("Duplicate").performClick()
+        compose.waitUntil(10_000) { queued().isNotEmpty() }
+
+        val copy = queued().single()
+        assertTrue(copy.id != ID)
+        assertEquals("Title copy", JSONObject(copy.payload).getString("title"))
+        assertEquals(BODY, JSONObject(copy.payload).getString("body"))
+        assertNull("the hold must not also open the note", viewModel.uiState.value.openNoteId)
+    }
+
+    @Test
+    fun holdingANoteInANotebookOffersItsActions() {
+        onMain { selectNotebook(DEFAULT_NOTEBOOK_ID) }
+        showScreen()
+        hold("Title")
+        listOf("Duplicate", "Move").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("Add note inside").assertDoesNotExist()
+        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Delete note").assertIsDisplayed()
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitUntil(10_000) { stored() == null }
+        assertTrue(JSONObject(queued().single { it.id == ID }.payload).isTrashed())
+    }
+
+    @Test
+    fun aNoteIsNotOfferedAPlaceUnderAnother() {
+        addOther()
+        onMain { selectNotebook(DEFAULT_NOTEBOOK_ID) }
+        showScreen()
+        compose.onAllNodesWithText("Title").onFirst().performTouchInput { longClick() }
+        compose.onNodeWithText("Move").performClick()
+        compose.onNodeWithText("Notebook").assertIsDisplayed()
+        compose.onNodeWithText("Place under").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNoteAlreadyUnderAnotherCanBeTakenOut() {
+        val child = NoteSerialization.serializeNote(NoteDraft(title = "Child", parentId = ID, createdAt = EARLIER), EARLIER)
+        vault.queue.setVault(vaultOf(note(BODY)).let { it.copy(objects = it.objects + LocalObject(OTHER, NOTE_CONTENT_TYPE, 1uL, false, child)) })
+        vault.refresh()
+        await("the child") { viewModel.uiState.value.notes.any { it.id == OTHER } }
+        onMain { selectNotebook(DEFAULT_NOTEBOOK_ID) }
+        showScreen()
+        hold("Child")
+        compose.onNodeWithText("Move").performClick()
+        compose.onNodeWithText("Top level").performClick()
+        compose.waitUntil(10_000) { queued().isNotEmpty() }
+        assertTrue(!JSONObject(queued().single { it.id == OTHER }.payload).has("parentId"))
     }
 
     @Test
@@ -439,6 +583,8 @@ class NoteSavingInstrumentedTest {
     private companion object {
         const val ID = "11111111-1111-4111-8111-111111111111"
         const val OTHER = "22222222-2222-4222-8222-222222222222"
+        const val OUTER = "33333333-3333-4333-8333-333333333333"
+        const val INNER = "44444444-4444-4444-8444-444444444444"
         const val EARLIER = "2026-01-01T00:00:00Z"
         const val BODY = "first\nmiddle\nlast"
     }

@@ -10278,6 +10278,8 @@ data class CoreNote (
     , 
     var `attachments`: List<CoreNoteAttachment>
     , 
+    var `tags`: List<kotlin.String>
+    , 
     var `createdAt`: kotlin.String?
     , 
     var `updatedAt`: kotlin.String?
@@ -10320,6 +10322,7 @@ public object FfiConverterTypeCoreNote: FfiConverterRustBuffer<CoreNote> {
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeCoreNoteAttachment.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalBoolean.read(buf),
@@ -10336,6 +10339,7 @@ public object FfiConverterTypeCoreNote: FfiConverterRustBuffer<CoreNote> {
             FfiConverterString.allocationSize(value.`notebookId`) +
             FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterSequenceTypeCoreNoteAttachment.allocationSize(value.`attachments`) +
+            FfiConverterSequenceString.allocationSize(value.`tags`) +
             FfiConverterOptionalString.allocationSize(value.`createdAt`) +
             FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
             FfiConverterOptionalBoolean.allocationSize(value.`pinned`) +
@@ -10351,6 +10355,7 @@ public object FfiConverterTypeCoreNote: FfiConverterRustBuffer<CoreNote> {
             FfiConverterString.write(value.`notebookId`, buf)
             FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterSequenceTypeCoreNoteAttachment.write(value.`attachments`, buf)
+            FfiConverterSequenceString.write(value.`tags`, buf)
             FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterOptionalBoolean.write(value.`pinned`, buf)
@@ -10518,6 +10523,11 @@ data class CoreNoteDraft (
     var `attachments`: List<CoreNoteAttachment>
     , 
     /**
+     * Empty writes no `tags` key.
+     */
+    var `tags`: List<kotlin.String>
+    , 
+    /**
      * Client-generated: the server keeps no user timestamps, so an edit that
      * does not carry `created_at` forward loses it. `None` on a new note, which
      * takes the `now` passed to [`note_write`].
@@ -10560,6 +10570,7 @@ public object FfiConverterTypeCoreNoteDraft: FfiConverterRustBuffer<CoreNoteDraf
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeCoreNoteAttachment.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -10572,6 +10583,7 @@ public object FfiConverterTypeCoreNoteDraft: FfiConverterRustBuffer<CoreNoteDraf
             FfiConverterString.allocationSize(value.`notebookId`) +
             FfiConverterOptionalString.allocationSize(value.`parentId`) +
             FfiConverterSequenceTypeCoreNoteAttachment.allocationSize(value.`attachments`) +
+            FfiConverterSequenceString.allocationSize(value.`tags`) +
             FfiConverterOptionalString.allocationSize(value.`createdAt`) +
             FfiConverterOptionalBoolean.allocationSize(value.`pinned`) +
             FfiConverterOptionalString.allocationSize(value.`raw`)
@@ -10583,6 +10595,7 @@ public object FfiConverterTypeCoreNoteDraft: FfiConverterRustBuffer<CoreNoteDraf
             FfiConverterString.write(value.`notebookId`, buf)
             FfiConverterOptionalString.write(value.`parentId`, buf)
             FfiConverterSequenceTypeCoreNoteAttachment.write(value.`attachments`, buf)
+            FfiConverterSequenceString.write(value.`tags`, buf)
             FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalBoolean.write(value.`pinned`, buf)
             FfiConverterOptionalString.write(value.`raw`, buf)
@@ -10655,6 +10668,11 @@ data class CoreNoteFileEntry (
      * Written, and read back, only when set.
      */
     var `pinned`: kotlin.Boolean?
+    , 
+    /**
+     * Written only when there are any.
+     */
+    var `tags`: List<kotlin.String>
     
 ){
     
@@ -10677,6 +10695,7 @@ public object FfiConverterTypeCoreNoteFileEntry: FfiConverterRustBuffer<CoreNote
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
         )
     }
 
@@ -10686,7 +10705,8 @@ public object FfiConverterTypeCoreNoteFileEntry: FfiConverterRustBuffer<CoreNote
             FfiConverterString.allocationSize(value.`notebookId`) +
             FfiConverterOptionalString.allocationSize(value.`createdAt`) +
             FfiConverterOptionalString.allocationSize(value.`updatedAt`) +
-            FfiConverterOptionalBoolean.allocationSize(value.`pinned`)
+            FfiConverterOptionalBoolean.allocationSize(value.`pinned`) +
+            FfiConverterSequenceString.allocationSize(value.`tags`)
     )
 
     override fun write(value: CoreNoteFileEntry, buf: ByteBuffer) {
@@ -10696,6 +10716,7 @@ public object FfiConverterTypeCoreNoteFileEntry: FfiConverterRustBuffer<CoreNote
             FfiConverterOptionalString.write(value.`createdAt`, buf)
             FfiConverterOptionalString.write(value.`updatedAt`, buf)
             FfiConverterOptionalBoolean.write(value.`pinned`, buf)
+            FfiConverterSequenceString.write(value.`tags`, buf)
     }
 }
 

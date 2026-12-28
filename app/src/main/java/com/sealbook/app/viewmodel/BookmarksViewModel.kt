@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.ArchiveRules
+import com.sealbook.app.data.TagRules
 import com.sealbook.app.data.api.ManifestException
 import com.sealbook.app.data.api.RosterTooOldException
 import com.sealbook.app.data.bookmark.BookmarkExport
@@ -103,22 +104,7 @@ data class BookmarksUiState(
 
     /** Every tag in use, for the filter row. Most used first, then alphabetical. */
     val tags: List<String>
-        get() {
-            // Counted by lower case so two casings are one tag, but shown in the
-            // casing it was first typed in rather than lowercased.
-            val counts = linkedMapOf<String, Int>()
-            val labels = mutableMapOf<String, String>()
-            for (bookmark in liveBookmarks) {
-                for (tag in bookmark.tags) {
-                    val key = tag.lowercase()
-                    counts[key] = (counts[key] ?: 0) + 1
-                    labels.putIfAbsent(key, tag)
-                }
-            }
-            return counts.entries
-                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-                .mapNotNull { labels[it.key] }
-        }
+        get() = TagRules.byUse(liveBookmarks.map { it.tags })
 
     val rows: List<CollectionTree.Node> get() = CollectionTree.flatten(CollectionTree.build(collections))
 }

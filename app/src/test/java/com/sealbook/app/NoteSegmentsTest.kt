@@ -1,9 +1,12 @@
 package com.sealbook.app
 
 import com.sealbook.app.data.note.Markdown
+import com.sealbook.app.data.note.MarkdownEditing
 import com.sealbook.app.data.note.NoteSegments
 import com.sealbook.app.data.note.NoteSegments.Segment
 import com.sealbook.app.data.note.NoteTables
+import com.sealbook.app.data.note.NoteTables.Action
+import com.sealbook.app.data.note.NoteTyping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,6 +60,23 @@ class NoteSegmentsTest {
         assertEquals(1, after.caretShift)
 
         assertEquals(table, NoteSegments.replaceText(parts, 0, "").body)
+    }
+
+    @Test
+    fun textOnABlankLineThatKeptATableOrPhotoApartTakesAnotherForThat() {
+        fun typed(body: String, index: Int, text: String) = NoteSegments.replaceText(NoteSegments.split(body), index, text)
+
+        val between = typed("$table\n\n$table", 2, "hi")
+        assertEquals("$table\n\nhi\n\n$table", between.body)
+        assertEquals("\nhi\n", between.text)
+        assertEquals(1, between.caretShift)
+
+        assertEquals("$photo\n\nhi\n\n$photo", typed("$photo\n\n$photo", 2, "hi").body)
+        assertEquals("one\n\ntwo\n\n$table", typed("one\n\n\n$table", 0, "one\n\ntwo").body)
+        assertEquals("$table\n\na | b", typed("$table\n", 2, "a | b").body)
+
+        assertEquals("# Title\n$table", typed("# Tile\n$table", 0, "# Title").body)
+        assertEquals("$table\n\n$table", typed("$table\n\n$table", 2, "").body)
     }
 
     @Test
@@ -143,6 +163,24 @@ class NoteSegmentsTest {
     fun removingAPhotoLeavesTheTextEitherSide() {
         val parts = NoteSegments.split("above\n$photo\nbelow")
         assertEquals("above\nbelow", NoteSegments.remove(parts, 1))
+    }
+
+    /** Where the editor puts the cursor once the table is there. */
+    @Test
+    fun aNewTableComesRightAfterTheTextItIsPutIn() {
+        val empty = NoteTables.TEMPLATE
+        for (body in listOf("", "one\n\ntwo\n\n", "$empty\n\none\n\n$empty", "$photo\n\n$photo", "one\n\n$photo\n\n- a\n- b")) {
+            val segments = NoteSegments.split(body)
+            segments.forEachIndexed { index, segment ->
+                if (segment !is Segment.Text) return@forEachIndexed
+                val place = if (segment.virtual) NoteTyping.Place() else NoteTyping.Place(index > 0, index < segments.lastIndex)
+                for (offset in 0..segment.text.length) {
+                    val cursor = MarkdownEditing.Edit(segment.text, offset, offset).let { NoteTyping.settle(it, it, place) }
+                    val put = NoteSegments.replaceText(segments, index, MarkdownEditing.table(cursor).text)
+                    assertEquals("$offset of $index in $body", empty, NoteSegments.split(put.body)[index + 1].text)
+                }
+            }
+        }
     }
 
     @Test
@@ -265,6 +303,105 @@ class NoteSegmentsTest {
         )
         assertEquals("| a | b | c |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 |  |", NoteTables.unmerge(down, 1, 2))
         assertEquals(true, NoteTables.isMerged(down, 1, 2))
+    }
+
+    @Test
+    fun aMergedCellGrowsAndShrinksWithTheRowsItReachesOver() {
+        val lines = listOf("| a | b |", "| --- | --- |", "| tall | 1 |", "|  | 2 |", "|  | 3 |", "| c | 4 |")
+        fun table(vararg rows: String, layout: String) = (rows.toList() + layout).joinToString("\n")
+        val source = table(*lines.toTypedArray(), layout = "<!-- sealbook:table bg=1.0:red rs=1.0:3 -->")
+
+        assertEquals(
+            "a row added inside it",
+            table(lines[0], lines[1], lines[2], "|  |  |", lines[3], lines[4], lines[5], layout = "<!-- sealbook:table bg=1.0:red rs=1.0:4 -->"),
+            NoteTables.addRow(source, 2),
+        )
+        assertEquals(
+            "a row added below it",
+            table(lines[0], lines[1], lines[2], lines[3], lines[4], "|  |  |", lines[5], layout = "<!-- sealbook:table bg=1.0:red rs=1.0:3 -->"),
+            NoteTables.addRow(source, 4),
+        )
+        assertEquals(
+            "a row taken out of it",
+            table(lines[0], lines[1], lines[2], lines[4], lines[5], layout = "<!-- sealbook:table bg=1.0:red rs=1.0:2 -->"),
+            NoteTables.removeRow(source, 2),
+        )
+        assertEquals(
+            "its first row",
+            table(lines[0], lines[1], "| tall | 2 |", lines[4], lines[5], layout = "<!-- sealbook:table bg=1.0:red rs=1.0:2 -->"),
+            NoteTables.removeRow(source, 1),
+        )
+        assertEquals(
+            "all but one of its rows",
+            table(lines[0], lines[1], "| tall | 3 |", lines[5], layout = "<!-- sealbook:table bg=1.0:red -->"),
+            NoteTables.removeRow(NoteTables.removeRow(source, 1), 1),
+        )
+    }
+
+    @Test
+    fun aCellMergedBothWaysCoversAllThatIsUnderIt() {
+        val source = "| a | b | c |\n| --- | --- | --- |\n| big || 1 |\n|  |  | 2 |\n<!-- sealbook:table bg=1.0:red rs=1.0:2 -->"
+        fun drawn(table: String) = NoteTables.placed(NoteTables.read(table)!!).map { Triple(it.raw, it.rows, it.columns) }
+        assertEquals(
+            listOf(Triple("a", 0..0, 0..0), Triple("b", 0..0, 1..1), Triple("c", 0..0, 2..2), Triple("big", 1..2, 0..1), Triple("1", 1..1, 2..2), Triple("2", 2..2, 2..2)),
+            drawn(source),
+        )
+        assertEquals(
+            "| a | b | c |\n| --- | --- | --- |\n| big || 2 |\n<!-- sealbook:table bg=1.0:red -->",
+            NoteTables.removeRow(source, 1),
+        )
+        assertEquals(
+            "| b | c |\n| --- | --- |\n| big | 1 |\n|  | 2 |\n<!-- sealbook:table bg=1.0:red rs=1.0:2 -->",
+            NoteTables.removeColumn(source, 0),
+        )
+    }
+
+    @Test
+    fun aColumnIsAlignedWithoutTouchingItsRows() {
+        val source = "| a | b |\n|---|:-:|\n| 1 | 2 |"
+        assertEquals("| a | b |\n| ---: | :---: |\n| 1 | 2 |", NoteTables.setAlign(source, 0..0, Markdown.Align.RIGHT))
+        assertEquals("| a | b |\n| --- | --- |\n| 1 | 2 |", NoteTables.setAlign(source, 1..1, null))
+        assertEquals("nothing to change", source, NoteTables.setAlign(source, 1..1, Markdown.Align.CENTER))
+        assertEquals(
+            "a header over two columns has one alignment",
+            "| ab ||\n| :--- | :--- |\n| 1 | 2 |",
+            NoteTables.setAlign("| ab ||\n| --- | --- |\n| 1 | 2 |", 1..1, Markdown.Align.LEFT),
+        )
+    }
+
+    @Test
+    fun theCursorStaysWithItsCellThroughEachTableAction() {
+        val source = "| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |"
+        fun act(row: Int, index: Int, action: NoteTables.Action, table: String = source): Pair<String, String> {
+            val (changed, cell) = NoteTables.act(table, NoteTables.stateAt(table, row, index)!!, action)
+            return changed to "${cell.row}.${cell.index} ${cell.raw}".trim()
+        }
+        assertEquals("| a | b |\n| --- | --- |\n| 1 | 2 |\n|  |  |\n| 3 | 4 |" to "3.1 4", act(2, 1, Action.InsertRowAbove))
+        assertEquals("| a | b |\n| --- | --- |\n| 1 | 2 |\n|  |  |\n| 3 | 4 |" to "1.0 1", act(1, 0, Action.InsertRowBelow))
+        assertEquals("| a |  | b |\n| --- | --- | --- |\n| 1 |  | 2 |\n| 3 |  | 4 |" to "1.2 2", act(1, 1, Action.InsertColumnLeft))
+        assertEquals("| a |  | b |\n| --- | --- | --- |\n| 1 |  | 2 |\n| 3 |  | 4 |" to "1.0 1", act(1, 0, Action.InsertColumnRight))
+        assertEquals("| a | b |\n| --- | --- |\n| 1 | 2 |" to "1.1 2", act(2, 1, Action.DeleteRow))
+        assertEquals("| a |\n| --- |\n| 1 |\n| 3 |" to "2.0 3", act(2, 1, Action.DeleteColumn))
+        assertEquals("| a | b |\n| --- | --- |\n| 1 ||\n| 3 | 4 |" to "1.0 1", act(1, 0, Action.MergeRight))
+
+        val merged = "| a | b |\n| --- | --- |\n| 1 | 2 |\n|  | 4 |\n| 5 | 6 |\n<!-- sealbook:table rs=1.0:2 -->"
+        assertEquals("both its rows", "| a | b |\n| --- | --- |\n| 5 | 6 |" to "1.0 5", act(1, 0, Action.DeleteRow, merged))
+        val tall = act(1, 0, Action.SetHeight(48), merged).first
+        val split = "| a | b |\n| --- | --- |\n| 1 | 2 |\n|  | 4 |\n| 5 | 6 |\n<!-- sealbook:table h=1:48,2:48 -->"
+        assertEquals(split to "1.0 1", act(1, 0, Action.Split, tall))
+    }
+
+    @Test
+    fun whatATableCannotDoIsRefused() {
+        fun refused(table: String, row: Int, index: Int) = NoteTables.stateAt(table, row, index)!!.refused
+        val source = "| a | b |\n| --- | --- |\n| 1 | 2 |"
+        assertEquals(setOf(Action.InsertRowAbove, Action.DeleteRow, Action.Split), refused(source, 0, 0))
+        assertEquals(setOf(Action.DeleteRow, Action.MergeRight, Action.MergeDown, Action.Split), refused(source, 1, 1))
+        val wide = NoteTables.mergeRight(source, 1, 0)
+        assertEquals(setOf(Action.DeleteRow, Action.DeleteColumn, Action.MergeRight, Action.MergeDown), refused(wide, 1, 0))
+        val state = NoteTables.stateAt(source, 0, 1)!!
+        assertEquals("a refused one changes nothing", source to state.cell, NoteTables.act(source, state, Action.DeleteRow))
+        assertEquals(null, NoteTables.stateAt(source, 5, 0))
     }
 
     @Test

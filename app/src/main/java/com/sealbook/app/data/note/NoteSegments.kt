@@ -133,18 +133,18 @@ object NoteSegments {
      *
      * A virtual segment becomes real the moment it holds text, and takes a blank
      * line to keep the table from reading as part of the paragraph beside it: a
-     * table does not interrupt a paragraph, and a row can follow one.
+     * table does not interrupt a paragraph, and a row can follow one. So does text
+     * on the blank line that did that until now, such as the only one between two.
      */
     fun replaceText(segments: List<Segment>, index: Int, newText: String): Replacement {
         val current = segments[index] as Segment.Text
         if (current.virtual && newText.isEmpty()) return Replacement(join(segments), "", 0)
-        val (text, shift) = when {
-            !current.virtual -> newText to 0
-            index == 0 -> "$newText\n" to 0
-            else -> "\n$newText" to 1
-        }
+        fun fills(line: (String) -> String) = current.virtual || line(current.text).isBlank() && line(newText).isNotBlank()
+        val above = index > 0 && fills { it.substringBefore('\n') }
+        val below = index < segments.lastIndex && fills { it.substringAfterLast('\n') }
+        val text = (if (above) "\n" else "") + newText + (if (below) "\n" else "")
         val next = segments.toMutableList().also { it[index] = Segment.Text(text) }
-        return Replacement(join(next), text, shift)
+        return Replacement(join(next), text, if (above) 1 else 0)
     }
 
     /** The body without the table or photo at [index]; the text either side keeps its own blank lines. */

@@ -197,7 +197,7 @@ class NotePhotosInstrumentedTest {
         show(NoteDraft("Trip", "Before"))
         val file = File.createTempFile("photo", ".jpg", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
         file.writeBytes(picture)
-        val target = PhotoTarget(NOTE, segment = 0, cursor = 6, blank = false, notebookId = DEFAULT_NOTEBOOK_ID, parentId = null)
+        val target = PhotoTarget(NOTE, segment = 0, cursor = 6, blank = false, notebookId = DEFAULT_NOTEBOOK_ID)
         compose.runOnIdle {
             held.value = HeldPick(PickSlot.NOTE_PHOTO, "notes", "account", ArrayList(target.toList()), arrayListOf(Uri.fromFile(file).toString()))
         }

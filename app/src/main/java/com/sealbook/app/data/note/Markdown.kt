@@ -1070,6 +1070,8 @@ object Markdown {
     }
 
     private val FENCED = Regex("```[\\s\\S]*?```")
+    /** A fence whose end was cut off, which runs to the end as it does in [parse]. */
+    private val OPEN_FENCE = Regex("^[ \t>]*```[^`\n]*(?:\n[\\s\\S]*)?\\z", RegexOption.MULTILINE)
     private val CODE_SPAN = Regex("`([^`]*)`")
     private val HEADING_MARKER = Regex("^[ \t]*#{1,6}[ \t]+", RegexOption.MULTILINE)
     private val QUOTE_MARKER = Regex("^[ \t]*>[ \t]?", RegexOption.MULTILINE)
@@ -1084,6 +1086,7 @@ object Markdown {
     fun stripMarkdown(source: String): String =
         source.replace(Regex("\r\n?"), "\n")
             .replace(FENCED, " ")
+            .replace(OPEN_FENCE, " ")
             .replace(CODE_SPAN, "$1")
             .replace(HEADING_MARKER, "")
             .replace(QUOTE_MARKER, "")
@@ -1095,4 +1098,30 @@ object Markdown {
             .replace(EMPHASIS, "")
             .replace(WHITESPACE, " ")
             .trim()
+
+    /**
+     * What stands in for the text of a body with no prose, so that only a blank
+     * note has no preview: its code, or else the name of what it holds.
+     */
+    fun withoutProse(source: String): String {
+        fun flatten(blocks: List<Block>): List<Block> = blocks.flatMap { block ->
+            listOf(block) + when (block) {
+                is Block.Bullets -> block.items.flatMap { flatten(it.blocks) }
+                is Block.Quote -> flatten(block.blocks)
+                else -> emptyList()
+            }
+        }
+        val blocks = flatten(parse(source))
+        val code = blocks.filterIsInstance<Block.Code>().joinToString(" ") { it.text }.replace(WHITESPACE, " ").trim()
+        if (code.isNotEmpty()) return code
+        if (attachmentIds(source).isNotEmpty()) return "Photo"
+        return blocks.firstNotNullOfOrNull { block ->
+            when (block) {
+                is Block.Table -> "Table"
+                is Block.Code -> "Code block"
+                is Block.Rule -> "Divider"
+                else -> null
+            }
+        }.orEmpty()
+    }
 }

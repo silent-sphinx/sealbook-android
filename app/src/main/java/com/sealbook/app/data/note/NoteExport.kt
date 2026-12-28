@@ -35,6 +35,7 @@ object NoteExport {
         createdAt = note.createdAt,
         updatedAt = note.updatedAt,
         pinned = note.pinned,
+        tags = note.tags,
     )
 
     private fun notebooksOf(notebooks: List<Notebook>) =
@@ -96,6 +97,7 @@ object NoteExport {
                     body = it.body,
                     notebookId = it.notebookId,
                     pinned = it.pinned ?: false,
+                    tags = it.tags,
                     createdAt = it.createdAt,
                     updatedAt = it.updatedAt,
                 )

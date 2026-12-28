@@ -1,190 +1,194 @@
 package com.sealbook.app.ui.notes
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.sealbook.app.ui.theme.NoteTextStyle
-import com.sealbook.app.ui.theme.Radius
-import com.sealbook.app.ui.theme.FontSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.size
-import com.sealbook.app.ui.theme.Elevated
-import com.sealbook.app.ui.theme.TextPrimary
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.runtime.*
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.ParentDataModifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.MultiParagraphIntrinsics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.note.Markdown
-import com.sealbook.app.data.note.NoteEditSession
+import com.sealbook.app.data.note.MarkdownHighlight
 import com.sealbook.app.data.note.NoteFind
 import com.sealbook.app.data.note.NoteTables
-import com.sealbook.app.ui.theme.Danger
+import com.sealbook.app.ui.components.outset
+import com.sealbook.app.ui.theme.Background
+import com.sealbook.app.ui.theme.NoteTextStyle
 import com.sealbook.app.ui.theme.SealbookTheme
-import com.sealbook.app.ui.theme.TextMuted
 
-/** Desktop's cell fills: translucent, so the text stays readable on a dark or light page. */
-internal fun tableFill(name: String?): Color? = when (name) {
-    "grey" -> Color(0x388F8F8F)
-    "red" -> Color(0x38D27A7A)
-    "amber" -> Color(0x38E0AF68)
-    "green" -> Color(0x388FBF73)
-    "blue" -> Color(0x387AA2F7)
-    "purple" -> Color(0x38BB9AF7)
-    else -> null
+/** The table cell the cursor is in, by the table's place among the note's segments, and what is typed there. */
+internal data class CellCursor(val table: Int, val row: Int, val index: Int, val value: TextFieldValue) {
+    constructor(table: Int, at: NoteTables.Placed, value: TextFieldValue) : this(table, at.row, at.index, value)
+
+    fun isAt(cell: NoteTables.Placed) = row == cell.row && index == cell.index
 }
 
+/** The note page's side padding, which a table too wide for the page runs out through. */
+internal val PAGE_SIDE = 24.dp
+
+private val CELL_SIDE = 12.dp
+
+/** Room past a cell's text, so that rounding or the cursor cannot push its last word to a new line. */
+private val CELL_SLACK = 4.dp
+
+private val CORNER = 8.dp
+
+private val SHADOW = 10.dp
+
 /**
- * A pipe table, drawn and edited as the web's is: bordered cells in a rounded
+ * A pipe table, drawn and edited as desktop's is: bordered cells in a rounded
  * frame, a filled header, and the cell fills and row heights its layout comment
- * names. A cell edit rewrites only its own row of [source].
+ * names.
  *
- * A cell merged downwards (`rs=` in the layout comment) is drawn as one tall
- * cell and the cells it covers are not shown.
+ * It fills the page for as long as no word has to break. Past that its columns are
+ * as wide as their text, and it runs to the edge of the screen and scrolls there
+ * beside its first column, which stays in place.
  */
 @Composable
 internal fun NoteTableBlock(
     source: String,
     palette: MarkdownPalette,
-    onChange: (String) -> Unit,
-    onDelete: () -> Unit,
-    focusFirstCell: Boolean,
-    onFocusedFirstCell: () -> Unit,
+    /** Null while the cursor is not in this table. */
+    cursor: CellCursor?,
+    onFocusCell: (NoteTables.Placed) -> Unit,
+    onEditCell: (NoteTables.Placed, TextFieldValue) -> Unit,
+    /** Whether an open menu acts on the cell, which tints it. */
+    marked: (NoteTables.Placed) -> Boolean = { false },
+    /** How much of the page an open menu covers, in pixels, which the cursor's cell is kept above. */
+    covered: Int = 0,
     readOnly: Boolean = false,
     found: (NoteFind.Cell) -> FoundHere = { FoundHere() },
     onOpenLink: (String) -> Unit = {},
 ) {
     val model = remember(source) { NoteTables.read(source) } ?: return
-    val latest by rememberUpdatedState(source)
-    var hasFocus by remember { mutableStateOf(false) }
-    var activeRow by remember { mutableStateOf(0) }
-    var activeColumn by remember { mutableStateOf(0) }
-    val firstCell = remember { FocusRequester() }
-    LaunchedEffect(focusFirstCell) {
-        if (focusFirstCell) {
-            firstCell.requestFocus()
-            onFocusedFirstCell()
-        }
-    }
+    val cells = remember(model) { NoteTables.placed(model) }
+    val density = LocalDensity.current
+    val fonts = LocalFontFamilyResolver.current
+    val sizes = remember(density, fonts, palette) { CellSizes(density, fonts, palette) }
+    val needs = remember(cells, sizes) { sizes.columns(model.columns, cells) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onFocusChanged { hasFocus = it.hasFocus },
-    ) {
-        if (hasFocus && !readOnly) {
-            TableTools(
-                canInsertAbove = activeRow >= 1,
-                canRemoveRow = activeRow >= 1 && model.rows.size > 1,
-                canRemoveColumn = model.columns > 1,
-                onRowAbove = {
-                    onChange(NoteTables.addRow(latest, activeRow))
-                    activeRow += 1
-                },
-                onRowBelow = { onChange(NoteTables.addRow(latest, activeRow + 1)) },
-                onColumnLeft = {
-                    onChange(NoteTables.addColumn(latest, activeColumn))
-                    activeColumn += 1
-                },
-                onColumnRight = { onChange(NoteTables.addColumn(latest, activeColumn + 1)) },
-                onRemoveRow = { onChange(NoteTables.removeRow(latest, activeRow)) },
-                onRemoveColumn = { onChange(NoteTables.removeColumn(latest, activeColumn)) },
-                fill = model.layout.fills["$activeRow.$activeColumn"],
-                height = model.layout.heights[activeRow],
-                onFill = { onChange(NoteTables.setFill(latest, activeRow, activeColumn, it)) },
-                onHeight = { onChange(NoteTables.setHeight(latest, activeRow, it)) },
-                onDelete = onDelete,
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val page = maxWidth.value
+        val words = needs.map { it.word }
+        val wide = words.sum() > page
+        val widths = if (wide) needs.map { it.text } else NoteTables.fitColumns(model.layout.widths, words, page)
+        // Each edge is rounded from the running total, so rounding cannot add up across columns.
+        val edges = with(density) { widths.runningFold(0f) { at, width -> at + width }.map { it.dp.roundToPx() } }
+        // A cell merged across out of the first column has no edge to stay in place at.
+        val pinned = wide && widths[0] <= page / 2 && cells.none { it.columns.first == 0 && it.columns.last > 0 }
+        val side = if (wide) PAGE_SIDE else 0.dp
+        val scroll = rememberScrollState()
+
+        val seen = cells.firstOrNull { cursor?.isAt(it) == true }
+            ?: cells.firstOrNull { found(NoteFind.Cell(it.row, it.index)).current != null }
+        val jump = seen?.let { found(NoteFind.Cell(it.row, it.index)).jump }
+        LaunchedEffect(seen?.row, seen?.columns, cursor?.value?.text, jump, edges) {
+            if (!wide || seen == null || pinned && seen.columns.first == 0) return@LaunchedEffect
+            // A column just added is only there to scroll to once it is laid out.
+            withFrameNanos { }
+            val target = NoteTables.scrollToSee(
+                from = edges[seen.columns.first],
+                to = edges[seen.columns.last + 1],
+                scrolled = scroll.value,
+                view = constraints.maxWidth,
+                pinned = if (pinned) edges[1] else 0,
             )
+            if (target != scroll.value) scroll.animateScrollTo(target)
         }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val widths = NoteTables.fitColumns(model.layout.widths, model.columns, maxWidth.value)
-            val frame = Radius.Md
+
+        CompositionLocalProvider(LocalBringIntoViewSpec provides StayPut) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(frame)
-                    .border(1.dp, palette.line, frame)
-                    .horizontalScroll(rememberScrollState()),
+                    .outset(end = side)
+                    .clipToBounds()
+                    .tableFrame(palette.line, edges.last(), scrolled = { scroll.value }, pinned)
+                    .horizontalScroll(scroll, enabled = wide)
+                    .padding(end = side),
             ) {
-                val rows = listOf(model.header) + model.rows
-                val covered = coveredCells(model, rows.size)
-                TableGrid(
-                    widths = widths,
-                    rowCount = rows.size,
-                    minHeights = model.layout.heights,
-                ) {
-                    rows.forEachIndexed { rowIndex, cells ->
-                        var at = 0
-                        cells.forEachIndexed { index, cell ->
-                            val position = at
-                            at += cell.span
-                            if ("$rowIndex.$position" in covered) return@forEachIndexed
-                            val rowSpan = (model.layout.rowspans["$rowIndex.$position"] ?: 1)
-                                .coerceAtMost(rows.size - rowIndex)
-                            val fill = tableFill(model.layout.fills["$rowIndex.$position"])
-                                ?: if (rowIndex == 0) palette.surface else Color.Transparent
-                            val actions = if (readOnly) emptyList() else buildList {
-                                if (NoteTables.canMergeRight(source, rowIndex, index)) {
-                                    add(MenuChoice("Merge right", false, null) { onChange(NoteTables.mergeRight(latest, rowIndex, index)) })
-                                }
-                                if (NoteTables.canMergeDown(source, rowIndex, index)) {
-                                    add(MenuChoice("Merge down", false, null) { onChange(NoteTables.mergeDown(latest, rowIndex, index)) })
-                                }
-                                if (NoteTables.isMerged(source, rowIndex, index)) {
-                                    add(MenuChoice("Unmerge", false, null) { onChange(NoteTables.unmerge(latest, rowIndex, index)) })
-                                }
-                            }
-                            TableCellField(
-                                actions = actions,
-                                raw = cell.raw,
+                TableGrid(edges, model.rows.size + 1, model.layout.heights, scrolled = { scroll.value }) {
+                    cells.forEach { cell ->
+                        key(cell.row, cell.index) {
+                            val fill = tableFill(model.layout.fills["${cell.row}.${cell.columns.first}"])
+                                ?: if (cell.row == 0) palette.surface else Color.Transparent
+                            val stays = pinned && cell.columns.first == 0
+                            TableCell(
+                                cell = cell,
+                                typed = cursor?.takeIf { it.isAt(cell) }?.value,
+                                covered = covered,
                                 readOnly = readOnly,
-                                header = rowIndex == 0,
-                                align = model.align.getOrNull(position),
-                                fill = fill,
+                                align = model.align.getOrNull(cell.columns.first),
                                 palette = palette,
-                                drawRight = at < model.columns,
-                                drawBottom = rowIndex + rowSpan < rows.size,
-                                focus = firstCell.takeIf { rowIndex == 0 && index == 0 },
-                                onFocus = { activeRow = rowIndex; activeColumn = position },
-                                onChange = { onChange(NoteTables.setCell(latest, rowIndex, index, it)) },
-                                found = found(NoteFind.Cell(rowIndex, index)),
+                                onFocus = { onFocusCell(cell) },
+                                onEdit = { onEditCell(cell, it) },
+                                found = found(NoteFind.Cell(cell.row, cell.index)),
                                 onOpenLink = onOpenLink,
-                                modifier = Modifier.then(GridCell(rowIndex, position, cell.span, rowSpan)),
+                                modifier = GridCell(cell, stays)
+                                    .then(if (stays) Modifier.background(Background).castsShadow { scroll.value > 0 } else Modifier)
+                                    .background(fill)
+                                    .then(if (marked(cell)) Modifier.background(SealbookTheme.colors.accentSoft) else Modifier)
+                                    .cellLines(
+                                        palette.line,
+                                        right = cell.columns.last < model.columns - 1,
+                                        bottom = cell.rows.last < model.rows.size,
+                                    ),
                             )
                         }
                     }
@@ -194,20 +198,92 @@ internal fun NoteTableBlock(
     }
 }
 
-/** Grid positions ("row.column") that a merged cell above covers. */
-private fun coveredCells(model: NoteTables.Model, rowCount: Int): Set<String> {
-    val covered = mutableSetOf<String>()
-    model.layout.rowspans.forEach { (key, span) ->
-        val row = key.substringBefore('.').toIntOrNull() ?: return@forEach
-        val column = key.substringAfter('.')
-        for (r in row + 1 until minOf(row + span, rowCount)) covered += "$r.$column"
-    }
-    return covered
+/**
+ * Leaves a table where it is scrolled to when something in it asks to be seen, as
+ * that would stop at the edge of the window, under the first column.
+ */
+private object StayPut : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 
-private class GridCell(val row: Int, val position: Int, val columns: Int, val rows: Int) : Modifier.Element,
-    androidx.compose.ui.layout.ParentDataModifier {
-    override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any = this@GridCell
+private fun cellStyle(header: Boolean) = NoteTextStyle.copy(
+    fontSize = if (header) 13.sp else 15.sp,
+    lineHeight = if (header) 20.sp else 24.sp,
+    fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
+)
+
+/** A cell is one line of text, so a `-` or `>` that starts it is only that. */
+private fun cellSpans() = MarkdownSpanCache { MarkdownHighlight.inline(it, 0) }
+
+/** The widths, in dp, that text takes up as it is drawn: that of its longest [word], and of all of it on one line. */
+private data class Need(val word: Float, val text: Float)
+
+/** Measures a table's text, keeping what each cell came to so that typing in one measures only that one. */
+private class CellSizes(private val density: Density, private val fonts: FontFamily.Resolver, private val palette: MarkdownPalette) {
+
+    private var known = emptyMap<Pair<String, Boolean>, Need>()
+
+    private fun measure(raw: String, header: Boolean): Need {
+        val shown = MarkdownVisualTransformation(palette, cellSpans(), active = null).filter(AnnotatedString(raw)).text
+        val width = MultiParagraphIntrinsics(shown, cellStyle(header), emptyList(), density, fonts)
+        return with(density) { Need(width.minIntrinsicWidth.toDp().value, width.maxIntrinsicWidth.toDp().value) }
+    }
+
+    /** What each of [count] columns needs for the cells that are in it alone. */
+    fun columns(count: Int, cells: List<NoteTables.Placed>): List<Need> {
+        val own = cells.filter { it.columns.first == it.columns.last }.groupBy({ it.columns.first }, { it.raw to (it.row == 0) })
+        known = own.values.flatten().distinct().associateWith { known[it] ?: measure(it.first, header = it.second) }
+        val around = (CELL_SIDE * 2 + CELL_SLACK).value
+        return List(count) { column ->
+            val needs = own[column].orEmpty().map(known::getValue)
+            Need(
+                word = NoteTables.columnWidth(column, (needs.maxOfOrNull { it.word } ?: 0f) + around),
+                text = NoteTables.columnWidth(column, (needs.maxOfOrNull { it.text } ?: 0f) + around),
+            )
+        }
+    }
+}
+
+/** The outline, which ends where the table does and starts at its first column, however far it is scrolled. */
+private fun Modifier.tableFrame(line: Color, width: Int, scrolled: () -> Int, pinned: Boolean) = drawWithContent {
+    val stroke = 1.dp.toPx()
+    val left = if (pinned) 0f else -scrolled().toFloat()
+    val right = (width - scrolled()).toFloat()
+    val outline = Path().apply { addRoundRect(RoundRect(left, 0f, right, size.height, CornerRadius(CORNER.toPx()))) }
+    clipPath(outline) { this@drawWithContent.drawContent() }
+    drawRoundRect(
+        color = line,
+        topLeft = Offset(left + stroke / 2, stroke / 2),
+        size = Size(right - left - stroke, size.height - stroke),
+        cornerRadius = CornerRadius(CORNER.toPx() - stroke / 2),
+        style = Stroke(stroke),
+    )
+}
+
+private fun Modifier.cellLines(line: Color, right: Boolean, bottom: Boolean) = drawBehind {
+    val stroke = 1.dp.toPx()
+    if (right) drawLine(line, Offset(size.width - stroke / 2, 0f), Offset(size.width - stroke / 2, size.height), stroke)
+    if (bottom) drawLine(line, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
+}
+
+/** Sets the first column off from those that have gone under it. */
+@Composable
+private fun Modifier.castsShadow(over: () -> Boolean): Modifier {
+    val dark = Color.Black.copy(alpha = if (SealbookTheme.colors.isDark) 0.42f else 0.13f)
+    return drawBehind {
+        if (!over()) return@drawBehind
+        val end = size.width + SHADOW.toPx()
+        drawRect(
+            brush = Brush.horizontalGradient(listOf(dark, Color.Transparent), startX = size.width, endX = end),
+            topLeft = Offset(size.width, 0f),
+            size = Size(end - size.width, size.height),
+        )
+    }
+}
+
+/** Where a cell goes on the grid. One that [stays] keeps its place on the screen as the rest scroll. */
+private class GridCell(val cell: NoteTables.Placed, val stays: Boolean) : ParentDataModifier {
+    override fun Density.modifyParentData(parentData: Any?): Any = this@GridCell
 }
 
 /**
@@ -217,125 +293,101 @@ private class GridCell(val row: Int, val position: Int, val columns: Int, val ro
  */
 @Composable
 private fun TableGrid(
-    widths: List<Float>,
+    /** Where each column starts, and the last one ends, in pixels. */
+    edges: List<Int>,
     rowCount: Int,
     minHeights: Map<Int, Int>,
+    scrolled: () -> Int,
     content: @Composable () -> Unit,
 ) {
-    val total = widths.sum().dp
-    androidx.compose.ui.layout.Layout(content = content, modifier = Modifier.width(total)) { measurables, _ ->
-        // Each edge is rounded from the running total, so rounding cannot add up across columns.
-        val edges = widths.runningFold(0f) { at, width -> at + width }.map { it.dp.roundToPx() }
-        fun left(cell: GridCell) = edges[minOf(widths.size, cell.position)]
-        fun widthOf(cell: GridCell) = edges[minOf(widths.size, cell.position + cell.columns)] - left(cell)
-        val cells = measurables.map { it to (it.parentData as GridCell) }
+    Layout(content = content) { measurables, _ ->
+        fun left(cell: NoteTables.Placed) = edges[minOf(edges.lastIndex, cell.columns.first)]
+        fun widthOf(cell: NoteTables.Placed) = edges[minOf(edges.lastIndex, cell.columns.last + 1)] - left(cell)
+        val placed = measurables.map { it to (it.parentData as GridCell) }
         val heights = IntArray(rowCount) { (minHeights[it] ?: 0).dp.roundToPx() }
-        val natural = cells.map { (m, d) -> m.maxIntrinsicHeight(widthOf(d)) }
-        cells.forEachIndexed { i, (_, d) ->
-            if (d.rows == 1) heights[d.row] = maxOf(heights[d.row], natural[i])
+        val natural = placed.map { (measurable, at) -> measurable.maxIntrinsicHeight(widthOf(at.cell)) }
+        placed.forEachIndexed { i, (_, at) ->
+            if (at.cell.rows.first == at.cell.rows.last) heights[at.cell.row] = maxOf(heights[at.cell.row], natural[i])
         }
-        cells.forEachIndexed { i, (_, d) ->
-            if (d.rows > 1) {
-                val last = minOf(rowCount, d.row + d.rows) - 1
-                val have = (d.row..last).sumOf { heights[it] }
-                if (have < natural[i]) heights[last] += natural[i] - have
+        placed.forEachIndexed { i, (_, at) ->
+            val short = natural[i] - at.cell.rows.sumOf { heights[it] }
+            if (short > 0) heights[at.cell.rows.last] += short
+        }
+        val tops = heights.runningFold(0) { top, height -> top + height }
+        val cells = placed.map { (measurable, at) ->
+            measurable.measure(Constraints.fixed(widthOf(at.cell), tops[at.cell.rows.last + 1] - tops[at.cell.row])) to at
+        }
+        layout(edges.last(), tops.last()) {
+            cells.forEach { (cell, at) ->
+                if (at.stays) {
+                    cell.placeWithLayer(left(at.cell), tops[at.cell.row], zIndex = 1f) { translationX = scrolled().toFloat() }
+                } else {
+                    cell.place(left(at.cell), tops[at.cell.row])
+                }
             }
-        }
-        val tops = IntArray(rowCount + 1)
-        for (r in 0 until rowCount) tops[r + 1] = tops[r] + heights[r]
-        val placed = cells.map { (m, d) ->
-            val end = minOf(rowCount, d.row + d.rows)
-            val width = widthOf(d)
-            m.measure(androidx.compose.ui.unit.Constraints.fixed(width, tops[end] - tops[d.row])) to d
-        }
-        layout(edges.last(), tops[rowCount]) {
-            placed.forEach { (p, d) -> p.place(left(d), tops[d.row]) }
         }
     }
 }
 
 @Composable
-private fun TableCellField(
-    actions: List<MenuChoice>,
-    raw: String,
+private fun TableCell(
+    cell: NoteTables.Placed,
+    /** What is typed here, while the cursor is. */
+    typed: TextFieldValue?,
+    covered: Int,
     readOnly: Boolean,
-    header: Boolean,
     align: Markdown.Align?,
-    fill: Color,
     palette: MarkdownPalette,
-    drawRight: Boolean,
-    drawBottom: Boolean,
-    focus: FocusRequester?,
     onFocus: () -> Unit,
-    onChange: (String) -> Unit,
+    onEdit: (TextFieldValue) -> Unit,
     found: FoundHere,
     onOpenLink: (String) -> Unit,
     modifier: Modifier,
 ) {
     val focusManager = LocalFocusManager.current
-    var value by remember { mutableStateOf(TextFieldValue(raw)) }
+    val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
-    var menuOpen by remember { mutableStateOf(false) }
-    // The source holds the cell trimmed, so a trailing space just typed is not a change to undo.
-    LaunchedEffect(raw) {
-        if (raw != value.text.trim()) {
-            value = TextFieldValue(raw, TextRange(NoteEditSession.carryOffset(value.text, raw, value.selection.end)))
-        }
-    }
+    // The cursor is put in a cell by a tap, and by what a table menu did to the one it was in.
+    LaunchedEffect(typed != null) { if (typed != null && !focused) focus.requestFocus() }
 
-    val cache = remember { MarkdownSpanCache() }
+    val cache = remember { cellSpans() }
     val transformation = remember(palette, focused, found) {
         MarkdownVisualTransformation(palette, cache, if (focused) 0..Int.MAX_VALUE else null, found = found)
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val matchVisibility = remember { BringIntoViewRequester() }
-    RevealMatch(found, focused, { layout }, matchVisibility)
+    val visibility = remember { BringIntoViewRequester() }
+    RevealMatch(found, focused, { layout }, visibility)
+    val around = with(LocalDensity.current) { CELL_SIDE.toPx() }
+    LaunchedEffect(covered) {
+        val text = layout?.size
+        if (typed == null || covered == 0 || text == null) return@LaunchedEffect
+        visibility.bringIntoView(Rect(-around, -around, text.width + around, text.height + around + covered))
+    }
     val currentOpen by rememberUpdatedState(onOpenLink)
 
     Box(
         modifier = modifier
-            .pointerInput(actions.isNotEmpty()) {
-                if (actions.isEmpty()) return@pointerInput
-                // Watched ahead of the field and never consumed, so taps and typing reach it as usual.
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                        var still = true
-                        while (still) {
-                            val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                                .firstOrNull { it.id == down.id }
-                            still = change != null && change.pressed &&
-                                (change.position - down.position).getDistance() <= viewConfiguration.touchSlop
-                        }
-                        false
-                    }
-                    if (held == null) menuOpen = true
-                }
-            }
-            .background(fill)
-            .drawBehind {
-                val stroke = 1.dp.toPx()
-                if (drawRight) drawLine(palette.line, Offset(size.width - stroke / 2, 0f), Offset(size.width - stroke / 2, size.height), stroke)
-                if (drawBottom) drawLine(palette.line, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
-            }
-            .then(if (focused) Modifier.border(BorderStroke(2.dp, palette.accentDim)) else Modifier),
+            // The room around the text is the cell's too.
+            .pointerInput(Unit) { detectTapGestures { focus.requestFocus() } }
+            .then(if (focused) Modifier.border(1.5.dp, palette.accent) else Modifier),
     ) {
         BasicTextField(
-            value = value,
+            value = typed ?: remember(cell.raw) { TextFieldValue(cell.raw) },
             readOnly = readOnly,
             onValueChange = { next ->
-                val clean = next.text.replace("\n", "").replace("\r", "")
-                value = TextFieldValue(
-                    clean,
-                    TextRange(next.selection.start.coerceAtMost(clean.length), next.selection.end.coerceAtMost(clean.length)),
+                val line = next.text.filterNot { it == '\n' || it == '\r' }
+                fun within(offset: Int) = offset.coerceAtMost(line.length)
+                // Passed on as it is where it can be, so the keyboard keeps its composition.
+                onEdit(
+                    if (line.length == next.text.length) {
+                        next
+                    } else {
+                        TextFieldValue(line, TextRange(within(next.selection.start), within(next.selection.end)))
+                    },
                 )
-                if (clean.trim() != raw) onChange(clean)
             },
-            textStyle = NoteTextStyle.copy(
+            textStyle = cellStyle(header = cell.row == 0).copy(
                 color = palette.text,
-                fontSize = if (header) 13.sp else 15.sp,
-                lineHeight = if (header) 20.sp else 24.sp,
-                fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
                 textAlign = when (align) {
                     Markdown.Align.CENTER -> TextAlign.Center
                     Markdown.Align.RIGHT -> TextAlign.End
@@ -348,125 +400,15 @@ private fun TableCellField(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Next) }),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .bringIntoViewRequester(matchVisibility)
+                .fillMaxSize()
+                .padding(horizontal = CELL_SIDE, vertical = 8.dp)
+                .bringIntoViewRequester(visibility)
                 .opensLinks({ layout }, editable = { focused && !readOnly }, onOpen = { currentOpen(it) })
-                .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                .focusRequester(focus)
                 .onFocusChanged {
                     focused = it.isFocused
                     if (it.isFocused) onFocus()
                 },
         )
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = Elevated) {
-            actions.forEach { action ->
-                DropdownMenuItem(
-                    text = { Text(action.label, color = TextPrimary, fontSize = FontSize.Body) },
-                    onClick = {
-                        menuOpen = false
-                        action.onClick()
-                    },
-                )
-            }
-        }
     }
-}
-
-@Composable
-private fun TableTools(
-    canInsertAbove: Boolean,
-    canRemoveRow: Boolean,
-    canRemoveColumn: Boolean,
-    onRowAbove: () -> Unit,
-    onRowBelow: () -> Unit,
-    onColumnLeft: () -> Unit,
-    onColumnRight: () -> Unit,
-    onRemoveRow: () -> Unit,
-    onRemoveColumn: () -> Unit,
-    fill: String?,
-    height: Int?,
-    onFill: (String?) -> Unit,
-    onHeight: (Int?) -> Unit,
-    onDelete: () -> Unit,
-) {
-    val shape = Radius.Md
-    Row(
-        modifier = Modifier
-            .padding(bottom = 6.dp)
-            .clip(shape)
-            .background(SealbookTheme.colors.elevated)
-            .border(1.dp, SealbookTheme.colors.dividerStrong, shape)
-            .horizontalScroll(rememberScrollState())
-            .padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ToolText("Row above", enabled = canInsertAbove, onClick = onRowAbove)
-        ToolText("Row below", onClick = onRowBelow)
-        ToolText("Column left", onClick = onColumnLeft)
-        ToolText("Column right", onClick = onColumnRight)
-        ToolText("Remove row", enabled = canRemoveRow, onClick = onRemoveRow)
-        ToolText("Remove column", enabled = canRemoveColumn, onClick = onRemoveColumn)
-        TableMenu("Fill", FILL_NAMES.map { name ->
-            MenuChoice(name?.replaceFirstChar { it.uppercase() } ?: "None", name == fill, tableFill(name)) { onFill(name) }
-        })
-        TableMenu("Height", HEIGHTS.map { (label, value) ->
-            MenuChoice(label, value == height, null) { onHeight(value) }
-        })
-        ToolText("Delete table", danger = true, onClick = onDelete)
-    }
-}
-
-private val FILL_NAMES = listOf(null, "grey", "red", "amber", "green", "blue", "purple")
-
-/** The web's row-height presets. */
-private val HEIGHTS = listOf("Auto" to null, "Short" to 32, "Medium" to 48, "Tall" to 72, "Extra tall" to 104)
-
-private class MenuChoice(val label: String, val selected: Boolean, val swatch: Color?, val onClick: () -> Unit)
-
-@Composable
-private fun TableMenu(label: String, choices: List<MenuChoice>) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        ToolText(label, onClick = { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Elevated) {
-            choices.forEach { choice ->
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(choice.swatch ?: Color.Transparent)
-                                    .border(1.dp, SealbookTheme.colors.dividerStrong, RoundedCornerShape(3.dp)),
-                            )
-                            Text(
-                                choice.label,
-                                color = if (choice.selected) TextPrimary else TextMuted,
-                                fontSize = FontSize.Body,
-                                modifier = Modifier.padding(start = 10.dp),
-                            )
-                        }
-                    },
-                    onClick = {
-                        open = false
-                        choice.onClick()
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToolText(label: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
-    Text(
-        text = label,
-        color = if (!enabled) TextMuted.copy(alpha = 0.4f) else if (danger) Danger else TextMuted,
-        fontSize = FontSize.Caption,
-        modifier = Modifier
-            .clip(Radius.Sm)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-    )
 }

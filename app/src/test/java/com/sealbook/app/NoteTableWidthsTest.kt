@@ -12,8 +12,10 @@ class NoteTableWidthsTest {
 
     private fun comment(source: String) = source.substringAfterLast("\n")
 
-    private fun fit(shares: Map<Int, Int>, columns: Int, available: Float) =
-        NoteTables.fitColumns(shares, columns, available).map { it.roundToInt() }
+    private fun fit(shares: Map<Int, Int>, columns: Int, available: Float) = fit(shares, List(columns) { 64f }, available)
+
+    private fun fit(shares: Map<Int, Int>, minimums: List<Float>, available: Float) =
+        NoteTables.fitColumns(shares, minimums, available).map { it.roundToInt() }
 
     @Test
     fun aNewColumnLeavesEachWidthWithItsColumn() {
@@ -53,7 +55,28 @@ class NoteTableWidthsTest {
     @Test
     fun aTableWithoutWidthsKeepsEqualColumns() {
         assertEquals(listOf(110, 110, 110), fit(emptyMap(), 3, 330f))
-        assertEquals(List(6) { 55 }, fit(emptyMap(), 6, 330f))
-        assertEquals(List(10) { 48 }, fit(mapOf(0 to 500), 10, 330f))
+        assertEquals(List(5) { 66 }, fit(emptyMap(), 5, 330f))
+    }
+
+    @Test
+    fun aColumnWithALongWordTakesTheRoomItNeedsFromTheOthers() {
+        assertEquals(listOf(90, 150, 90), fit(emptyMap(), listOf(64f, 150f, 64f), 330f))
+        assertEquals("with none to spare", listOf(130, 136, 64), fit(mapOf(0 to 900), listOf(130f, 136f, 64f), 330f))
+    }
+
+    @Test
+    fun aColumnIsReadableButNeverFillsTheScreen() {
+        assertEquals(listOf(64f, 120f, 140f), listOf(20f, 120f, 500f).map { NoteTables.columnWidth(0, it) })
+        assertEquals(listOf(64f, 120f, 200f), listOf(20f, 120f, 500f).map { NoteTables.columnWidth(3, it) })
+    }
+
+    @Test
+    fun aCellIsBroughtOutFromUnderTheFirstColumnAndTheEdge() {
+        fun see(from: Int, to: Int, scrolled: Int) = NoteTables.scrollToSee(from, to, scrolled, view = 360, pinned = 100)
+        assertEquals("already in view", 50, see(200, 300, 50))
+        assertEquals("under the first column", 100, see(200, 300, 150))
+        assertEquals("past the edge", 140, see(400, 500, 50))
+        assertEquals("wider than the room, from its start", 300, see(400, 700, 50))
+        assertEquals("the second column goes back to the start", 0, see(100, 200, 80))
     }
 }

@@ -17,10 +17,11 @@ class NoteEditSessionTest {
     private val opened = stored().toDraft()
 
     @Test
-    fun aNewNoteNeedsSavingOnlyOnceItHoldsText() {
+    fun aNewNoteNeedsSavingOnlyOnceItHoldsTextOrTags() {
         assertFalse(NoteEditSession.needsSaving(NoteDraft(notebookId = "other"), null))
         assertTrue(NoteEditSession.needsSaving(NoteDraft(title = "a"), null))
         assertTrue(NoteEditSession.needsSaving(NoteDraft(body = "a"), null))
+        assertTrue(NoteEditSession.needsSaving(NoteDraft(tags = listOf("a")), null))
     }
 
     @Test
@@ -39,6 +40,20 @@ class NoteEditSessionTest {
         assertEquals("Theirs", rebased.draft.title)
         assertEquals("A\nb\nC", rebased.draft.body)
         assertEquals(theirs.raw, rebased.draft.raw)
+        assertNull(rebased.conflictCopy)
+    }
+
+    @Test
+    fun tagsChangedOnBothDevicesAreMerged() {
+        fun tagged(vararg tags: String) = NoteSerialization.parseNote(
+            "id",
+            NoteSerialization.serializeNote(NoteDraft(title = "Title", tags = tags.toList()), "2026-01-01T00:00:00Z"),
+        )
+        val opened = tagged("work", "old").toDraft()
+
+        val rebased = NoteEditSession.rebase(opened.copy(tags = listOf("work", "mine")), tagged("work", "old", "theirs"), "2026-01-02")
+
+        assertEquals(setOf("work", "mine", "theirs"), rebased.draft.tags.toSet())
         assertNull(rebased.conflictCopy)
     }
 

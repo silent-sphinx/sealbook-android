@@ -4,17 +4,76 @@ import com.sealbook.app.data.note.Markdown
 import com.sealbook.app.data.note.MarkdownEditing
 import com.sealbook.app.data.note.MarkdownEditing.Edit
 import com.sealbook.app.data.note.MarkdownEditing.LinePrefix
+import com.sealbook.app.data.note.MarkdownHighlight.Kind
+import com.sealbook.app.data.note.NoteMarks
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NoteEditingTest {
 
     @Test
-    fun wrappingTogglesAroundTheSelection() {
-        val bold = MarkdownEditing.wrap(Edit("say hi now", 4, 6), "**")
-        assertEquals(Edit("say **hi** now", 6, 8), bold)
-        assertEquals(Edit("say hi now", 4, 6), MarkdownEditing.wrap(bold, "**"))
-        assertEquals(Edit("a``", 2, 2), MarkdownEditing.wrap(Edit("a", 1, 1), "`"))
+    fun aCodeBlockComesOffWithTheCursorInsideIt() {
+        val code = "a\n```kotlin\nx = 1\ny = 2\n```\nb"
+        val plain = "a\nx = 1\ny = 2\nb"
+        assertEquals(Edit(plain, 4, 4), MarkdownEditing.codeBlock(Edit(code, 14, 14)))
+        assertEquals("from its fence", Edit(plain, 2, 2), MarkdownEditing.codeBlock(Edit(code, 4, 4)))
+        assertEquals("left open", Edit("x", 1, 1), MarkdownEditing.codeBlock(Edit("```\nx", 5, 5)))
+        assertEquals("empty", Edit("", 0, 0), MarkdownEditing.codeBlock(Edit("```\n```", 3, 3)))
+        assertEquals("outside it", "```\na\n```" + code.drop(1), MarkdownEditing.codeBlock(Edit(code, 0, 0)).text)
+    }
+
+    @Test
+    fun aLineHasOneStyleAtATime() {
+        assertEquals("# item", MarkdownEditing.setHeading(Edit("- item", 3, 3), 1).text)
+        assertEquals("## item", MarkdownEditing.setHeading(Edit("  1. [ ] item", 9, 9), 2).text)
+        assertEquals("- Title", MarkdownEditing.linePrefix(Edit("## Title", 4, 4), LinePrefix.BULLET).text)
+        assertEquals("the cursor keeps its place", Edit("```\nTitle\n```", 5, 5), MarkdownEditing.codeBlock(Edit("## Title", 4, 4)))
+    }
+
+    @Test
+    fun anyStyleGoesBackToPlainText() {
+        for (styled in listOf("### words", "  - [x] words", "12. words", "> words", "```\nwords\n```", "words")) {
+            assertEquals(styled, "words", MarkdownEditing.plain(Edit(styled, styled.indexOf('w'), styled.indexOf('w'))).text)
+        }
+        assertEquals(Edit("one\nwords", 6, 6), MarkdownEditing.plain(Edit("one\n## words", 9, 9)))
+    }
+
+    @Test
+    fun aLitListButtonAlwaysTakesItsMarkerOff() {
+        val markers = mapOf(
+            LinePrefix.BULLET to listOf("- ", "* ", "+ ", "-   "),
+            LinePrefix.NUMBERED to listOf("1. ", "12) "),
+            LinePrefix.TASK to listOf("- [ ] ", "- [x] ", "* [ ] ", "3. [X] "),
+            LinePrefix.QUOTE to listOf("> ", ">", "> > "),
+        )
+        for ((prefix, spellings) in markers) for (marker in spellings) {
+            val line = marker + "words"
+            assertEquals(line, "words", MarkdownEditing.linePrefix(Edit(line, line.length, line.length), prefix).text)
+            val nested = "  $line"
+            assertEquals(nested, "  words", MarkdownEditing.linePrefix(Edit(nested, nested.length, nested.length), prefix).text)
+        }
+        assertEquals("- words", MarkdownEditing.linePrefix(Edit("1. [ ] words", 9, 9), LinePrefix.BULLET).text)
+        assertEquals("  - [ ] words", MarkdownEditing.linePrefix(Edit("  words", 4, 4), LinePrefix.TASK).text)
+    }
+
+    @Test
+    fun theToolbarLightsWhatTheCursorIsIn() {
+        fun at(text: String, word: String = "here") =
+            MarkdownEditing.formatsAt(text.indexOf(word).let { Edit(text, it + 1, it + 1) })
+        val lines = mapOf(
+            "# here" to Kind.HEADING1, "## here" to Kind.HEADING2, "### here" to Kind.HEADING3, "##### here" to Kind.HEADING4,
+            "> here" to Kind.QUOTE, "```\nhere\n```" to Kind.CODE_BLOCK, "```here\n\n```" to Kind.CODE_BLOCK,
+            "- here" to Kind.BULLET, "2) here" to Kind.ORDERED, "- [x] here" to Kind.TASK_LEAD, "1. [ ] here" to Kind.TASK_LEAD,
+            "here" to null, "# not\nhere\n- nor" to null,
+        )
+        for ((text, kind) in lines) assertEquals(text, kind, at(text).line)
+        assertEquals("only its own line counts", Kind.QUOTE, at("- a\n> here\n# b").line)
+        assertEquals(listOf(true, true, true, false), listOf("- here", "1. here", "- [ ] here", "> here").map { at(it).inList })
+
+        assertEquals(true, at("see [here](x)").link)
+        assertEquals("an address has no words to change", false, at("https://here.example").link)
+        assertEquals(emptySet<NoteMarks.Mark>(), at("**here**").marks)
+        assertEquals(setOf(NoteMarks.Mark.BOLD), MarkdownEditing.formatsAt(Edit("**here**", 2, 6)).marks)
     }
 
     @Test
@@ -30,25 +89,13 @@ class NoteEditingTest {
     }
 
     @Test
-    fun headingCyclesThroughThreeLevels() {
-        var edit = Edit("Title\nbody", 2, 2)
-        val seen = mutableListOf<String>()
-        repeat(4) {
-            edit = MarkdownEditing.heading(edit)
-            seen += edit.text.substringBefore('\n')
-        }
-        assertEquals(listOf("# Title", "## Title", "### Title", "Title"), seen)
-    }
-
-    @Test
     fun blocksLandOnLinesOfTheirOwn() {
         val photo = MarkdownEditing.photo(Edit("before", 6, 6), "beach [1].jpg", "abc")
         assertEquals("before\n\n![beach  1 .jpg](attachment:abc)", photo.text)
         assertEquals(photo.text.length, photo.start)
 
         val table = MarkdownEditing.table(Edit("a\n\nb", 2, 2))
-        assertEquals("a\n\n| Column | Column |\n| --- | --- |\n|  |  |\n\nb", table.text)
-        assertEquals("Column", table.text.substring(table.start, table.end))
+        assertEquals("a\n\n|  |  |\n| --- | --- |\n|  |  |\n\nb", table.text)
 
         val code = MarkdownEditing.codeBlock(Edit("x = 1", 0, 5))
         assertEquals("```\nx = 1\n```", code.text)

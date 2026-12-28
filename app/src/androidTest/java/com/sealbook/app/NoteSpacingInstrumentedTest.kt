@@ -75,6 +75,14 @@ class NoteSpacingInstrumentedTest {
         assertEquals("a blank line of code is a line", height("```\na\n\n```", 1), height("```\na\n\n```", 2), SLACK)
     }
 
+    @Test
+    fun aTickedTaskLinesUpWithTheOthers() {
+        val result = layOut("- [ ] open\n- [x] done")
+        val text = result.layoutInput.text.text
+        fun left(word: String) = result.getBoundingBox(text.indexOf(word)).left / DENSITY
+        assertEquals(left("open"), left("done"), 0.5f)
+    }
+
     private companion object {
         const val DENSITY = 2.625f
 

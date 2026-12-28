@@ -96,6 +96,7 @@ class NotePayloadTest {
         notebookId = DEFAULT_NOTEBOOK_ID,
         parentId = null,
         attachments = emptyList(),
+        tags = emptyList(),
         createdAt = null,
         pinned = pinned,
         raw = raw,

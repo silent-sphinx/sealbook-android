@@ -28,6 +28,7 @@ data class NoteDraft(
      * bytes live in the attachment store; see `AttachmentClient`.
      */
     val attachments: List<CoreNoteAttachment> = emptyList(),
+    val tags: List<String> = emptyList(),
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val raw: String? = null,
@@ -55,6 +56,7 @@ data class Note(
     val pinned: Boolean = false,
     /** As [NoteDraft.attachments]. */
     val attachments: List<CoreNoteAttachment> = emptyList(),
+    val tags: List<String> = emptyList(),
     val createdAt: String? = null,
     val updatedAt: String? = null,
     /**
@@ -73,10 +75,18 @@ data class Note(
         parentId = parentId,
         pinned = pinned,
         attachments = attachments,
+        tags = tags,
         createdAt = createdAt,
         updatedAt = updatedAt,
         raw = raw,
     )
+
+    /**
+     * A second note with everything this one holds, dated from when it is
+     * written. Its photos are the same stored files, which are kept until no
+     * note names them.
+     */
+    fun toDuplicate(): NoteDraft = toDraft().copy(title = "$title copy", createdAt = null, updatedAt = null)
 }
 
 data class Notebook(

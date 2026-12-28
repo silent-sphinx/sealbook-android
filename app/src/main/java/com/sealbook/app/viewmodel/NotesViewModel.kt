@@ -2,6 +2,7 @@ package com.sealbook.app.viewmodel
 
 import uniffi.sealbook_core.CorePayloadKind
 import com.sealbook.app.data.ArchiveRules
+import com.sealbook.app.data.TagRules
 import com.sealbook.app.data.trashIds
 import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
@@ -55,6 +56,8 @@ data class NotesUiState(
     /** The notebook in view, or [ALL_NOTEBOOKS] for every note at once. */
     val selectedNotebookId: String = ALL_NOTEBOOKS,
     val searchQuery: String = "",
+    /** The one tag the list is narrowed to, or null for all of them. */
+    val selectedTag: String? = null,
     /** The note open in the editor, by id, so a reload keeps the right one. */
     val openNoteId: String? = null,
     val draft: NoteDraft? = null,
@@ -64,6 +67,8 @@ data class NotesUiState(
     /** Why the server refused the open note's write, while it is still refused. */
     val refusal: String? = null,
     val sort: NoteSort = NoteSort.UPDATED,
+    /** The choice between cards and rows; [asCards] says where it applies. */
+    val grid: Boolean = false,
     /** Collapsed subtrees in the list, by note id. */
     val collapsed: Set<String> = emptySet(),
     val isLoading: Boolean = false,
@@ -104,8 +109,19 @@ data class NotesUiState(
             notes.filter { NoteSerialization.resolveNotebookId(it.notebookId) !in away }
         }
 
+    /** Every tag on the notes of the notebook or overview in view, for the filter row. */
+    val tags: List<String>
+        get() {
+            val inView = if (selectedNotebookId == ALL_NOTEBOOKS) {
+                overviewNotes
+            } else {
+                notes.filter { NoteSerialization.resolveNotebookId(it.notebookId) == selectedNotebookId }
+            }
+            return TagRules.byUse(inView.map { it.tags })
+        }
+
     /**
-     * The notes the list shows, after the notebook, search and pin filters. An
+     * The notes the list shows, after the notebook, tag and search filters. An
      * archived notebook can be opened from the archive, but a search never
      * reaches into it. A hidden notebook is left out of "All notes" but a search
      * still reaches it.
@@ -124,20 +140,48 @@ data class NotesUiState(
                 }
                 inScope &&
                     !(searching && notebookId in away) &&
+                    (selectedTag == null || TagRules.has(note.tags, selectedTag)) &&
                     NoteSerialization.noteMatches(note, searchQuery)
             }
         }
 
+    /** The list is narrowed to what a search or a tag matches. */
+    val filtered: Boolean get() = searchQuery.isNotBlank() || selectedTag != null
+
+    /** The notes are drawn as cards, which only a notebook's own list offers. */
+    val asCards: Boolean get() = grid && selectedNotebookId != ALL_NOTEBOOKS
+
+    /**
+     * The notebooks to show above the notes: the top-level ones in the overview,
+     * and in a notebook the ones directly inside it. An archived one shows only
+     * inside another. None show while the list is [filtered], which is about notes.
+     */
+    val notebookCards: List<Notebook>
+        get() {
+            if (filtered) return emptyList()
+            if (selectedNotebookId == ALL_NOTEBOOKS) {
+                val away = overviewAwayNotebookIds
+                return NotebookTree.build(notebooks).map { it.item }.filter { it.id !in away }
+            }
+            val away = awayNotebookIds
+            return NotebookTree.children(notebooks, selectedNotebookId)
+                .filter { it.id !in away || selectedNotebookId in away }
+        }
+
+    /** Where going back from the notebook in view leads: the one it is in, or every note. */
+    val notebookAbove: String
+        get() = NotebookTree.parent(notebooks, selectedNotebookId)?.id ?: ALL_NOTEBOOKS
+
     /**
      * The rows to draw.
      *
-     * A search flattens the tree: a match whose parent does not
+     * A search or a tag flattens the tree: a match whose parent does not
      * match would otherwise be hidden by its own ancestor being filtered out.
+     * Cards have no way to open a collapsed note, so they flatten it too.
      */
     val rows: List<NoteTree.Node>
         get() {
-            val filtered = searchQuery.isNotBlank()
-            if (filtered || selectedNotebookId == ALL_NOTEBOOKS) {
+            if (filtered || asCards || selectedNotebookId == ALL_NOTEBOOKS) {
                 return NoteSerialization.sortNotes(visibleNotes, sort).map {
                     NoteTree.Node(note = it, depth = 0, children = emptyList())
                 }
@@ -153,6 +197,10 @@ data class NotesUiState(
         }
         return out
     }
+
+    /** Drops a tag filter that no note in view carries any more. */
+    fun withoutLostTag(): NotesUiState =
+        if (selectedTag == null || TagRules.has(tags, selectedTag)) this else copy(selectedTag = null)
 
     val openNote: Note? get() = notes.firstOrNull { it.id == openNoteId }
 
@@ -172,7 +220,10 @@ class NotesViewModel(val session: Session) : ViewModel() {
     private val attachments by lazy { AttachmentClient(session) }
 
     private val _uiState = MutableStateFlow(
-        NotesUiState(sort = NoteSort.fromKey(ViewSelectionStore.loadChoice(session, ViewSelectionStore.NOTE_SORT))),
+        NotesUiState(
+            sort = NoteSort.fromKey(ViewSelectionStore.loadChoice(session, ViewSelectionStore.NOTE_SORT)),
+            grid = ViewSelectionStore.loadChoice(session, ViewSelectionStore.NOTE_GRID) == "grid",
+        ),
     )
     val uiState: StateFlow<NotesUiState> = _uiState.asStateFlow()
 
@@ -222,8 +273,19 @@ class NotesViewModel(val session: Session) : ViewModel() {
         ViewSelectionStore.saveChoice(session, ViewSelectionStore.NOTE_SORT, sort.key)
     }
 
+    fun setGrid(grid: Boolean) {
+        _uiState.update { it.copy(grid = grid) }
+        ViewSelectionStore.saveChoice(session, ViewSelectionStore.NOTE_GRID, if (grid) "grid" else "list")
+    }
+
     fun selectNotebook(notebookId: String) {
-        _uiState.update { it.copy(selectedNotebookId = notebookId) }
+        _uiState.update { it.copy(selectedNotebookId = notebookId, selectedTag = null) }
+    }
+
+    fun leaveNotebook() = selectNotebook(_uiState.value.notebookAbove)
+
+    fun selectTag(tag: String?) {
+        _uiState.update { it.copy(selectedTag = tag?.takeUnless { _ -> tag.equals(it.selectedTag, ignoreCase = true) }) }
     }
 
     fun toggleCollapsed(noteId: String) {
@@ -338,7 +400,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 // than leaving it on a note that no longer exists.
                 openNoteId = state.openNoteId.takeUnless { openRemoved },
                 draft = state.draft.takeUnless { openRemoved },
-            )
+            ).withoutLostTag()
         }
         rebaseOpenNote()
     }
@@ -479,7 +541,6 @@ class NotesViewModel(val session: Session) : ViewModel() {
      * several.
      */
     fun newNote(
-        parentId: String? = null,
         id: String = newUuid(),
         notebookId: String = _uiState.value.selectedNotebookId.takeIf { it != ALL_NOTEBOOKS }
             ?: DEFAULT_NOTEBOOK_ID,
@@ -493,7 +554,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
         _uiState.update {
             it.withHistory().copy(
                 openNoteId = id,
-                draft = NoteSerialization.emptyNoteDraft(notebookId).copy(parentId = parentId),
+                draft = NoteSerialization.emptyNoteDraft(notebookId),
                 errorMessage = null,
                 saveState = NoteSaveState.Clean,
             )
@@ -814,6 +875,23 @@ class NotesViewModel(val session: Session) : ViewModel() {
         }
     }
 
+    /** Copies a note beside the original. The notes under it are not copied. */
+    fun duplicateNote(note: Note) {
+        val payload = payloadOf(note.toDuplicate()) ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) { vault.put(newUuid(), NOTE_CONTENT_TYPE, payload) }
+                _uiState.update { it.copy(successMessage = "Note duplicated") }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to duplicate note"))
+                }
+            }
+        }
+    }
+
     fun moveToNotebook(note: Note, notebookId: String) {
         // The parent goes with the move only if it came too: a parent left in
         // the old notebook would read as no parent anyway, so it is cleared
@@ -830,13 +908,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
         payloadOf(draft)?.let { write(note.id, it) }
     }
 
-    fun reparent(note: Note, parentId: String?) {
-        if (!NoteTree.canReparent(_uiState.value.notes, note.id, parentId)) {
-            _uiState.update { it.copy(errorMessage = "A note cannot be moved inside itself.") }
-            return
-        }
-        val draft = note.toDraft().copy(parentId = parentId)
-        payloadOf(draft)?.let { write(note.id, it) }
+    /** Takes a note out of the one it sits under. */
+    fun moveToTopLevel(note: Note) {
+        payloadOf(note.toDraft().copy(parentId = null))?.let { write(note.id, it) }
     }
 
     /**
@@ -956,7 +1030,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
 
     fun setNotebookHideFromAll(notebookId: String, hide: Boolean) {
         val previous = _uiState.value.notebooks.firstOrNull { it.id == notebookId } ?: return
-        if (previous.hideFromAll == hide) return
+        if (previous.hideFromAll == hide || !NotebookTree.canToggleHidden(_uiState.value.notebooks, previous)) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {

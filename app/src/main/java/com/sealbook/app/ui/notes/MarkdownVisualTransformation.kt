@@ -11,6 +11,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.sealbook.app.data.note.MarkdownHighlight
 import com.sealbook.app.data.note.MarkdownHighlight.Kind
@@ -28,14 +29,16 @@ internal data class MarkdownPalette(
     val onAccent: Color,
 )
 
-/** The highlighter's spans for the latest text, shared by the styling and the block decoration. */
-internal class MarkdownSpanCache {
+/** The highlighter's spans for the latest text, shared by all that needs them. */
+internal class MarkdownSpanCache(
+    private val read: (String) -> List<MarkdownHighlight.Span> = { MarkdownHighlight.spans(it) },
+) {
     private var text: String? = null
     private var spans: List<MarkdownHighlight.Span> = emptyList()
 
     fun spans(source: String): List<MarkdownHighlight.Span> {
         if (source != text) {
-            spans = MarkdownHighlight.spans(source)
+            spans = read(source)
             text = source
         }
         return spans
@@ -82,6 +85,7 @@ internal class MarkdownVisualTransformation(
                 if (start == end) continue
                 val shown = active != null && start >= active.first && start <= active.last
                 spanStyle(span.kind, shown)?.let { addStyle(it, start, end) }
+                if (span.kind == Kind.TASK_DONE) addStyle(SpanStyle(letterSpacing = TICK_EXCESS), start + 1, start + 2)
             }
             for (range in found.ranges) {
                 val end = range.last + 1
@@ -125,7 +129,11 @@ internal class MarkdownVisualTransformation(
         Kind.MARKER -> if (shown) SpanStyle(color = palette.muted) else SpanStyle(fontSize = 0.sp, color = Color.Transparent)
     }
 
-    private companion object {
+    companion object {
+        /** What desktop leaves between two blocks. */
         val PARAGRAPH_GAP = 12.sp
+
+        /** How much wider an "x" is than the space in an open box, taken off so that ticked tasks line up with the others. */
+        private val TICK_EXCESS = (-0.265).em
     }
 }

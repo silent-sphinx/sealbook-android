@@ -44,6 +44,17 @@ class NotebookTreeTest {
     }
 
     @Test
+    fun `only a top-level notebook can be hidden from the overview`() {
+        val hidden = book("e", "a").copy(hideFromAll = true)
+        val orphan = book("f", "gone")
+        val all = books + hidden + orphan
+        assertEquals(
+            listOf("a", "d", "e", "f"),
+            all.filter { NotebookTree.canToggleHidden(all, it) }.map { it.id },
+        )
+    }
+
+    @Test
     fun `a parent loop reads as the top level rather than spinning`() {
         val loop = listOf(book("x", "y"), book("y", "x"))
         assertEquals(2, TaskTree.flatten(NotebookTree.build(loop)).size)

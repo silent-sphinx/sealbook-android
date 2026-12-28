@@ -2,30 +2,21 @@ package com.sealbook.app.ui.notes
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -41,7 +32,7 @@ import com.sealbook.app.ui.components.SealbookMoreAction
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
-import com.sealbook.app.ui.components.EmptyState
+import com.sealbook.app.ui.components.TagFilterRow
 import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.color
 import com.sealbook.app.ui.theme.*
@@ -92,7 +83,7 @@ fun NotesScreen(
             viewModel.openNote(note)
         } else if (photoTarget.blank && uiState.notebooks.isNotEmpty()) {
             // A note with nothing in it was never written, so it is started again.
-            viewModel.newNote(photoTarget.parentId, photoTarget.noteId, photoTarget.notebookId)
+            viewModel.newNote(photoTarget.noteId, photoTarget.notebookId)
         }
     }
 
@@ -114,6 +105,9 @@ fun NotesScreen(
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveUnsavedDraft() }
+
+    // The editor takes the list's place, so the list's scroll position has to outlast it.
+    val lists = rememberSaveableStateHolder()
 
     if (draft != null && openId != null) {
         BackHandler(onBack = viewModel::goBack)
@@ -166,8 +160,17 @@ fun NotesScreen(
         return
     }
 
-    val overview = uiState.selectedNotebookId == ALL_NOTEBOOKS && uiState.searchQuery.isBlank()
     val selectedNotebook = uiState.notebooks.firstOrNull { it.id == uiState.selectedNotebookId }
+    BackHandler(enabled = selectedNotebook != null, onBack = viewModel::leaveNotebook)
+    val counts = remember(uiState.notes) {
+        uiState.notes.groupingBy { NoteSerialization.resolveNotebookId(it.notebookId) }.eachCount()
+    }
+
+    val noteActions = NoteActions(
+        onDuplicate = viewModel::duplicateNote,
+        onMove = { moveTarget = it },
+        onDelete = { noteToDelete = it },
+    )
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -176,12 +179,17 @@ fun NotesScreen(
                 title = selectedNotebook?.name ?: "All notes",
                 busy = uiState.isLoading,
                 onTitleClick = { showNotebookSheet = true },
-                titleCount = selectedNotebook?.let { nb ->
-                    uiState.notes.count { NoteSerialization.resolveNotebookId(it.notebookId) == nb.id }
-                } ?: uiState.overviewNotes.size,
+                titleCount = selectedNotebook?.let { counts[it.id] ?: 0 } ?: uiState.overviewNotes.size,
+                onBack = viewModel::leaveNotebook.takeIf { selectedNotebook != null },
                 actions = {
-                    // The overview is always what changed last.
-                    if (!overview) NoteSortAction(uiState.sort, viewModel::setSort)
+                    if (selectedNotebook != null) {
+                        SealbookTopBarAction(
+                            icon = if (uiState.grid) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                            contentDescription = if (uiState.grid) "Show as a list" else "Show as a grid",
+                            onClick = { viewModel.setGrid(!uiState.grid) },
+                        )
+                    }
+                    NoteSortAction(uiState.sort, viewModel::setSort)
                     SealbookMoreAction { dismiss ->
                         SealbookMenuItem("Import and export") {
                             dismiss()
@@ -197,6 +205,10 @@ fun NotesScreen(
                         placeholder = "Search notes",
                         modifier = Modifier.padding(start = Space.Lg, end = Space.Lg, top = Space.Xs, bottom = 10.dp),
                     )
+                    val tags = remember(uiState.notes, uiState.notebooks, uiState.selectedNotebookId) { uiState.tags }
+                    if (tags.isNotEmpty()) {
+                        TagFilterRow(tags = tags, selected = uiState.selectedTag, onSelect = viewModel::selectTag)
+                    }
                 }
             }
         },
@@ -230,47 +242,15 @@ fun NotesScreen(
                 )
             }
 
-            val rows = remember(
-                uiState.notes,
-                uiState.searchQuery,
-                uiState.selectedNotebookId,
-                uiState.collapsed,
-                uiState.sort,
-            ) { uiState.rows }
-            if (overview && !(uiState.isLoading && uiState.notes.isEmpty())) {
-                NotesOverview(
-                    notebooks = uiState.liveNotebooks.filter { !it.hideFromAll },
-                    notes = uiState.overviewNotes,
+            lists.SaveableStateProvider(uiState.selectedNotebookId) {
+                NotesList(
+                    state = uiState,
+                    counts = counts,
                     onOpenNotebook = viewModel::selectNotebook,
                     onOpenNote = viewModel::openNote,
+                    onToggleCollapsed = viewModel::toggleCollapsed,
+                    noteActions = noteActions,
                 )
-            } else if (rows.isEmpty()) {
-                NotesEmptyState(
-                    searching = uiState.searchQuery.isNotBlank(),
-                    loading = uiState.isLoading,
-                )
-            } else {
-                LazyColumn(
-                    state = key(uiState.sort) { rememberLazyListState() },
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 92.dp),
-                ) {
-                    items(rows, key = { it.note.id }) { node ->
-                        NoteRow(
-                            node = node,
-                            notebooks = uiState.notebooks,
-                            sort = uiState.sort,
-                            showNotebook = uiState.selectedNotebookId == ALL_NOTEBOOKS,
-                            collapsed = node.note.id in uiState.collapsed,
-                            onOpen = { viewModel.openNote(node.note) },
-                            onToggleCollapsed = { viewModel.toggleCollapsed(node.note.id) },
-                            onAddChild = { viewModel.newNote(parentId = node.note.id) },
-                            onMove = { moveTarget = node.note },
-                            onDelete = { noteToDelete = node.note },
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft, modifier = Modifier.padding(horizontal = Space.Lg))
-                    }
-                }
             }
         }
     }
@@ -308,7 +288,7 @@ fun NotesScreen(
             notes = uiState.notes,
             notebooks = uiState.liveNotebooks,
             onMoveNotebook = { viewModel.moveToNotebook(note, it) },
-            onReparent = { viewModel.reparent(note, it) },
+            onMoveToTopLevel = { viewModel.moveToTopLevel(note) },
             onDismiss = { moveTarget = null },
         )
     }
@@ -344,144 +324,6 @@ private fun NoteSortAction(current: NoteSort, onSelect: (NoteSort) -> Unit) {
 }
 
 @Composable
-private fun NoteRow(
-    node: NoteTree.Node,
-    notebooks: List<Notebook>,
-    sort: NoteSort,
-    showNotebook: Boolean,
-    collapsed: Boolean,
-    onOpen: () -> Unit,
-    onToggleCollapsed: () -> Unit,
-    onAddChild: () -> Unit,
-    onMove: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    var showActions by remember { mutableStateOf(false) }
-    val note = node.note
-    val preview = remember(note.body) { NoteSerialization.notePreview(note.body) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            // Indented by depth, which is how the tree reads without a second
-            // pane to draw it in.
-            .heightIn(min = 56.dp)
-            .padding(start = (4 + node.depth * 16).dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (node.children.isNotEmpty()) {
-            IconButton(onClick = onToggleCollapsed) {
-                Icon(
-                    Icons.Default.ExpandMore,
-                    contentDescription = if (collapsed) "Expand" else "Collapse",
-                    tint = TextMuted,
-                    modifier = Modifier
-                        .size(17.dp)
-                        .rotate(if (collapsed) -90f else 0f),
-                )
-            }
-        } else {
-            Spacer(modifier = Modifier.width(26.dp))
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = note.title,
-                    color = TextPrimary,
-                    fontSize = FontSize.Body,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-            if (preview.isNotEmpty()) {
-                Text(
-                    text = preview,
-                    color = TextMuted,
-                    fontSize = FontSize.Caption,
-                    modifier = Modifier.padding(top = 2.dp),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (showNotebook) {
-                Row(modifier = Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(Color(NoteSerialization.notebookTone(notebooks, note.notebookId))),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = NoteSerialization.notebookNameById(notebooks, note.notebookId),
-                        color = TextMuted,
-                        fontSize = FontSize.Caption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        val created = sort == NoteSort.CREATED_NEWEST || sort == NoteSort.CREATED_OLDEST
-        rowDate(if (created) note.createdAt else note.updatedAt ?: note.createdAt)?.let {
-            Text(text = it, color = Faint, fontSize = FontSize.Caption, modifier = Modifier.padding(horizontal = 4.dp))
-        }
-
-        Box {
-            IconButton(onClick = { showActions = true }) {
-                Icon(
-                    Icons.Default.MoreVert,
-                    contentDescription = "Note actions",
-                    tint = TextMuted,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            DropdownMenu(
-                expanded = showActions,
-                onDismissRequest = { showActions = false },
-                containerColor = Elevated,
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Add note inside", color = TextPrimary, fontSize = FontSize.Body) },
-                    onClick = {
-                        showActions = false
-                        onAddChild()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Move", color = TextPrimary, fontSize = FontSize.Body) },
-                    onClick = {
-                        showActions = false
-                        onMove()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Delete", color = Danger, fontSize = FontSize.Body) },
-                    onClick = {
-                        showActions = false
-                        onDelete()
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun NotesEmptyState(searching: Boolean, loading: Boolean) {
-    EmptyState(
-        icon = Icons.AutoMirrored.Filled.StickyNote2,
-        title = if (searching) "No notes match that search." else "No notes yet.",
-        body = if (!searching) "Tap New note to write one." else null,
-        loading = loading,
-    )
-}
-
-@Composable
 internal fun NoteBanner(
     message: String,
     tone: Tone,
@@ -502,6 +344,3 @@ internal fun NoteBanner(
         }
     }
 }
-
-/** The row's date as the editor's header puts it, without the "Edited". */
-private fun rowDate(iso: String?): String? = editedLabel(iso)?.removePrefix("Edited ")

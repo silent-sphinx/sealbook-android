@@ -34,6 +34,13 @@ class NoteFindTest {
     }
 
     @Test
+    fun aCellThatStartsAsAnotherBlockIsFoundAsItReads() {
+        val segments = NoteSegments.split("| limit | step |\n| --- | --- |\n| > 5 | # 3 |")
+        assertEquals(listOf(Match(1, Cell(1, 0), 0..2)), NoteFind.matches(segments, "> 5"))
+        assertEquals(listOf(Match(1, Cell(1, 1), 0..2)), NoteFind.matches(segments, "# 3"))
+    }
+
+    @Test
     fun matchesDoNotOverlap() {
         assertEquals(listOf(0..1, 2..3), NoteFind.hits("aaaa", "aa"))
         assertEquals(listOf(2..2), NoteFind.hits("x\u0130y \u0130", "y"))
