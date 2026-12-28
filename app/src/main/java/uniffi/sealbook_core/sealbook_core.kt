@@ -100,7 +100,15 @@ internal open class ForeignBytes : Structure() {
     class ByValue : ForeignBytes(), Structure.ByValue
 }
 
-// Converter for `&[u8]` / `[ByRef] bytes` arguments.
+// Converter for `&[u8]` / `[ByRef] bytes` AND `&mut [u8]` / `[ByMutRef] bytes`
+// arguments.
+//
+// Both take the identical zero-copy path: a direct `ByteBuffer`'s native
+// address is handed to Rust as a borrow for the duration of the (synchronous)
+// call. For `&mut [u8]` arguments Rust may WRITE through this pointer, and the
+// writes land directly in the caller's `ByteBuffer` — there is no read-only
+// direct-buffer distinction at the JNA layer, so callers that pass a buffer
+// they expect to stay unmodified must not use a `&mut [u8]` function.
 //
 // Only `lower` is valid — zero-copy byte buffers only flow foreign -> Rust,
 // and only in argument position. `lift`, `read`, `write`, and
@@ -110,6 +118,7 @@ internal open class ForeignBytes : Structure() {
 //
 // The provided `ByteBuffer` MUST be direct — only direct buffers have a
 // stable native address that JNA can expose via `getDirectBufferPointer`.
+// Rust borrows [position, limit); position and limit are not changed.
 // The returned `ForeignBytes.ByValue` is only valid for the duration of
 // the FFI call; the Rust side treats it as a borrow.
 internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, ForeignBytes.ByValue> {
@@ -120,7 +129,8 @@ internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, Forei
         fb.len = remaining
         // Zero-length direct buffers: skip getDirectBufferPointer (platform-variable behavior)
         // and pass null. The Rust side treats (null, 0) as &[].
-        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)
+        // getDirectBufferPointer ignores position(), so offset the pointer by it.
+        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)?.share(value.position().toLong())
         return fb
     }
 
@@ -262,23 +272,71 @@ interface UniffiRustCallStatusErrorHandler<E> {
     fun lift(error_buf: RustBuffer.ByValue): E;
 }
 
+/**
+ * Reusable native memory for the `RustCallStatus` out-parameter of Kotlin -> Rust calls.
+ *
+ * Every FFI function that can fail takes a pointer to a `RustCallStatus`, which Rust writes to
+ * only when the call fails. Passing a `UniffiRustCallStatus` JNA `Structure` for it means
+ * allocating the Structure (and its nested `RustBuffer` and native `Memory`) on every call, and
+ * JNA copying it to and from native memory by reflection before and after the call. That costs
+ * far more than the call itself. Instead, FFI functions take the status as a plain `Pointer` to
+ * this buffer, and a `Structure` is only built when Rust reports an error.
+ *
+ * Rust expects the caller to have set the status to success before the call, and leaves it alone
+ * when the call succeeds. One buffer per thread is enough, even when a call re-enters Rust from a
+ * callback interface on the same thread, as long as whoever reads a failure also resets the
+ * buffer (`takeFailure`). The buffer is then all zeros at every moment except between Rust
+ * writing a failure and the caller reading it, so an inner call's failure can't become the
+ * result of the call it's nested in, and a successful call reads the zeros Rust left untouched.
+ *
+ * Thread safety: each thread has its own buffer (a `ThreadLocal`), and Rust only writes to the
+ * status during the call, on the calling thread, so a buffer is never shared between threads.
+ *
+ * @suppress
+ */
+internal object UniffiRustCallStatusBuffer {
+    private val size: Int = UniffiRustCallStatus().size()
+
+    // Not `ThreadLocal.withInitial`, which needs Android API level 26.
+    private val buffer = object : ThreadLocal<com.sun.jna.Memory>() {
+        override fun initialValue() = com.sun.jna.Memory(size.toLong()).also { it.clear() }
+    }
+
+    // get() is nullable on some platforms (Android) and not on others (JDK).
+    // `!!` ensures it works in both environments.
+    // `get()` never returns a null value since we implement `initialValue()`.
+    fun get(): Pointer = buffer.get()!!
+
+    /** Copy a failed call's status out for the error handlers and reset the buffer to success. */
+    fun takeFailure(buffer: Pointer): UniffiRustCallStatus {
+        val status = UniffiRustCallStatus()
+        status.pointer.write(0, buffer.getByteArray(0, size), 0, size)
+        status.read()
+        buffer.setByte(0, UNIFFI_CALL_SUCCESS)
+        return status
+    }
+}
+
 // Helpers for calling Rust
 // In practice we usually need to be synchronized to call this safely, so it doesn't
 // synchronize itself
 
 // Call a rust function that returns a Result<>.  Pass in the Error class companion that corresponds to the Err
-private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (UniffiRustCallStatus) -> U): U {
-    var status = UniffiRustCallStatus()
+//
+// `callback` receives a pointer to the `RustCallStatus` to pass to the FFI function.
+private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (Pointer) -> U): U {
+    val status = UniffiRustCallStatusBuffer.get()
     val return_value = callback(status)
-    uniffiCheckCallStatus(errorHandler, status)
+    // `code` is the first field, a single byte.
+    if (status.getByte(0) != UNIFFI_CALL_SUCCESS) {
+        uniffiHandleCallError(errorHandler, UniffiRustCallStatusBuffer.takeFailure(status))
+    }
     return return_value
 }
 
-// Check UniffiRustCallStatus and throw an error if the call wasn't successful
-private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus) {
-    if (status.isSuccess()) {
-        return
-    } else if (status.isError()) {
+// Throw the exception for a failed call's UniffiRustCallStatus
+private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
+    if (status.isError()) {
         throw errorHandler.lift(status.error_buf)
     } else if (status.isPanic()) {
         // when the rust code sees a panic, it tries to construct a rustbuffer
@@ -290,7 +348,7 @@ private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustC
             throw InternalException("Rust panic")
         }
     } else {
-        throw InternalException("Unknown rust call status: $status.code")
+        throw InternalException("Unknown rust call status: ${status.code}")
     }
 }
 
@@ -307,7 +365,7 @@ object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<In
 }
 
 // Call a rust function that returns a plain value
-private inline fun <U> uniffiRustCall(callback: (UniffiRustCallStatus) -> U): U {
+private inline fun <U> uniffiRustCall(callback: (Pointer) -> U): U {
     return uniffiRustCallWithError(UniffiNullRustCallStatusErrorHandler, callback)
 }
 
@@ -318,7 +376,7 @@ internal inline fun<T> uniffiTraitInterfaceCall(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
         callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
         callStatus.error_buf = FfiConverterString.lower(err)
@@ -333,7 +391,7 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         if (e is E) {
             callStatus.code = UNIFFI_CALL_ERROR
             callStatus.error_buf = lowerError(e)
@@ -1331,669 +1389,670 @@ internal object UniffiLib {
 
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "sealbook_core"))
+        uniffiEnsureInitialized()
         
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_sealbook_core_fn_clone_smsbackupreader(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_clone_smsbackupreader(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_free_smsbackupreader(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_free_smsbackupreader(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_constructor_smsbackupreader_new(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_constructor_smsbackupreader_new(uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_method_smsbackupreader_feed(`ptr`: Long,`chunk`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_method_smsbackupreader_feed(`ptr`: Long,`chunk`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_method_smsbackupreader_finish(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_method_smsbackupreader_finish(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_clone_contactsearchindex(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_clone_contactsearchindex(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_free_contactsearchindex(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_free_contactsearchindex(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_constructor_contactsearchindex_new(`sources`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_constructor_contactsearchindex_new(`sources`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_method_contactsearchindex_search(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_method_contactsearchindex_search(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_clone_vaultsearchindex(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_clone_vaultsearchindex(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_free_vaultsearchindex(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_free_vaultsearchindex(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_constructor_vaultsearchindex_new(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,`sources`: RustBuffer.ByValue,`containers`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_constructor_vaultsearchindex_new(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,`sources`: RustBuffer.ByValue,`containers`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_method_vaultsearchindex_search(`ptr`: Long,`query`: RustBuffer.ByValue,`perKind`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_method_vaultsearchindex_search(`ptr`: Long,`query`: RustBuffer.ByValue,`perKind`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_core_build(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_core_build(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_account_export_filename(`username`: RustBuffer.ByValue,`day`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_account_export_filename(`username`: RustBuffer.ByValue,`day`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_account_export_parse(`document`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_account_export_parse(`document`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_account_export_write(`account`: RustBuffer.ByValue,`objects`: RustBuffer.ByValue,`unreadable`: Int,`exportedAt`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_account_export_write(`account`: RustBuffer.ByValue,`objects`: RustBuffer.ByValue,`unreadable`: Int,`exportedAt`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_limits(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_limits(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_challenge_request(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_challenge_request(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_chunk_digest(`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_chunk_digest(`plaintext`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_chunk_nonce(`header`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_chunk_nonce(`header`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_chunk_path(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_chunk_path(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_commit_accept(`attachmentId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_commit_accept(`attachmentId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_func_attachment_commit_request(`state`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_commit_request(`state`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_content_hash(`digests`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_content_hash(`digests`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_create_accept(`plan`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_create_accept(`plan`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_func_attachment_create_request(`state`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_create_request(`state`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_delete_request(`state`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_delete_request(`state`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_meta_accept(`attachmentId`: RustBuffer.ByValue,`chunkCount`: Int,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_meta_accept(`attachmentId`: RustBuffer.ByValue,`chunkCount`: Int,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_meta_request(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_meta_request(`collectionId`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_plan(`byteSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_plan(`byteSize`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_ranges(`plan`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_ranges(`plan`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_read_len(`attachmentId`: RustBuffer.ByValue,`byteSize`: Long,`decryptedLen`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_read_len(`attachmentId`: RustBuffer.ByValue,`byteSize`: Long,`decryptedLen`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_func_attachment_received_chunks(`attachmentId`: RustBuffer.ByValue,`chunkCount`: Int,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_received_chunks(`attachmentId`: RustBuffer.ByValue,`chunkCount`: Int,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_references(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_references(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_sweep_orphans(`rows`: RustBuffer.ByValue,`referenced`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_sweep_orphans(`rows`: RustBuffer.ByValue,`referenced`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_sweep_page(`cursor`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_sweep_page(`cursor`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_sweep_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_sweep_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_sweep_start(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_sweep_start(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_upload_header(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_upload_header(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_upload_secret(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_upload_secret(`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_verify(`attachmentId`: RustBuffer.ByValue,`expectedHashB64`: RustBuffer.ByValue,`digests`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_verify(`attachmentId`: RustBuffer.ByValue,`expectedHashB64`: RustBuffer.ByValue,`digests`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_func_file_attachment_plan(`byteSize`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_file_attachment_plan(`byteSize`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_open_attachment_chunk(`keyB64`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`index`: Int,`chunkCount`: Int,`nonceB64`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_open_attachment_chunk(`keyB64`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`index`: Int,`chunkCount`: Int,`nonceB64`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_seal_attachment_chunk(`keyB64`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`index`: Int,`chunkCount`: Int,`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_seal_attachment_chunk(`keyB64`: RustBuffer.ByValue,`attachmentId`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`index`: Int,`chunkCount`: Int,`plaintext`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_account_challenge_request(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_account_challenge_request(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_change_password_request(`state`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_change_password_request(`state`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_change_username_request(`state`: RustBuffer.ByValue,`newUsername`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_change_username_request(`state`: RustBuffer.ByValue,`newUsername`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_delete_account_request(`state`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_delete_account_request(`state`: RustBuffer.ByValue,`challengeBody`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_login_accept(`state`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_login_accept(`state`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_login_challenge_request(`username`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_login_challenge_request(`username`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_login_finish_request(`state`: RustBuffer.ByValue,`opaqueStateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_login_finish_request(`state`: RustBuffer.ByValue,`opaqueStateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`challengeB64`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_login_start_request(`state`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_login_start_request(`state`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_new_device(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_new_device(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_new_registration(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_new_registration(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_normalize_phrase(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_normalize_phrase(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_normalize_username(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_normalize_username(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_opaque_login_start(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_opaque_login_start(`password`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_opaque_register_start(`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_opaque_register_start(`password`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_opaque_register_upload(`stateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`responseB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_opaque_register_upload(`stateB64`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`responseB64`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_password_change_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_password_change_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_password_change_start_request(`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_password_change_start_request(`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_recover_accept(`server`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`recovering`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_recover_accept(`server`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`recovering`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_recover_finish_request(`username`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_recover_finish_request(`username`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`started`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_recover_start_accept(`phrase`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_recover_start_accept(`phrase`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_recover_start_request(`username`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_recover_start_request(`username`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_register_accept(`server`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`identity`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_register_accept(`server`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`identity`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_register_finish_request(`username`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`identity`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_register_finish_request(`username`: RustBuffer.ByValue,`uploadB64`: RustBuffer.ByValue,`identity`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_register_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_register_start_accept(`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_register_start_request(`username`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_register_start_request(`username`: RustBuffer.ByValue,`opaqueRequestB64`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_write_batches(`payloadLengths`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_write_batches(`payloadLengths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_export(`bookmarks`: RustBuffer.ByValue,`collections`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_export(`bookmarks`: RustBuffer.ByValue,`collections`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_export_html(`bookmarks`: RustBuffer.ByValue,`collections`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_export_html(`bookmarks`: RustBuffer.ByValue,`collections`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_import(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_import(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_import_folders(`import`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_import_folders(`import`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_import_plan(`import`: RustBuffer.ByValue,`existing`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_import_plan(`import`: RustBuffer.ByValue,`existing`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_import_with_folder(`options`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_import_with_folder(`options`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_collection_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_collection_name_by_id(`collections`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_name_by_id(`collections`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_collection_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_collection_tone(`collections`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_tone(`collections`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_collection_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_collection_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_bookmark_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_bookmark_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_default_bookmark_collection_id(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_default_bookmark_collection_id(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_normalize_tags(`tags`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_normalize_tags(`tags`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_normalize_url(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_normalize_url(`url`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_resolve_collection_id(`collectionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_resolve_collection_id(`collectionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_alert_label(`minutesBefore`: Int,`allDay`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_alert_label(`minutesBefore`: Int,`allDay`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_alert_presets(`allDay`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_alert_presets(`allDay`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_alert_retimed(`minutesBefore`: Int,`allDay`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_alert_retimed(`minutesBefore`: Int,`allDay`: Byte,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_sealbook_core_fn_func_calendar_event_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_calendar_event_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_calendar_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_calendar_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_calendar_name_by_id(`calendars`: RustBuffer.ByValue,`calendarId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_calendar_name_by_id(`calendars`: RustBuffer.ByValue,`calendarId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_calendar_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_calendar_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_calendar_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_calendar_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_default_calendar_id(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_default_calendar_id(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_event_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_event_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_event_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_event_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_collection_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_collection_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_collection_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_collection_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_conversation_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_conversation_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_conversation_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_conversation_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_conversation_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_conversation_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_media_root_id(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_media_root_id(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_media_tree(`conversations`: RustBuffer.ByValue,`parts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_media_tree(`conversations`: RustBuffer.ByValue,`parts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_part_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_part_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_part_page_start(`parts`: RustBuffer.ByValue,`from`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_part_page_start(`parts`: RustBuffer.ByValue,`from`: Int,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_sealbook_core_fn_func_chat_part_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_part_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_part_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_part_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_platform_value(`typed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_platform_value(`typed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_thread_order(`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_thread_order(`messages`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_transcript_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_transcript_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_transcript_write(`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_transcript_write(`messages`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_default_chat_collection_id(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_default_chat_collection_id(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_csv_headers(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_csv_headers(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_csv_parse(`text`: RustBuffer.ByValue,`mapping`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`dayFirst`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_csv_parse(`text`: RustBuffer.ByValue,`mapping`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`dayFirst`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_import_merge(`existing`: RustBuffer.ByValue,`archived`: RustBuffer.ByValue,`incoming`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_import_merge(`existing`: RustBuffer.ByValue,`archived`: RustBuffer.ByValue,`incoming`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_split_parts(`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_split_parts(`messages`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_instagram_parse(`threads`: RustBuffer.ByValue,`profile`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_instagram_parse(`threads`: RustBuffer.ByValue,`profile`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_sms_conversations(`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_sms_conversations(`messages`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_telegram_parse(`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_telegram_parse(`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_whatsapp_parse(`text`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`dayFirst`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_whatsapp_parse(`text`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`dayFirst`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_hide_repeats(`thread`: RustBuffer.ByValue,`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_hide_repeats(`thread`: RustBuffer.ByValue,`messages`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_people_matches(`kept`: RustBuffer.ByValue,`other`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_people_matches(`kept`: RustBuffer.ByValue,`other`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_seq_source(`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_seq_source(`seq`: Long,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_sealbook_core_fn_func_chat_thread_messages(`thread`: RustBuffer.ByValue,`source`: Int,`messages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_thread_messages(`thread`: RustBuffer.ByValue,`source`: Int,`messages`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_threads(`conversations`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_threads(`conversations`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_dates_between(`contacts`: RustBuffer.ByValue,`first`: RustBuffer.ByValue,`last`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_dates_between(`contacts`: RustBuffer.ByValue,`first`: RustBuffer.ByValue,`last`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contacts_import(`filename`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contacts_import(`filename`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_json_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_json_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_chat_contact_matches(`participants`: RustBuffer.ByValue,`contacts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_chat_contact_matches(`participants`: RustBuffer.ByValue,`contacts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_duplicates(`contacts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_duplicates(`contacts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_import_matches(`existing`: RustBuffer.ByValue,`incoming`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_import_matches(`existing`: RustBuffer.ByValue,`incoming`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_merge(`primary`: RustBuffer.ByValue,`other`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_merge(`primary`: RustBuffer.ByValue,`other`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_relink_payload(`contentType`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`payload`: RustBuffer.ByValue,`from`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_relink_payload(`contentType`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`payload`: RustBuffer.ByValue,`from`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_address_book_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_address_book_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_address_book_name_by_id(`books`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_address_book_name_by_id(`books`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_address_book_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_address_book_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_address_book_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_address_book_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_address_book_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_address_book_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_profile_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_profile_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_profile_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_profile_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_profile_write(`profile`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_profile_write(`profile`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_contact_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_contact_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_default_address_book_id(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_default_address_book_id(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_resolve_address_book_id(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_resolve_address_book_id(`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_csv_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_csv_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_csv_write(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_csv_write(`contacts`: RustBuffer.ByValue,`books`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_android_model_name(`manufacturer`: RustBuffer.ByValue,`model`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_android_model_name(`manufacturer`: RustBuffer.ByValue,`model`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_device_default_name(`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_device_default_name(`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_device_entries(`roster`: RustBuffer.ByValue,`labels`: RustBuffer.ByValue,`current`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_device_entries(`roster`: RustBuffer.ByValue,`labels`: RustBuffer.ByValue,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_device_kind_label(`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_device_kind_label(`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_device_label_ensure(`labels`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_device_label_ensure(`labels`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_device_label_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_device_label_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_device_label_rename(`labels`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_device_label_rename(`labels`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_normalize_device_name(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_normalize_device_name(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_stale_device_labels(`roster`: RustBuffer.ByValue,`labels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_stale_device_labels(`roster`: RustBuffer.ByValue,`labels`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_default_drive_folder_id(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_default_drive_folder_id(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_drive_file_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_drive_file_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_drive_file_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_drive_file_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_drive_file_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_drive_file_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_drive_folder_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_drive_folder_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_drive_folder_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_drive_folder_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_drive_folder_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_drive_folder_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_resolve_drive_folder_id(`folderId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_resolve_drive_folder_id(`folderId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_drive_give_back(`items`: RustBuffer.ByValue,`renamed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_drive_give_back(`items`: RustBuffer.ByValue,`renamed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_drive_keep_apart(`drive`: RustBuffer.ByValue,`arriving`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_drive_keep_apart(`drive`: RustBuffer.ByValue,`arriving`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_free_file_name(`name`: RustBuffer.ByValue,`taken`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_free_file_name(`name`: RustBuffer.ByValue,`taken`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_is_numbered_file_name(`candidate`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_is_numbered_file_name(`candidate`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_sealbook_core_fn_func_safe_file_name(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_safe_file_name(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_file_kind_label(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_file_kind_label(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_file_opens_as_program(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_file_opens_as_program(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_sealbook_core_fn_func_file_runs_programs(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_file_runs_programs(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_sealbook_core_fn_func_flush_batch_len(`writes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_flush_batch_len(`writes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_sealbook_core_fn_func_flush_failure(`status`: Short,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_flush_failure(`status`: Short,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_flush_plan(`outbox`: RustBuffer.ByValue,`vault`: RustBuffer.ByValue,`date`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_flush_plan(`outbox`: RustBuffer.ByValue,`vault`: RustBuffer.ByValue,`date`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_write_guard(`writes`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`attempt`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_write_guard(`writes`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`attempt`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_ics_parse(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_ics_parse(`input`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_ics_write(`events`: RustBuffer.ByValue,`calendarName`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_ics_write(`events`: RustBuffer.ByValue,`calendarName`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_accept_manifest_seq(`current`: Long,`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_accept_manifest_seq(`current`: Long,`seq`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_func_manifest_accept(`context`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_accept(`context`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_apply(`held`: RustBuffer.ByValue,`written`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_apply(`held`: RustBuffer.ByValue,`written`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_buckets_accept(`context`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_buckets_accept(`context`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_buckets_from_whole(`plan`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_buckets_from_whole(`plan`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_buckets_request(`context`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_buckets_request(`context`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_entry_for(`id`: RustBuffer.ByValue,`revision`: Long,`tombstone`: Byte,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_entry_for(`id`: RustBuffer.ByValue,`revision`: Long,`tombstone`: Byte,`nonceB64`: RustBuffer.ByValue,`ciphertextB64`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_request(`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_request(`context`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_sign(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_sign_root(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,`applied`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_sign_root(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`plan`: RustBuffer.ByValue,`applied`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_signer(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_signer(`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_manifest_verify(`context`: RustBuffer.ByValue,`manifestJson`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_manifest_verify(`context`: RustBuffer.ByValue,`manifestJson`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_repair_pipe_tables(`source`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_repair_pipe_tables(`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_merge_payload(`contentType`: RustBuffer.ByValue,`base`: RustBuffer.ByValue,`local`: RustBuffer.ByValue,`remote`: RustBuffer.ByValue,`date`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_merge_payload(`contentType`: RustBuffer.ByValue,`base`: RustBuffer.ByValue,`local`: RustBuffer.ByValue,`remote`: RustBuffer.ByValue,`date`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_attachment_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_attachment_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_auth_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_auth_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_collection_busy_message(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_collection_busy_message(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_key_mismatch_message(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_key_mismatch_message(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_legacy_key_material_message(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_legacy_key_material_message(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_recovery_pending_message(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_recovery_pending_message(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_roster_too_old_message(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_roster_too_old_message(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_rotation_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_rotation_message(`refusal`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_upgrade_pending_message(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_upgrade_pending_message(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_wrong_collection_key_message(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_wrong_collection_key_message(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_default_notebook_id(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_default_notebook_id(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_note_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_note_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_note_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_note_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_note_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_note_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notebook_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notebook_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notebook_name_by_id(`notebooks`: RustBuffer.ByValue,`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notebook_name_by_id(`notebooks`: RustBuffer.ByValue,`notebookId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notebook_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notebook_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notebook_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notebook_tone(`id`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`archived`: Byte,`hideFromAll`: Byte,`previousRaw`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notebook_write(`name`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`archived`: Byte,`hideFromAll`: Byte,`previousRaw`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_resolve_notebook_id(`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_resolve_notebook_id(`notebookId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notes_import(`filename`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`notebookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notes_import(`filename`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`notebookId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notes_write_json(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,`exportedAt`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notes_write_json(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,`exportedAt`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_notes_write_markdown(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_notes_write_markdown(`notes`: RustBuffer.ByValue,`notebooks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_local_vault_apply(`vault`: RustBuffer.ByValue,`rows`: RustBuffer.ByValue,`latestRevision`: Long,`keyEpoch`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_local_vault_apply(`vault`: RustBuffer.ByValue,`rows`: RustBuffer.ByValue,`latestRevision`: Long,`keyEpoch`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_local_vault_read(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_local_vault_read(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_local_vault_write(`vault`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_local_vault_write(`vault`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_local_view(`vault`: RustBuffer.ByValue,`outbox`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_local_view(`vault`: RustBuffer.ByValue,`outbox`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_outbox_fail(`outbox`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_outbox_fail(`outbox`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,`reason`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_outbox_push(`outbox`: RustBuffer.ByValue,`write`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_outbox_push(`outbox`: RustBuffer.ByValue,`write`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_outbox_read(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_outbox_read(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_outbox_settle(`outbox`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_outbox_settle(`outbox`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_outbox_settle_sent(`current`: RustBuffer.ByValue,`planned`: RustBuffer.ByValue,`vault`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_outbox_settle_sent(`current`: RustBuffer.ByValue,`planned`: RustBuffer.ByValue,`vault`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_outbox_write(`outbox`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_outbox_write(`outbox`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_order_bookmarks(`items`: RustBuffer.ByValue,`sort`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_order_bookmarks(`items`: RustBuffer.ByValue,`sort`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_order_by_name(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_order_by_name(`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_order_by_recency(`items`: RustBuffer.ByValue,`pinnedFirst`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_order_by_recency(`items`: RustBuffer.ByValue,`pinnedFirst`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_order_containers(`defaultId`: RustBuffer.ByValue,`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_order_containers(`defaultId`: RustBuffer.ByValue,`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_approve(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`response`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`manifestSeq`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_approve(`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`response`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`manifestSeq`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_approve_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_approve_path(`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_approve_poll(`status`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_approve_poll(`status`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_cancel_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_cancel_path(`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_confirm(`state`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_confirm(`state`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_confirm_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_confirm_path(`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_finish(`state`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_finish(`state`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`pairId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_join_accept(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_join_accept(`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_join_poll(`status`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_join_poll(`status`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_lookup_path(`typed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_lookup_path(`typed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_path(`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_preview(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`response`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_preview(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`response`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_respond(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`typed`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_respond(`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`verified`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`typed`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_respond_path(`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_respond_path(`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pair_start(`username`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pair_start(`username`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,`mldsaSeedB64`: RustBuffer.ByValue,`ed25519SkB64`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_container_key(`contentType`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_container_key(`contentType`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_payload_kind(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_payload_kind(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_payload_upgrade(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_payload_upgrade(`contentType`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_is_calendar_day(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_is_calendar_day(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_sealbook_core_fn_func_recurrence_days(`anchor`: RustBuffer.ByValue,`rule`: RustBuffer.ByValue,`from`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_recurrence_days(`anchor`: RustBuffer.ByValue,`rule`: RustBuffer.ByValue,`from`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_recurrence_next(`anchor`: RustBuffer.ByValue,`rule`: RustBuffer.ByValue,`after`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_recurrence_next(`anchor`: RustBuffer.ByValue,`rule`: RustBuffer.ByValue,`after`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_pin_roster(`context`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_pin_roster(`context`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_read_roster(`rosterJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_read_roster(`rosterJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_roster_accept(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_roster_accept(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_roster_accept_key(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`legacyWrap`: Byte,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_roster_accept_key(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`keyEpoch`: Long,`legacyWrap`: Byte,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_roster_accept_sealed(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`rosterJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_roster_accept_sealed(`context`: RustBuffer.ByValue,`ckB64`: RustBuffer.ByValue,`rosterJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_roster_answers_for(`cached`: RustBuffer.ByValue,`keyEpoch`: RustBuffer.ByValue,`signer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_roster_answers_for(`cached`: RustBuffer.ByValue,`keyEpoch`: RustBuffer.ByValue,`signer`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_sealbook_core_fn_func_roster_request(`context`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_roster_request(`context`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_reseal_row(`oldCkB64`: RustBuffer.ByValue,`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_reseal_row(`oldCkB64`: RustBuffer.ByValue,`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_reseal_row_upgrading(`oldCkB64`: RustBuffer.ByValue,`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_reseal_row_upgrading(`oldCkB64`: RustBuffer.ByValue,`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_rotation_entries(`plan`: RustBuffer.ByValue,`resealed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_rotation_entries(`plan`: RustBuffer.ByValue,`resealed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_rotation_plan(`ckB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_rotation_plan(`ckB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,`rows`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_rotation_recipients(`selfDeviceId`: RustBuffer.ByValue,`revokeDeviceIds`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_rotation_recipients(`selfDeviceId`: RustBuffer.ByValue,`revokeDeviceIds`: RustBuffer.ByValue,`devices`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_rotation_wraps(`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`newKeyEpoch`: Long,`recipients`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_rotation_wraps(`newCkB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`newKeyEpoch`: Long,`recipients`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_account_settings_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_account_settings_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_can_disable_feature(`settings`: RustBuffer.ByValue,`feature`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_can_disable_feature(`settings`: RustBuffer.ByValue,`feature`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_sealbook_core_fn_func_default_account_settings(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_default_account_settings(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_normalize_display_name(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_normalize_display_name(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_settings_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_settings_parse(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_settings_with_feature(`settings`: RustBuffer.ByValue,`feature`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_settings_with_feature(`settings`: RustBuffer.ByValue,`feature`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_settings_write(`draft`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_settings_write(`draft`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_password_strength(`password`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_password_strength(`password`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_changes_page_read(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_changes_page_read(`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_changes_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_changes_request(`collectionId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_check_rows_against_entries(`rows`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_check_rows_against_entries(`rows`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_latest_revisions(`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_latest_revisions(`rows`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_open_row(`ckB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_open_row(`ckB64`: RustBuffer.ByValue,`collectionId`: RustBuffer.ByValue,`row`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_require_key_epoch(`expected`: Long,`held`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_require_key_epoch(`expected`: Long,`held`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sealbook_core_fn_func_unreadable_rows(`outcomes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_unreadable_rows(`outcomes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_func_walk_page(`cursor`: RustBuffer.ByValue,`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_walk_page(`cursor`: RustBuffer.ByValue,`page`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_walk_start(`after`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_walk_start(`after`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_order_tasks(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_order_tasks(`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_agenda(`items`: RustBuffer.ByValue,`nowLocal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_agenda(`items`: RustBuffer.ByValue,`nowLocal`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_can_move(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_can_move(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_sealbook_core_fn_func_task_complete(`task`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,`clock`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_complete(`task`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,`clock`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_export(`tasks`: RustBuffer.ByValue,`lists`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_export(`tasks`: RustBuffer.ByValue,`lists`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_import(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_import(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_list_can_move(`lists`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_list_can_move(`lists`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_sealbook_core_fn_func_task_list_move_plan(`lists`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_list_move_plan(`lists`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_list_remove_plan(`lists`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_list_remove_plan(`lists`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_move_plan(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_move_plan(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_relist_plan(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`taskListId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_relist_plan(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`taskListId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_remove_plan(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_remove_plan(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_reopen(`task`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_reopen(`task`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_subtree(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_subtree(`tasks`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_default_task_list_id(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_default_task_list_id(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_normalize_due_date(`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_normalize_due_date(`value`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_resolve_task_list_id(`taskListId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_resolve_task_list_id(`taskListId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_list_keys(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_list_keys(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_list_name_by_id(`lists`: RustBuffer.ByValue,`taskListId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_list_name_by_id(`lists`: RustBuffer.ByValue,`taskListId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_list_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_list_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_list_tone(`lists`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_list_tone(`lists`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_list_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_list_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_parse(`id`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_task_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_task_write(`draft`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_trash_expired(`nodes`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_trash_expired(`nodes`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_trash_hidden(`nodes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_trash_hidden(`nodes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_trash_node(`id`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_trash_node(`id`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_trash_purge_plan(`nodes`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_trash_purge_plan(`nodes`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_trash_restore_plan(`nodes`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_trash_restore_plan(`nodes`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_trash_restore_write(`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,`rehome`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_trash_restore_write(`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,`rehome`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_trash_retention_days(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_trash_retention_days(uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sealbook_core_fn_func_trash_roots(`nodes`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_trash_roots(`nodes`: RustBuffer.ByValue,`nowSecs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_trash_write(`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_trash_write(`kind`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,`now`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_ancestor_ids(`items`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_ancestor_ids(`items`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_may_reparent(`items`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_may_reparent(`items`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`parentId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_sealbook_core_fn_func_resolved_parents(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_resolved_parents(`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_subtree_ids(`items`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_subtree_ids(`items`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_vcard_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_vcard_import(`text`: RustBuffer.ByValue,`addressBookId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sealbook_core_fn_func_vcard_write(`contacts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_sealbook_core_fn_func_vcard_write(`contacts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_sealbook_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_sealbook_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun ffi_sealbook_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun ffi_sealbook_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sealbook_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2001,7 +2060,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_u8(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_sealbook_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2009,7 +2068,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_i8(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun ffi_sealbook_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2017,7 +2076,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_u16(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_sealbook_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2025,7 +2084,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_i16(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: Pointer, 
     ): Short
     external fun ffi_sealbook_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2033,7 +2092,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_u32(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_sealbook_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2041,7 +2100,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_i32(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun ffi_sealbook_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2049,7 +2108,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_u64(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun ffi_sealbook_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2057,7 +2116,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_i64(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun ffi_sealbook_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2065,7 +2124,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_f32(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: Pointer, 
     ): Float
     external fun ffi_sealbook_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2073,7 +2132,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_f64(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: Pointer, 
     ): Double
     external fun ffi_sealbook_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2081,7 +2140,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_rust_buffer(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sealbook_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -2089,7 +2148,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_sealbook_core_rust_future_free_void(`handle`: Long,
     ): Unit
-    external fun ffi_sealbook_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun ffi_sealbook_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
 
         
@@ -2097,7 +2156,7 @@ internal object UniffiLib {
 
 private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     // Get the bindings contract version from our ComponentInterface
-    val bindings_contract_version = 30
+    val bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     val scaffolding_contract_version = lib.ffi_sealbook_core_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
@@ -2106,964 +2165,964 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_sealbook_core_checksum_func_core_build() and 0xFFFF) != 45042) {
+    if ((lib.uniffi_sealbook_core_checksum_func_core_build() and 0xFFFF) != 5187) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_account_export_filename() and 0xFFFF) != 24070) {
+    if ((lib.uniffi_sealbook_core_checksum_func_account_export_filename() and 0xFFFF) != 51710) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_account_export_parse() and 0xFFFF) != 4364) {
+    if ((lib.uniffi_sealbook_core_checksum_func_account_export_parse() and 0xFFFF) != 46299) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_account_export_write() and 0xFFFF) != 5778) {
+    if ((lib.uniffi_sealbook_core_checksum_func_account_export_write() and 0xFFFF) != 21495) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_limits() and 0xFFFF) != 21168) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_limits() and 0xFFFF) != 49564) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_challenge_request() and 0xFFFF) != 13629) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_challenge_request() and 0xFFFF) != 20871) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_digest() and 0xFFFF) != 21420) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_digest() and 0xFFFF) != 46328) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_nonce() and 0xFFFF) != 32592) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_nonce() and 0xFFFF) != 22100) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_path() and 0xFFFF) != 41773) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_chunk_path() and 0xFFFF) != 22769) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_commit_accept() and 0xFFFF) != 40111) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_commit_accept() and 0xFFFF) != 1354) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_commit_request() and 0xFFFF) != 4456) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_commit_request() and 0xFFFF) != 26128) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_content_hash() and 0xFFFF) != 29264) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_content_hash() and 0xFFFF) != 60914) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_create_accept() and 0xFFFF) != 21882) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_create_accept() and 0xFFFF) != 60112) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_create_request() and 0xFFFF) != 10504) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_create_request() and 0xFFFF) != 22367) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_delete_request() and 0xFFFF) != 39442) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_delete_request() and 0xFFFF) != 52818) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_meta_accept() and 0xFFFF) != 55544) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_meta_accept() and 0xFFFF) != 22096) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_meta_request() and 0xFFFF) != 55404) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_meta_request() and 0xFFFF) != 24745) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_plan() and 0xFFFF) != 18066) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_plan() and 0xFFFF) != 26091) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_ranges() and 0xFFFF) != 64373) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_ranges() and 0xFFFF) != 49007) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_read_len() and 0xFFFF) != 28440) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_read_len() and 0xFFFF) != 60946) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_received_chunks() and 0xFFFF) != 51950) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_received_chunks() and 0xFFFF) != 58407) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_references() and 0xFFFF) != 37633) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_references() and 0xFFFF) != 51619) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_orphans() and 0xFFFF) != 22456) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_orphans() and 0xFFFF) != 40585) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_page() and 0xFFFF) != 43519) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_page() and 0xFFFF) != 11928) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_request() and 0xFFFF) != 6469) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_request() and 0xFFFF) != 56327) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_start() and 0xFFFF) != 8537) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_sweep_start() and 0xFFFF) != 15319) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_upload_header() and 0xFFFF) != 11418) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_upload_header() and 0xFFFF) != 10992) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_upload_secret() and 0xFFFF) != 8713) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_upload_secret() and 0xFFFF) != 65416) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_verify() and 0xFFFF) != 17615) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_verify() and 0xFFFF) != 5239) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_file_attachment_plan() and 0xFFFF) != 36065) {
+    if ((lib.uniffi_sealbook_core_checksum_func_file_attachment_plan() and 0xFFFF) != 60919) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_open_attachment_chunk() and 0xFFFF) != 527) {
+    if ((lib.uniffi_sealbook_core_checksum_func_open_attachment_chunk() and 0xFFFF) != 1714) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_seal_attachment_chunk() and 0xFFFF) != 53258) {
+    if ((lib.uniffi_sealbook_core_checksum_func_seal_attachment_chunk() and 0xFFFF) != 22034) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_account_challenge_request() and 0xFFFF) != 49636) {
+    if ((lib.uniffi_sealbook_core_checksum_func_account_challenge_request() and 0xFFFF) != 25240) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_change_password_request() and 0xFFFF) != 21742) {
+    if ((lib.uniffi_sealbook_core_checksum_func_change_password_request() and 0xFFFF) != 27159) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_change_username_request() and 0xFFFF) != 20046) {
+    if ((lib.uniffi_sealbook_core_checksum_func_change_username_request() and 0xFFFF) != 7835) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_delete_account_request() and 0xFFFF) != 9873) {
+    if ((lib.uniffi_sealbook_core_checksum_func_delete_account_request() and 0xFFFF) != 31275) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_login_accept() and 0xFFFF) != 33127) {
+    if ((lib.uniffi_sealbook_core_checksum_func_login_accept() and 0xFFFF) != 50841) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_login_challenge_request() and 0xFFFF) != 37935) {
+    if ((lib.uniffi_sealbook_core_checksum_func_login_challenge_request() and 0xFFFF) != 19639) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_login_finish_request() and 0xFFFF) != 6939) {
+    if ((lib.uniffi_sealbook_core_checksum_func_login_finish_request() and 0xFFFF) != 50964) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_login_start_request() and 0xFFFF) != 47853) {
+    if ((lib.uniffi_sealbook_core_checksum_func_login_start_request() and 0xFFFF) != 515) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_new_device() and 0xFFFF) != 23038) {
+    if ((lib.uniffi_sealbook_core_checksum_func_new_device() and 0xFFFF) != 45107) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_new_registration() and 0xFFFF) != 10989) {
+    if ((lib.uniffi_sealbook_core_checksum_func_new_registration() and 0xFFFF) != 48037) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_normalize_phrase() and 0xFFFF) != 22891) {
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_phrase() and 0xFFFF) != 37215) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_normalize_username() and 0xFFFF) != 11542) {
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_username() and 0xFFFF) != 6580) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_opaque_login_start() and 0xFFFF) != 8480) {
+    if ((lib.uniffi_sealbook_core_checksum_func_opaque_login_start() and 0xFFFF) != 47729) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_opaque_register_start() and 0xFFFF) != 27900) {
+    if ((lib.uniffi_sealbook_core_checksum_func_opaque_register_start() and 0xFFFF) != 45082) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_opaque_register_upload() and 0xFFFF) != 5953) {
+    if ((lib.uniffi_sealbook_core_checksum_func_opaque_register_upload() and 0xFFFF) != 43183) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_password_change_start_accept() and 0xFFFF) != 14011) {
+    if ((lib.uniffi_sealbook_core_checksum_func_password_change_start_accept() and 0xFFFF) != 49578) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_password_change_start_request() and 0xFFFF) != 51857) {
+    if ((lib.uniffi_sealbook_core_checksum_func_password_change_start_request() and 0xFFFF) != 23315) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_recover_accept() and 0xFFFF) != 60415) {
+    if ((lib.uniffi_sealbook_core_checksum_func_recover_accept() and 0xFFFF) != 3653) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_recover_finish_request() and 0xFFFF) != 328) {
+    if ((lib.uniffi_sealbook_core_checksum_func_recover_finish_request() and 0xFFFF) != 22815) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_recover_start_accept() and 0xFFFF) != 64588) {
+    if ((lib.uniffi_sealbook_core_checksum_func_recover_start_accept() and 0xFFFF) != 36459) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_recover_start_request() and 0xFFFF) != 5869) {
+    if ((lib.uniffi_sealbook_core_checksum_func_recover_start_request() and 0xFFFF) != 42396) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_register_accept() and 0xFFFF) != 58498) {
+    if ((lib.uniffi_sealbook_core_checksum_func_register_accept() and 0xFFFF) != 7208) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_register_finish_request() and 0xFFFF) != 45767) {
+    if ((lib.uniffi_sealbook_core_checksum_func_register_finish_request() and 0xFFFF) != 60992) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_register_start_accept() and 0xFFFF) != 64866) {
+    if ((lib.uniffi_sealbook_core_checksum_func_register_start_accept() and 0xFFFF) != 13943) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_register_start_request() and 0xFFFF) != 43181) {
+    if ((lib.uniffi_sealbook_core_checksum_func_register_start_request() and 0xFFFF) != 28287) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_write_batches() and 0xFFFF) != 6919) {
+    if ((lib.uniffi_sealbook_core_checksum_func_write_batches() and 0xFFFF) != 41098) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_export() and 0xFFFF) != 62667) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_export() and 0xFFFF) != 1355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_export_html() and 0xFFFF) != 35465) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_export_html() and 0xFFFF) != 62640) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import() and 0xFFFF) != 54451) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import() and 0xFFFF) != 41092) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import_folders() and 0xFFFF) != 63788) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import_folders() and 0xFFFF) != 49755) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import_plan() and 0xFFFF) != 25273) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import_plan() and 0xFFFF) != 7313) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import_with_folder() and 0xFFFF) != 52543) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_import_with_folder() and 0xFFFF) != 1693) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_keys() and 0xFFFF) != 34797) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_keys() and 0xFFFF) != 34263) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_name_by_id() and 0xFFFF) != 11271) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_name_by_id() and 0xFFFF) != 15270) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_parse() and 0xFFFF) != 7174) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_parse() and 0xFFFF) != 8154) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_tone() and 0xFFFF) != 4870) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_tone() and 0xFFFF) != 64479) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_write() and 0xFFFF) != 11833) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_collection_write() and 0xFFFF) != 5038) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_keys() and 0xFFFF) != 9489) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_keys() and 0xFFFF) != 34774) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_parse() and 0xFFFF) != 49414) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_parse() and 0xFFFF) != 1452) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_write() and 0xFFFF) != 58982) {
+    if ((lib.uniffi_sealbook_core_checksum_func_bookmark_write() and 0xFFFF) != 48523) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_default_bookmark_collection_id() and 0xFFFF) != 5917) {
+    if ((lib.uniffi_sealbook_core_checksum_func_default_bookmark_collection_id() and 0xFFFF) != 32799) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_normalize_tags() and 0xFFFF) != 35625) {
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_tags() and 0xFFFF) != 60660) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_normalize_url() and 0xFFFF) != 1147) {
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_url() and 0xFFFF) != 59281) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_resolve_collection_id() and 0xFFFF) != 20110) {
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_collection_id() and 0xFFFF) != 9352) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_alert_label() and 0xFFFF) != 10771) {
+    if ((lib.uniffi_sealbook_core_checksum_func_alert_label() and 0xFFFF) != 49405) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_alert_presets() and 0xFFFF) != 31260) {
+    if ((lib.uniffi_sealbook_core_checksum_func_alert_presets() and 0xFFFF) != 41116) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_alert_retimed() and 0xFFFF) != 55106) {
+    if ((lib.uniffi_sealbook_core_checksum_func_alert_retimed() and 0xFFFF) != 40422) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_calendar_event_keys() and 0xFFFF) != 62724) {
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_event_keys() and 0xFFFF) != 44971) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_calendar_keys() and 0xFFFF) != 9203) {
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_keys() and 0xFFFF) != 5771) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_calendar_name_by_id() and 0xFFFF) != 61971) {
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_name_by_id() and 0xFFFF) != 38321) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_calendar_parse() and 0xFFFF) != 59490) {
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_parse() and 0xFFFF) != 14008) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_calendar_write() and 0xFFFF) != 36332) {
+    if ((lib.uniffi_sealbook_core_checksum_func_calendar_write() and 0xFFFF) != 40840) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_default_calendar_id() and 0xFFFF) != 44901) {
+    if ((lib.uniffi_sealbook_core_checksum_func_default_calendar_id() and 0xFFFF) != 21043) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_event_parse() and 0xFFFF) != 50988) {
+    if ((lib.uniffi_sealbook_core_checksum_func_event_parse() and 0xFFFF) != 45999) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_event_write() and 0xFFFF) != 51810) {
+    if ((lib.uniffi_sealbook_core_checksum_func_event_write() and 0xFFFF) != 1988) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_collection_parse() and 0xFFFF) != 38698) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_collection_parse() and 0xFFFF) != 60203) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_collection_write() and 0xFFFF) != 58190) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_collection_write() and 0xFFFF) != 30748) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_conversation_keys() and 0xFFFF) != 55314) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_conversation_keys() and 0xFFFF) != 26643) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_conversation_parse() and 0xFFFF) != 11562) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_conversation_parse() and 0xFFFF) != 48253) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_conversation_write() and 0xFFFF) != 32170) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_conversation_write() and 0xFFFF) != 58684) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_media_root_id() and 0xFFFF) != 12724) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_media_root_id() and 0xFFFF) != 28901) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_media_tree() and 0xFFFF) != 59705) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_media_tree() and 0xFFFF) != 33111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_part_keys() and 0xFFFF) != 10333) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_part_keys() and 0xFFFF) != 1565) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_part_page_start() and 0xFFFF) != 50672) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_part_page_start() and 0xFFFF) != 61181) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_part_parse() and 0xFFFF) != 32696) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_part_parse() and 0xFFFF) != 12668) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_part_write() and 0xFFFF) != 33659) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_part_write() and 0xFFFF) != 14165) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_platform_value() and 0xFFFF) != 4963) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_platform_value() and 0xFFFF) != 658) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_thread_order() and 0xFFFF) != 56291) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_thread_order() and 0xFFFF) != 17224) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_transcript_parse() and 0xFFFF) != 44984) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_transcript_parse() and 0xFFFF) != 26876) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_transcript_write() and 0xFFFF) != 20247) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_transcript_write() and 0xFFFF) != 24416) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_default_chat_collection_id() and 0xFFFF) != 21578) {
+    if ((lib.uniffi_sealbook_core_checksum_func_default_chat_collection_id() and 0xFFFF) != 9728) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_csv_headers() and 0xFFFF) != 45521) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_csv_headers() and 0xFFFF) != 28340) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_csv_parse() and 0xFFFF) != 17632) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_csv_parse() and 0xFFFF) != 16337) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_import_merge() and 0xFFFF) != 47149) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_import_merge() and 0xFFFF) != 57019) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_split_parts() and 0xFFFF) != 47747) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_split_parts() and 0xFFFF) != 55748) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_instagram_parse() and 0xFFFF) != 3027) {
+    if ((lib.uniffi_sealbook_core_checksum_func_instagram_parse() and 0xFFFF) != 3122) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_sms_conversations() and 0xFFFF) != 31190) {
+    if ((lib.uniffi_sealbook_core_checksum_func_sms_conversations() and 0xFFFF) != 11283) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_telegram_parse() and 0xFFFF) != 64375) {
+    if ((lib.uniffi_sealbook_core_checksum_func_telegram_parse() and 0xFFFF) != 25180) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_whatsapp_parse() and 0xFFFF) != 19810) {
+    if ((lib.uniffi_sealbook_core_checksum_func_whatsapp_parse() and 0xFFFF) != 842) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_hide_repeats() and 0xFFFF) != 19593) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_hide_repeats() and 0xFFFF) != 6989) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_people_matches() and 0xFFFF) != 12385) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_people_matches() and 0xFFFF) != 29111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_seq_source() and 0xFFFF) != 53626) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_seq_source() and 0xFFFF) != 20601) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_thread_messages() and 0xFFFF) != 15259) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_thread_messages() and 0xFFFF) != 43205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_threads() and 0xFFFF) != 19151) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_threads() and 0xFFFF) != 23525) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_dates_between() and 0xFFFF) != 14225) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_dates_between() and 0xFFFF) != 65397) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contacts_import() and 0xFFFF) != 12690) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contacts_import() and 0xFFFF) != 45232) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_json_import() and 0xFFFF) != 32779) {
+    if ((lib.uniffi_sealbook_core_checksum_func_json_import() and 0xFFFF) != 20218) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_chat_contact_matches() and 0xFFFF) != 21689) {
+    if ((lib.uniffi_sealbook_core_checksum_func_chat_contact_matches() and 0xFFFF) != 8954) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_duplicates() and 0xFFFF) != 50230) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_duplicates() and 0xFFFF) != 15829) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_import_matches() and 0xFFFF) != 17685) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_import_matches() and 0xFFFF) != 18486) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_merge() and 0xFFFF) != 30563) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_merge() and 0xFFFF) != 2174) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_relink_payload() and 0xFFFF) != 9335) {
+    if ((lib.uniffi_sealbook_core_checksum_func_relink_payload() and 0xFFFF) != 27175) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_address_book_keys() and 0xFFFF) != 3670) {
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_keys() and 0xFFFF) != 35665) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_address_book_name_by_id() and 0xFFFF) != 64379) {
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_name_by_id() and 0xFFFF) != 39213) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_address_book_parse() and 0xFFFF) != 53649) {
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_parse() and 0xFFFF) != 32007) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_address_book_tone() and 0xFFFF) != 3838) {
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_tone() and 0xFFFF) != 2565) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_address_book_write() and 0xFFFF) != 42807) {
+    if ((lib.uniffi_sealbook_core_checksum_func_address_book_write() and 0xFFFF) != 22897) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_keys() and 0xFFFF) != 19731) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_keys() and 0xFFFF) != 4201) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_parse() and 0xFFFF) != 49062) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_parse() and 0xFFFF) != 28079) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_profile_keys() and 0xFFFF) != 11327) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_profile_keys() and 0xFFFF) != 13964) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_profile_parse() and 0xFFFF) != 2867) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_profile_parse() and 0xFFFF) != 16829) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_profile_write() and 0xFFFF) != 52483) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_profile_write() and 0xFFFF) != 34122) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_contact_write() and 0xFFFF) != 63250) {
+    if ((lib.uniffi_sealbook_core_checksum_func_contact_write() and 0xFFFF) != 65225) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_default_address_book_id() and 0xFFFF) != 35068) {
+    if ((lib.uniffi_sealbook_core_checksum_func_default_address_book_id() and 0xFFFF) != 18233) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_resolve_address_book_id() and 0xFFFF) != 15254) {
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_address_book_id() and 0xFFFF) != 5531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_csv_import() and 0xFFFF) != 50861) {
+    if ((lib.uniffi_sealbook_core_checksum_func_csv_import() and 0xFFFF) != 56983) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_csv_write() and 0xFFFF) != 844) {
+    if ((lib.uniffi_sealbook_core_checksum_func_csv_write() and 0xFFFF) != 30676) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_android_model_name() and 0xFFFF) != 25200) {
+    if ((lib.uniffi_sealbook_core_checksum_func_android_model_name() and 0xFFFF) != 60961) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_device_default_name() and 0xFFFF) != 12981) {
+    if ((lib.uniffi_sealbook_core_checksum_func_device_default_name() and 0xFFFF) != 54536) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_device_entries() and 0xFFFF) != 59248) {
+    if ((lib.uniffi_sealbook_core_checksum_func_device_entries() and 0xFFFF) != 3696) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_device_kind_label() and 0xFFFF) != 60587) {
+    if ((lib.uniffi_sealbook_core_checksum_func_device_kind_label() and 0xFFFF) != 19333) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_device_label_ensure() and 0xFFFF) != 40994) {
+    if ((lib.uniffi_sealbook_core_checksum_func_device_label_ensure() and 0xFFFF) != 5022) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_device_label_parse() and 0xFFFF) != 31773) {
+    if ((lib.uniffi_sealbook_core_checksum_func_device_label_parse() and 0xFFFF) != 23505) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_device_label_rename() and 0xFFFF) != 62154) {
+    if ((lib.uniffi_sealbook_core_checksum_func_device_label_rename() and 0xFFFF) != 34119) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_normalize_device_name() and 0xFFFF) != 65041) {
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_device_name() and 0xFFFF) != 41380) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_stale_device_labels() and 0xFFFF) != 59178) {
+    if ((lib.uniffi_sealbook_core_checksum_func_stale_device_labels() and 0xFFFF) != 32179) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_default_drive_folder_id() and 0xFFFF) != 18151) {
+    if ((lib.uniffi_sealbook_core_checksum_func_default_drive_folder_id() and 0xFFFF) != 914) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_drive_file_keys() and 0xFFFF) != 64481) {
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_file_keys() and 0xFFFF) != 41359) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_drive_file_parse() and 0xFFFF) != 1307) {
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_file_parse() and 0xFFFF) != 50601) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_drive_file_write() and 0xFFFF) != 25521) {
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_file_write() and 0xFFFF) != 7154) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_drive_folder_keys() and 0xFFFF) != 7945) {
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_folder_keys() and 0xFFFF) != 15185) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_drive_folder_parse() and 0xFFFF) != 12169) {
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_folder_parse() and 0xFFFF) != 53847) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_drive_folder_write() and 0xFFFF) != 45186) {
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_folder_write() and 0xFFFF) != 14604) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_resolve_drive_folder_id() and 0xFFFF) != 42409) {
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_drive_folder_id() and 0xFFFF) != 39648) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_drive_give_back() and 0xFFFF) != 10570) {
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_give_back() and 0xFFFF) != 47101) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_drive_keep_apart() and 0xFFFF) != 26363) {
+    if ((lib.uniffi_sealbook_core_checksum_func_drive_keep_apart() and 0xFFFF) != 11452) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_free_file_name() and 0xFFFF) != 34842) {
+    if ((lib.uniffi_sealbook_core_checksum_func_free_file_name() and 0xFFFF) != 10416) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_is_numbered_file_name() and 0xFFFF) != 47512) {
+    if ((lib.uniffi_sealbook_core_checksum_func_is_numbered_file_name() and 0xFFFF) != 46165) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_safe_file_name() and 0xFFFF) != 62970) {
+    if ((lib.uniffi_sealbook_core_checksum_func_safe_file_name() and 0xFFFF) != 25037) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_file_kind_label() and 0xFFFF) != 32081) {
+    if ((lib.uniffi_sealbook_core_checksum_func_file_kind_label() and 0xFFFF) != 38606) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_file_opens_as_program() and 0xFFFF) != 46749) {
+    if ((lib.uniffi_sealbook_core_checksum_func_file_opens_as_program() and 0xFFFF) != 50702) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_file_runs_programs() and 0xFFFF) != 60610) {
+    if ((lib.uniffi_sealbook_core_checksum_func_file_runs_programs() and 0xFFFF) != 54027) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_flush_batch_len() and 0xFFFF) != 13222) {
+    if ((lib.uniffi_sealbook_core_checksum_func_flush_batch_len() and 0xFFFF) != 5175) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_flush_failure() and 0xFFFF) != 28274) {
+    if ((lib.uniffi_sealbook_core_checksum_func_flush_failure() and 0xFFFF) != 48969) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_flush_plan() and 0xFFFF) != 41207) {
+    if ((lib.uniffi_sealbook_core_checksum_func_flush_plan() and 0xFFFF) != 58647) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_write_guard() and 0xFFFF) != 46793) {
+    if ((lib.uniffi_sealbook_core_checksum_func_write_guard() and 0xFFFF) != 56530) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_ics_parse() and 0xFFFF) != 18916) {
+    if ((lib.uniffi_sealbook_core_checksum_func_ics_parse() and 0xFFFF) != 25924) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_ics_write() and 0xFFFF) != 4783) {
+    if ((lib.uniffi_sealbook_core_checksum_func_ics_write() and 0xFFFF) != 49057) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_accept_manifest_seq() and 0xFFFF) != 46577) {
+    if ((lib.uniffi_sealbook_core_checksum_func_accept_manifest_seq() and 0xFFFF) != 15448) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_accept() and 0xFFFF) != 35106) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_accept() and 0xFFFF) != 50629) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_apply() and 0xFFFF) != 37478) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_apply() and 0xFFFF) != 31456) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_buckets_accept() and 0xFFFF) != 46267) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_buckets_accept() and 0xFFFF) != 6554) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_buckets_from_whole() and 0xFFFF) != 57292) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_buckets_from_whole() and 0xFFFF) != 21382) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_buckets_request() and 0xFFFF) != 19485) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_buckets_request() and 0xFFFF) != 8234) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_entry_for() and 0xFFFF) != 36727) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_entry_for() and 0xFFFF) != 9670) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_request() and 0xFFFF) != 31262) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_request() and 0xFFFF) != 17724) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_sign() and 0xFFFF) != 25327) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_sign() and 0xFFFF) != 29211) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_sign_root() and 0xFFFF) != 23054) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_sign_root() and 0xFFFF) != 49482) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_signer() and 0xFFFF) != 49587) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_signer() and 0xFFFF) != 60972) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_manifest_verify() and 0xFFFF) != 17219) {
+    if ((lib.uniffi_sealbook_core_checksum_func_manifest_verify() and 0xFFFF) != 24888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_repair_pipe_tables() and 0xFFFF) != 63824) {
+    if ((lib.uniffi_sealbook_core_checksum_func_repair_pipe_tables() and 0xFFFF) != 488) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_merge_payload() and 0xFFFF) != 30256) {
+    if ((lib.uniffi_sealbook_core_checksum_func_merge_payload() and 0xFFFF) != 55260) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_attachment_message() and 0xFFFF) != 5356) {
+    if ((lib.uniffi_sealbook_core_checksum_func_attachment_message() and 0xFFFF) != 32435) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_auth_message() and 0xFFFF) != 536) {
+    if ((lib.uniffi_sealbook_core_checksum_func_auth_message() and 0xFFFF) != 30505) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_collection_busy_message() and 0xFFFF) != 48240) {
+    if ((lib.uniffi_sealbook_core_checksum_func_collection_busy_message() and 0xFFFF) != 21849) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_key_mismatch_message() and 0xFFFF) != 60410) {
+    if ((lib.uniffi_sealbook_core_checksum_func_key_mismatch_message() and 0xFFFF) != 830) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_legacy_key_material_message() and 0xFFFF) != 21520) {
+    if ((lib.uniffi_sealbook_core_checksum_func_legacy_key_material_message() and 0xFFFF) != 53905) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_message() and 0xFFFF) != 53312) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_message() and 0xFFFF) != 62134) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_recovery_pending_message() and 0xFFFF) != 31568) {
+    if ((lib.uniffi_sealbook_core_checksum_func_recovery_pending_message() and 0xFFFF) != 34103) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_roster_too_old_message() and 0xFFFF) != 42168) {
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_too_old_message() and 0xFFFF) != 1526) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_rotation_message() and 0xFFFF) != 53859) {
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_message() and 0xFFFF) != 4573) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_upgrade_pending_message() and 0xFFFF) != 34243) {
+    if ((lib.uniffi_sealbook_core_checksum_func_upgrade_pending_message() and 0xFFFF) != 47397) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_wrong_collection_key_message() and 0xFFFF) != 15847) {
+    if ((lib.uniffi_sealbook_core_checksum_func_wrong_collection_key_message() and 0xFFFF) != 22805) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_default_notebook_id() and 0xFFFF) != 26779) {
+    if ((lib.uniffi_sealbook_core_checksum_func_default_notebook_id() and 0xFFFF) != 13637) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_note_keys() and 0xFFFF) != 32430) {
+    if ((lib.uniffi_sealbook_core_checksum_func_note_keys() and 0xFFFF) != 63932) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_note_parse() and 0xFFFF) != 5622) {
+    if ((lib.uniffi_sealbook_core_checksum_func_note_parse() and 0xFFFF) != 25081) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_note_write() and 0xFFFF) != 1078) {
+    if ((lib.uniffi_sealbook_core_checksum_func_note_write() and 0xFFFF) != 24791) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notebook_keys() and 0xFFFF) != 218) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_keys() and 0xFFFF) != 63806) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notebook_name_by_id() and 0xFFFF) != 16521) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_name_by_id() and 0xFFFF) != 30027) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notebook_parse() and 0xFFFF) != 62504) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_parse() and 0xFFFF) != 32001) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notebook_tone() and 0xFFFF) != 12949) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_tone() and 0xFFFF) != 38429) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 35594) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notebook_write() and 0xFFFF) != 13513) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_resolve_notebook_id() and 0xFFFF) != 60073) {
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_notebook_id() and 0xFFFF) != 54427) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notes_import() and 0xFFFF) != 38173) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notes_import() and 0xFFFF) != 47233) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notes_write_json() and 0xFFFF) != 1327) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notes_write_json() and 0xFFFF) != 39418) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_notes_write_markdown() and 0xFFFF) != 53502) {
+    if ((lib.uniffi_sealbook_core_checksum_func_notes_write_markdown() and 0xFFFF) != 3426) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_local_vault_apply() and 0xFFFF) != 9597) {
+    if ((lib.uniffi_sealbook_core_checksum_func_local_vault_apply() and 0xFFFF) != 37042) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_local_vault_read() and 0xFFFF) != 18016) {
+    if ((lib.uniffi_sealbook_core_checksum_func_local_vault_read() and 0xFFFF) != 23514) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_local_vault_write() and 0xFFFF) != 30345) {
+    if ((lib.uniffi_sealbook_core_checksum_func_local_vault_write() and 0xFFFF) != 31234) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_local_view() and 0xFFFF) != 39553) {
+    if ((lib.uniffi_sealbook_core_checksum_func_local_view() and 0xFFFF) != 57452) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_outbox_fail() and 0xFFFF) != 46769) {
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_fail() and 0xFFFF) != 9644) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_outbox_push() and 0xFFFF) != 55032) {
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_push() and 0xFFFF) != 5814) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_outbox_read() and 0xFFFF) != 29565) {
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_read() and 0xFFFF) != 37850) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_outbox_settle() and 0xFFFF) != 62343) {
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_settle() and 0xFFFF) != 55243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_outbox_settle_sent() and 0xFFFF) != 9701) {
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_settle_sent() and 0xFFFF) != 5337) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_outbox_write() and 0xFFFF) != 11087) {
+    if ((lib.uniffi_sealbook_core_checksum_func_outbox_write() and 0xFFFF) != 56503) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_order_bookmarks() and 0xFFFF) != 6803) {
+    if ((lib.uniffi_sealbook_core_checksum_func_order_bookmarks() and 0xFFFF) != 2674) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_order_by_name() and 0xFFFF) != 63493) {
+    if ((lib.uniffi_sealbook_core_checksum_func_order_by_name() and 0xFFFF) != 16659) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_order_by_recency() and 0xFFFF) != 55531) {
+    if ((lib.uniffi_sealbook_core_checksum_func_order_by_recency() and 0xFFFF) != 61176) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_order_containers() and 0xFFFF) != 44074) {
+    if ((lib.uniffi_sealbook_core_checksum_func_order_containers() and 0xFFFF) != 29291) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve() and 0xFFFF) != 34810) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve() and 0xFFFF) != 49025) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve_path() and 0xFFFF) != 42955) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve_path() and 0xFFFF) != 22406) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve_poll() and 0xFFFF) != 63240) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_approve_poll() and 0xFFFF) != 36863) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_cancel_path() and 0xFFFF) != 62703) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_cancel_path() and 0xFFFF) != 11995) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_confirm() and 0xFFFF) != 14606) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_confirm() and 0xFFFF) != 11293) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_confirm_path() and 0xFFFF) != 58868) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_confirm_path() and 0xFFFF) != 32206) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_finish() and 0xFFFF) != 14446) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_finish() and 0xFFFF) != 43761) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_join_accept() and 0xFFFF) != 17) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_join_accept() and 0xFFFF) != 23896) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_join_poll() and 0xFFFF) != 27930) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_join_poll() and 0xFFFF) != 31719) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_lookup_path() and 0xFFFF) != 10005) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_lookup_path() and 0xFFFF) != 17620) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_path() and 0xFFFF) != 30057) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_path() and 0xFFFF) != 36684) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_preview() and 0xFFFF) != 20958) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_preview() and 0xFFFF) != 60798) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_respond() and 0xFFFF) != 59547) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_respond() and 0xFFFF) != 63504) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_respond_path() and 0xFFFF) != 61084) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_respond_path() and 0xFFFF) != 14599) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pair_start() and 0xFFFF) != 3392) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pair_start() and 0xFFFF) != 1666) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_container_key() and 0xFFFF) != 11321) {
+    if ((lib.uniffi_sealbook_core_checksum_func_container_key() and 0xFFFF) != 19373) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_payload_kind() and 0xFFFF) != 4706) {
+    if ((lib.uniffi_sealbook_core_checksum_func_payload_kind() and 0xFFFF) != 28098) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_payload_upgrade() and 0xFFFF) != 28378) {
+    if ((lib.uniffi_sealbook_core_checksum_func_payload_upgrade() and 0xFFFF) != 60793) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_is_calendar_day() and 0xFFFF) != 28020) {
+    if ((lib.uniffi_sealbook_core_checksum_func_is_calendar_day() and 0xFFFF) != 27773) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_recurrence_days() and 0xFFFF) != 36428) {
+    if ((lib.uniffi_sealbook_core_checksum_func_recurrence_days() and 0xFFFF) != 28159) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_recurrence_next() and 0xFFFF) != 20901) {
+    if ((lib.uniffi_sealbook_core_checksum_func_recurrence_next() and 0xFFFF) != 54751) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_pin_roster() and 0xFFFF) != 160) {
+    if ((lib.uniffi_sealbook_core_checksum_func_pin_roster() and 0xFFFF) != 48911) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_read_roster() and 0xFFFF) != 33155) {
+    if ((lib.uniffi_sealbook_core_checksum_func_read_roster() and 0xFFFF) != 33839) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept() and 0xFFFF) != 33812) {
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept() and 0xFFFF) != 7758) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_key() and 0xFFFF) != 17702) {
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_key() and 0xFFFF) != 54901) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_sealed() and 0xFFFF) != 8500) {
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_accept_sealed() and 0xFFFF) != 28217) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_roster_answers_for() and 0xFFFF) != 29159) {
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_answers_for() and 0xFFFF) != 7598) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_roster_request() and 0xFFFF) != 39699) {
+    if ((lib.uniffi_sealbook_core_checksum_func_roster_request() and 0xFFFF) != 834) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_reseal_row() and 0xFFFF) != 17968) {
+    if ((lib.uniffi_sealbook_core_checksum_func_reseal_row() and 0xFFFF) != 1227) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_reseal_row_upgrading() and 0xFFFF) != 25596) {
+    if ((lib.uniffi_sealbook_core_checksum_func_reseal_row_upgrading() and 0xFFFF) != 34323) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_rotation_entries() and 0xFFFF) != 37816) {
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_entries() and 0xFFFF) != 32866) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_rotation_plan() and 0xFFFF) != 7544) {
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_plan() and 0xFFFF) != 46007) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_rotation_recipients() and 0xFFFF) != 62042) {
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_recipients() and 0xFFFF) != 22992) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_rotation_wraps() and 0xFFFF) != 11472) {
+    if ((lib.uniffi_sealbook_core_checksum_func_rotation_wraps() and 0xFFFF) != 5446) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_account_settings_keys() and 0xFFFF) != 53679) {
+    if ((lib.uniffi_sealbook_core_checksum_func_account_settings_keys() and 0xFFFF) != 13587) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_can_disable_feature() and 0xFFFF) != 2926) {
+    if ((lib.uniffi_sealbook_core_checksum_func_can_disable_feature() and 0xFFFF) != 24837) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_default_account_settings() and 0xFFFF) != 36768) {
+    if ((lib.uniffi_sealbook_core_checksum_func_default_account_settings() and 0xFFFF) != 64392) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_normalize_display_name() and 0xFFFF) != 6741) {
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_display_name() and 0xFFFF) != 51084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_settings_parse() and 0xFFFF) != 1828) {
+    if ((lib.uniffi_sealbook_core_checksum_func_settings_parse() and 0xFFFF) != 43967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_settings_with_feature() and 0xFFFF) != 13116) {
+    if ((lib.uniffi_sealbook_core_checksum_func_settings_with_feature() and 0xFFFF) != 13753) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_settings_write() and 0xFFFF) != 3864) {
+    if ((lib.uniffi_sealbook_core_checksum_func_settings_write() and 0xFFFF) != 52858) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_password_strength() and 0xFFFF) != 181) {
+    if ((lib.uniffi_sealbook_core_checksum_func_password_strength() and 0xFFFF) != 40699) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_changes_page_read() and 0xFFFF) != 49269) {
+    if ((lib.uniffi_sealbook_core_checksum_func_changes_page_read() and 0xFFFF) != 37136) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_changes_request() and 0xFFFF) != 16508) {
+    if ((lib.uniffi_sealbook_core_checksum_func_changes_request() and 0xFFFF) != 60530) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_check_rows_against_entries() and 0xFFFF) != 35087) {
+    if ((lib.uniffi_sealbook_core_checksum_func_check_rows_against_entries() and 0xFFFF) != 14112) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_latest_revisions() and 0xFFFF) != 37477) {
+    if ((lib.uniffi_sealbook_core_checksum_func_latest_revisions() and 0xFFFF) != 3962) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_open_row() and 0xFFFF) != 9539) {
+    if ((lib.uniffi_sealbook_core_checksum_func_open_row() and 0xFFFF) != 29547) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_require_key_epoch() and 0xFFFF) != 52245) {
+    if ((lib.uniffi_sealbook_core_checksum_func_require_key_epoch() and 0xFFFF) != 54757) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_unreadable_rows() and 0xFFFF) != 15571) {
+    if ((lib.uniffi_sealbook_core_checksum_func_unreadable_rows() and 0xFFFF) != 59510) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_walk_page() and 0xFFFF) != 54634) {
+    if ((lib.uniffi_sealbook_core_checksum_func_walk_page() and 0xFFFF) != 46311) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_walk_start() and 0xFFFF) != 22263) {
+    if ((lib.uniffi_sealbook_core_checksum_func_walk_start() and 0xFFFF) != 47325) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_order_tasks() and 0xFFFF) != 40112) {
+    if ((lib.uniffi_sealbook_core_checksum_func_order_tasks() and 0xFFFF) != 53956) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_agenda() and 0xFFFF) != 53459) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_agenda() and 0xFFFF) != 23174) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_can_move() and 0xFFFF) != 34147) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_can_move() and 0xFFFF) != 63704) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_complete() and 0xFFFF) != 14946) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_complete() and 0xFFFF) != 53358) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_export() and 0xFFFF) != 56912) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_export() and 0xFFFF) != 63364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_import() and 0xFFFF) != 20517) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_import() and 0xFFFF) != 45425) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_list_can_move() and 0xFFFF) != 54329) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_can_move() and 0xFFFF) != 54424) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_list_move_plan() and 0xFFFF) != 17476) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_move_plan() and 0xFFFF) != 28941) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_list_remove_plan() and 0xFFFF) != 18371) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_remove_plan() and 0xFFFF) != 35075) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_move_plan() and 0xFFFF) != 55162) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_move_plan() and 0xFFFF) != 50937) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_relist_plan() and 0xFFFF) != 53041) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_relist_plan() and 0xFFFF) != 61445) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_remove_plan() and 0xFFFF) != 34287) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_remove_plan() and 0xFFFF) != 53305) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_reopen() and 0xFFFF) != 34198) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_reopen() and 0xFFFF) != 30718) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_subtree() and 0xFFFF) != 30862) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_subtree() and 0xFFFF) != 23241) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_default_task_list_id() and 0xFFFF) != 24730) {
+    if ((lib.uniffi_sealbook_core_checksum_func_default_task_list_id() and 0xFFFF) != 15608) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_normalize_due_date() and 0xFFFF) != 46556) {
+    if ((lib.uniffi_sealbook_core_checksum_func_normalize_due_date() and 0xFFFF) != 33469) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_resolve_task_list_id() and 0xFFFF) != 61962) {
+    if ((lib.uniffi_sealbook_core_checksum_func_resolve_task_list_id() and 0xFFFF) != 29750) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_keys() and 0xFFFF) != 54512) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_keys() and 0xFFFF) != 5307) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_list_keys() and 0xFFFF) != 24370) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_keys() and 0xFFFF) != 8830) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_list_name_by_id() and 0xFFFF) != 32143) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_name_by_id() and 0xFFFF) != 24496) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_list_parse() and 0xFFFF) != 58473) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_parse() and 0xFFFF) != 13074) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_list_tone() and 0xFFFF) != 4789) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_tone() and 0xFFFF) != 30525) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_list_write() and 0xFFFF) != 10101) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_list_write() and 0xFFFF) != 16008) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_parse() and 0xFFFF) != 64157) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_parse() and 0xFFFF) != 52710) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_task_write() and 0xFFFF) != 44499) {
+    if ((lib.uniffi_sealbook_core_checksum_func_task_write() and 0xFFFF) != 641) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_trash_expired() and 0xFFFF) != 60466) {
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_expired() and 0xFFFF) != 37749) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_trash_hidden() and 0xFFFF) != 39704) {
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_hidden() and 0xFFFF) != 17078) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_trash_node() and 0xFFFF) != 33061) {
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_node() and 0xFFFF) != 4481) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_trash_purge_plan() and 0xFFFF) != 11498) {
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_purge_plan() and 0xFFFF) != 61819) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_trash_restore_plan() and 0xFFFF) != 7994) {
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_restore_plan() and 0xFFFF) != 60920) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_trash_restore_write() and 0xFFFF) != 20425) {
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_restore_write() and 0xFFFF) != 32807) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_trash_retention_days() and 0xFFFF) != 62707) {
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_retention_days() and 0xFFFF) != 33058) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_trash_roots() and 0xFFFF) != 16832) {
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_roots() and 0xFFFF) != 44183) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_trash_write() and 0xFFFF) != 57715) {
+    if ((lib.uniffi_sealbook_core_checksum_func_trash_write() and 0xFFFF) != 16370) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_ancestor_ids() and 0xFFFF) != 52050) {
+    if ((lib.uniffi_sealbook_core_checksum_func_ancestor_ids() and 0xFFFF) != 29540) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_may_reparent() and 0xFFFF) != 31506) {
+    if ((lib.uniffi_sealbook_core_checksum_func_may_reparent() and 0xFFFF) != 47189) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_resolved_parents() and 0xFFFF) != 25883) {
+    if ((lib.uniffi_sealbook_core_checksum_func_resolved_parents() and 0xFFFF) != 18029) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_subtree_ids() and 0xFFFF) != 20630) {
+    if ((lib.uniffi_sealbook_core_checksum_func_subtree_ids() and 0xFFFF) != 25518) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_vcard_import() and 0xFFFF) != 25176) {
+    if ((lib.uniffi_sealbook_core_checksum_func_vcard_import() and 0xFFFF) != 14720) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_func_vcard_write() and 0xFFFF) != 53257) {
+    if ((lib.uniffi_sealbook_core_checksum_func_vcard_write() and 0xFFFF) != 16945) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_method_smsbackupreader_feed() and 0xFFFF) != 19331) {
+    if ((lib.uniffi_sealbook_core_checksum_method_smsbackupreader_feed() and 0xFFFF) != 3701) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_method_smsbackupreader_finish() and 0xFFFF) != 19124) {
+    if ((lib.uniffi_sealbook_core_checksum_method_smsbackupreader_finish() and 0xFFFF) != 46143) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_method_contactsearchindex_search() and 0xFFFF) != 30658) {
+    if ((lib.uniffi_sealbook_core_checksum_method_contactsearchindex_search() and 0xFFFF) != 36704) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_method_vaultsearchindex_search() and 0xFFFF) != 11485) {
+    if ((lib.uniffi_sealbook_core_checksum_method_vaultsearchindex_search() and 0xFFFF) != 19614) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_constructor_smsbackupreader_new() and 0xFFFF) != 16682) {
+    if ((lib.uniffi_sealbook_core_checksum_constructor_smsbackupreader_new() and 0xFFFF) != 49046) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_constructor_contactsearchindex_new() and 0xFFFF) != 5527) {
+    if ((lib.uniffi_sealbook_core_checksum_constructor_contactsearchindex_new() and 0xFFFF) != 63722) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sealbook_core_checksum_constructor_vaultsearchindex_new() and 0xFFFF) != 42856) {
+    if ((lib.uniffi_sealbook_core_checksum_constructor_vaultsearchindex_new() and 0xFFFF) != 62311) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -3193,35 +3252,8 @@ private class UniffiJnaCleanable(
 }
 
 
-// We decide at uniffi binding generation time whether we were
-// using Android or not.
-// There are further runtime checks to chose the correct implementation
-// of the cleaner.
-private fun UniffiCleaner.Companion.create(): UniffiCleaner =
-    try {
-        // For safety's sake: if the library hasn't been run in android_cleaner = true
-        // mode, but is being run on Android, then we still need to think about
-        // Android API versions.
-        // So we check if java.lang.ref.Cleaner is there, and use that…
-        java.lang.Class.forName("java.lang.ref.Cleaner")
-        JavaLangRefCleaner()
-    } catch (e: ClassNotFoundException) {
-        // … otherwise, fallback to the JNA cleaner.
-        UniffiJnaCleaner()
-    }
+private fun UniffiCleaner.Companion.create(): UniffiCleaner = UniffiJnaCleaner()
 
-private class JavaLangRefCleaner : UniffiCleaner {
-    val cleaner = java.lang.ref.Cleaner.create()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        JavaLangRefCleanable(cleaner.register(value, cleanUpTask))
-}
-
-private class JavaLangRefCleanable(
-    val cleanable: java.lang.ref.Cleaner.Cleanable
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
 
 /**
  * @suppress
@@ -3634,6 +3666,11 @@ open class ContactSearchIndex: Disposable, AutoCloseable, ContactSearchIndexInte
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
 
     /**
      * Whether the current object has been destroyed and its reference is gone in the Rust side.
@@ -3701,7 +3738,12 @@ open class ContactSearchIndex: Disposable, AutoCloseable, ContactSearchIndexInte
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_sealbook_core_fn_clone_contactsearchindex(handle, status)
+            UniffiLib.uniffi_sealbook_core_fn_clone_contactsearchindex(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
@@ -3906,6 +3948,11 @@ open class SmsBackupReader: Disposable, AutoCloseable, SmsBackupReaderInterface
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
 
     /**
      * Whether the current object has been destroyed and its reference is gone in the Rust side.
@@ -3973,7 +4020,12 @@ open class SmsBackupReader: Disposable, AutoCloseable, SmsBackupReaderInterface
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_sealbook_core_fn_clone_smsbackupreader(handle, status)
+            UniffiLib.uniffi_sealbook_core_fn_clone_smsbackupreader(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
@@ -4188,6 +4240,11 @@ open class VaultSearchIndex: Disposable, AutoCloseable, VaultSearchIndexInterfac
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
 
     /**
      * Whether the current object has been destroyed and its reference is gone in the Rust side.
@@ -4255,7 +4312,12 @@ open class VaultSearchIndex: Disposable, AutoCloseable, VaultSearchIndexInterfac
             throw InternalException("uniffiCloneHandle() called on NoHandle object");
         }
         return uniffiRustCall() { status ->
-            UniffiLib.uniffi_sealbook_core_fn_clone_vaultsearchindex(handle, status)
+            UniffiLib.uniffi_sealbook_core_fn_clone_vaultsearchindex(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
