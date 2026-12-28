@@ -41,6 +41,7 @@ object NoteSerialization {
                 notebookId = draft.notebookId,
                 parentId = draft.parentId,
                 attachments = draft.attachments,
+                tags = draft.tags,
                 createdAt = draft.createdAt,
                 // This app does manage pinning, so it writes the key. A host
                 // that does not passes null and core leaves it as stored.
@@ -62,6 +63,7 @@ object NoteSerialization {
         createdAt = createdAt,
         updatedAt = updatedAt,
         attachments = attachments,
+        tags = tags,
         readable = readable,
         raw = raw,
     )
@@ -198,6 +200,7 @@ object NoteSerialization {
         if (needle.isEmpty()) return true
         // Title first: it is short, and it is what a search usually reaches for.
         if (note.title.lowercase().contains(needle)) return true
+        if (note.tags.any { it.lowercase().contains(needle) }) return true
         return note.body.lowercase().contains(needle)
     }
 

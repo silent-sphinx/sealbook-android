@@ -19,11 +19,11 @@ object NoteEditSession {
 
     /**
      * Whether [draft] differs from [saved], the draft as last opened or written.
-     * [saved] is null for a new note, which is worth writing once it holds text.
+     * [saved] is null for a new note, which is worth writing once it holds text or tags.
      */
     fun needsSaving(draft: NoteDraft, saved: NoteDraft?): Boolean =
         if (saved == null) {
-            draft.title.isNotBlank() || draft.body.isNotBlank()
+            draft.title.isNotBlank() || draft.body.isNotBlank() || draft.tags.isNotEmpty()
         } else {
             draft.content() != saved.content()
         }

@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
+import com.sealbook.app.data.TagRules
+import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.model.Note
 import com.sealbook.app.data.model.NoteDraft
 import com.sealbook.app.data.model.Notebook
@@ -199,6 +201,7 @@ fun NoteEditorScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     var showNotebookPicker by remember { mutableStateOf(false) }
+    var showTags by remember(noteId) { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<CoreNoteAttachment?>(null) }
     val bodyFocus = remember { FocusRequester() }
 
@@ -737,6 +740,8 @@ fun NoteEditorScreen(
                         },
                     )
 
+                    NoteTagRow(tags = draft.tags, onEdit = { showTags = true }.takeUnless { readOnly })
+
                     val lastIndex = segments.lastIndex
                     segments.forEachIndexed { index, segment ->
                         when (segment) {
@@ -867,6 +872,24 @@ fun NoteEditorScreen(
                 onSave()
             },
             onDismiss = { showNotebookPicker = false },
+        )
+    }
+
+    if (showTags) {
+        val opened = remember { draft.tags }
+        NoteTagsDialog(
+            tags = opened,
+            notes = notes,
+            onSave = { tags ->
+                onEdit { current ->
+                    // One added on another device while this was open is kept.
+                    val since = current.tags.filterNot { TagRules.has(opened, it) }
+                    current.copy(tags = BookmarkSerialization.normalizeTags(tags + since))
+                }
+                showTags = false
+                onSave()
+            },
+            onDismiss = { showTags = false },
         )
     }
 }

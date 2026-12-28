@@ -42,6 +42,7 @@ import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.EmptyState
+import com.sealbook.app.ui.components.TagFilterRow
 import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.color
 import com.sealbook.app.ui.theme.*
@@ -166,7 +167,7 @@ fun NotesScreen(
         return
     }
 
-    val overview = uiState.selectedNotebookId == ALL_NOTEBOOKS && uiState.searchQuery.isBlank()
+    val overview = uiState.selectedNotebookId == ALL_NOTEBOOKS && uiState.searchQuery.isBlank() && uiState.selectedTag == null
     val selectedNotebook = uiState.notebooks.firstOrNull { it.id == uiState.selectedNotebookId }
 
     Scaffold(
@@ -197,6 +198,10 @@ fun NotesScreen(
                         placeholder = "Search notes",
                         modifier = Modifier.padding(start = Space.Lg, end = Space.Lg, top = Space.Xs, bottom = 10.dp),
                     )
+                    val tags = remember(uiState.notes, uiState.notebooks, uiState.selectedNotebookId) { uiState.tags }
+                    if (tags.isNotEmpty()) {
+                        TagFilterRow(tags = tags, selected = uiState.selectedTag, onSelect = viewModel::selectTag)
+                    }
                 }
             }
         },
@@ -234,6 +239,7 @@ fun NotesScreen(
                 uiState.notes,
                 uiState.searchQuery,
                 uiState.selectedNotebookId,
+                uiState.selectedTag,
                 uiState.collapsed,
                 uiState.sort,
             ) { uiState.rows }
@@ -246,7 +252,7 @@ fun NotesScreen(
                 )
             } else if (rows.isEmpty()) {
                 NotesEmptyState(
-                    searching = uiState.searchQuery.isNotBlank(),
+                    filtered = uiState.searchQuery.isNotBlank() || uiState.selectedTag != null,
                     loading = uiState.isLoading,
                 )
             } else {
@@ -424,6 +430,16 @@ private fun NoteRow(
                     )
                 }
             }
+            if (note.tags.isNotEmpty()) {
+                Text(
+                    text = tagLine(note.tags),
+                    color = TextMuted,
+                    fontSize = FontSize.Caption,
+                    modifier = Modifier.padding(top = 3.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         val created = sort == NoteSort.CREATED_NEWEST || sort == NoteSort.CREATED_OLDEST
@@ -472,11 +488,11 @@ private fun NoteRow(
 }
 
 @Composable
-private fun NotesEmptyState(searching: Boolean, loading: Boolean) {
+private fun NotesEmptyState(filtered: Boolean, loading: Boolean) {
     EmptyState(
         icon = Icons.AutoMirrored.Filled.StickyNote2,
-        title = if (searching) "No notes match that search." else "No notes yet.",
-        body = if (!searching) "Tap New note to write one." else null,
+        title = if (filtered) "No notes match that." else "No notes yet.",
+        body = if (!filtered) "Tap New note to write one." else null,
         loading = loading,
     )
 }

@@ -20,6 +20,7 @@ class NoteExportTest {
             body = "- milk\n- bread",
             notebookId = DEFAULT_NOTEBOOK_ID,
             pinned = true,
+            tags = listOf("home", "to, buy"),
             createdAt = "2026-01-01T00:00:00Z",
             updatedAt = "2026-01-02T00:00:00Z",
         ),
@@ -42,6 +43,7 @@ class NoteExportTest {
         val shopping = result.notes.first { it.title == "Shopping" }
         assertEquals("- milk\n- bread", shopping.body)
         assertTrue(shopping.pinned)
+        assertEquals(listOf("home", "to, buy"), shopping.tags)
         assertEquals("2026-01-01T00:00:00Z", shopping.createdAt)
         assertTrue(result.skipped.isEmpty())
     }
@@ -80,6 +82,7 @@ class NoteExportTest {
             setOf("Shopping", "Standup"),
             result.notes.map { it.title }.toSet(),
         )
+        assertEquals(listOf("home", "to, buy"), result.notes.first { it.title == "Shopping" }.tags)
     }
 
     @Test

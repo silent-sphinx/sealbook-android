@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -40,12 +39,12 @@ import com.sealbook.app.data.model.*
 import com.sealbook.app.ui.components.RotationOwedBanner
 import com.sealbook.app.ui.components.CappedFontScale
 import com.sealbook.app.ui.components.PrimaryAction
-import com.sealbook.app.ui.components.SbChip
 import com.sealbook.app.ui.components.SearchField
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.SectionLabel
+import com.sealbook.app.ui.components.TagFilterRow
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.color
@@ -294,19 +293,6 @@ private fun copyUrl(context: Context, url: String) {
     clipboard.setPrimaryClip(
         ClipData.newPlainText("Bookmark", BookmarkSerialization.normalizeUrl(url)),
     )
-}
-
-@Composable
-private fun TagFilterRow(tags: List<String>, selected: String?, onSelect: (String) -> Unit) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = Space.Lg),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.padding(bottom = Space.Sm),
-    ) {
-        items(tags, key = { it }) { tag ->
-            SbChip(text = "#$tag", selected = tag.equals(selected, ignoreCase = true), onClick = { onSelect(tag) })
-        }
-    }
 }
 
 @Composable

@@ -2,6 +2,7 @@ package com.sealbook.app.viewmodel
 
 import uniffi.sealbook_core.CorePayloadKind
 import com.sealbook.app.data.ArchiveRules
+import com.sealbook.app.data.TagRules
 import com.sealbook.app.data.trashIds
 import com.sealbook.app.data.payload.kindOf
 import androidx.lifecycle.ViewModel
@@ -55,6 +56,8 @@ data class NotesUiState(
     /** The notebook in view, or [ALL_NOTEBOOKS] for every note at once. */
     val selectedNotebookId: String = ALL_NOTEBOOKS,
     val searchQuery: String = "",
+    /** The one tag the list is narrowed to, or null for all of them. */
+    val selectedTag: String? = null,
     /** The note open in the editor, by id, so a reload keeps the right one. */
     val openNoteId: String? = null,
     val draft: NoteDraft? = null,
@@ -104,8 +107,19 @@ data class NotesUiState(
             notes.filter { NoteSerialization.resolveNotebookId(it.notebookId) !in away }
         }
 
+    /** Every tag on the notes of the notebook or overview in view, for the filter row. */
+    val tags: List<String>
+        get() {
+            val inView = if (selectedNotebookId == ALL_NOTEBOOKS) {
+                overviewNotes
+            } else {
+                notes.filter { NoteSerialization.resolveNotebookId(it.notebookId) == selectedNotebookId }
+            }
+            return TagRules.byUse(inView.map { it.tags })
+        }
+
     /**
-     * The notes the list shows, after the notebook, search and pin filters. An
+     * The notes the list shows, after the notebook, tag and search filters. An
      * archived notebook can be opened from the archive, but a search never
      * reaches into it. A hidden notebook is left out of "All notes" but a search
      * still reaches it.
@@ -124,6 +138,7 @@ data class NotesUiState(
                 }
                 inScope &&
                     !(searching && notebookId in away) &&
+                    (selectedTag == null || TagRules.has(note.tags, selectedTag)) &&
                     NoteSerialization.noteMatches(note, searchQuery)
             }
         }
@@ -131,12 +146,12 @@ data class NotesUiState(
     /**
      * The rows to draw.
      *
-     * A search flattens the tree: a match whose parent does not
+     * A search or a tag flattens the tree: a match whose parent does not
      * match would otherwise be hidden by its own ancestor being filtered out.
      */
     val rows: List<NoteTree.Node>
         get() {
-            val filtered = searchQuery.isNotBlank()
+            val filtered = searchQuery.isNotBlank() || selectedTag != null
             if (filtered || selectedNotebookId == ALL_NOTEBOOKS) {
                 return NoteSerialization.sortNotes(visibleNotes, sort).map {
                     NoteTree.Node(note = it, depth = 0, children = emptyList())
@@ -153,6 +168,10 @@ data class NotesUiState(
         }
         return out
     }
+
+    /** Drops a tag filter that no note in view carries any more. */
+    fun withoutLostTag(): NotesUiState =
+        if (selectedTag == null || TagRules.has(tags, selectedTag)) this else copy(selectedTag = null)
 
     val openNote: Note? get() = notes.firstOrNull { it.id == openNoteId }
 
@@ -223,7 +242,11 @@ class NotesViewModel(val session: Session) : ViewModel() {
     }
 
     fun selectNotebook(notebookId: String) {
-        _uiState.update { it.copy(selectedNotebookId = notebookId) }
+        _uiState.update { it.copy(selectedNotebookId = notebookId, selectedTag = null) }
+    }
+
+    fun selectTag(tag: String?) {
+        _uiState.update { it.copy(selectedTag = tag?.takeUnless { _ -> tag.equals(it.selectedTag, ignoreCase = true) }) }
     }
 
     fun toggleCollapsed(noteId: String) {
@@ -338,7 +361,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 // than leaving it on a note that no longer exists.
                 openNoteId = state.openNoteId.takeUnless { openRemoved },
                 draft = state.draft.takeUnless { openRemoved },
-            )
+            ).withoutLostTag()
         }
         rebaseOpenNote()
     }

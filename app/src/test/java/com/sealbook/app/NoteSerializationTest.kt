@@ -30,6 +30,26 @@ class NoteSerializationTest {
     }
 
     @Test
+    fun tagsSurviveAnEditAndClearingThemRemovesTheKey() {
+        val raw = NoteSerialization.serializeNote(NoteDraft(title = "a", tags = listOf(" Work ", "work", "home")))
+        val note = NoteSerialization.parseNote("n1", raw)
+        assertEquals(listOf("Work", "home"), note.tags)
+
+        val moved = NoteSerialization.serializeNote(note.toDraft().copy(notebookId = "other"))
+        assertEquals(listOf("Work", "home"), NoteSerialization.parseNote("n1", moved).tags)
+
+        val cleared = NoteSerialization.serializeNote(note.toDraft().copy(tags = emptyList()))
+        assertFalse(JSONObject(cleared).has("tags"))
+    }
+
+    @Test
+    fun aSearchReachesTheTags() {
+        val note = Note(id = "a", title = "Bread", tags = listOf("Recipes"))
+        assertTrue(NoteSerialization.noteMatches(note, "recipe"))
+        assertFalse(NoteSerialization.noteMatches(note, "work"))
+    }
+
+    @Test
     fun aTopLevelNoteOmitsTheParentRatherThanWritingNull() {
         val raw = NoteSerialization.serializeNote(NoteDraft(title = "Flat"))
         assertFalse(
