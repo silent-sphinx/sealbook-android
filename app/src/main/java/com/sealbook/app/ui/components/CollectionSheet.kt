@@ -38,6 +38,7 @@ data class CollectionRow(
     /** The default collection: every client falls back to it, so it neither moves nor goes. */
     val protected: Boolean = false,
     val hiddenFromAll: Boolean = false,
+    val canToggleHidden: Boolean = true,
     val tag: String? = null,
     /** Shown at the row's end in place of [caption], as the web sidebar's count. */
     val count: Int? = null,
@@ -137,7 +138,7 @@ fun CollectionSheet(
                     subKind = subKind.takeIf { !archived },
                     canColor = onColor != null && row.topLevel && !archived,
                     canMove = moveDialog != null && !row.protected && !archived,
-                    hideFromAllLabel = hideFromAllLabel.takeIf { onHideFromAll != null && !archived },
+                    hideFromAllLabel = hideFromAllLabel.takeIf { onHideFromAll != null && row.canToggleHidden && !archived },
                     archiveLabel = when {
                         onArchive == null -> null
                         archived -> "Restore $kind"

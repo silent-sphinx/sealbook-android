@@ -73,6 +73,7 @@ fun NotebookSheet(
                 count = count,
                 archive = states[notebook.id] ?: ArchiveState.LIVE,
                 hiddenFromAll = notebook.hideFromAll,
+                canToggleHidden = NotebookTree.canToggleHidden(notebooks, notebook),
             )
         }
     }

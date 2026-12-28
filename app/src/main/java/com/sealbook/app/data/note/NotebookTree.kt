@@ -35,6 +35,14 @@ object NotebookTree {
     }
 
     /**
+     * Whether [notebook] is offered the overview switch. Only a top-level one can
+     * be hidden, taking everything inside it along. A nested one that is already
+     * hidden keeps the switch, or it could never be shown again.
+     */
+    fun canToggleHidden(notebooks: List<Notebook>, notebook: Notebook): Boolean =
+        notebook.hideFromAll || build(notebooks).any { it.item.id == notebook.id }
+
+    /**
      * Whether [id] may sit under [parentId]. The default notebook stays at the top
      * level: it is where a note with no notebook lands, so burying it would hide
      * those notes.

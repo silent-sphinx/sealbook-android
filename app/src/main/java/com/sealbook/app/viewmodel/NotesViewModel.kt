@@ -979,7 +979,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
 
     fun setNotebookHideFromAll(notebookId: String, hide: Boolean) {
         val previous = _uiState.value.notebooks.firstOrNull { it.id == notebookId } ?: return
-        if (previous.hideFromAll == hide) return
+        if (previous.hideFromAll == hide || !NotebookTree.canToggleHidden(_uiState.value.notebooks, previous)) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
