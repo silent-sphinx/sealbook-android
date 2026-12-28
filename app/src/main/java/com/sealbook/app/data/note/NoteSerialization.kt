@@ -162,7 +162,8 @@ object NoteSerialization {
      * one.
      */
     fun notePreview(body: String, max: Int = 140): String {
-        val plain = Markdown.stripMarkdown(body.take(max * 4))
+        val head = body.take(max * 4)
+        val plain = Markdown.stripMarkdown(head).ifEmpty { Markdown.withoutProse(head) }
         if (plain.length <= max) return plain
         val cut = plain.take(max)
         val space = cut.lastIndexOf(' ')

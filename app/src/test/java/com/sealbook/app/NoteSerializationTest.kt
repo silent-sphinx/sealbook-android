@@ -124,6 +124,23 @@ class NoteSerializationTest {
     }
 
     @Test
+    fun aNoteWithoutProseIsPreviewedByWhatItHolds() {
+        fun preview(body: String) = NoteSerialization.notePreview(body)
+        assertEquals("let a = 1; let b = 2;", preview("```rust\nlet a = 1;\n  let b = 2;\n```"))
+        assertEquals("quoted", preview("> ```\n> quoted\n> ```"))
+        assertEquals("code", preview("![](attachment:x)\n\n```\ncode\n```"))
+        assertEquals("Photo", preview("![](attachment:x)"))
+        assertEquals("Photo", preview("- ![](attachment:x)"))
+        assertEquals("Table", preview("|  |  |\n| --- | --- |\n|  |  |"))
+        assertEquals("Divider", preview("---"))
+        assertEquals("Code block", preview("```\n```"))
+        assertEquals("Prose", preview("Prose\n\n```\ncode\n```"))
+        assertEquals("", preview(" \n\n"))
+        val long = preview("```\n${"word ".repeat(300)}\n```")
+        assertTrue(long, long.startsWith("word") && long.endsWith("word..."))
+    }
+
+    @Test
     fun theWordCountIgnoresMarkdownPunctuation() {
         assertEquals(3, NoteSerialization.noteWordCount("**one** two, three!"))
         assertEquals(0, NoteSerialization.noteWordCount("--- *** ###"))
