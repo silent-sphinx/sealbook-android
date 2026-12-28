@@ -282,22 +282,23 @@ fun DiscardLargeNoteDialog(onDiscard: () -> Unit, onDismiss: () -> Unit) {
     )
 }
 
-/** Moves a note to another notebook, or under another note in this one. */
+/**
+ * Moves a note to another notebook. Notes are not put inside each other here, but
+ * one that already is can be taken out.
+ */
 @Composable
 fun MoveNoteDialog(
     note: Note,
     notes: List<Note>,
     notebooks: List<Notebook>,
     onMoveNotebook: (String) -> Unit,
-    onReparent: (String?) -> Unit,
+    onMoveToTopLevel: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val candidates = remember(notes, note.id) {
-        notes.filter {
-            it.id != note.id &&
-                NoteSerialization.resolveNotebookId(it.notebookId) ==
-                NoteSerialization.resolveNotebookId(note.notebookId) &&
-                NoteTree.canReparent(notes, note.id, it.id)
+    val parent = remember(notes, note) {
+        notes.firstOrNull {
+            it.id == note.parentId &&
+                NoteSerialization.resolveNotebookId(it.notebookId) == NoteSerialization.resolveNotebookId(note.notebookId)
         }
     }
 
@@ -328,42 +329,39 @@ fun MoveNoteDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Place under", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(selected = note.parentId == null, role = Role.RadioButton) {
-                            onReparent(null)
-                            onDismiss()
-                        }
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = note.parentId == null,
-                        onClick = null,
-                        colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
-                    )
-                    Text("Top level", color = TextPrimary, fontSize = FontSize.Body)
-                }
-                candidates.forEach { candidate ->
+                if (parent != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Place under", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .selectable(selected = note.parentId == candidate.id, role = Role.RadioButton) {
-                                onReparent(candidate.id)
+                            .selectable(selected = false, role = Role.RadioButton) {
+                                onMoveToTopLevel()
                                 onDismiss()
                             }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
-                            selected = note.parentId == candidate.id,
+                            selected = false,
                             onClick = null,
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
                         )
-                        Text(candidate.title, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1)
+                        Text("Top level", color = TextPrimary, fontSize = FontSize.Body)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = true, role = Role.RadioButton, onClick = onDismiss)
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = true,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
+                        )
+                        Text(parent.title, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1)
                     }
                 }
             }

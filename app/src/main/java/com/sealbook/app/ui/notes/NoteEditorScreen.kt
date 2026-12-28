@@ -437,7 +437,6 @@ fun NoteEditorScreen(
             cursor = valueAt(index).selection.max,
             blank = draft.title.isBlank() && draft.body.isBlank() && notes.none { it.id == noteId },
             notebookId = draft.notebookId,
-            parentId = draft.parentId,
         )
         picks.pick(PickSlot.NOTE_PHOTO, target.toList()) {
             photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -1127,10 +1126,9 @@ internal data class PhotoTarget(
     /** A new note with nothing typed, which exists nowhere but in the editor. */
     val blank: Boolean,
     val notebookId: String,
-    val parentId: String?,
 ) {
     fun toList(): List<String> =
-        listOf(noteId, segment.toString(), cursor.toString(), blank.toString(), notebookId, parentId.orEmpty())
+        listOf(noteId, segment.toString(), cursor.toString(), blank.toString(), notebookId)
 
     companion object {
         fun of(saved: List<String>) = PhotoTarget(
@@ -1139,7 +1137,6 @@ internal data class PhotoTarget(
             cursor = saved[2].toInt(),
             blank = saved[3].toBoolean(),
             notebookId = saved[4],
-            parentId = saved[5].ifEmpty { null },
         )
     }
 }

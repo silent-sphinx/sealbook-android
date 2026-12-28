@@ -80,6 +80,13 @@ data class Note(
         updatedAt = updatedAt,
         raw = raw,
     )
+
+    /**
+     * A second note with everything this one holds, dated from when it is
+     * written. Its photos are the same stored files, which are kept until no
+     * note names them.
+     */
+    fun toDuplicate(): NoteDraft = toDraft().copy(title = "$title copy", createdAt = null, updatedAt = null)
 }
 
 data class Notebook(

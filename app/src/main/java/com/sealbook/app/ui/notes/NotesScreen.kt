@@ -3,7 +3,7 @@ package com.sealbook.app.ui.notes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -93,7 +93,7 @@ fun NotesScreen(
             viewModel.openNote(note)
         } else if (photoTarget.blank && uiState.notebooks.isNotEmpty()) {
             // A note with nothing in it was never written, so it is started again.
-            viewModel.newNote(photoTarget.parentId, photoTarget.noteId, photoTarget.notebookId)
+            viewModel.newNote(photoTarget.noteId, photoTarget.notebookId)
         }
     }
 
@@ -169,6 +169,12 @@ fun NotesScreen(
 
     val overview = uiState.selectedNotebookId == ALL_NOTEBOOKS && uiState.searchQuery.isBlank() && uiState.selectedTag == null
     val selectedNotebook = uiState.notebooks.firstOrNull { it.id == uiState.selectedNotebookId }
+
+    val noteActions = NoteActions(
+        onDuplicate = viewModel::duplicateNote,
+        onMove = { moveTarget = it },
+        onDelete = { noteToDelete = it },
+    )
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -249,6 +255,7 @@ fun NotesScreen(
                     notes = uiState.overviewNotes,
                     onOpenNotebook = viewModel::selectNotebook,
                     onOpenNote = viewModel::openNote,
+                    noteActions = noteActions,
                 )
             } else if (rows.isEmpty()) {
                 NotesEmptyState(
@@ -270,9 +277,7 @@ fun NotesScreen(
                             collapsed = node.note.id in uiState.collapsed,
                             onOpen = { viewModel.openNote(node.note) },
                             onToggleCollapsed = { viewModel.toggleCollapsed(node.note.id) },
-                            onAddChild = { viewModel.newNote(parentId = node.note.id) },
-                            onMove = { moveTarget = node.note },
-                            onDelete = { noteToDelete = node.note },
+                            actions = noteActions,
                         )
                         HorizontalDivider(thickness = 1.dp, color = SealbookTheme.colors.dividerSoft, modifier = Modifier.padding(horizontal = Space.Lg))
                     }
@@ -314,7 +319,7 @@ fun NotesScreen(
             notes = uiState.notes,
             notebooks = uiState.liveNotebooks,
             onMoveNotebook = { viewModel.moveToNotebook(note, it) },
-            onReparent = { viewModel.reparent(note, it) },
+            onMoveToTopLevel = { viewModel.moveToTopLevel(note) },
             onDismiss = { moveTarget = null },
         )
     }
@@ -358,9 +363,7 @@ private fun NoteRow(
     collapsed: Boolean,
     onOpen: () -> Unit,
     onToggleCollapsed: () -> Unit,
-    onAddChild: () -> Unit,
-    onMove: () -> Unit,
-    onDelete: () -> Unit,
+    actions: NoteActions,
 ) {
     var showActions by remember { mutableStateOf(false) }
     val note = node.note
@@ -369,7 +372,11 @@ private fun NoteRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = { showActions = true },
+                onLongClickLabel = "Note actions",
+            )
             // Indented by depth, which is how the tree reads without a second
             // pane to draw it in.
             .heightIn(min = 56.dp)
@@ -456,33 +463,7 @@ private fun NoteRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            DropdownMenu(
-                expanded = showActions,
-                onDismissRequest = { showActions = false },
-                containerColor = Elevated,
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Add note inside", color = TextPrimary, fontSize = FontSize.Body) },
-                    onClick = {
-                        showActions = false
-                        onAddChild()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Move", color = TextPrimary, fontSize = FontSize.Body) },
-                    onClick = {
-                        showActions = false
-                        onMove()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Delete", color = Danger, fontSize = FontSize.Body) },
-                    onClick = {
-                        showActions = false
-                        onDelete()
-                    },
-                )
-            }
+            NoteActionsMenu(note, actions, expanded = showActions, onDismiss = { showActions = false })
         }
     }
 }

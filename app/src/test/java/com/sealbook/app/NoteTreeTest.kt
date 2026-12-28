@@ -85,17 +85,6 @@ class NoteTreeTest {
     }
 
     @Test
-    fun reparentingIntoOwnSubtreeIsRefused() {
-        val notes = listOf(note("a"), note("b", parent = "a"), note("c"))
-
-        assertTrue(NoteTree.canReparent(notes, "a", null))
-        assertTrue(NoteTree.canReparent(notes, "a", "c"))
-        assertFalse("a note cannot become its own child", NoteTree.canReparent(notes, "a", "a"))
-        assertFalse("that would detach the subtree", NoteTree.canReparent(notes, "a", "b"))
-        assertFalse(NoteTree.canReparent(notes, "a", "missing"))
-    }
-
-    @Test
     fun aNewNoteNotYetWrittenHasNotBeenRemoved() {
         val others = listOf(note("a"))
         assertFalse(NoteTree.wasRemoved("new", before = others, after = others))

@@ -43,6 +43,27 @@ class NoteSerializationTest {
     }
 
     @Test
+    fun aDuplicateKeepsAllButTheNameAndTheDates() {
+        val raw = """{"@type":"Note","version":1,"title":"Plan","body":"b","notebookId":"work","parentId":"p",""" +
+            """"createdAt":"2020-01-01T00:00:00Z","updatedAt":"2020-01-02T00:00:00Z","tags":["work"],"pinned":true,""" +
+            """"attachments":[{"id":"photo","filename":"a.png","mimeType":"image/png","byteSize":1,"adk":"key",""" +
+            """"contentHash":"hash","chunkSize":1,"chunkCount":1}],"future":1}"""
+        val original = NoteSerialization.parseNote("n1", raw)
+        val now = "2026-01-01T00:00:00Z"
+        val copy = NoteSerialization.parseNote("n2", NoteSerialization.serializeNote(original.toDuplicate(), now))
+
+        assertEquals("Plan copy", copy.title)
+        assertEquals(now, copy.createdAt)
+        assertEquals(now, copy.updatedAt)
+        assertEquals(1, original.attachments.size)
+        assertEquals(
+            original.copy(id = "n2", title = copy.title, createdAt = now, updatedAt = now, raw = copy.raw),
+            copy,
+        )
+        assertEquals(1, JSONObject(copy.raw).getInt("future"))
+    }
+
+    @Test
     fun aSearchReachesTheTags() {
         val note = Note(id = "a", title = "Bread", tags = listOf("Recipes"))
         assertTrue(NoteSerialization.noteMatches(note, "recipe"))

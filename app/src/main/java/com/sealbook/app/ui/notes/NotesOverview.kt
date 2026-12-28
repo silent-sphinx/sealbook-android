@@ -3,6 +3,7 @@ package com.sealbook.app.ui.notes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,7 +11,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +44,7 @@ fun NotesOverview(
     notes: List<Note>,
     onOpenNotebook: (String) -> Unit,
     onOpenNote: (Note) -> Unit,
+    noteActions: NoteActions,
 ) {
     val counts = remember(notes, notebooks) {
         val own = notes.groupingBy { NoteSerialization.resolveNotebookId(it.notebookId) }.eachCount()
@@ -81,6 +86,7 @@ fun NotesOverview(
                 note = note,
                 notebookName = NoteSerialization.notebookNameById(notebooks, note.notebookId),
                 onOpen = { onOpenNote(note) },
+                actions = noteActions,
             )
             HorizontalDivider(thickness = 1.dp, color = Divider)
         }
@@ -136,10 +142,18 @@ private fun NotebookCover(notebook: Notebook, tone: Color, count: Int, onOpen: (
 }
 
 @Composable
-private fun RecentRow(note: Note, notebookName: String, onOpen: () -> Unit) {
+private fun RecentRow(note: Note, notebookName: String, onOpen: () -> Unit, actions: NoteActions) {
+    var showActions by remember { mutableStateOf(false) }
     val preview = remember(note.body) { NoteSerialization.notePreview(note.body, 100) }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 9.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = { showActions = true },
+                onLongClickLabel = "Note actions",
+            )
+            .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -156,6 +170,9 @@ private fun RecentRow(note: Note, notebookName: String, onOpen: () -> Unit) {
         Column(horizontalAlignment = Alignment.End) {
             Text(shortDate(note.updatedAt ?: note.createdAt), color = TextMuted, fontSize = FontSize.Caption)
             Text(notebookName, color = TextMuted, fontSize = FontSize.Caption, maxLines = 1, modifier = Modifier.widthIn(max = 110.dp), overflow = TextOverflow.Ellipsis)
+        }
+        Box {
+            NoteActionsMenu(note, actions, expanded = showActions, onDismiss = { showActions = false })
         }
     }
 }

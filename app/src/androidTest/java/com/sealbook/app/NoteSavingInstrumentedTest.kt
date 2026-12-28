@@ -2,10 +2,15 @@ package com.sealbook.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -166,6 +171,62 @@ class NoteSavingInstrumentedTest {
         compose.onNodeWithContentDescription("Sort notes: Title Z to A").assertExists()
         assertEquals(NoteSort.TITLE_DESC, viewModel.uiState.value.sort)
         assertEquals(NoteSort.TITLE_DESC, NotesViewModel(session).uiState.value.sort)
+    }
+
+    private fun hold(title: String) = compose.onNodeWithText(title).performTouchInput { longClick() }
+
+    @Test
+    fun holdingANoteInTheOverviewDuplicatesIt() {
+        showScreen()
+        hold("Title")
+        compose.onNodeWithText("Duplicate").performClick()
+        compose.waitUntil(10_000) { queued().isNotEmpty() }
+
+        val copy = queued().single()
+        assertTrue(copy.id != ID)
+        assertEquals("Title copy", JSONObject(copy.payload).getString("title"))
+        assertEquals(BODY, JSONObject(copy.payload).getString("body"))
+        assertNull("the hold must not also open the note", viewModel.uiState.value.openNoteId)
+    }
+
+    @Test
+    fun holdingANoteInANotebookOffersItsActions() {
+        onMain { selectNotebook(DEFAULT_NOTEBOOK_ID) }
+        showScreen()
+        hold("Title")
+        listOf("Duplicate", "Move").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("Add note inside").assertDoesNotExist()
+        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Delete note").assertIsDisplayed()
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitUntil(10_000) { stored() == null }
+        assertTrue(JSONObject(queued().single { it.id == ID }.payload).isTrashed())
+    }
+
+    @Test
+    fun aNoteIsNotOfferedAPlaceUnderAnother() {
+        addOther()
+        onMain { selectNotebook(DEFAULT_NOTEBOOK_ID) }
+        showScreen()
+        compose.onAllNodesWithText("Title").onFirst().performTouchInput { longClick() }
+        compose.onNodeWithText("Move").performClick()
+        compose.onNodeWithText("Notebook").assertIsDisplayed()
+        compose.onNodeWithText("Place under").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNoteAlreadyUnderAnotherCanBeTakenOut() {
+        val child = NoteSerialization.serializeNote(NoteDraft(title = "Child", parentId = ID, createdAt = EARLIER), EARLIER)
+        vault.queue.setVault(vaultOf(note(BODY)).let { it.copy(objects = it.objects + LocalObject(OTHER, NOTE_CONTENT_TYPE, 1uL, false, child)) })
+        vault.refresh()
+        await("the child") { viewModel.uiState.value.notes.any { it.id == OTHER } }
+        onMain { selectNotebook(DEFAULT_NOTEBOOK_ID) }
+        showScreen()
+        hold("Child")
+        compose.onNodeWithText("Move").performClick()
+        compose.onNodeWithText("Top level").performClick()
+        compose.waitUntil(10_000) { queued().isNotEmpty() }
+        assertTrue(!JSONObject(queued().single { it.id == OTHER }.payload).has("parentId"))
     }
 
     @Test

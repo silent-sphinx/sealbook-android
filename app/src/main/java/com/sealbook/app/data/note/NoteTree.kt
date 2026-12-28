@@ -102,14 +102,6 @@ object NoteTree {
         return out
     }
 
-    /** Whether [id] may be dropped under [parentId] without the tree eating itself. */
-    fun canReparent(notes: List<Note>, id: String, parentId: String?): Boolean {
-        if (parentId == null) return true
-        if (parentId == id) return false
-        if (notes.none { it.id == parentId }) return false
-        return parentId !in subtree(notes, id)
-    }
-
     /** Depth-first order, which is the order the list draws rows in. */
     fun flatten(nodes: List<Node>): List<Node> {
         val out = mutableListOf<Node>()

@@ -502,7 +502,6 @@ class NotesViewModel(val session: Session) : ViewModel() {
      * several.
      */
     fun newNote(
-        parentId: String? = null,
         id: String = newUuid(),
         notebookId: String = _uiState.value.selectedNotebookId.takeIf { it != ALL_NOTEBOOKS }
             ?: DEFAULT_NOTEBOOK_ID,
@@ -516,7 +515,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
         _uiState.update {
             it.withHistory().copy(
                 openNoteId = id,
-                draft = NoteSerialization.emptyNoteDraft(notebookId).copy(parentId = parentId),
+                draft = NoteSerialization.emptyNoteDraft(notebookId),
                 errorMessage = null,
                 saveState = NoteSaveState.Clean,
             )
@@ -837,6 +836,23 @@ class NotesViewModel(val session: Session) : ViewModel() {
         }
     }
 
+    /** Copies a note beside the original. The notes under it are not copied. */
+    fun duplicateNote(note: Note) {
+        val payload = payloadOf(note.toDuplicate()) ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                withContext(Dispatchers.IO) { vault.put(newUuid(), NOTE_CONTENT_TYPE, payload) }
+                _uiState.update { it.copy(successMessage = "Note duplicated") }
+                loadVault()
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(isLoading = false, errorMessage = vaultErrorMessage(t, "Failed to duplicate note"))
+                }
+            }
+        }
+    }
+
     fun moveToNotebook(note: Note, notebookId: String) {
         // The parent goes with the move only if it came too: a parent left in
         // the old notebook would read as no parent anyway, so it is cleared
@@ -853,13 +869,9 @@ class NotesViewModel(val session: Session) : ViewModel() {
         payloadOf(draft)?.let { write(note.id, it) }
     }
 
-    fun reparent(note: Note, parentId: String?) {
-        if (!NoteTree.canReparent(_uiState.value.notes, note.id, parentId)) {
-            _uiState.update { it.copy(errorMessage = "A note cannot be moved inside itself.") }
-            return
-        }
-        val draft = note.toDraft().copy(parentId = parentId)
-        payloadOf(draft)?.let { write(note.id, it) }
+    /** Takes a note out of the one it sits under. */
+    fun moveToTopLevel(note: Note) {
+        payloadOf(note.toDraft().copy(parentId = null))?.let { write(note.id, it) }
     }
 
     /**
