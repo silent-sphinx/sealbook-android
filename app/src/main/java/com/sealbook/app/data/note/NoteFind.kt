@@ -30,7 +30,9 @@ object NoteFind {
     private fun inTable(at: Int, source: String, query: String): List<Match> {
         val table = NoteTables.read(source) ?: return emptyList()
         return (listOf(table.header) + table.rows).flatMapIndexed { row, cells ->
-            cells.flatMapIndexed { index, cell -> hits(cell.raw, query).map { match(at, Cell(row, index), it, query) } }
+            cells.flatMapIndexed { index, cell ->
+                hits(cell.raw, query, MarkdownHighlight.inline(cell.raw, 0)).map { match(at, Cell(row, index), it, query) }
+            }
         }
     }
 
@@ -66,11 +68,15 @@ object NoteFind {
         append(text, from, text.length)
     }
 
-    /** Where [query] reads in [source], ignoring case, from left to right without overlapping. */
-    fun hits(source: String, query: String): List<IntRange> {
+    /** Where [query] reads in [source], which [spans] are of, ignoring case, from left to right without overlapping. */
+    fun hits(
+        source: String,
+        query: String,
+        spans: List<MarkdownHighlight.Span> = MarkdownHighlight.spans(source),
+    ): List<IntRange> {
         if (query.isEmpty()) return emptyList()
         val hidden = BooleanArray(source.length)
-        for (span in MarkdownHighlight.spans(source)) {
+        for (span in spans) {
             if (span.kind in HIDDEN) hidden.fill(true, span.start, span.end)
         }
         val offsets = source.indices.filterNot { hidden[it] }

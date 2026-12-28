@@ -2,6 +2,7 @@ package com.sealbook.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -78,6 +79,47 @@ fun SbChip(
     icon: ImageVector? = null,
     dot: Color? = null,
 ) {
+    Chip(
+        text = text,
+        selected = selected,
+        ink = if (selected) SealbookTheme.colors.accent else SealbookTheme.colors.text,
+        modifier = modifier,
+        action = Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }),
+        icon = icon,
+        dot = dot,
+    )
+}
+
+/** An outlined [SbChip] that is a button, or without an [onClick] only a label. */
+@Composable
+fun SbChipButton(
+    text: String,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    onClickLabel: String? = null,
+    ink: Color = TextPrimary,
+    icon: ImageVector? = null,
+) {
+    Chip(
+        text = text,
+        selected = false,
+        ink = ink,
+        modifier = modifier,
+        action = if (onClick == null) Modifier else Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick),
+        icon = icon,
+    )
+}
+
+@Composable
+private fun Chip(
+    text: String,
+    selected: Boolean,
+    ink: Color,
+    modifier: Modifier,
+    action: Modifier,
+    icon: ImageVector? = null,
+    dot: Color? = null,
+) {
     val colors = SealbookTheme.colors
     Row(
         modifier = modifier
@@ -91,7 +133,7 @@ fun SbChip(
                     Modifier.border(1.dp, colors.dividerStrong, Radius.Full)
                 },
             )
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
+            .then(action)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -104,10 +146,11 @@ fun SbChip(
         }
         Text(
             text = text,
-            color = if (selected) colors.accent else colors.text,
+            color = ink,
             fontSize = FontSize.Caption,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

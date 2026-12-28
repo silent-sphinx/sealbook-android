@@ -1,5 +1,6 @@
 package com.sealbook.app
 
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -16,18 +17,26 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
@@ -43,6 +52,7 @@ import com.sealbook.app.data.model.Note
 import com.sealbook.app.data.model.NoteDraft
 import com.sealbook.app.data.note.NoteHistory
 import com.sealbook.app.data.note.NoteSaveState
+import com.sealbook.app.data.note.NoteTables
 import com.sealbook.app.ui.components.LocalFilePicks
 import com.sealbook.app.ui.components.rememberFilePicks
 import com.sealbook.app.ui.notes.NoteEditorScreen
@@ -54,7 +64,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Following links, undoing and finding, by the taps and keys that do them. */
+/** Formatting, following links, undoing and finding, by the taps and keys that do them. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class NoteEditorToolsInstrumentedTest {
@@ -175,19 +185,6 @@ class NoteEditorToolsInstrumentedTest {
     }
 
     @Test
-    fun typingOnTheOneLineBetweenTwoTablesKeepsBoth() {
-        val table = "| a | b |\n| --- | --- |\n| 1 | 2 |"
-        show("$table\n\n$table")
-        // After the title, the place above the first table, and its cells.
-        compose.onAllNodes(hasSetTextAction())[6].performClick()
-        for (letter in listOf("h", "i")) {
-            compose.onNode(isFocused()).performTextInput(letter)
-            compose.waitForIdle()
-        }
-        assertEquals("$table\n\nhi\n\n$table", draft.body)
-    }
-
-    @Test
     fun aLinkInATableOpensToo() {
         show("| a |\n| --- |\n| $LINK |")
         field(LINK).tapOn("docs")
@@ -200,7 +197,8 @@ class NoteEditorToolsInstrumentedTest {
         show("see ")
         field("see").performClick()
         field("see").performTextInputSelection(TextRange(4))
-        button("Link").performClick()
+        button("Insert").performClick()
+        compose.onNodeWithText("Link").performClick()
         compose.onNodeWithText("Shopping").assertIsDisplayed()
         button("Address or note title").performTextInput("PLAN")
         compose.onNodeWithText("Shopping").assertDoesNotExist()
@@ -260,6 +258,227 @@ class NoteEditorToolsInstrumentedTest {
         compose.waitForIdle()
         assertEquals("- a\n- b", draft.body)
         field("- a").assertIsFocused()
+    }
+
+    @Test
+    fun aLitButtonSwitchesItsFormatOff() {
+        show("- a **b**")
+        button("Bulleted list").assertIsOff()
+        field("a").performClick()
+        button("Bulleted list").assertIsOn().performClick()
+        compose.waitForIdle()
+        assertEquals("a **b**", draft.body)
+        button("Bulleted list").assertIsOff()
+
+        field("a").performTextInputSelection(TextRange(2, 7))
+        button("Italic").assertIsOff()
+        button("Bold").assertIsOn().performClick()
+        compose.waitForIdle()
+        assertEquals("a b", draft.body)
+        button("Bold").assertIsOff()
+    }
+
+    @Test
+    fun theStyleMenuShowsAndChangesTheLine() {
+        show("# Plan")
+        fun pick(style: String) {
+            button("Text style").performClick()
+            compose.onNodeWithText(style).performClick()
+            compose.waitForIdle()
+        }
+        field("Plan").performClick()
+        button("Text style").performClick()
+        compose.onNodeWithText("Heading 1").assertIsSelected()
+        // The button that opened a menu closes it.
+        button("Text style").performClick()
+        compose.onNodeWithText("Heading 1").assertDoesNotExist()
+
+        pick("Quote")
+        assertEquals("> Plan", draft.body)
+        pick("Quote")
+        assertEquals("Plan", draft.body)
+        pick("Code block")
+        assertEquals("```\nPlan\n```", draft.body)
+        pick("Text")
+        assertEquals("Plan", draft.body)
+        field("Plan").assertIsFocused()
+    }
+
+    @Test
+    fun aTableFromTheSlashMenuTakesTheCursor() {
+        show("text\n\n")
+        field("text").performTextInputSelection(TextRange(6))
+        field("text").performTextInput("/tab")
+        compose.onNodeWithText("Two columns to start").performClick()
+        compose.waitForIdle()
+        assertEquals("text\n\n${NoteTables.TEMPLATE}", draft.body)
+        compose.onNodeWithText("Row").assertIsDisplayed()
+        compose.onNode(isFocused()).performTextInput("one")
+        compose.waitForIdle()
+        assertEquals("| one |  |", draft.body.lines()[2])
+    }
+
+    @Test
+    fun aNewTableTakesTheCursorFromAnEmptyOne() {
+        val empty = NoteTables.TEMPLATE
+        show("$empty\n\ntext\n\n")
+        field("text").performTextInputSelection(TextRange(7))
+        field("text").performTextInput("/tab")
+        compose.onNodeWithText("Two columns to start").performClick()
+        compose.waitForIdle()
+        compose.onNode(isFocused()).performTextInput("one")
+        compose.waitForIdle()
+        assertEquals("$empty\n\ntext\n\n${empty.replaceFirst("|  |", "| one |")}", draft.body)
+    }
+
+    @Test
+    fun typingOnTheOneLineBetweenTwoTablesKeepsBoth() {
+        val table = "| a | b |\n| --- | --- |\n| 1 | 2 |"
+        show("$table\n\n$table")
+        // After the title, the place above the first table, and its cells.
+        compose.onAllNodes(hasSetTextAction())[6].performClick()
+        for (letter in listOf("h", "i")) {
+            compose.onNode(isFocused()).performTextInput(letter)
+            compose.waitForIdle()
+        }
+        assertEquals("$table\n\nhi\n\n$table", draft.body)
+    }
+
+    @Test
+    fun theBarInACellChangesThatCell() {
+        show("before\n\n| a | b |\n| --- | --- |\n| one two | three |\n\nafter")
+        fun row() = draft.body.also { assertTrue(it, it.startsWith("before\n\n| a | b |\n") && it.endsWith(" |\n\nafter")) }.lines()[4]
+        field("after").performClick()
+        field("one two").performClick()
+        field("one two").performTextInputSelection(TextRange(4, 7))
+        button("Bold").assertIsOff().performClick()
+        compose.waitForIdle()
+        assertEquals("| one **two** | three |", row())
+
+        button("Bold").assertIsOn()
+        button("Link").performClick()
+        button("Address or note title").performTextInput("example.org")
+        button("Address or note title").performImeAction()
+        compose.waitForIdle()
+        assertEquals("| one **[two](https://example.org/)** | three |", row())
+
+        field("three").performClick()
+        compose.onNode(isFocused()).performTextInput("x")
+        compose.waitForIdle()
+        assertEquals("| one **[two](https://example.org/)** | ${if ("xthree" in row()) "xthree" else "threex"} |", row())
+    }
+
+    @Test
+    fun theTableMenusFollowTheCell() {
+        show("| a | b |\n| --- | --- |\n| one | two |")
+        fun pick(menu: String, choice: SemanticsNodeInteraction) {
+            compose.onNodeWithText(menu).performClick()
+            choice.performClick()
+            compose.waitForIdle()
+        }
+        fun layout() = NoteTables.read(draft.body)!!.layout
+        field("two").performClick()
+        pick("Column", button("Align right"))
+        pick("Cell", button("Red"))
+        pick("Row", button("Tall"))
+        assertEquals(mapOf("1.1" to "red"), layout().fills)
+        assertEquals(mapOf(1 to 72), layout().heights)
+
+        pick("Row", compose.onNodeWithText("Insert row above"))
+        assertEquals(listOf("| a | b |", "| --- | ---: |", "|  |  |", "| one | two |"), draft.body.lines().take(4))
+        assertEquals(mapOf("2.1" to "red"), layout().fills)
+        field("two").assertIsFocused()
+        pick("Row", compose.onNodeWithText("Delete row"))
+        assertEquals("|  |  |", draft.body.lines()[2])
+
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Cell").assertDoesNotExist()
+        field("a").performClick()
+        compose.onNodeWithText("Row").performClick()
+        compose.onNodeWithText("Delete row").assertIsNotEnabled()
+        button("Table options").performClick()
+        compose.onNodeWithText("Delete table").performClick()
+        compose.waitForIdle()
+        assertEquals("", draft.body)
+    }
+
+    @Test
+    fun aWideTableKeepsTheCellBeingTypedInInSight() {
+        val columns = listOf("Name", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+        fun row(cell: (String) -> String) = columns.joinToString(" | ", "| ", " |", transform = cell)
+        show(listOf(row { it }, row { "---" }, row { "$it shift" }).joinToString("\n"))
+        fun edges(column: String) = field("$column shift").fetchSemanticsNode().run { positionInRoot.x to positionInRoot.x + size.width }
+        fun enter(column: String) {
+            field("$column shift").performSemanticsAction(SemanticsActions.RequestFocus)
+            compose.waitForIdle()
+        }
+        val screen = compose.onRoot().fetchSemanticsNode().size.width
+        val name = edges("Name")
+        assertTrue(edges("Saturday").second > screen)
+
+        enter("Saturday")
+        assertTrue(edges("Saturday").second <= screen)
+        assertEquals("the first column stays", name, edges("Name"))
+        assertTrue("under the first column", edges("Monday").first < name.second)
+
+        enter("Monday")
+        assertTrue(edges("Monday").first > name.second)
+        assertEquals(name, edges("Name"))
+    }
+
+    @Test
+    fun aTableIsAsFarFromTheTextOnBothSides() {
+        show("above\n\n| head |\n| --- |\n| cell |\n\nbelow")
+        fun line(word: String): ClosedFloatingPointRange<Float> {
+            val layouts = mutableListOf<TextLayoutResult>()
+            val node = field(word).fetchSemanticsNode()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+            val at = layouts.single().run { getLineForOffset(layoutInput.text.text.indexOf(word)).let { getLineTop(it)..getLineBottom(it) } }
+            return node.positionInRoot.y + at.start..node.positionInRoot.y + at.endInclusive
+        }
+        val density = compose.activity.resources.displayMetrics.density
+        // A cell's own padding is on both sides of its text.
+        assertEquals(12f + 8f, (line("head").start - line("above").endInclusive) / density, 1f)
+        assertEquals(12f + 8f, (line("below").start - line("cell").endInclusive) / density, 1f)
+    }
+
+    @Test
+    fun anOpenMenuLeavesTheCellInSight() {
+        val rows = (1..12).joinToString("\n") { "| row $it | $it |" }
+        show("| a | b |\n| --- | --- |\n$rows")
+        typeIn(field("row 12"))
+        compose.onNodeWithText("Row").performClick()
+        compose.waitForIdle()
+        val cell = field("row 12").assertIsDisplayed().fetchSemanticsNode()
+        val menu = compose.onNodeWithText("Insert row above").fetchSemanticsNode()
+        assertTrue(cell.positionOnScreen.y + cell.size.height <= menu.positionOnScreen.y)
+    }
+
+    @Test
+    fun theSlashMenuLeavesItsLineInSight() {
+        val lines = List(8) { "line $it" } + "" + List(8) { "line ${8 + it}" }
+        show(lines.joinToString("\n"))
+        typeIn(field("line 0"))
+        for (at in listOf(0, 8, lines.lastIndex)) {
+            val before = lines.take(at).sumOf { it.length + 1 }
+            val body = (lines.take(at) + "/" + lines.drop(at + 1)).joinToString("\n")
+            compose.runOnIdle { draft = draft.copy(body = body) }
+            field("line 1").performTextInputSelection(TextRange(before + 1))
+            compose.waitForIdle()
+
+            val menu = compose.onNode(isRoot() and hasAnyDescendant(hasText("Plain paragraph"))).fetchSemanticsNode()
+            val text = field("line 1").fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            text.config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+            val line = layouts.single().run { getLineForOffset(before).let { getLineTop(it)..getLineBottom(it) } }
+            val top = text.positionOnScreen.y + line.start
+            val bottom = text.positionOnScreen.y + line.endInclusive
+            val over = menu.positionOnScreen.y + menu.size.height <= top
+            val under = menu.positionOnScreen.y >= bottom
+            assertTrue("line $at from $top to $bottom, menu from ${menu.positionOnScreen.y}, ${menu.size}", over || under)
+            val header = compose.onNodeWithContentDescription("Back to notes").fetchSemanticsNode()
+            assertTrue("line $at", menu.positionOnScreen.y >= header.positionOnScreen.y + header.size.height)
+        }
     }
 
     @Test
@@ -348,6 +567,14 @@ class NoteEditorToolsInstrumentedTest {
         compose.waitForIdle()
         val top = compose.activity.window.decorView.height - imeHeight()
         assertTrue(cell.fetchSemanticsNode().boundsInWindow.run { bottom <= top && height > 0 })
+    }
+
+    /** Puts the cursor in [field], on a page as short as the keyboard leaves it in the app's own activity. */
+    private fun typeIn(field: SemanticsNodeInteraction) {
+        compose.runOnUiThread { compose.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
+        field.performScrollTo().performClick()
+        compose.waitUntil(10_000) { imeHeight() > 0 }
+        compose.waitForIdle()
     }
 
     private fun imeHeight(): Int = compose.runOnUiThread {

@@ -309,60 +309,23 @@ fun MoveNoteDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text("Notebook", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
-                notebooks.forEach { notebook ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = NoteSerialization.resolveNotebookId(note.notebookId) == notebook.id, role = Role.RadioButton) {
-                                onMoveNotebook(notebook.id)
-                                onDismiss()
-                            }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = NoteSerialization.resolveNotebookId(note.notebookId) == notebook.id,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
-                        )
-                        Text(notebook.name, color = TextPrimary, fontSize = FontSize.Body)
-                    }
+                NotebookOptions(notebooks, NoteSerialization.resolveNotebookId(note.notebookId)) {
+                    onMoveNotebook(it)
+                    onDismiss()
                 }
 
                 if (parent != null) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Text("Place under", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = false, role = Role.RadioButton) {
-                                onMoveToTopLevel()
-                                onDismiss()
-                            }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = false,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
-                        )
-                        Text("Top level", color = TextPrimary, fontSize = FontSize.Body)
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = true, role = Role.RadioButton, onClick = onDismiss)
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = true,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
-                        )
-                        Text(parent.title, color = TextPrimary, fontSize = FontSize.Body, maxLines = 1)
-                    }
+                    DialogOption(
+                        label = "Top level",
+                        selected = false,
+                        onClick = {
+                            onMoveToTopLevel()
+                            onDismiss()
+                        },
+                    )
+                    DialogOption(label = parent.title, selected = true, onClick = onDismiss)
                 }
             }
         },
@@ -444,22 +407,7 @@ fun NotesImportExportDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text("Import into", color = TextMuted, fontSize = FontSize.Caption, fontWeight = FontWeight.SemiBold)
-                notebooks.forEach { notebook ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = target == notebook.id, role = Role.RadioButton) { target = notebook.id }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = target == notebook.id,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = TextMuted),
-                        )
-                        Text(notebook.name, color = TextPrimary, fontSize = FontSize.Body)
-                    }
-                }
+                NotebookOptions(notebooks, target) { target = it }
                 Spacer(modifier = Modifier.height(8.dp))
                 SbButton(
                     text = "Choose a file",

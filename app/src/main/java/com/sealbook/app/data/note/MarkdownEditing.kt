@@ -1,8 +1,12 @@
 package com.sealbook.app.data.note
 
+import com.sealbook.app.data.note.MarkdownHighlight.Kind
+import com.sealbook.app.data.note.MarkdownHighlight.Span
+
 /**
  * The formatting toolbar's edits, on the markdown source and its selection.
- * Each one toggles: applied twice, it puts the text back as it was.
+ * Those that style lines toggle: applied again, the style comes off. The marks on
+ * the words selected are [NoteMarks]'s.
  */
 object MarkdownEditing {
 
@@ -15,39 +19,54 @@ object MarkdownEditing {
         QUOTE("> "),
     }
 
-    private val LIST_PREFIX = Regex("^([ \t]*)(- \\[[ xX]\\] |[-*+] |\\d{1,9}[.)] |> )")
-    private val HEADING_PREFIX = Regex("^(#{1,6}) ")
+    private val HEADING_PREFIX = Regex("^#{1,6}[ \t]+")
 
-    /** Wraps the selection in [marker], or unwraps it when it is already wrapped. */
-    fun wrap(edit: Edit, marker: String): Edit {
-        val (text, start, end) = edit
-        val n = marker.length
-        if (start >= n && text.startsWith(marker, start - n) && text.startsWith(marker, end)) {
-            val out = text.removeRange(end, end + n).removeRange(start - n, start)
-            return Edit(out, start - n, end - n)
-        }
-        val selected = text.substring(start, end)
-        if (selected.length >= 2 * n && selected.startsWith(marker) && selected.endsWith(marker)) {
-            val inner = selected.substring(n, selected.length - n)
-            return Edit(text.replaceRange(start, end, inner), start, start + inner.length)
-        }
-        val out = text.substring(0, start) + marker + selected + marker + text.substring(end)
-        return Edit(out, start + n, end + n)
+    private val LISTS = setOf(Kind.BULLET, Kind.ORDERED, Kind.TASK_LEAD)
+    private val LINES = LISTS +
+        setOf(Kind.HEADING1, Kind.HEADING2, Kind.HEADING3, Kind.HEADING4, Kind.QUOTE, Kind.CODE_BLOCK, Kind.CODE_FENCE)
+
+    /**
+     * What the toolbar lights up: the [line] style where the selection starts, null
+     * for ordinary text, the [marks] all of the words selected have, and whether it
+     * is in a link that can be changed.
+     */
+    data class Formats(val line: Kind?, val marks: Set<NoteMarks.Mark>, val link: Boolean) {
+        val inList get() = line in LISTS
+    }
+
+    /** [spans] are those of the edit's text. */
+    fun formatsAt(edit: Edit, spans: List<Span> = MarkdownHighlight.spans(edit.text)): Formats {
+        val (from, to) = lineSpan(edit.copy(end = edit.start))
+        val line = spans.firstOrNull { it.start >= from && it.end <= to && it.kind in LINES }?.kind
+        return Formats(
+            line = if (line == Kind.CODE_FENCE) Kind.CODE_BLOCK else line,
+            marks = NoteMarks.on(edit, spans),
+            link = linkAround(edit, spans)?.let { edit.text[it.start] == '[' } == true,
+        )
+    }
+
+    /** [line] without the marker that styles it. */
+    private fun bare(line: String): String = line.drop(NoteTyping.markerLength(line)).replaceFirst(HEADING_PREFIX, "")
+
+    /** Makes the cursor's line ordinary text, or the whole code block it is in. */
+    fun plain(edit: Edit): Edit {
+        if (codeAround(edit) != null) return codeBlock(edit)
+        val (from, to) = lineSpan(edit.copy(end = edit.start))
+        return replaceSpan(edit, from, to, bare(edit.text.substring(from, to)))
     }
 
     /**
-     * Gives every selected line [prefix], replacing another list or quote
-     * marker, or removes it when every line already has it.
+     * Gives every selected line [prefix], replacing any other marker it has, or
+     * removes it when every line already has it.
      */
     fun linePrefix(edit: Edit, prefix: LinePrefix): Edit {
         val (from, to) = lineSpan(edit)
         val lines = edit.text.substring(from, to).split("\n")
-        val all = lines.all { line -> LIST_PREFIX.find(line)?.groupValues?.get(2)?.let { same(it, prefix) } == true }
+        val all = lines.all { styleOf(it) == prefix }
         var number = 1
         val changed = lines.map { line ->
-            val match = LIST_PREFIX.find(line)
-            val indent = match?.groupValues?.get(1) ?: line.takeWhile { it == ' ' || it == '\t' }
-            val rest = line.substring(match?.range?.last?.plus(1) ?: indent.length)
+            val indent = line.takeWhile { it == ' ' || it == '\t' }
+            val rest = bare(line.substring(indent.length))
             when {
                 all -> indent + rest
                 line.isBlank() && lines.size > 1 -> line
@@ -58,27 +77,21 @@ object MarkdownEditing {
         return replaceSpan(edit, from, to, changed.joinToString("\n"))
     }
 
-    private fun same(found: String, prefix: LinePrefix): Boolean = when (prefix) {
-        LinePrefix.TASK -> found.startsWith("- [")
-        LinePrefix.BULLET -> found.length == 2 && found[0] in "-*+"
-        LinePrefix.NUMBERED -> found.first().isDigit()
-        LinePrefix.QUOTE -> found == "> "
+    private fun styleOf(line: String): LinePrefix? {
+        val marker = line.take(NoteTyping.markerLength(line)).trimStart()
+        return when {
+            marker.isEmpty() || marker[0] == '#' -> null
+            marker[0] == '>' -> LinePrefix.QUOTE
+            '[' in marker -> LinePrefix.TASK
+            marker[0].isDigit() -> LinePrefix.NUMBERED
+            else -> LinePrefix.BULLET
+        }
     }
 
-    /** Cycles the cursor's line through no heading, then levels 1 to 3. */
-    fun heading(edit: Edit): Edit {
-        val (from, to) = lineSpan(edit.copy(end = edit.start))
-        val line = edit.text.substring(from, to)
-        val level = HEADING_PREFIX.find(line)?.groupValues?.get(1)?.length ?: 0
-        val rest = line.replaceFirst(HEADING_PREFIX, "")
-        val next = if (level >= 3) rest else "#".repeat(level + 1) + " " + rest
-        return replaceSpan(edit, from, to, next)
-    }
-
-    /** Gives the cursor's line a heading of exactly [level], replacing any it has. */
+    /** Gives the cursor's line a heading of exactly [level], replacing any other marker it has. */
     fun setHeading(edit: Edit, level: Int): Edit {
         val (from, to) = lineSpan(edit.copy(end = edit.start))
-        val rest = edit.text.substring(from, to).replaceFirst(HEADING_PREFIX, "")
+        val rest = bare(edit.text.substring(from, to))
         return replaceSpan(edit, from, to, "#".repeat(level.coerceIn(1, 3)) + " " + rest)
     }
 
@@ -106,23 +119,36 @@ object MarkdownEditing {
         return Edit(edit.text.removeRange(lineStart, edit.start), lineStart, lineStart)
     }
 
-    /** Fences the selected lines as a code block, or unfences a block the selection sits in. */
+    /** Fences the selected lines as a code block, or unfences the one the selection is in. */
     fun codeBlock(edit: Edit): Edit {
-        val (from, to) = lineSpan(edit)
-        val body = edit.text.substring(from, to)
-        val lines = body.split("\n")
-        if (lines.size >= 2 && lines.first().startsWith("```") && lines.last().trim() == "```") {
-            return replaceSpan(edit, from, to, lines.subList(1, lines.size - 1).joinToString("\n"))
+        codeAround(edit)?.let { (open, close) ->
+            val from = (open.end + 1).coerceAtMost(edit.text.length)
+            val to = if (close == null) edit.text.length else (close.start - 1).coerceAtLeast(from)
+            val code = edit.text.substring(from, to)
+            fun carried(offset: Int) = open.start + (offset - from).coerceIn(0, code.length)
+            val text = edit.text.replaceRange(open.start, close?.end ?: edit.text.length, code)
+            return Edit(text, carried(edit.start), carried(edit.end))
         }
-        val fenced = "```\n$body\n```"
-        val out = edit.text.replaceRange(from, to, fenced)
-        return Edit(out, from + 4, from + 4 + body.length)
+        val (from, to) = lineSpan(edit)
+        val lines = edit.text.substring(from, to)
+        val body = if (edit.start == edit.end) bare(lines) else lines
+        val text = edit.text.replaceRange(from, to, "```\n$body\n```")
+        val bodyFrom = from + 4
+        if (edit.start != edit.end) return Edit(text, bodyFrom, bodyFrom + body.length)
+        val cursor = bodyFrom + (body.length - (to - edit.start)).coerceAtLeast(0)
+        return Edit(text, cursor, cursor)
     }
 
+    /** The fences of the code block the selection is in. One left open has no second, and runs to the end. */
+    private fun codeAround(edit: Edit): Pair<Span, Span?>? =
+        MarkdownHighlight.spans(edit.text).filter { it.kind == Kind.CODE_FENCE }.chunked(2)
+            .map { it[0] to it.getOrNull(1) }
+            .firstOrNull { (open, close) -> edit.start >= open.start && edit.end <= (close?.end ?: edit.text.length) }
+
     /** The link the cursor or selection is inside, by its offsets, or null outside one. */
-    private fun linkAround(edit: Edit): MarkdownHighlight.Span? =
-        MarkdownHighlight.spans(edit.text).lastOrNull {
-            it.kind == MarkdownHighlight.Kind.LINK &&
+    private fun linkAround(edit: Edit, spans: List<Span> = MarkdownHighlight.spans(edit.text)): Span? =
+        spans.lastOrNull {
+            it.kind == Kind.LINK &&
                 if (edit.start == edit.end) edit.start > it.start && edit.start < it.end else edit.start >= it.start && edit.end <= it.end
         }
 
@@ -156,8 +182,8 @@ object MarkdownEditing {
     /** Without what would end the label early. */
     private fun linkLabel(text: String) = text.replace(Regex("[\\[\\]\\\\]"), "").replace('\n', ' ')
 
-    /** A two-column table on lines of its own, with the first header cell selected. */
-    fun table(edit: Edit): Edit = insertBlock(edit, NoteTables.TEMPLATE, 2, 8)
+    /** A two-column table on lines of its own. */
+    fun table(edit: Edit): Edit = insertBlock(edit, NoteTables.TEMPLATE, 2, 2)
 
     /** A photo reference on a line of its own, after the cursor. */
     fun photo(edit: Edit, alt: String, attachmentId: String): Edit {

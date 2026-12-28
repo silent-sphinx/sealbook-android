@@ -18,10 +18,14 @@ object NoteTyping {
     private val HEADING = Regex("^#{1,6}[ \t]+")
     private val QUOTE = Regex("^ {0,3}(?:> ?)+")
 
+    /** How much of [line] is a list, heading or quote marker, ahead of its text. */
+    internal fun markerLength(line: String): Int =
+        (LIST.find(line) ?: HEADING.find(line) ?: QUOTE.find(line))?.value?.length ?: 0
+
     private class Line(val text: String, val start: Int, val end: Int) {
         val words = text.substring(start, end)
         val list = LIST.find(words)
-        val prefix = (list ?: HEADING.find(words) ?: QUOTE.find(words))?.value?.length ?: 0
+        val prefix = markerLength(words)
         val quoted = list == null && QUOTE.containsMatchIn(words)
         val heading = HEADING.containsMatchIn(words)
         val content = start + prefix

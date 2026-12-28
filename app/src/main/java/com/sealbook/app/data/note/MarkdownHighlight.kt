@@ -46,6 +46,9 @@ object MarkdownHighlight {
     private const val MAX_INLINE_LINE = 2_000
     private const val MAX_INLINE_TEXT = 300_000
 
+    /** For the one line [inline] reads, which is a table's cell or has text selected in it. */
+    private const val MAX_LINE_READ = 20_000
+
     private val HEADING = Regex("^(#{1,6})[ \t]+")
     private val QUOTE = Regex("^[ ]{0,3}>[ ]?")
     private val TASK = Regex("^[ \\t]*(?:[-*+]|\\d{1,9}[.)])[ \\t]+(\\[([ xX])\\])[ \\t]")
@@ -66,6 +69,10 @@ object MarkdownHighlight {
         }
         return out
     }
+
+    /** The spans inside [line] from [from] on, with no block rules applied, so its offsets are the line's own. */
+    fun inline(line: String, from: Int): List<Span> =
+        ArrayList<Span>().also { if (line.length <= MAX_LINE_READ) scanInline(line, from, line.length, it) }
 
     private fun fenceOf(line: String): Pair<Char, Int>? {
         val trimmed = line.trimStart()
@@ -97,6 +104,7 @@ object MarkdownHighlight {
         out: MutableList<Span>,
     ): Pair<Char, Int>? {
         val end = at + line.length
+        val words = inline && line.length <= MAX_INLINE_LINE
         if (fence != null) {
             val closing = fenceOf(line)
             return if (closing != null && closing.first == fence.first && closing.second >= fence.second &&
@@ -126,13 +134,13 @@ object MarkdownHighlight {
             }
             out += Span(at, end, kind)
             out += Span(at, at + match.range.last + 1, Kind.MARKER)
-            if (inline) scanInline(text, at + match.range.last + 1, end, line.length, out)
+            if (words) scanInline(text, at + match.range.last + 1, end, out)
             return null
         }
         QUOTE.find(line)?.let { match ->
             out += Span(at, end, Kind.QUOTE)
             out += Span(at, at + match.range.last + 1, Kind.MARKER)
-            if (inline) scanInline(text, at + match.range.last + 1, end, line.length, out)
+            if (words) scanInline(text, at + match.range.last + 1, end, out)
             return null
         }
         var contentStart = at
@@ -150,21 +158,21 @@ object MarkdownHighlight {
             out += Span(at + marker.first, at + marker.last + 1, if (ordered) Kind.ORDERED else Kind.BULLET)
             contentStart = at + match.range.last + 1
         }
-        if (inline) scanInline(text, contentStart, end, line.length, out)
+        if (words) scanInline(text, contentStart, end, out)
         return null
     }
 
-    private fun scanInline(text: String, from: Int, to: Int, lineLength: Int, out: MutableList<Span>) {
-        if (lineLength > MAX_INLINE_LINE) return
+    private fun scanInline(text: String, from: Int, to: Int, out: MutableList<Span>, inLink: Boolean = false) {
         var i = from
         while (i < to) {
             val c = text[i]
             when {
                 c == '\\' -> i += 2
                 c == '`' -> i = code(text, i, to, out)
+                c == '*' || c == '~' || c == '_' -> i = emphasis(text, i, to, out, inLink)
+                inLink -> i += 1
                 c == '!' && text.getOrNull(i + 1) == '[' -> i = link(text, i, to, image = true, out)
                 c == '[' -> i = link(text, i, to, image = false, out)
-                c == '*' || c == '~' || c == '_' -> i = emphasis(text, i, to, out)
                 c == 'h' && isUrlStart(text, i, to) -> {
                     var stop = i
                     while (stop < to && !text[stop].isWhitespace() && text[stop] !in "<>\"'") stop += 1
@@ -184,22 +192,22 @@ object MarkdownHighlight {
 
     private fun code(text: String, start: Int, to: Int, out: MutableList<Span>): Int {
         val run = runLength(text, start, '`', to)
+        val end = codeEnd(text, start, run, to) ?: return start + run
+        out += Span(start, end, Kind.INLINE_CODE)
+        out += Span(start, start + run, Kind.MARKER)
+        out += Span(end - run, end, Kind.MARKER)
+        return end
+    }
+
+    /** The end of the code that a [run] of backticks at [start] opens, or null where no run as long closes it. */
+    private fun codeEnd(text: String, start: Int, run: Int, to: Int): Int? {
         var i = start + run
         while (i < to) {
-            if (text[i] != '`') {
-                i += 1
-                continue
-            }
             val closing = runLength(text, i, '`', to)
-            if (closing == run) {
-                out += Span(start, i + run, Kind.INLINE_CODE)
-                out += Span(start, start + run, Kind.MARKER)
-                out += Span(i, i + run, Kind.MARKER)
-                return i + run
-            }
-            i += closing
+            if (closing == run) return i + run
+            i += closing.coerceAtLeast(1)
         }
-        return start + run
+        return null
     }
 
     private fun link(text: String, start: Int, to: Int, image: Boolean, out: MutableList<Span>): Int {
@@ -210,49 +218,48 @@ object MarkdownHighlight {
         out += Span(start, close + 1, if (image) Kind.IMAGE else Kind.LINK)
         out += Span(start, open + 1, Kind.MARKER)
         out += Span(labelEnd, close + 1, Kind.MARKER)
+        if (!image) scanInline(text, open + 1, labelEnd, out, inLink = true)
         return close + 1
     }
 
-    private fun emphasis(text: String, start: Int, to: Int, out: MutableList<Span>): Int {
+    private fun emphasis(text: String, start: Int, to: Int, out: MutableList<Span>, inLink: Boolean): Int {
         val char = text[start]
         val run = runLength(text, start, char, to)
-        val delim = when {
-            char == '~' -> if (run >= 2) "~~" else return start + run
-            char == '_' -> if (run == 1) "_" else return start + run
-            run >= 2 -> "**"
-            else -> "*"
+        val width = when (char) {
+            '~' -> if (run >= 2) 2 else return start + run
+            '_' -> if (run == 1) 1 else return start + run
+            // Three together are bold and italic at once, if as many close them.
+            else -> if (run >= 3 && emphasisEnd(text, start, 3, to) != null) 3 else minOf(run, 2)
         }
-        val inner = start + delim.length
-        if (inner >= to || text[inner].isWhitespace()) return start + run
-        if (char == '_' && start > 0 && text[start - 1].isLetterOrDigit()) return start + run
+        val end = emphasisEnd(text, start, width, to) ?: return start + run
+        if (width >= 2) out += Span(start, end, if (char == '~') Kind.STRIKE else Kind.STRONG)
+        if (width != 2) out += Span(start, end, Kind.EM)
+        out += Span(start, start + width, Kind.MARKER)
+        out += Span(end - width, end, Kind.MARKER)
+        scanInline(text, start + width, end - width, out, inLink)
+        return end
+    }
+
+    /** The end of the emphasis that [width] characters at [start] open, or null where nothing closes it. */
+    private fun emphasisEnd(text: String, start: Int, width: Int, to: Int): Int? {
+        val char = text[start]
+        val inner = start + width
+        if (inner >= to || text[inner].isWhitespace()) return null
+        if (char == '_' && start > 0 && text[start - 1].isLetterOrDigit()) return null
         var i = inner
-        while (i < to) {
-            if (text[i] == '\\') {
-                i += 2
-                continue
-            }
-            if (text[i] == '`') {
-                i += runLength(text, i, '`', to)
-                continue
-            }
-            if (text.startsWith(delim, i) && i > inner && !text[i - 1].isWhitespace() &&
-                (delim.length > 1 || text.getOrNull(i + 1) != char) &&
-                !(char == '_' && text.getOrNull(i + 1)?.isLetterOrDigit() == true)
-            ) {
-                val kind = when (delim) {
-                    "**" -> Kind.STRONG
-                    "~~" -> Kind.STRIKE
-                    else -> Kind.EM
+        while (i + width <= to) {
+            when {
+                text[i] == '\\' -> i += 2
+                text[i] == '`' -> {
+                    val run = runLength(text, i, '`', to)
+                    i = codeEnd(text, i, run, to) ?: (i + run)
                 }
-                out += Span(start, i + delim.length, kind)
-                out += Span(start, inner, Kind.MARKER)
-                out += Span(i, i + delim.length, Kind.MARKER)
-                scanInline(text, inner, i, i - inner, out)
-                return i + delim.length
+                i > inner && runLength(text, i, char, i + width) == width && !text[i - 1].isWhitespace() &&
+                    !(char == '_' && text.getOrNull(i + width)?.isLetterOrDigit() == true) -> return i + width
+                else -> i += 1
             }
-            i += 1
         }
-        return start + run
+        return null
     }
 
     private fun runLength(text: String, start: Int, char: Char, to: Int): Int {

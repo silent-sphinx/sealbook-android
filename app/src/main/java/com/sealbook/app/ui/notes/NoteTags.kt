@@ -1,6 +1,5 @@
 package com.sealbook.app.ui.notes
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,9 +7,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -21,16 +21,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.TagRules
 import com.sealbook.app.data.bookmark.BookmarkSerialization
 import com.sealbook.app.data.model.Note
+import com.sealbook.app.ui.components.CappedFontScale
 import com.sealbook.app.ui.components.SbChip
+import com.sealbook.app.ui.components.SbChipButton
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.Accent
-import com.sealbook.app.ui.theme.Faint
 import com.sealbook.app.ui.theme.FontSize
 import com.sealbook.app.ui.theme.Radius
 import com.sealbook.app.ui.theme.TextMuted
@@ -39,26 +38,19 @@ import com.sealbook.app.ui.theme.TextPrimary
 internal fun tagLine(tags: List<String>): String = tags.joinToString(" ") { "#$it" }
 
 /** The open note's tags, below its title. [onEdit] is null for a note that can't be changed here. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NoteTagRow(tags: List<String>, onEdit: (() -> Unit)?) {
     if (tags.isEmpty() && onEdit == null) return
-    Text(
-        text = if (tags.isEmpty()) "Add tags" else tagLine(tags),
-        color = if (tags.isEmpty()) Faint else TextMuted,
-        fontSize = FontSize.Small,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(Radius.Md)
-            .then(
-                if (onEdit == null) {
-                    Modifier
-                } else {
-                    Modifier.clickable(onClickLabel = "Edit tags", role = Role.Button, onClick = onEdit)
-                },
-            )
-            .heightIn(min = 48.dp)
-            .wrapContentHeight(),
-    )
+    CappedFontScale {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            tags.forEach { SbChipButton("#$it", onEdit, onClickLabel = "Edit tags") }
+            if (onEdit != null) SbChipButton("Add tag", onEdit, ink = TextMuted, icon = Icons.Default.Add)
+        }
+    }
 }
 
 /**
