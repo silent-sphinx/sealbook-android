@@ -15,6 +15,7 @@ object ViewSelectionStore {
 
     const val BOOKMARK_SORT = "bookmark_sort"
     const val NOTE_SORT = "note_sort"
+    const val NOTE_GRID = "note_grid"
     const val DRIVE_SORT = "drive_sort"
     const val DRIVE_GRID = "drive_grid"
     const val CONTACT_BOOKS = "contact_books"

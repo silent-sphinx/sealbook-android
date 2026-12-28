@@ -34,6 +34,14 @@ object NotebookTree {
         }
     }
 
+    /** The notebook [id] sits directly in, or null at the top level. */
+    fun parent(notebooks: List<Notebook>, id: String): Notebook? =
+        TaskTree.flatten(build(notebooks)).firstOrNull { node -> node.children.any { it.item.id == id } }?.item
+
+    /** The notebooks directly inside [id]. */
+    fun children(notebooks: List<Notebook>, id: String): List<Notebook> =
+        TaskTree.flatten(build(notebooks)).firstOrNull { it.item.id == id }?.children.orEmpty().map { it.item }
+
     /**
      * Whether [notebook] is offered the overview switch. Only a top-level one can
      * be hidden, taking everything inside it along. A nested one that is already

@@ -67,6 +67,8 @@ data class NotesUiState(
     /** Why the server refused the open note's write, while it is still refused. */
     val refusal: String? = null,
     val sort: NoteSort = NoteSort.UPDATED,
+    /** The choice between cards and rows; [asCards] says where it applies. */
+    val grid: Boolean = false,
     /** Collapsed subtrees in the list, by note id. */
     val collapsed: Set<String> = emptySet(),
     val isLoading: Boolean = false,
@@ -143,16 +145,43 @@ data class NotesUiState(
             }
         }
 
+    /** The list is narrowed to what a search or a tag matches. */
+    val filtered: Boolean get() = searchQuery.isNotBlank() || selectedTag != null
+
+    /** The notes are drawn as cards, which only a notebook's own list offers. */
+    val asCards: Boolean get() = grid && selectedNotebookId != ALL_NOTEBOOKS
+
+    /**
+     * The notebooks to show above the notes: the top-level ones in the overview,
+     * and in a notebook the ones directly inside it. An archived one shows only
+     * inside another. None show while the list is [filtered], which is about notes.
+     */
+    val notebookCards: List<Notebook>
+        get() {
+            if (filtered) return emptyList()
+            if (selectedNotebookId == ALL_NOTEBOOKS) {
+                val away = overviewAwayNotebookIds
+                return NotebookTree.build(notebooks).map { it.item }.filter { it.id !in away }
+            }
+            val away = awayNotebookIds
+            return NotebookTree.children(notebooks, selectedNotebookId)
+                .filter { it.id !in away || selectedNotebookId in away }
+        }
+
+    /** Where going back from the notebook in view leads: the one it is in, or every note. */
+    val notebookAbove: String
+        get() = NotebookTree.parent(notebooks, selectedNotebookId)?.id ?: ALL_NOTEBOOKS
+
     /**
      * The rows to draw.
      *
      * A search or a tag flattens the tree: a match whose parent does not
      * match would otherwise be hidden by its own ancestor being filtered out.
+     * Cards have no way to open a collapsed note, so they flatten it too.
      */
     val rows: List<NoteTree.Node>
         get() {
-            val filtered = searchQuery.isNotBlank() || selectedTag != null
-            if (filtered || selectedNotebookId == ALL_NOTEBOOKS) {
+            if (filtered || asCards || selectedNotebookId == ALL_NOTEBOOKS) {
                 return NoteSerialization.sortNotes(visibleNotes, sort).map {
                     NoteTree.Node(note = it, depth = 0, children = emptyList())
                 }
@@ -191,7 +220,10 @@ class NotesViewModel(val session: Session) : ViewModel() {
     private val attachments by lazy { AttachmentClient(session) }
 
     private val _uiState = MutableStateFlow(
-        NotesUiState(sort = NoteSort.fromKey(ViewSelectionStore.loadChoice(session, ViewSelectionStore.NOTE_SORT))),
+        NotesUiState(
+            sort = NoteSort.fromKey(ViewSelectionStore.loadChoice(session, ViewSelectionStore.NOTE_SORT)),
+            grid = ViewSelectionStore.loadChoice(session, ViewSelectionStore.NOTE_GRID) == "grid",
+        ),
     )
     val uiState: StateFlow<NotesUiState> = _uiState.asStateFlow()
 
@@ -241,9 +273,16 @@ class NotesViewModel(val session: Session) : ViewModel() {
         ViewSelectionStore.saveChoice(session, ViewSelectionStore.NOTE_SORT, sort.key)
     }
 
+    fun setGrid(grid: Boolean) {
+        _uiState.update { it.copy(grid = grid) }
+        ViewSelectionStore.saveChoice(session, ViewSelectionStore.NOTE_GRID, if (grid) "grid" else "list")
+    }
+
     fun selectNotebook(notebookId: String) {
         _uiState.update { it.copy(selectedNotebookId = notebookId, selectedTag = null) }
     }
+
+    fun leaveNotebook() = selectNotebook(_uiState.value.notebookAbove)
 
     fun selectTag(tag: String?) {
         _uiState.update { it.copy(selectedTag = tag?.takeUnless { _ -> tag.equals(it.selectedTag, ignoreCase = true) }) }

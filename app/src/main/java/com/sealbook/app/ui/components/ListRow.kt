@@ -39,6 +39,7 @@ fun ListRow(
     leading: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -48,7 +49,11 @@ fun ListRow(
             .background(if (selected) SealbookTheme.colors.selectedRow else Color.Transparent)
             .then(
                 if (onClick != null || onLongClick != null) {
-                    Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)
+                    Modifier.combinedClickable(
+                        onClick = { onClick?.invoke() },
+                        onLongClick = onLongClick,
+                        onLongClickLabel = onLongClickLabel,
+                    )
                 } else {
                     Modifier
                 },
