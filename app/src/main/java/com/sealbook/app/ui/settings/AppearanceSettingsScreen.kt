@@ -28,6 +28,7 @@ import com.sealbook.app.ui.components.SegmentedControl
 import com.sealbook.app.data.storage.ThemeMode
 import com.sealbook.app.data.storage.ThemeModeStore
 import com.sealbook.app.data.model.*
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
 import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
@@ -64,10 +65,10 @@ fun AppearanceSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             uiState.errorMessage?.let { message ->
-                VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearMessages)
+                VaultSettingsNotice(message = message, tone = Tone.Error, onDismiss = viewModel::clearMessages)
             }
             uiState.successMessage?.let { message ->
-                VaultSettingsNotice(message = message, tone = Success, onDismiss = viewModel::clearMessages)
+                VaultSettingsNotice(message = message, tone = Tone.Success, onDismiss = viewModel::clearMessages)
             }
 
             val mode by ThemeModeStore.mode.collectAsState()

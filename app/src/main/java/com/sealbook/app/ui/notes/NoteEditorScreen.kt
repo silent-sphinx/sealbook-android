@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.Search
@@ -93,6 +92,7 @@ import com.sealbook.app.data.note.TextChange
 import com.sealbook.app.data.note.noteSaveLabel
 import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookMoreAction
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.theme.*
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
@@ -174,6 +174,7 @@ fun NoteEditorScreen(
     queuedLocally: Boolean,
     refusal: String?,
     errorMessage: String?,
+    warningMessage: String?,
     onEdit: ((NoteDraft) -> NoteDraft) -> Unit,
     onClose: () -> Unit,
     onSave: () -> Unit,
@@ -651,7 +652,10 @@ fun NoteEditorScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             errorMessage?.let {
-                NoteBanner(message = it, tone = Danger, icon = Icons.Default.ErrorOutline, onDismiss = onDismissError)
+                NoteBanner(message = it, tone = Tone.Error, onDismiss = onDismissError)
+            }
+            warningMessage?.let {
+                NoteBanner(message = it, tone = Tone.Warning, onDismiss = onDismissError)
             }
 
             if (readOnly) {

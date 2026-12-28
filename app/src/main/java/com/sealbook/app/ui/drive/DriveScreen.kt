@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.DriveFolderUpload
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
@@ -77,6 +76,7 @@ import com.sealbook.app.data.model.DriveFolder
 import com.sealbook.app.data.model.DriveSort
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.bookmarks.BookmarkBanner
+import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.components.CappedFontScale
 import com.sealbook.app.ui.components.ColourPaletteDialog
@@ -322,18 +322,23 @@ fun DriveScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             RotationOwedBanner(session)
-            state.errorMessage?.let { BookmarkBanner(it, Danger, Icons.Default.ErrorOutline, viewModel::clearMessages) }
+            state.errorMessage?.let { BookmarkBanner(it, Tone.Error, viewModel::clearMessages) }
             state.successMessage?.let {
                 if (state.undo != null) {
                     UndoBanner(it, Icons.Default.CheckCircle, onUndo = viewModel::undo, onDismiss = viewModel::clearMessages)
                 } else {
-                    BookmarkBanner(it, Success, Icons.Default.CheckCircle, viewModel::clearMessages)
+                    BookmarkBanner(it, Tone.Success, viewModel::clearMessages)
                 }
             }
-            leftOut.text()?.let { BookmarkBanner(it, Danger, Icons.Default.ErrorOutline, DriveTransfers::dismissLeftOut) }
+            leftOut.text()?.let { BookmarkBanner(it, Tone.Warning, DriveTransfers::dismissLeftOut) }
             exported?.let {
-                val (tone, icon) = if (it.incomplete) Danger to Icons.Default.ErrorOutline else Success to Icons.Default.CheckCircle
-                BookmarkBanner(it.text(), tone, icon, DriveTransfers::dismissExported)
+                val tone = when {
+                    it.nothingSaved -> Tone.Error
+                    it.incomplete -> Tone.Warning
+                    it.stopped -> Tone.Info
+                    else -> Tone.Success
+                }
+                BookmarkBanner(it.text(), tone, DriveTransfers::dismissExported)
             }
             TransferList(transfers)
 
@@ -776,7 +781,7 @@ private fun TransferList(transfers: List<DriveTransfer>) {
             body = "Everything waiting, running or failed is removed from the list. " +
                 "Files on this device and files already uploaded are kept.",
             confirmLabel = "Cancel all",
-            tone = Tone.Danger,
+            tone = ButtonTone.Danger,
             dismissLabel = "Keep",
             onConfirm = {
                 asking = false

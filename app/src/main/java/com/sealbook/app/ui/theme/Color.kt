@@ -29,6 +29,8 @@ class SealbookColors(
     /** Not in the fixture: desktop's warning and success, with darker light-mode shades for contrast. */
     val warning: Color,
     val success: Color,
+    /** Blue whatever the accent, so that information reads the same for everyone. Desktop's too. */
+    val info: Color,
     val onAccent: Color,
     val accent: Color,
     /** Stored per accent rather than derived: it backs focus borders, where a darkened base reads as muddy. */
@@ -76,6 +78,7 @@ fun darkColors(accent: AccentKey): SealbookColors {
         danger = Color(0xFFD27A7A),
         warning = Color(0xFFE0B36A),
         success = Color(0xFF8FBF73),
+        info = Color(0xFF74B3E3),
         onAccent = background,
         accent = Color(accent.base),
         accentDim = Color(accent.dim),
@@ -95,6 +98,7 @@ fun lightColors(accent: AccentKey): SealbookColors = SealbookColors(
     danger = Color(0xFFB3403C),
     warning = Color(0xFF8F5C0A),
     success = Color(0xFF3D7A2C),
+    info = Color(0xFF1F5F94),
     onAccent = Color(0xFFFFFFFF),
     accent = Color(accent.lightBase),
     accentDim = Color(accent.lightDim),
@@ -127,6 +131,7 @@ val Faint: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.cur
 val Danger: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.danger
 val Warning: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.warning
 val Success: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.success
+val Info: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.info
 
 val Accent: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.accent
 val AccentDim: Color @Composable @ReadOnlyComposable get() = LocalSealbookColors.current.accentDim

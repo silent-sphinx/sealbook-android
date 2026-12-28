@@ -89,7 +89,10 @@ data class ExportResult(
     val foldersFailed: Int = 0,
     val stopped: Boolean = false,
 ) {
-    val incomplete: Boolean get() = failed > 0 || foldersFailed > 0 || stopped
+    val incomplete: Boolean get() = failed > 0 || foldersFailed > 0
+
+    /** Everything that was tried failed, as opposed to some of it. */
+    val nothingSaved: Boolean get() = incomplete && saved == 0 && (failed > 0 || foldersMade == 0)
 
     fun text(): String {
         val saved = when {

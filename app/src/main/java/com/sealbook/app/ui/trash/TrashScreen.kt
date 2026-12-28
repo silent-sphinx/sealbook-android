@@ -2,8 +2,8 @@ package com.sealbook.app.ui.trash
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.sealbook.app.ui.components.ButtonTone
 import com.sealbook.app.ui.components.ConfirmDialog
-import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.EmptyState
 import com.sealbook.app.ui.components.MessageBanners
 import com.sealbook.app.ui.components.SealbookTopBar
@@ -224,7 +224,7 @@ fun TrashScreen(session: Session, initial: TrashTab, tabs: List<TrashTab>, onBac
                 "It will be deleted from every device. This cannot be undone."
             },
             confirmLabel = "Delete forever",
-            tone = Tone.Danger,
+            tone = ButtonTone.Danger,
             onConfirm = {
                 pending = null
                 run { repository.purge(listOf(asked.entry.root.id)) }
@@ -236,7 +236,7 @@ fun TrashScreen(session: Session, initial: TrashTab, tabs: List<TrashTab>, onBac
             body = "${entries.size} item${if (entries.size == 1) "" else "s"}, and everything inside them, " +
                 "will be deleted from every device. This cannot be undone.",
             confirmLabel = "Empty trash",
-            tone = Tone.Danger,
+            tone = ButtonTone.Danger,
             onConfirm = {
                 pending = null
                 val ids = entries.map { it.root.id }

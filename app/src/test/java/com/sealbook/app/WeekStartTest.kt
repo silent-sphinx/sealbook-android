@@ -1,5 +1,6 @@
 package com.sealbook.app
 
+import com.sealbook.app.data.storage.WeekStart
 import com.sealbook.app.ui.calendar.firstDayOfWeek
 import com.sealbook.app.ui.calendar.indexInWeek
 import com.sealbook.app.ui.calendar.isFirstDayOfWeek
@@ -26,6 +27,13 @@ class WeekStartTest {
     fun `the week starts where the locale says it does`() {
         assertEquals(DayOfWeek.MONDAY, firstDayOfWeek(uk))
         assertEquals(DayOfWeek.SUNDAY, firstDayOfWeek(us))
+    }
+
+    @Test
+    fun `a saved choice names its day and anything else leaves it to the phone`() {
+        assertEquals(DayOfWeek.SUNDAY, WeekStart.from("sunday").day)
+        assertEquals(DayOfWeek.MONDAY, WeekStart.from("monday").day)
+        for (key in listOf(null, "phone", "friday")) assertNull(WeekStart.from(key).day)
     }
 
     @Test

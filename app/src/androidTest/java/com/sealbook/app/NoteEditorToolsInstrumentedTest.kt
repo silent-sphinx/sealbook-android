@@ -92,6 +92,7 @@ class NoteEditorToolsInstrumentedTest {
                         queuedLocally = false,
                         refusal = null,
                         errorMessage = null,
+                        warningMessage = null,
                         onEdit = { change ->
                             val next = change(draft)
                             time += 10_000

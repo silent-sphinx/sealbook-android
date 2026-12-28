@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sealbook.app.data.PhraseGate
+import com.sealbook.app.data.api.ApiError
 import com.sealbook.app.data.api.AuthClient
 import com.sealbook.app.data.api.SealbookApi
 import com.sealbook.app.data.api.VaultClient
@@ -51,6 +52,8 @@ data class AccountSettingsUiState(
     /** The roster's devices with their names, this one first, or null until they load. */
     val devices: List<CoreDeviceEntry>? = null,
     val devicesError: String? = null,
+    /** True when the device list could not be read for want of a connection. */
+    val devicesOffline: Boolean = false,
     /** The device a rename is being saved for. */
     val renamingDevice: String? = null,
     /** The device a revoke is running for, or "" while only the phrase is being replaced. */
@@ -104,7 +107,7 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
     }
 
     private fun publishDevices(ids: List<String>, objects: List<VaultObject>) {
-        _uiState.update { it.copy(devices = DeviceLabels.entries(session, ids, objects), devicesError = null) }
+        _uiState.update { it.copy(devices = DeviceLabels.entries(session, ids, objects), devicesError = null, devicesOffline = false) }
     }
 
     val settings: StateFlow<AccountSettings> = AccountSettingsStore.settings
@@ -209,12 +212,15 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
         _uiState.update { it.copy(pendingExport = null, errorMessage = message) }
     }
 
+    /** Whether [newUsername] is worth asking the password for. Says why when it is not. */
+    fun canRenameTo(newUsername: String): Boolean {
+        val same = normalizeUsername(newUsername) == session.state.username
+        _uiState.update { it.copy(renameError = if (same) "That is already the account name." else null) }
+        return !same
+    }
+
     fun changeUsername(newUsername: String, password: String) {
         val target = normalizeUsername(newUsername)
-        if (target == session.state.username) {
-            _uiState.update { it.copy(renameError = "That is already the account name.") }
-            return
-        }
         viewModelScope.launch {
             _uiState.update { it.copy(renaming = true, renameError = null) }
             try {
@@ -307,7 +313,7 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
 
     fun loadDevices() {
         if (session.offline) {
-            _uiState.update { it.copy(devicesError = "The device list needs a connection to the server.") }
+            _uiState.update { it.copy(devicesOffline = true) }
             return
         }
         vaultRepo.start()
@@ -320,7 +326,13 @@ class AccountSettingsViewModel(val session: Session) : ViewModel() {
                 publishDevices(ids, vaultRepo.state.value.objects)
                 removeStaleLabels(ids)
             } catch (t: Throwable) {
-                _uiState.update { it.copy(devicesError = t.message ?: "Failed to load devices") }
+                val offline = t is ApiError && t.isUnreachable
+                _uiState.update {
+                    it.copy(
+                        devicesError = if (offline) null else t.message ?: "Failed to load devices",
+                        devicesOffline = offline,
+                    )
+                }
             }
         }
     }

@@ -42,6 +42,8 @@ import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.ContactSyncField
 import com.sealbook.app.sync.ContactSyncPhase
+import com.sealbook.app.ui.components.Tone
+import com.sealbook.app.ui.components.color
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.BookSyncRow
 import com.sealbook.app.viewmodel.ContactSyncUiState
@@ -123,8 +125,8 @@ fun ContactSyncScreen(
 
             if (state.enabled && !state.hasPermission) {
                 NoticeCard(
-                    icon = Icons.Default.ErrorOutline,
-                    tint = Danger,
+                    icon = Tone.Warning.icon,
+                    tint = Tone.Warning.color,
                     title = "Contacts permission was removed",
                     body = "Android won't let Sealbook update your phone's Contacts until it's granted again.",
                     action = "Open app settings",
@@ -138,7 +140,7 @@ fun ContactSyncScreen(
             if (state.enabled && !state.autoSyncOn) {
                 NoticeCard(
                     icon = Icons.Default.CloudOff,
-                    tint = TextMuted,
+                    tint = Tone.Info.color,
                     title = "Auto-sync is off on this phone",
                     body = "Sealbook only updates your phone's Contacts when you tap Sync now. Turn on auto-sync in Android settings to keep them current.",
                     action = "Open sync settings",
@@ -227,7 +229,7 @@ private fun headline(state: ContactSyncUiState, now: Long): Headline {
             Icons.Default.PhonelinkSetup, TextMuted, "Not syncing",
             "Show your Sealbook contacts in the phone's Contacts app, so calls and messages show who's who."
         )
-        !state.hasPermission -> Headline(Icons.Default.ErrorOutline, Danger, "Paused", "Contacts permission is needed.")
+        !state.hasPermission -> Headline(Tone.Warning.icon, Tone.Warning.color, "Paused", "Contacts permission is needed.")
         state.syncingCount > 0 -> Headline(
             Icons.Default.Sync, Accent, "Syncing",
             "Updating ${state.syncingCount} of $books ${if (books == 1) "address book" else "address books"}."

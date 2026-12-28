@@ -26,6 +26,7 @@ import com.sealbook.app.data.model.CalendarEvent
 import com.sealbook.app.data.model.VaultObject
 import com.sealbook.app.data.model.resolveAddressBookId
 import com.sealbook.app.data.contact.ContactSerialization
+import com.sealbook.app.data.storage.CalendarPrefsStore
 import com.sealbook.app.data.storage.DateReminderStore
 import java.time.Instant
 import java.time.LocalDate
@@ -70,13 +71,14 @@ object ReminderScheduler {
         val context = appContext ?: return
         val startedAt = cleared
         val dateSettings = DateReminderStore(context).load()
+        val eventsOn = CalendarPrefsStore.eventReminders.value
         val events = mutableListOf<CalendarEvent>()
         val calendars = mutableListOf<Calendar>()
         val cards = mutableListOf<CoreContact>()
         val awayBooks = mutableSetOf<String>()
         for (obj in objects) {
             when (kindOf(obj.contentType, obj.payload)) {
-                CorePayloadKind.CALENDAR_EVENT -> events.add(CalendarSerialization.parseEvent(obj.id, obj.payload))
+                CorePayloadKind.CALENDAR_EVENT -> if (eventsOn) events.add(CalendarSerialization.parseEvent(obj.id, obj.payload))
                 CorePayloadKind.CALENDAR -> calendars.add(CalendarSerialization.parseCalendar(obj.id, obj.payload))
                 CorePayloadKind.CONTACT -> if (dateSettings.enabled) cards.add(contactParse(obj.id, obj.payload))
                 CorePayloadKind.ADDRESS_BOOK -> if (dateSettings.enabled) {
@@ -100,9 +102,7 @@ object ReminderScheduler {
             try {
                 val store = ReminderStore(context)
                 val stored = store.load()
-                // Due but not yet delivered: the alarm for these may be about to fire.
-                val pending = stored.filter { it.fireAt <= now.toEpochMilli() && now.toEpochMilli() - it.fireAt <= STALE_MS }
-                val entries = pending + planned
+                val entries = undelivered(stored, now.toEpochMilli(), eventsOn) + planned
                 if (stored != entries) store.save(entries)
                 arm(context, entries)
             } catch (error: Throwable) {
@@ -110,6 +110,13 @@ object ReminderScheduler {
             }
         }
     }
+
+    /**
+     * Stored entries that are due but not yet delivered, whose alarm may be about to
+     * fire. An event's is dropped once event reminders are off.
+     */
+    internal fun undelivered(stored: List<ReminderEntry>, now: Long, eventsOn: Boolean): List<ReminderEntry> =
+        stored.filter { it.fireAt <= now && now - it.fireAt <= STALE_MS && (eventsOn || it.contactId != null) }
 
     /** Posts whatever is due and arms the next alarm. */
     fun deliverDue(context: Context) {

@@ -68,6 +68,8 @@ data class NotesUiState(
     val collapsed: Set<String> = emptySet(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    /** Something done only in part, or that has to wait. */
+    val warningMessage: String? = null,
     val successMessage: String? = null,
     val showNotebookDialog: Boolean = false,
     val showImportExportDialog: Boolean = false,
@@ -208,7 +210,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
     }
 
     fun clearMessages() {
-        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+        _uiState.update { it.copy(errorMessage = null, warningMessage = null, successMessage = null) }
     }
 
     fun setSearchQuery(query: String) {
@@ -686,7 +688,7 @@ class NotesViewModel(val session: Session) : ViewModel() {
     fun addPhoto(bytes: ByteArray, filename: String, mimeType: String, onAdded: (String, String) -> Unit) {
         when {
             session.offline -> {
-                _uiState.update { it.copy(errorMessage = "Adding a photo needs a connection to the server.") }
+                _uiState.update { it.copy(warningMessage = "Adding a photo needs a connection to the server.") }
                 return
             }
             session.rotationPending -> {
@@ -1150,11 +1152,13 @@ class NotesViewModel(val session: Session) : ViewModel() {
                 } else {
                     ", ${result.skipped.size} skipped as too large"
                 }
+                val done = "Imported ${result.notes.size} note(s) from ${result.format}$skipped"
                 _uiState.update {
                     it.copy(
                         importProgress = null,
                         showImportExportDialog = false,
-                        successMessage = "Imported ${result.notes.size} note(s) from ${result.format}$skipped",
+                        warningMessage = done.takeIf { result.skipped.isNotEmpty() },
+                        successMessage = done.takeIf { result.skipped.isEmpty() },
                     )
                 }
                 loadVault()

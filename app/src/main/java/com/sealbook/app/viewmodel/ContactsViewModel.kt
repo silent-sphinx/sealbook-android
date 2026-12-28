@@ -105,6 +105,9 @@ data class ContactsUiState(
     val pairError: String? = null,
     val pairSuccess: String? = null,
     val passwordChangedDevice: DeviceState? = null,
+    val changingPassword: Boolean = false,
+    /** Why the new password, or the current one that confirms it, was refused. */
+    val passwordError: String? = null,
     val importProgress: ImportProgress? = null,
     val uploadingAttachments: Boolean = false,
     val deletingAttachmentId: String? = null,
@@ -912,17 +915,21 @@ class ContactsViewModel(val session: Session) : ViewModel() {
         }
     }
 
+    /** Whether [newPassword] can be used, checked before the current one is asked for. */
+    fun canChangePasswordTo(newPassword: String, repeated: String): Boolean {
+        val problem = PasswordPolicy.problem(newPassword, session.state.username)
+            ?: "New passwords do not match.".takeIf { newPassword != repeated }
+        _uiState.update { it.copy(passwordError = problem) }
+        return problem == null
+    }
+
+    fun clearPasswordError() {
+        _uiState.update { it.copy(passwordError = null) }
+    }
+
     fun changePassword(currentPassword: String, newPassword: String) {
-        if (currentPassword.isBlank() || newPassword.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Enter the current password and a new password") }
-            return
-        }
-        PasswordPolicy.problem(newPassword, session.state.username)?.let { weak ->
-            _uiState.update { it.copy(errorMessage = weak) }
-            return
-        }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            _uiState.update { it.copy(changingPassword = true, passwordError = null, successMessage = null) }
             try {
                 // The password wraps nothing, so the device state is unchanged by it.
                 withContext(Dispatchers.IO) {
@@ -930,14 +937,14 @@ class ContactsViewModel(val session: Session) : ViewModel() {
                 }
                 _uiState.update {
                     it.copy(
-                        isLoading = false,
+                        changingPassword = false,
                         successMessage = "Password updated. Sign in again on this device.",
                         passwordChangedDevice = session.state,
                     )
                 }
                 passwordChangeListener(session.state)
             } catch (t: Throwable) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to change password") }
+                _uiState.update { it.copy(changingPassword = false, passwordError = t.message ?: "Failed to change password") }
             }
         }
     }

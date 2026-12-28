@@ -54,6 +54,8 @@ data class TasksUiState(
     val saving: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    /** Something done only in part, or that has to wait. */
+    val warningMessage: String? = null,
     val successMessage: String? = null,
     val rollNotice: TaskRollNotice? = null,
     val importProgress: ImportProgress? = null,
@@ -110,7 +112,7 @@ class TasksViewModel(
     }
 
     fun clearMessages() {
-        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+        _uiState.update { it.copy(errorMessage = null, warningMessage = null, successMessage = null) }
     }
 
     fun setScope(scope: String) {
@@ -561,12 +563,14 @@ class TasksViewModel(
             fallback = "Import stopped",
             after = {
                 val skipped = read.skipped.toInt()
+                val done = "Imported $written task${if (written == 1) "" else "s"} into \"$listName\"." +
+                    if (skipped > 0) " $skipped entr${if (skipped == 1) "y" else "ies"} had no title and " +
+                        "${if (skipped == 1) "was" else "were"} skipped." else ""
                 _uiState.update {
                     it.copy(
                         importProgress = null,
-                        successMessage = "Imported $written task${if (written == 1) "" else "s"} into \"$listName\"." +
-                            if (skipped > 0) " $skipped entr${if (skipped == 1) "y" else "ies"} had no title and " +
-                                "${if (skipped == 1) "was" else "were"} skipped." else "",
+                        warningMessage = done.takeIf { skipped > 0 },
+                        successMessage = done.takeIf { skipped == 0 },
                     )
                 }
             },

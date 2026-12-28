@@ -70,6 +70,8 @@ data class VaultState(
     val error: Throwable? = null,
     /** Whether the session holds no connection, so writes only queue. */
     val offline: Boolean = false,
+    /** True when the last sync of a session that is not [offline] got no answer from the server. */
+    val unreachable: Boolean = false,
     /** Writes queued on this device and not yet sent. */
     val pending: Int = 0,
     /** Writes the server refused, kept until retried or discarded. */
@@ -196,7 +198,7 @@ class VaultRepository(val session: Session) {
                 if (copy != queue.vault) queue.setVault(copy)
             }
             showLocal()
-            _state.update { it.copy(isLoading = false, error = null, synced = it.synced || read) }
+            _state.update { it.copy(isLoading = false, error = null, synced = it.synced || read, unreachable = false) }
             if (read) {
                 labelThisDevice()
                 // A row this device could not open may reference a photo.
@@ -211,8 +213,10 @@ class VaultRepository(val session: Session) {
             // a rejected certificate is, or the user is left with a sync that
             // never works and never says why.
             showLocal()
-            val unreachable = t is ApiError && t.status == 0 && !t.isCertificateProblem
-            _state.update { it.copy(isLoading = false, loaded = true, error = if (unreachable) null else t) }
+            val unreachable = t is ApiError && t.isUnreachable
+            _state.update {
+                it.copy(isLoading = false, loaded = true, error = if (unreachable) null else t, unreachable = unreachable)
+            }
         }
     }
 
@@ -257,7 +261,12 @@ class VaultRepository(val session: Session) {
     private suspend fun sendQueued(): Map<String, String> {
         if (queue.outbox.writes.isEmpty()) return emptyMap()
         val report = vault.flush(queue)
-        _state.update { it.copy(signInNeeded = report.stopped == FlushStop.SIGN_IN) }
+        _state.update {
+            it.copy(
+                signInNeeded = report.stopped == FlushStop.SIGN_IN,
+                unreachable = it.unreachable && report.stopped != null,
+            )
+        }
         return report.refused
     }
 

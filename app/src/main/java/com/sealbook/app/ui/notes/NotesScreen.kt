@@ -12,9 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
@@ -44,6 +42,8 @@ import com.sealbook.app.ui.components.SealbookMenuItem
 import com.sealbook.app.ui.components.SealbookTopBar
 import com.sealbook.app.ui.components.SealbookTopBarAction
 import com.sealbook.app.ui.components.EmptyState
+import com.sealbook.app.ui.components.Tone
+import com.sealbook.app.ui.components.color
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.NotesViewModel
 import com.sealbook.app.viewmodel.PendingNoteOpen
@@ -126,6 +126,7 @@ fun NotesScreen(
             queuedLocally = uiState.queuedLocally,
             refusal = uiState.refusal,
             errorMessage = uiState.errorMessage,
+            warningMessage = uiState.warningMessage,
             onEdit = viewModel::editDraft,
             onClose = viewModel::closeNote,
             onOpenNote = viewModel::openNoteFromEditor,
@@ -206,12 +207,17 @@ fun NotesScreen(
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             RotationOwedBanner(session)
             uiState.errorMessage?.let { message ->
-                NoteBanner(message = message, tone = Danger, icon = Icons.Default.ErrorOutline) {
+                NoteBanner(message = message, tone = Tone.Error) {
+                    viewModel.clearMessages()
+                }
+            }
+            uiState.warningMessage?.let { message ->
+                NoteBanner(message = message, tone = Tone.Warning) {
                     viewModel.clearMessages()
                 }
             }
             uiState.successMessage?.let { message ->
-                NoteBanner(message = message, tone = Success, icon = Icons.Default.CheckCircle) {
+                NoteBanner(message = message, tone = Tone.Success) {
                     viewModel.clearMessages()
                 }
             }
@@ -478,18 +484,17 @@ private fun NotesEmptyState(searching: Boolean, loading: Boolean) {
 @Composable
 internal fun NoteBanner(
     message: String,
-    tone: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tone: Tone,
     onDismiss: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(tone.copy(alpha = 0.12f))
+            .background(tone.color.copy(alpha = 0.12f))
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = tone, modifier = Modifier.size(16.dp))
+        Icon(tone.icon, contentDescription = null, tint = tone.color, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(text = message, color = TextPrimary, fontSize = FontSize.Caption, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
         IconButton(onClick = onDismiss) {

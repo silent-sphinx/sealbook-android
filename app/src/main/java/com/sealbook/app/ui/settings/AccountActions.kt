@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.sealbook.app.ui.components.AccountPasswordField
 import com.sealbook.app.ui.components.ButtonTone
+import com.sealbook.app.ui.components.PasswordPrompt
 import com.sealbook.app.ui.components.SbButton
 import com.sealbook.app.ui.components.SecretDialogProperties
 import androidx.compose.foundation.layout.*
@@ -19,12 +20,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sealbook.app.data.model.DeviceState
 import com.sealbook.app.data.model.Session
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsViewModel
 import com.sealbook.app.viewmodel.AccountSettingsViewModelFactory
 
-/** What the app calls the person. Synced and optional, unlike the account name they sign in with. */
+/** What the app calls the person. Synced and optional, unlike the username they sign in with. */
 @Composable
 fun DisplayNameSection(
     session: Session,
@@ -47,7 +49,7 @@ fun DisplayNameSection(
             enabled = name.trim() != stored && !uiState.saving,
         )
         uiState.errorMessage?.let { message ->
-            VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearMessages)
+            VaultSettingsNotice(message = message, tone = Tone.Error, onDismiss = viewModel::clearMessages)
         }
     }
 }
@@ -73,50 +75,61 @@ fun DisplayNameField(value: String, onValueChange: (String) -> Unit) {
  * [onRenamed] gets the state to save before signing in again.
  */
 @Composable
-fun AccountNameSection(
+fun UsernameSection(
     session: Session,
     onRenamed: (DeviceState) -> Unit,
     viewModel: AccountSettingsViewModel = viewModel(factory = AccountSettingsViewModelFactory(session)),
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var newName by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var confirming by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.renamedDevice) {
         uiState.renamedDevice?.let(onRenamed)
     }
 
     VaultSettingsCard(
-        title = "Account name",
+        title = "Username",
         subtitle = "The name you sign in with on every device. You will sign in again " +
             "on this device after changing it.",
     ) {
         OutlinedTextField(
             value = newName,
             onValueChange = { newName = it; viewModel.clearAccountErrors() },
-            label = { Text("New account name") },
+            label = { Text("New username") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             colors = sealbookFieldColors(),
         )
-        AccountPasswordField(
-            value = password,
-            onValueChange = { password = it; viewModel.clearAccountErrors() },
-            label = "Current password",
-        )
         SbButton(
-            text = if (uiState.renaming) "Changing..." else "Change account name",
-            onClick = { viewModel.changeUsername(newName, password) },
-            enabled = newName.isNotBlank() && password.isNotEmpty() && !uiState.renaming,
+            text = "Change username...",
+            onClick = { confirming = viewModel.canRenameTo(newName) },
+            enabled = newName.isNotBlank(),
         )
-        uiState.renameError?.let { message ->
-            VaultSettingsNotice(message = message, tone = Danger, onDismiss = viewModel::clearAccountErrors)
+        uiState.renameError?.takeUnless { confirming }?.let { message ->
+            VaultSettingsNotice(message = message, tone = Tone.Error, onDismiss = viewModel::clearAccountErrors)
         }
+    }
+
+    if (confirming) {
+        PasswordPrompt(
+            title = "Change username?",
+            text = "Enter your password to change your username to \"${newName.trim()}\".",
+            confirmLabel = "Change username",
+            busyLabel = "Changing...",
+            busy = uiState.renaming,
+            error = uiState.renameError,
+            onConfirm = { viewModel.changeUsername(newName, it) },
+            onDismiss = {
+                confirming = false
+                viewModel.clearAccountErrors()
+            },
+        )
     }
 }
 
 /**
- * Deletes the account from the server. Asks for the account name and the
+ * Deletes the account from the server. Asks for the username and the
  * password, as the web client does, since nothing can bring the account back.
  */
 @Composable
@@ -135,22 +148,22 @@ fun DeleteAccountSection(
         if (uiState.accountDeleted) onDeleted()
     }
 
-    SbButton(
-        text = "Delete account...",
-        onClick = {
-            typedName = ""
-            password = ""
-            viewModel.clearAccountErrors()
-            confirming = true
-        },
-        modifier = Modifier.fillMaxWidth(),
-        tone = ButtonTone.DangerSecondary,
-    )
-    Text(
-        "Deletes the account and everything in it from the server, on every device.",
-        color = TextMuted,
-        style = MaterialTheme.typography.bodySmall,
-    )
+    VaultSettingsCard(
+        title = "Delete account",
+        subtitle = "Deletes the account and everything in it from the server, on every device. This cannot be undone.",
+    ) {
+        SbButton(
+            text = "Delete account...",
+            onClick = {
+                typedName = ""
+                password = ""
+                viewModel.clearAccountErrors()
+                confirming = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+            tone = ButtonTone.DangerSecondary,
+        )
+    }
 
     if (confirming) {
         AlertDialog(
@@ -169,7 +182,7 @@ fun DeleteAccountSection(
                     )
                     Text(
                         "Type $username to confirm.",
-                        color = Danger,
+                        color = TextPrimary,
                         style = MaterialTheme.typography.bodySmall,
                     )
                     OutlinedTextField(

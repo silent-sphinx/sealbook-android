@@ -90,6 +90,10 @@ class DriveFoldersTest {
         assertEquals("Saved 3 files. 1 folder could not be made.", unmade.text())
         assertTrue(unmade.incomplete)
         assertFalse(ExportResult(3, saved = 3).incomplete)
+        assertFalse(ExportResult(10, saved = 3, stopped = true).incomplete)
+        assertFalse(unmade.nothingSaved)
+        assertTrue(ExportResult(3, failed = 3).nothingSaved)
+        assertFalse(ExportResult(3, saved = 2, failed = 1).nothingSaved)
     }
 
     @Test

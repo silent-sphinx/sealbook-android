@@ -2,7 +2,6 @@ package com.sealbook.app.ui.settings
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import com.sealbook.app.ui.components.SbButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,17 +11,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -33,18 +28,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sealbook.app.ui.auth.BiometricAvailability
 import com.sealbook.app.ui.auth.biometricAvailability
 import com.sealbook.app.ui.auth.rememberBiometricLauncher
-import com.sealbook.app.ui.components.SecretDialogProperties
-import com.sealbook.app.ui.components.sealbookFieldColors
+import com.sealbook.app.ui.components.PasswordPrompt
 import com.sealbook.app.ui.theme.Accent
 import com.sealbook.app.ui.theme.Danger
+import com.sealbook.app.ui.theme.Success
 import com.sealbook.app.ui.theme.TextMuted
 import com.sealbook.app.ui.theme.TextPrimary
 import com.sealbook.app.viewmodel.AuthViewModel
@@ -72,6 +65,7 @@ fun FingerprintUnlockSection(authViewModel: AuthViewModel) {
 
     LaunchedEffect(biometric.awaitingPrompt) {
         if (!biometric.awaitingPrompt) return@LaunchedEffect
+        passwordPrompt = false
         val cipher = authViewModel.biometricEnrollCipher()
         if (cipher == null) {
             authViewModel.cancelBiometricEnrollment("This device would not create a fingerprint-protected key.")
@@ -127,58 +121,29 @@ fun FingerprintUnlockSection(authViewModel: AuthViewModel) {
                 )
             }
         }
-        biometric.message?.let { message ->
+        biometric.message?.takeUnless { passwordPrompt }?.let { message ->
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 message,
-                color = if (biometric.isError) Danger else Accent,
+                color = if (biometric.isError) Danger else Success,
                 style = MaterialTheme.typography.bodySmall
             )
         }
     }
 
     if (passwordPrompt) {
-        var password by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { passwordPrompt = false },
-            properties = SecretDialogProperties,
-            title = { Text("Confirm your password", color = TextPrimary) },
-            text = {
-                Column {
-                    Text(
-                        "Your password is sealed under your fingerprint so this device can sign in without it.",
-                        color = TextMuted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text("Account password") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = sealbookFieldColors()
-                    )
-                }
+        PasswordPrompt(
+            title = "Turn on fingerprint unlock?",
+            text = "Enter your password to seal it under your fingerprint, so this device can sign in without it.",
+            confirmLabel = "Continue",
+            busyLabel = "Checking...",
+            busy = biometric.isBusy,
+            error = biometric.message,
+            onConfirm = authViewModel::enrollBiometricUnlock,
+            onDismiss = {
+                passwordPrompt = false
+                authViewModel.clearBiometricMessage()
             },
-            confirmButton = {
-                SbButton(
-                    text = "Enable",
-                    onClick = {
-                        passwordPrompt = false
-                        authViewModel.enrollBiometricUnlock(password)
-                        password = ""
-                    },
-                    enabled = password.isNotBlank(),
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = { passwordPrompt = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
-            }
         )
     }
 }

@@ -16,6 +16,7 @@ import com.sealbook.app.data.calendar.CalendarTime
 import com.sealbook.app.data.calendar.IcsEngine
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.ui.calendar.CalendarProgressDialog
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.CalendarViewModel
@@ -114,11 +115,13 @@ fun CalendarSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             uiState.errorMessage?.let {
-                VaultSettingsNotice(message = it, tone = Danger, onDismiss = viewModel::clearMessages)
+                VaultSettingsNotice(message = it, tone = Tone.Error, onDismiss = viewModel::clearMessages)
             }
             uiState.successMessage?.let {
-                VaultSettingsNotice(message = it, tone = Success, onDismiss = viewModel::clearMessages)
+                VaultSettingsNotice(message = it, tone = Tone.Success, onDismiss = viewModel::clearMessages)
             }
+
+            CalendarDisplaySection(session)
 
             VaultSettingsCard(
                 title = "Time zone",

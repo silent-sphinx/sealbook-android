@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,9 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sealbook.app.data.model.Session
-import com.sealbook.app.ui.theme.Danger
 import com.sealbook.app.ui.theme.FontSize
 import com.sealbook.app.ui.theme.TextPrimary
+import com.sealbook.app.ui.theme.Warning
 
 /**
  * Says the account owes a key rotation, in core's words, until it is done.
@@ -33,11 +33,11 @@ fun RotationOwedBanner(session: Session) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Danger.copy(alpha = 0.12f))
+            .background(Warning.copy(alpha = 0.12f))
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
+        Icon(Icons.Default.WarningAmber, contentDescription = null, tint = Warning, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = "$message Open Settings and replace the key under Recovery phrase.",

@@ -39,6 +39,7 @@ import com.sealbook.app.data.devices.DeviceLabels
 import com.sealbook.app.data.model.Session
 import com.sealbook.app.sync.SealbookContactSources
 import com.sealbook.app.ui.components.PhraseConfirmDialog
+import com.sealbook.app.ui.components.Tone
 import com.sealbook.app.ui.components.sealbookFieldColors
 import com.sealbook.app.ui.theme.*
 import com.sealbook.app.viewmodel.AccountSettingsUiState
@@ -69,7 +70,7 @@ fun DevicesSection(
     ) {
         val devices = uiState.devices
         when {
-            devices == null && uiState.devicesError == null ->
+            devices == null && uiState.devicesError == null && !uiState.devicesOffline ->
                 Text("Loading devices...", color = TextMuted, fontSize = FontSize.Caption)
             devices != null && devices.isEmpty() ->
                 Text("No devices found.", color = TextMuted, fontSize = FontSize.Caption)
@@ -98,7 +99,14 @@ fun DevicesSection(
             )
         }
         uiState.devicesError?.let {
-            VaultSettingsNotice(message = it, tone = Danger, onDismiss = viewModel::loadDevices)
+            VaultSettingsNotice(message = it, tone = Tone.Error, onDismiss = viewModel::loadDevices)
+        }
+        if (uiState.devicesOffline) {
+            VaultSettingsNotice(
+                message = "The device list needs a connection to the server.",
+                tone = Tone.Info,
+                onDismiss = viewModel::loadDevices,
+            )
         }
     }
 
@@ -277,18 +285,17 @@ fun RecoveryPhraseSection(
         VaultSettingsNotice(
             message = "Your previously saved words stop working as soon as the new ones are " +
                 "made. Have somewhere ready to write them down.",
-            tone = Accent,
-            onDismiss = {},
+            tone = Tone.Warning,
         )
         // Cleared by the rotation itself; the session field is not observable, so
         // the new phrase stands in for it on this page.
         if (uiState.newPhrase == null) {
             session.rotationOwedMessage()?.let {
-                VaultSettingsNotice(message = it, tone = Danger, onDismiss = {})
+                VaultSettingsNotice(message = it, tone = Tone.Warning)
             }
         }
         uiState.rotationNotice?.let {
-            VaultSettingsNotice(message = it, tone = Accent, onDismiss = viewModel::clearRotationMessages)
+            VaultSettingsNotice(message = it, tone = Tone.Success, onDismiss = viewModel::clearRotationMessages)
         }
         uiState.newPhrase?.let { NewPhraseCard(it) }
         SbButton(
